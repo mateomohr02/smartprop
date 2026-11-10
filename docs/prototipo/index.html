@@ -1,0 +1,595 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SmartProp · Prototipo v0.1</title>
+<meta name="description" content="Wireframes navegables de SmartProp: sitio de la inmobiliaria, panel y backoffice, con estados vacíos, de error y de confirmación.">
+<style>
+:root{
+  --bg:#f4f5f7; --surface:#fff; --ink:#1d232b; --muted:#6b7480; --line:#dfe3e8; --soft:#eef1f4;
+  --accent:#2f5d8a; --accent-ink:#fff; --ok:#2e7d4f; --warn:#a86b00; --err:#b3261e; --lock:#8a8f98;
+  /* tema del tenant (D1: viene de TenantSite.publishedConfig.theme) */
+  --t-primary:#0b3d5c; --t-secondary:#e8a33d; --t-ink:#fff;
+  --r:8px; --font:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){--bg:#15181c;--surface:#1d2127;--ink:#e7eaee;--muted:#9aa3ad;--line:#2e343c;--soft:#252a31;--accent:#7fb0e0;--accent-ink:#0d1620}
+}
+:root[data-theme="dark"]{--bg:#15181c;--surface:#1d2127;--ink:#e7eaee;--muted:#9aa3ad;--line:#2e343c;--soft:#252a31;--accent:#7fb0e0;--accent-ink:#0d1620}
+*{box-sizing:border-box} html,body{margin:0}
+body{font-family:var(--font);background:var(--bg);color:var(--ink);font-size:15px;line-height:1.45}
+a{color:var(--accent)} button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.app{display:grid;grid-template-columns:260px 1fr;min-height:100vh}
+.app>*{min-width:0} .url{min-width:0} .note,.card{overflow-wrap:break-word} td{overflow-wrap:break-word} code{overflow-wrap:anywhere}
+.side,.content,.col,.frame{min-width:0}
+@media (max-width:860px){.app{grid-template-columns:1fr}.nav{position:sticky!important;top:0;z-index:5;height:auto!important;max-height:38vh;border-right:0;border-bottom:1px solid var(--line)}}
+.nav{position:sticky;top:0;height:100vh;overflow:auto;background:var(--surface);border-right:1px solid var(--line);padding:16px}
+.nav h1{font-size:16px;margin:0 0 4px}.nav p{margin:0 0 12px;color:var(--muted);font-size:13px}
+.nav h2{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:16px 0 6px}
+.nav a{display:block;padding:6px 8px;border-radius:6px;text-decoration:none;color:var(--ink);font-size:14px}
+.nav a[aria-current="page"]{background:var(--soft);font-weight:600}
+.nav code{font-size:11px;color:var(--muted);margin-right:4px}
+main{padding:20px 16px 60px;max-width:1180px;width:100%;margin:0 auto}
+.screen{display:none}.screen.on{display:block}
+.meta{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
+.meta h2{font-size:18px;margin:0 8px 0 0}
+.tag{font-size:12px;padding:2px 8px;border-radius:999px;background:var(--soft);color:var(--muted);border:1px solid var(--line)}
+.states{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 12px}
+.states button{border:1px solid var(--line);background:var(--surface);padding:4px 10px;border-radius:999px;cursor:pointer;font-size:13px}
+.states button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.note{font-size:13px;color:var(--muted);border-left:3px solid var(--line);padding:4px 10px;margin:10px 0}
+.frame{background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow:hidden;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+.bar{display:flex;gap:6px;align-items:center;padding:8px 12px;background:var(--soft);border-bottom:1px solid var(--line);font-size:12px;color:var(--muted)}
+.bar i{width:10px;height:10px;border-radius:50%;background:var(--line);display:inline-block}
+.url{margin-left:8px;background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:2px 8px;flex:1;max-width:520px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+/* bloques genéricos */
+.ph{background:repeating-linear-gradient(45deg,var(--soft),var(--soft) 8px,var(--surface) 8px,var(--surface) 16px);border:1px dashed var(--line);border-radius:var(--r);display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:13px;text-align:center;padding:8px}
+.btn{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--surface);padding:8px 14px;border-radius:var(--r);cursor:pointer;text-decoration:none;color:var(--ink);font-size:14px}
+.btn.pri{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.btn.t{background:var(--t-primary);color:var(--t-ink);border-color:var(--t-primary)}
+.btn.t2{background:var(--t-secondary);color:#1d232b;border-color:var(--t-secondary)}
+.btn.danger{color:var(--err);border-color:var(--err)}
+.btn.sm{padding:4px 10px;font-size:13px}
+.row{display:flex;gap:12px;flex-wrap:wrap}.col{flex:1;min-width:220px}
+.grid{display:grid;gap:12px}.g2{grid-template-columns:repeat(2,minmax(0,1fr))}.g3{grid-template-columns:repeat(3,minmax(0,1fr))}.g4{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media (max-width:700px){.g2,.g3,.g4{grid-template-columns:1fr}}
+.card{border:1px solid var(--line);border-radius:var(--r);padding:12px;background:var(--surface)}
+.kpi b{display:block;font-size:24px}.kpi span{color:var(--muted);font-size:13px}
+label{display:block;font-size:13px;font-weight:600;margin:0 0 4px}
+.hint{font-size:12px;color:var(--muted);margin-top:3px}
+.field{margin-bottom:12px}
+input[type=text],input[type=email],input[type=tel],input[type=number],input[type=password],select,textarea{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:var(--surface)}
+.invalid{border-color:var(--err)!important}.errtxt{color:var(--err);font-size:12px;margin-top:3px}
+.alert{border-radius:var(--r);padding:10px 12px;margin:8px 0;font-size:14px;border:1px solid}
+.alert.ok{border-color:var(--ok);color:var(--ok);background:color-mix(in srgb,var(--ok) 8%,transparent)}
+.alert.err{border-color:var(--err);color:var(--err);background:color-mix(in srgb,var(--err) 8%,transparent)}
+.alert.warn{border-color:var(--warn);color:var(--warn);background:color-mix(in srgb,var(--warn) 8%,transparent)}
+.badge{font-size:12px;padding:2px 8px;border-radius:999px;border:1px solid var(--line);white-space:nowrap}
+.b-pub{color:var(--ok);border-color:var(--ok)}.b-draft{color:var(--muted)}.b-paused{color:var(--warn);border-color:var(--warn)}.b-closed{color:var(--err);border-color:var(--err)}.b-new{color:var(--accent);border-color:var(--accent)}
+table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:8px;border-bottom:1px solid var(--line);vertical-align:top}th{font-size:12px;color:var(--muted);font-weight:600}
+.scroll{overflow-x:auto}
+.empty{text-align:center;padding:32px 16px;color:var(--muted)}.empty b{display:block;color:var(--ink);font-size:16px;margin-bottom:6px}
+.locked{position:relative}.locked::after{content:"🔒 Disponible en Premium";position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:color-mix(in srgb,var(--surface) 75%,transparent);font-weight:600;color:var(--lock);border-radius:var(--r)}
+/* sitio del tenant */
+.site header{display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.logo{width:120px;height:34px}.site nav{display:flex;flex-wrap:wrap;row-gap:4px}.site nav a{margin-right:12px;color:var(--ink);text-decoration:none;font-size:14px}
+.hero{background:var(--t-primary);color:var(--t-ink);padding:36px 16px}
+.hero h3{font-size:26px;margin:0 0 6px}.search{display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) auto;gap:8px;margin-top:14px;background:var(--surface);padding:10px;border-radius:var(--r);color:var(--ink)}
+@media (max-width:700px){.search{grid-template-columns:1fr}}
+.prop .ph{height:140px}.prop h4{margin:8px 0 2px;font-size:15px}.price{font-weight:700}
+.sec{padding:20px 16px}.sec h3{margin:0 0 12px}
+.foot{padding:16px;border-top:1px solid var(--line);font-size:12px;color:var(--muted)}
+.wa{position:sticky;bottom:12px;float:right;margin:0 12px 12px 0;background:#1f9d55;color:#fff;border:0}
+/* panel */
+.panel{display:grid;grid-template-columns:200px 1fr;min-height:560px}
+@media (max-width:700px){.panel{grid-template-columns:1fr}}
+.side{background:var(--soft);border-right:1px solid var(--line);padding:12px}
+.side a{display:block;padding:6px 8px;border-radius:6px;color:var(--ink);text-decoration:none;font-size:14px}.side a.on{background:var(--surface);font-weight:600}
+.side small{display:block;color:var(--muted);margin:10px 8px 4px;font-size:11px;text-transform:uppercase}
+.content{padding:16px;min-width:0}.content h3{margin:0 0 12px}
+.toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+.timeline li{margin-bottom:8px}.timeline{padding-left:18px}
+.bars{display:flex;align-items:flex-end;gap:6px;height:120px}.bars div{flex:1;background:var(--accent);opacity:.75;border-radius:3px 3px 0 0}
+.modal{border:1px solid var(--line);border-radius:12px;padding:16px;background:var(--surface);max-width:460px;margin:16px auto;box-shadow:0 8px 30px rgba(0,0,0,.15)}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:12px}.tabs span{padding:6px 10px;font-size:13px;border-bottom:2px solid transparent}.tabs span.on{border-color:var(--accent);font-weight:600}
+.sortable li{display:flex;gap:8px;align-items:center;border:1px solid var(--line);border-radius:6px;padding:6px 8px;margin-bottom:6px;list-style:none}
+.sortable{padding:0;margin:0}.grip{color:var(--muted);cursor:grab}
+.switch{margin-left:auto}
+.photos{display:grid;grid-template-columns:repeat(auto-fill,minmax(90px,1fr));gap:8px}.photos .ph{height:70px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div class="app">
+<nav class="nav" aria-label="Pantallas del prototipo">
+  <h1>SmartProp · Prototipo v0.1</h1>
+  <p>Wireframes navegables (Día 7). Cada pantalla indica sus decisiones y permite ver sus estados.</p>
+  <button class="btn sm" id="themeBtn" type="button" aria-label="Cambiar tema claro u oscuro">◐ Tema</button>
+  <h2>Sitio de la inmobiliaria</h2>
+  <a href="#s1"><code>S1</code>Home</a>
+  <a href="#s2"><code>S2</code>Listado y mapa</a>
+  <a href="#s3"><code>S3</code>Detalle y consulta</a>
+  <a href="#s4"><code>S4</code>Propiedad no disponible</a>
+  <a href="#s5"><code>S5</code>Nota del blog</a>
+  <h2>SmartProp (comercial)</h2>
+  <a href="#m1"><code>M1</code>Planes y precios</a>
+  <a href="#p0"><code>P0</code>Login</a>
+  <h2>Panel de la inmobiliaria</h2>
+  <a href="#p1"><code>P1</code>Inicio</a>
+  <a href="#p2"><code>P2</code>Propiedades</a>
+  <a href="#p3"><code>P3</code>Alta de propiedad</a>
+  <a href="#p4"><code>P4</code>Leads</a>
+  <a href="#p5"><code>P5</code>Detalle de lead</a>
+  <a href="#p6"><code>P6</code>Métricas</a>
+  <a href="#p7"><code>P7</code>Links con UTM</a>
+  <a href="#p8"><code>P8</code>Pantalla de pago</a>
+  <h2>Backoffice (superadmin)</h2>
+  <a href="#b1"><code>B1</code>Inmobiliarias</a>
+  <a href="#b2"><code>B2</code>Editor del sitio</a>
+  <a href="#b3"><code>B3</code>Revisión y errores</a>
+</nav>
+
+<main id="main" tabindex="-1">
+
+<!-- ============ S1 HOME ============ -->
+<section class="screen" id="s1" aria-labelledby="t-s1">
+  <div class="meta"><h2 id="t-s1">S1 · Home del sitio</h2><span class="tag">D1.1 secciones configurables</span><span class="tag">D3 tracking</span><span class="tag">D8 ISR</span></div>
+  <div class="note">Colores, logo, fondos, textos y orden de secciones salen de <code>TenantSite</code>. El bloque "Servicios" dispara <code>section_view</code> al entrar en pantalla.</div>
+  <div class="frame site">
+    <div class="bar"><i></i><i></i><i></i><span class="url">https://inmobiliariamohr.com.ar/</span></div>
+    <header><div class="ph logo">Logo</div>
+      <nav aria-label="Menú del sitio"><a href="#s2">Propiedades</a><a href="#s5">Blog</a><a href="#s1">Servicios</a><a href="#s1">Nosotros</a><a href="#s3">Contacto</a></nav>
+      <span style="margin-left:auto" class="tag">ES · PT</span></header>
+    <div class="hero">
+      <h3>Tu próxima casa en Crespo</h3><div>Frase del hero única por inmobiliaria (D1.2)</div>
+      <form class="search" onsubmit="go('s2');return false" aria-label="Buscar propiedades">
+        <select aria-label="Operación"><option>Venta</option><option>Alquiler</option><option>Temporario</option></select>
+        <select aria-label="Tipo"><option>Casa</option><option>Departamento</option><option>Terreno</option></select>
+        <input type="text" aria-label="Ubicación" placeholder="Localidad o barrio">
+        <select aria-label="Dormitorios"><option>Dormitorios</option><option>1+</option><option>2+</option><option>3+</option></select>
+        <button class="btn t2">Buscar</button>
+      </form>
+    </div>
+    <div class="sec"><h3>Destacadas</h3>
+      <div class="grid g3">
+        <a class="card prop" href="#s3" style="text-decoration:none;color:inherit"><div class="ph">Foto portada</div><h4>Casa 3 dorm. con pileta</h4><div class="price">USD 145.000</div><small>Crespo · Centro</small></a>
+        <a class="card prop" href="#s3" style="text-decoration:none;color:inherit"><div class="ph">Foto portada</div><h4>Depto 2 amb. a estrenar</h4><div class="price">Consultar precio</div><small>Crespo · Barrio Norte</small></a>
+        <a class="card prop" href="#s3" style="text-decoration:none;color:inherit"><div class="ph">Foto portada</div><h4>Terreno 600 m²</h4><div class="price">USD 28.000</div><small>Crespo · Loteo Sur</small></a>
+      </div></div>
+    <div class="sec" style="background:var(--soft)"><h3>Servicios</h3>
+      <div class="grid g3"><div class="card">Tasaciones<br><small>Texto propio</small></div><div class="card">Administración de alquileres<br><small>Texto propio</small></div><div class="card">Asesoramiento legal<br><small>Texto propio</small></div></div></div>
+    <div class="sec"><h3>Del blog</h3><div class="grid g2"><a class="card" href="#s5">Cómo calcular el valor de tu casa en 2026</a><a class="card" href="#s5">Alquilar con contrato en dólares: qué tener en cuenta</a></div></div>
+    <div class="foot">© Inmobiliaria Mohr · Corredor matriculado CCPIER N° 0000 · <a href="#s1">Términos</a> · <a href="#s1">Privacidad</a> · <a href="#p0">Acceso inmobiliarias</a> (D2)</div>
+  </div>
+</section>
+
+<!-- ============ S2 LISTADO ============ -->
+<section class="screen" id="s2" aria-labelledby="t-s2">
+  <div class="meta"><h2 id="t-s2">S2 · Listado con filtros y mapa</h2><span class="tag">D8 filtros en la URL</span><span class="tag">D9 ubicaciones activas</span><span class="tag">D3 búsquedas sin resultados</span><span class="tag">D17 Leaflet</span></div>
+  <div class="states" role="group" aria-label="Estado de la pantalla" data-target="s2">
+    <button aria-pressed="true" data-state="list">Lista con resultados</button><button aria-pressed="false" data-state="map">Vista mapa</button><button aria-pressed="false" data-state="empty">Sin resultados</button><button aria-pressed="false" data-state="error">Error de carga</button>
+  </div>
+  <div class="frame site">
+    <div class="bar"><i></i><i></i><i></i><span class="url">https://inmobiliariamohr.com.ar/propiedades?operacion=venta&tipo=casa&localidad=crespo&dorm=3</span></div>
+    <div class="row" style="padding:16px">
+      <aside class="col" style="max-width:240px" aria-label="Filtros">
+        <div class="field"><label for="f-op">Operación</label><select id="f-op"><option>Venta</option><option>Alquiler</option></select></div>
+        <div class="field"><label for="f-loc">Ubicación</label><select id="f-loc"><option>Crespo (12)</option><option>Crespo · Centro (5)</option><option>Crespo · Barrio Norte (4)</option></select><div class="hint">Solo ubicaciones con publicaciones activas</div></div>
+        <div class="field"><label>Precio</label><div class="row"><select aria-label="Moneda" style="max-width:80px"><option>USD</option><option>ARS</option><option>EUR</option><option>BRL</option></select><input type="number" aria-label="Mínimo" placeholder="Mín"><input type="number" aria-label="Máximo" placeholder="Máx"></div><div class="hint">Sin conversión entre monedas (D7)</div></div>
+        <div class="field"><label for="f-d">Dormitorios</label><select id="f-d"><option>3+</option></select></div>
+        <button class="btn t" style="width:100%">Aplicar</button>
+      </aside>
+      <div class="col">
+        <div class="toolbar"><strong data-s2="count">8 propiedades</strong><span style="margin-left:auto"></span><button class="btn sm" onclick="setState('s2','list')">☰ Lista</button><button class="btn sm" onclick="setState('s2','map')">🗺 Mapa</button></div>
+        <div data-show="list"><div class="grid g2">
+          <div class="card prop"><div class="ph">Foto</div><h4>Casa 3 dorm. con pileta</h4><div class="price">USD 145.000</div><small>Crespo · Centro · 180 m² · 3 dorm.</small></div>
+          <div class="card prop"><div class="ph">Foto</div><h4>Casa en barrio cerrado</h4><div class="price">USD 210.000</div><small>Crespo · Barrio Norte · 240 m²</small></div>
+          <div class="card prop"><div class="ph">Foto</div><h4>Casa a reciclar</h4><div class="price">Consultar precio</div><small>Crespo · Centro · 120 m²</small></div>
+          <div class="card prop"><div class="ph">Foto</div><h4>Casa con quincho</h4><div class="price">USD 168.000</div><small>Crespo · Loteo Sur · 200 m²</small></div>
+        </div><p style="text-align:center"><button class="btn">Cargar más</button></p></div>
+        <div data-show="map"><div class="ph" style="height:380px">Mapa Leaflet (carga diferida, sin SSR)<br>Marcadores agrupados · las propiedades con ubicación aproximada se muestran como círculo de ~300 m (D9)<br>Atribución © OpenStreetMap</div></div>
+        <div data-show="empty" class="empty"><b>No encontramos casas de 3+ dormitorios en venta en Crespo · Barrio Norte</b>Probá ampliar la zona o el precio.<br><br><button class="btn">Ver todas las casas en venta</button> <button class="btn" style="background:#1f9d55;color:#fff;border:0">Consultar por WhatsApp</button><div class="hint" style="margin-top:12px">Esta búsqueda se registra como "búsqueda sin resultados" (D3). Fase 2: "Avisame cuando haya algo así".</div></div>
+        <div data-show="error" class="empty"><b>No pudimos cargar las propiedades</b>Revisá tu conexión e intentá de nuevo.<br><br><button class="btn t">Reintentar</button></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ S3 DETALLE ============ -->
+<section class="screen" id="s3" aria-labelledby="t-s3">
+  <div class="meta"><h2 id="t-s3">S3 · Detalle de propiedad y consulta</h2><span class="tag">D6 lead</span><span class="tag">D7 priceVisible</span><span class="tag">L03</span><span class="tag">D15 fallback</span></div>
+  <div class="states" role="group" aria-label="Estado del formulario" data-target="s3">
+    <button aria-pressed="true" data-state="idle">Formulario</button><button aria-pressed="false" data-state="invalid">Errores de validación</button><button aria-pressed="false" data-state="sending">Enviando</button><button aria-pressed="false" data-state="ok">Enviado</button><button aria-pressed="false" data-state="fail">API caída</button>
+  </div>
+  <div class="frame site">
+    <div class="bar"><i></i><i></i><i></i><span class="url">https://inmobiliariamohr.com.ar/venta/casa-3-dormitorios-con-pileta-crespo-centro</span></div>
+    <div class="row" style="padding:16px">
+      <div class="col" style="flex:2">
+        <div class="ph" style="height:260px">Galería (Dialog + Carousel) · alt por idioma (D16)</div>
+        <div class="photos" style="margin-top:8px"><div class="ph">1</div><div class="ph">2</div><div class="ph">3</div><div class="ph">4</div><div class="ph">+12</div></div>
+        <h3 style="margin:14px 0 4px">Casa 3 dormitorios con pileta</h3>
+        <div class="price" style="font-size:22px">USD 145.000</div><small>Expensas: no tiene · Crespo, Centro</small>
+        <div class="grid g4" style="margin:12px 0"><div class="card">180 m² cub.</div><div class="card">3 dorm.</div><div class="card">2 baños</div><div class="card">Cochera</div></div>
+        <p>Descripción comercial propia…</p>
+        <div class="ph" style="height:180px">Mapa · ubicación aproximada (showExactLocation = false)</div>
+      </div>
+      <aside class="col" aria-label="Consultar por esta propiedad">
+        <div class="card">
+          <div class="row" style="margin-bottom:10px"><a class="btn" style="background:#1f9d55;color:#fff;border:0" href="#s3">WhatsApp</a><a class="btn" href="#s3">Llamar</a></div>
+          <div data-show="idle invalid sending fail">
+            <form onsubmit="return false" novalidate>
+              <div class="field"><label for="l-n">Nombre</label><input id="l-n" type="text" autocomplete="name" data-inv></div>
+              <div class="field"><label for="l-e">Email</label><input id="l-e" type="email" autocomplete="email" data-inv aria-describedby="l-e-err"><div class="errtxt" id="l-e-err" data-show="invalid">Ingresá un email válido o un teléfono.</div></div>
+              <div class="field"><label for="l-t">Teléfono</label><input id="l-t" type="tel" autocomplete="tel"></div>
+              <div class="field"><label for="l-m">Mensaje</label><textarea id="l-m" rows="3">Hola, me interesa esta propiedad.</textarea></div>
+              <div class="field" style="display:flex;gap:8px;align-items:flex-start"><input id="l-c" type="checkbox" data-inv style="margin-top:4px"><label for="l-c" style="font-weight:400">Acepto que la inmobiliaria use mis datos para responder esta consulta. <a href="#s3">Política de privacidad</a></label></div>
+              <div class="errtxt" data-show="invalid">Tenés que aceptar para enviar la consulta.</div>
+              <input type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px" title="honeypot">
+              <div class="hint">Protegido por Turnstile (invisible)</div>
+              <button class="btn t" style="width:100%;margin-top:8px" data-show="idle invalid fail">Enviar consulta</button>
+              <button class="btn t" style="width:100%;margin-top:8px" disabled data-show="sending" aria-busy="true">Enviando…</button>
+            </form>
+            <div class="alert err" data-show="fail" role="alert">No pudimos enviar tu consulta. Escribinos por <strong>WhatsApp</strong> o llamanos: no queremos que se pierda.</div>
+          </div>
+          <div data-show="ok" class="alert ok" role="status"><strong>¡Recibimos tu consulta!</strong><br>Te enviamos una confirmación por email. La inmobiliaria te va a contactar a la brevedad.</div>
+        </div>
+      </aside>
+    </div>
+  </div>
+</section>
+
+<!-- ============ S4 410 ============ -->
+<section class="screen" id="s4" aria-labelledby="t-s4">
+  <div class="meta"><h2 id="t-s4">S4 · Propiedad no disponible (HTTP 410)</h2><span class="tag">D1.3</span><span class="tag">D12</span></div>
+  <div class="frame site">
+    <div class="bar"><i></i><i></i><i></i><span class="url">https://inmobiliariamohr.com.ar/venta/casa-vendida-en-crespo</span></div>
+    <header><div class="ph logo">Logo</div><nav aria-label="Menú del sitio"><a href="#s2">Propiedades</a><a href="#s5">Blog</a><a href="#s1">Servicios</a><a href="#s1">Nosotros</a><a href="#s3">Contacto</a></nav></header>
+    <div class="empty" style="padding:64px 16px"><b>Esta propiedad ya no está disponible</b></div>
+    <div class="foot">© Inmobiliaria Mohr</div>
+  </div>
+  <div class="note">Decisión del alumno (D1.3): solo el aviso, sin propiedades similares. La URL responde 410 y sale del sitemap. Una publicación pausada responde 404.</div>
+</section>
+
+<!-- ============ S5 BLOG ============ -->
+<section class="screen" id="s5" aria-labelledby="t-s5">
+  <div class="meta"><h2 id="t-s5">S5 · Nota del blog</h2><span class="tag">D5 blog con métricas</span><span class="tag">D17 Tiptap</span></div>
+  <div class="frame site">
+    <div class="bar"><i></i><i></i><i></i><span class="url">https://inmobiliariamohr.com.ar/blog/como-calcular-el-valor-de-tu-casa</span></div>
+    <article class="sec" style="max-width:720px;margin:0 auto">
+      <div class="ph" style="height:200px">Imagen de portada</div>
+      <h3 style="margin-top:14px">Cómo calcular el valor de tu casa en 2026</h3>
+      <small>12 de noviembre de 2026 · 4 min de lectura</small>
+      <p>Contenido editado con Tiptap…</p>
+      <div class="card">Tarjeta de propiedad insertada en la nota (enlace a S3)</div>
+      <p style="margin-top:12px"><button class="btn sm">Compartir en WhatsApp</button> <button class="btn sm">Copiar link</button></p>
+      <div class="note">Eventos: <code>post_view</code>, interacciones (clicks en tarjetas y CTAs) y <code>post_share</code> (D5).</div>
+    </article>
+  </div>
+</section>
+
+<!-- ============ M1 PLANES ============ -->
+<section class="screen" id="m1" aria-labelledby="t-m1">
+  <div class="meta"><h2 id="t-m1">M1 · Planes y precios (sitio de SmartProp)</h2><span class="tag">D5 planes</span><span class="tag">D14 descuento en llamada</span><span class="tag">D7 ARS + IPC</span></div>
+  <div class="frame">
+    <div class="bar"><i></i><i></i><i></i><span class="url">https://smartbusiness.ar/smartprop/planes</span></div>
+    <div class="sec">
+      <h3>Elegí tu plan</h3><p class="hint">Precios en pesos, con ajuste trimestral por IPC. Sin límite de propiedades, leads ni usuarios.</p>
+      <div class="grid g4">
+        <div class="card"><h4>Base</h4><b>$ —/mes</b><ul><li>Sitio, propiedades, mapa, blog</li><li>CRM de leads</li><li>Métricas generales</li><li>Top 5 búsquedas sin resultados</li></ul><p class="hint">Setup: $ — contratando en la llamada · $ — sin llamada</p><a class="btn pri" href="#m1">Agendar llamada</a></div>
+        <div class="card" style="border-color:var(--accent)"><h4>Premium</h4><b>$ —/mes</b><ul><li>Todo Base</li><li>Métricas segmentadas y embudo</li><li>Búsquedas sin resultados completas</li><li>Segundo idioma</li></ul><p class="hint">Setup: $ — en la llamada · $ — sin llamada</p><a class="btn pri" href="#m1">Agendar llamada</a></div>
+        <div class="card" style="opacity:.6"><h4>Pro</h4><span class="badge">Próximamente</span><ul><li>Gestión inmobiliaria</li><li>Informe de mercado de tu zona</li></ul></div>
+        <div class="card" style="opacity:.6"><h4>Full</h4><span class="badge">Próximamente</span><ul><li>IA: WhatsApp, insights, blog</li></ul></div>
+      </div>
+      <div class="note">Ambos precios de setup publicados y regla igual para todos (resguardos de D14). Valores a definir con los pilotos.</div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ P0 LOGIN ============ -->
+<section class="screen" id="p0" aria-labelledby="t-p0">
+  <div class="meta"><h2 id="t-p0">P0 · Login</h2><span class="tag">L12</span><span class="tag">D2 login único</span></div>
+  <div class="states" role="group" aria-label="Estado" data-target="p0">
+    <button aria-pressed="true" data-state="idle">Inicial</button><button aria-pressed="false" data-state="bad">Credenciales inválidas</button><button aria-pressed="false" data-state="locked">Bloqueo temporal</button><button aria-pressed="false" data-state="totp">2FA superadmin</button>
+  </div>
+  <div class="frame"><div class="bar"><i></i><i></i><i></i><span class="url">https://smartbusiness.ar/smartprop/ingresar</span></div>
+    <div class="modal" style="box-shadow:none">
+      <h3 style="margin-top:0">Ingresar a SmartProp</h3>
+      <div data-show="idle bad locked">
+        <div class="alert err" data-show="bad" role="alert">Email o contraseña incorrectos.</div>
+        <div class="alert warn" data-show="locked" role="alert">Demasiados intentos. Probá de nuevo en 15 minutos.</div>
+        <div class="field"><label for="u-e">Email</label><input id="u-e" type="email" autocomplete="username"></div>
+        <div class="field"><label for="u-p">Contraseña</label><input id="u-p" type="password" autocomplete="current-password"></div>
+        <a class="btn pri" href="#p1" style="width:100%;justify-content:center">Ingresar</a>
+        <p class="hint"><a href="#p0">Olvidé mi contraseña</a> · El mensaje de error no revela si el email existe.</p>
+      </div>
+      <div data-show="totp"><div class="field"><label for="u-c">Código de verificación (app autenticadora)</label><input id="u-c" type="text" inputmode="numeric" autocomplete="one-time-code" placeholder="000000"></div><a class="btn pri" href="#b1">Verificar</a></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ P1 INICIO ============ -->
+<template id="panelSide">
+  <aside class="side" aria-label="Menú del panel">
+    <div class="ph" style="height:30px;margin-bottom:8px">Inmobiliaria Mohr</div>
+    <a href="#p1" data-k="p1">Inicio</a><a href="#p2" data-k="p2">Propiedades</a><a href="#p4" data-k="p4">Leads</a><a href="#p6" data-k="p6">Métricas</a><a href="#s5" data-k="blog">Blog</a><a href="#p7" data-k="p7">Links con UTM</a>
+    <small>Cuenta</small><a href="#p2" data-k="u">Usuarios</a><a href="#p8" data-k="p8">Suscripción</a>
+  </aside>
+</template>
+<section class="screen" id="p1" aria-labelledby="t-p1">
+  <div class="meta"><h2 id="t-p1">P1 · Inicio del panel</h2><span class="tag">D3 métricas generales</span><span class="tag">D6 últimos leads</span></div>
+  <div class="states" role="group" aria-label="Estado" data-target="p1"><button aria-pressed="true" data-state="data">Con datos</button><button aria-pressed="false" data-state="new">Inmobiliaria recién creada</button><button aria-pressed="false" data-state="pastdue">Pago vencido</button></div>
+  <div class="frame"><div class="bar"><i></i><i></i><i></i><span class="url">https://smartbusiness.ar/smartprop/panel</span></div>
+    <div class="panel" data-side="p1"><div class="content">
+      <div class="alert warn" data-show="pastdue" role="alert">No pudimos cobrar tu suscripción. Regularizá antes del 18/11 para evitar el bloqueo del panel. <a href="#p8">Pagar ahora</a></div>
+      <h3>Hola, Mateo</h3>
+      <div data-show="data pastdue">
+        <div class="grid g4"><div class="card kpi"><b>12</b><span>Publicaciones activas</span></div><div class="card kpi"><b>1.284</b><span>Visitas (7 días)</span></div><div class="card kpi"><b>9</b><span>Consultas nuevas</span></div><div class="card kpi"><b>4 h</b><span>1.ª respuesta (prom.)</span></div></div>
+        <div class="grid g2" style="margin-top:12px">
+          <div class="card"><strong>Visitas</strong> <span class="hint">Diario · Semanal · Mensual</span><div class="bars" aria-label="Gráfico de visitas de los últimos 14 días"><div style="height:40%"></div><div style="height:55%"></div><div style="height:35%"></div><div style="height:70%"></div><div style="height:60%"></div><div style="height:80%"></div><div style="height:45%"></div><div style="height:50%"></div><div style="height:65%"></div><div style="height:90%"></div><div style="height:75%"></div><div style="height:55%"></div><div style="height:60%"></div><div style="height:85%"></div></div></div>
+          <div class="card"><strong>Lo que buscan y no tenés (top 5)</strong><ol style="margin:8px 0 0;padding-left:18px"><li>Alquiler · Depto 2 dorm. · Centro — 38</li><li>Venta · Casa 3 dorm. · Barrio Norte — 21</li><li>Alquiler · Casa · Loteo Sur — 14</li><li>Venta · Terreno · Centro — 9</li><li>Temporario · Depto · Centro — 6</li></ol><a class="hint" href="#p6">Ver detalle (Premium)</a></div>
+        </div>
+        <div class="card" style="margin-top:12px"><strong>Últimas consultas</strong><div class="scroll"><table><thead><tr><th>Contacto</th><th>Propiedad</th><th>Origen</th><th>Estado</th></tr></thead><tbody>
+          <tr><td><a href="#p5">Laura G.</a></td><td>Casa 3 dorm. con pileta</td><td>Google orgánico</td><td><span class="badge b-new">Nuevo</span></td></tr>
+          <tr><td><a href="#p5">Jorge P.</a></td><td>Depto 2 amb.</td><td>Instagram (bio)</td><td><span class="badge">Contactado</span></td></tr>
+        </tbody></table></div></div>
+      </div>
+      <div data-show="new" class="empty"><b>Todavía no hay datos</b>Cargá tu primera propiedad y compartí tu sitio para empezar a ver visitas y consultas.<br><br><a class="btn pri" href="#p3">Cargar propiedad</a> <a class="btn" href="#p7">Crear link para Instagram</a></div>
+    </div></div>
+  </div>
+</section>
+
+<!-- ============ P2 PROPIEDADES ============ -->
+<section class="screen" id="p2" aria-labelledby="t-p2">
+  <div class="meta"><h2 id="t-p2">P2 · Propiedades</h2><span class="tag">D12 inmueble + publicación</span><span class="tag">L02 estados</span><span class="tag">D10 roles</span></div>
+  <div class="states" role="group" aria-label="Estado" data-target="p2"><button aria-pressed="true" data-state="data">Con propiedades</button><button aria-pressed="false" data-state="empty">Vacío</button><button aria-pressed="false" data-state="confirm">Confirmar cierre</button></div>
+  <div class="frame"><div class="bar"><i></i><i></i><i></i><span class="url">https://smartbusiness.ar/smartprop/panel/propiedades</span></div>
+    <div class="panel" data-side="p2"><div class="content">
+      <div class="toolbar"><h3 style="margin:0">Propiedades</h3><span style="margin-left:auto"></span><input type="text" aria-label="Buscar" placeholder="Buscar…" style="max-width:200px"><select aria-label="Estado" style="max-width:150px"><option>Todos los estados</option></select><a class="btn pri" href="#p3">+ Nueva</a></div>
+      <div data-show="data confirm" class="scroll"><table><thead><tr><th>Propiedad</th><th>Operación</th><th>Precio</th><th>Estado</th><th>Visitas 30d</th><th>Leads</th><th></th></tr></thead><tbody>
+        <tr><td>Casa 3 dorm. con pileta ⭐</td><td>Venta</td><td>USD 145.000</td><td><span class="badge b-pub">Publicada</span></td><td>412</td><td>6</td><td><button class="btn sm">Editar</button> <button class="btn sm">Duplicar</button> <button class="btn sm" onclick="setState('p2','confirm')">Marcar vendida</button></td></tr>
+        <tr><td>Depto 2 amb. a estrenar</td><td>Alquiler</td><td>Consultar</td><td><span class="badge b-paused">Pausada</span></td><td>—</td><td>2</td><td><button class="btn sm">Reactivar</button></td></tr>
+        <tr><td>Terreno 600 m²</td><td>Venta</td><td>USD 28.000</td><td><span class="badge b-draft">Borrador</span></td><td>—</td><td>—</td><td><button class="btn sm">Publicar</button></td></tr>
+        <tr><td>Casa en Loteo Sur</td><td>Venta</td><td>USD 98.000</td><td><span class="badge b-closed">Vendida</span></td><td>—</td><td>11</td><td><span class="hint">81 días en el mercado</span></td></tr>
+      </tbody></table></div>
+      <div data-show="empty" class="empty"><b>Todavía no cargaste propiedades</b>Cargar una propiedad lleva menos de 5 minutos (criterio del MVP).<br><br><a class="btn pri" href="#p3">Cargar la primera</a></div>
+      <div data-show="confirm" class="modal" role="dialog" aria-modal="true" aria-labelledby="cm-t"><h4 id="cm-t" style="margin-top:0">¿Marcar "Casa 3 dorm. con pileta" como vendida?</h4><p>La publicación sale del sitio y su página responde "ya no disponible". <strong>No se puede volver a abrir</strong>: si vuelve al mercado, se crea una publicación nueva. El inmueble se conserva en el panel.</p><div class="row"><button class="btn" onclick="setState('p2','data')">Cancelar</button><button class="btn danger" onclick="setState('p2','data')">Sí, marcar vendida</button></div></div>
+    </div></div>
+  </div>
+</section>
+
+<!-- ============ P3 ALTA ============ -->
+<section class="screen" id="p3" aria-labelledby="t-p3">
+  <div class="meta"><h2 id="t-p3">P3 · Alta de propiedad</h2><span class="tag">D1.6 carga manual &lt; 5 min</span><span class="tag">D9 ubicación</span><span class="tag">D1.4 i18n</span><span class="tag">D16 fotos</span></div>
+  <div class="states" role="group" aria-label="Estado" data-target="p3"><button aria-pressed="true" data-state="idle">Formulario</button><button aria-pressed="false" data-state="invalid">Errores al publicar</button><button aria-pressed="false" data-state="newloc">Ubicación nueva</button><button aria-pressed="false" data-state="saved">Guardado</button></div>
+  <div class="frame"><div class="bar"><i></i><i></i><i></i><span class="url">https://smartbusiness.ar/smartprop/panel/propiedades/nueva</span></div>
+    <div class="panel" data-side="p2"><div class="content">
+      <div class="toolbar"><h3 style="margin:0">Nueva propiedad</h3><span style="margin-left:auto" class="hint">Guardado automático como borrador</span></div>
+      <div class="alert err" data-show="invalid" role="alert">Para publicar faltan 2 datos: precio y al menos una foto con texto alternativo.</div>
+      <div class="alert ok" data-show="saved" role="status">Propiedad publicada. Ya está visible en tu sitio. <a href="#s3">Verla</a></div>
+      <div class="grid g2">
+        <fieldset class="card"><legend><strong>1 · Inmueble</strong></legend>
+          <div class="field"><label for="a-tipo">Tipo</label><select id="a-tipo"><option>Casa</option><option>Departamento</option></select><div class="hint">Catálogo global (D16)</div></div>
+          <div class="field"><label for="a-loc">Ubicación</label><input id="a-loc" type="text" value="Barrio Las Acacias" aria-describedby="a-loc-h"><div id="a-loc-h" class="hint" data-show="idle invalid saved">Sugerencias: Crespo · Centro · Barrio Norte…</div>
+            <div class="alert warn" data-show="newloc">No existe "Barrio Las Acacias" en Crespo. ¿Quisiste decir <strong>Las Acacias</strong>? <button class="btn sm">Usar esa</button> <button class="btn sm">Crear nueva</button><div class="hint">Si la creás, podés usarla ya; queda en revisión del superadmin (D9).</div></div></div>
+          <div class="field"><label for="a-dir">Dirección</label><input id="a-dir" type="text"><label style="font-weight:400;margin-top:6px"><input type="checkbox" checked> Mostrar ubicación aproximada (no la dirección exacta)</label></div>
+          <div class="grid g3"><div class="field"><label for="a-m2">m² cub.</label><input id="a-m2" type="number"></div><div class="field"><label for="a-dor">Dorm.</label><input id="a-dor" type="number"></div><div class="field"><label for="a-ban">Baños</label><input id="a-ban" type="number"></div></div>
+          <div class="ph" style="height:120px">Mapa: arrastrar pin</div>
+        </fieldset>
+        <fieldset class="card"><legend><strong>2 · Publicación</strong></legend>
+          <div class="field"><label for="a-op">Operación</label><select id="a-op"><option>Venta</option><option>Alquiler</option><option>Temporario</option></select></div>
+          <div class="row"><div class="field" style="max-width:100px"><label for="a-cur">Moneda</label><select id="a-cur"><option>USD</option><option>ARS</option><option>EUR</option><option>BRL</option></select></div><div class="field col"><label for="a-pr">Precio</label><input id="a-pr" type="number" data-inv><div class="errtxt" data-show="invalid">El precio es obligatorio aunque no se muestre (D16).</div></div></div>
+          <label style="font-weight:400"><input type="checkbox"> Mostrar "Consultar precio" en lugar del precio</label>
+          <div class="field" style="margin-top:10px"><label for="a-ag">Agente responsable</label><select id="a-ag"><option>Mateo</option></select><div class="hint">Recibe los leads de esta publicación (D6)</div></div>
+          <div class="tabs" role="tablist" aria-label="Idioma"><span class="on" role="tab" aria-selected="true">Español</span><span role="tab" aria-selected="false">Português · borrador</span></div>
+          <div class="field"><label for="a-tit">Título</label><input id="a-tit" type="text"></div>
+          <div class="field"><label for="a-desc">Descripción</label><textarea id="a-desc" rows="3"></textarea></div>
+        </fieldset>
+      </div>
+      <fieldset class="card" style="margin-top:12px"><legend><strong>3 · Fotos</strong></legend>
+        <div class="ph" style="height:70px">Arrastrá fotos acá o tocá para elegir (subida directa a Cloudinary con firma de la API)</div>
+        <div class="photos" style="margin-top:8px"><div class="ph">Portada ★</div><div class="ph">2</div><div class="ph">3</div><div class="ph">Subiendo 60%</div></div>
+        <div class="hint">Arrastrar para ordenar · texto alternativo por idioma (obligatorio en la portada)</div>
+      </fieldset>
+      <div class="toolbar" style="margin-top:12px"><button class="btn">Guardar borrador</button><button class="btn" onclick="setState('p3','invalid')">Publicar (con errores)</button><button class="btn pri" onclick="setState('p3','saved')">Publicar</button></div>
+    </div></div>
+  </div>
+</section>
+
+<!-- ============ P4 LEADS ============ -->
+<section class="screen" id="p4" aria-labelledby="t-p4">
+  <div class="meta"><h2 id="t-p4">P4 · Bandeja de leads</h2><span class="tag">D6 todos ven todo + "Mis leads"</span><span class="tag">L04</span></div>
+  <div class="states" role="group" aria-label="Estado" data-target="p4"><button aria-pressed="true" data-state="data">Con leads</button><button aria-pressed="false" data-state="empty">Sin leads</button><button aria-pressed="false" data-state="manual">Carga manual</button></div>
+  <div class="frame"><div class="bar"><i></i><i></i><i></i><span class="url">https://smartbusiness.ar/smartprop/panel/leads</span></div>
+    <div class="panel" data-side="p4"><div class="content">
+      <div class="toolbar"><h3 style="margin:0">Leads</h3><span style="margin-left:auto"></span><label style="font-weight:400;margin:0"><input type="checkbox"> Mis leads</label><select aria-label="Estado" style="max-width:160px"><option>Todos los estados</option></select><button class="btn pri" onclick="setState('p4','manual')">+ Cargar consulta</button></div>
+      <div data-show="data manual" class="scroll"><table><thead><tr><th></th><th>Contacto</th><th>Propiedad</th><th>Origen</th><th>Asignado</th><th>Estado</th><th>Recibido</th></tr></thead><tbody>
+        <tr><td aria-label="No leído">●</td><td><a href="#p5"><strong>Laura G.</strong></a></td><td>Casa 3 dorm. con pileta</td><td>Google · orgánico</td><td>Mateo</td><td><span class="badge b-new">Nuevo</span></td><td>hace 12 min</td></tr>
+        <tr><td></td><td><a href="#p5">Jorge P.</a></td><td>Depto 2 amb.</td><td>Instagram · bio (UTM)</td><td>Ana</td><td><span class="badge">Visita agendada</span></td><td>ayer</td></tr>
+        <tr><td></td><td><a href="#p5">Carla M.</a></td><td>—</td><td>WhatsApp (manual)</td><td>Sin asignar</td><td><span class="badge">Contactado</span></td><td>3 días</td></tr>
+        <tr><td></td><td><a href="#p5">Pedro R.</a></td><td>Terreno 600 m²</td><td>ChatGPT</td><td>Mateo</td><td><span class="badge b-closed">Perdido · precio</span></td><td>1 sem.</td></tr>
+      </tbody></table></div>
+      <div data-show="empty" class="empty"><b>Todavía no recibiste consultas</b>Cuando alguien escriba desde tu sitio, aparece acá y te avisamos por email. También podés cargar consultas de WhatsApp o teléfono.<br><br><button class="btn" onclick="setState('p4','manual')">Cargar consulta</button></div>
+      <div data-show="manual" class="modal" role="dialog" aria-modal="true" aria-labelledby="mm-t"><h4 id="mm-t" style="margin-top:0">Cargar consulta rápida</h4>
+        <div class="field"><label for="mm-n">Nombre</label><input id="mm-n" type="text"></div>
+        <div class="field"><label for="mm-t2">Teléfono</label><input id="mm-t2" type="tel"></div>
+        <div class="field"><label for="mm-o">Origen</label><select id="mm-o"><option>WhatsApp</option><option>Teléfono</option><option>Oficina</option></select></div>
+        <div class="field"><label for="mm-p">Propiedad (opcional)</label><select id="mm-p"><option>—</option><option>Casa 3 dorm. con pileta</option></select></div>
+        <div class="hint">Solo lo mínimo para que se use (limitación conocida de D6).</div>
+        <div class="row" style="margin-top:8px"><button class="btn" onclick="setState('p4','data')">Cancelar</button><button class="btn pri" onclick="setState('p4','data')">Guardar</button></div></div>
+    </div></div>
+  </div>
+</section>
+
+<!-- ============ P5 DETALLE LEAD ============ -->
+<section class="screen" id="p5" aria-labelledby="t-p5">
+  <div class="meta"><h2 id="t-p5">P5 · Detalle de lead</h2><span class="tag">L04 estados</span><span class="tag">D6 motivo de pérdida</span></div>
+  <div class="states" role="group" aria-label="Estado" data-target="p5"><button aria-pressed="true" data-state="data">Detalle</button><button aria-pressed="false" data-state="lost">Marcar perdido</button></div>
+  <div class="frame"><div class="bar"><i></i><i></i><i></i><span class="url">https://smartbusiness.ar/smartprop/panel/leads/…</span></div>
+    <div class="panel" data-side="p4"><div class="content">
+      <div class="toolbar"><h3 style="margin:0">Laura G.</h3><span class="badge b-new">Nuevo</span><span style="margin-left:auto"></span>
+        <select aria-label="Cambiar estado" style="max-width:190px"><option>Contactado</option><option>Visita agendada</option><option>Visitado</option><option>Negociando</option><option>Ganado</option></select><button class="btn" onclick="setState('p5','lost')">Perdido…</button></div>
+      <div class="grid g2">
+        <div class="card"><strong>Contacto</strong><p>laura@… · +54 9 343 …<br><a href="#p5">Abrir WhatsApp</a></p><strong>Interés</strong><p>Casa 3 dorm. con pileta (venta)</p><strong>Atribución</strong><p class="hint">Google · orgánico · entró por el detalle · español · Paraná, ER</p><label for="as">Asignado a</label><select id="as"><option>Mateo</option><option>Ana</option></select></div>
+        <div class="card"><strong>Línea de tiempo</strong><ul class="timeline"><li><small>hoy 10:42</small> Consulta recibida: "Hola, ¿acepta permuta?"</li><li><small>hoy 10:42</small> Email de confirmación enviado</li><li><small>hoy 10:50</small> Visto por Mateo</li></ul>
+          <div class="field"><label for="nota">Agregar nota</label><textarea id="nota" rows="2"></textarea></div><button class="btn sm">Guardar nota</button> <button class="btn sm">Agendar visita</button></div>
+      </div>
+      <div data-show="lost" class="modal" role="dialog" aria-modal="true" aria-labelledby="ml-t"><h4 id="ml-t" style="margin-top:0">¿Por qué se perdió?</h4>
+        <fieldset style="border:0;padding:0"><legend class="hint">Obligatorio (se usa en métricas)</legend>
+          <label style="font-weight:400"><input type="radio" name="lr"> Precio</label><label style="font-weight:400"><input type="radio" name="lr"> Ubicación</label><label style="font-weight:400"><input type="radio" name="lr"> Financiación</label><label style="font-weight:400"><input type="radio" name="lr"> No respondió</label><label style="font-weight:400"><input type="radio" name="lr"> Operó en otro lado</label><label style="font-weight:400"><input type="radio" name="lr"> Otro</label></fieldset>
+        <div class="row" style="margin-top:8px"><button class="btn" onclick="setState('p5','data')">Cancelar</button><button class="btn danger" onclick="setState('p5','data')">Marcar perdido</button></div></div>
+    </div></div>
+  </div>
+</section>
+
+<!-- ============ P6 MÉTRICAS ============ -->
+<section class="screen" id="p6" aria-labelledby="t-p6">
+  <div class="meta"><h2 id="t-p6">P6 · Métricas</h2><span class="tag">D3</span><span class="tag">D5 por plan</span></div>
+  <div class="states" role="group" aria-label="Plan" data-target="p6"><button aria-pressed="true" data-state="premium">Plan Premium</button><button aria-pressed="false" data-state="base">Plan Base</button></div>
+  <div class="frame"><div class="bar"><i></i><i></i><i></i><span class="url">https://smartbusiness.ar/smartprop/panel/metricas?desde=…&hasta=…</span></div>
+    <div class="panel" data-side="p6"><div class="content">
+      <div class="toolbar"><h3 style="margin:0">Métricas</h3><span style="margin-left:auto"></span><select aria-label="Período" style="max-width:170px"><option>Últimos 30 días</option></select></div>
+      <div class="grid g4"><div class="card kpi"><b>5.120</b><span>Visitas</span></div><div class="card kpi"><b>3.890</b><span>Visitantes únicos/día (suma)</span></div><div class="card kpi"><b>41</b><span>Leads</span></div><div class="card kpi"><b>0,8%</b><span>Conversión</span></div></div>
+      <div class="grid g2" style="margin-top:12px">
+        <div class="card"><strong>Intención de contacto</strong><p class="hint">WhatsApp 58% · Formulario 27% · Llamada 15%</p><strong>Blog</strong><p class="hint">3 notas · 640 lecturas · 22 compartidos</p></div>
+        <div class="card" data-lock><strong>Origen del tráfico</strong><div class="scroll"><table><thead><tr><th>Canal</th><th>Plataforma</th><th>Visitas</th><th>Leads</th><th>Ganados</th></tr></thead><tbody><tr><td>Orgánico</td><td>Google</td><td>2.300</td><td>18</td><td>2</td></tr><tr><td>Social pago</td><td>Instagram · campaña "loteo-norte"</td><td>1.100</td><td>9</td><td>1</td></tr><tr><td>Asistente IA</td><td>ChatGPT</td><td>140</td><td>3</td><td>0</td></tr><tr><td>Directo</td><td>—</td><td>900</td><td>6</td><td>0</td></tr></tbody></table></div><p class="hint">El canal de IA es un piso, no el total (D3).</p></div>
+      </div>
+      <div class="grid g2" style="margin-top:12px">
+        <div class="card" data-lock><strong>Embudo · Casa 3 dorm. con pileta</strong><p>412 vistas → 37 interacciones → 6 leads → 1 visita → 0 ganados · 23 días publicada</p></div>
+        <div class="card" data-lock><strong>Búsquedas sin resultados (completo)</strong><p class="hint">Por combinación, zona, precio y dormitorios · Geografía: 62% Entre Ríos, 18% Santa Fe, 4% Brasil</p></div>
+      </div>
+    </div></div>
+  </div>
+</section>
+
+<!-- ============ P7 UTM ============ -->
+<section class="screen" id="p7" aria-labelledby="t-p7">
+  <div class="meta"><h2 id="t-p7">P7 · Links con UTM</h2><span class="tag">D3 atribución</span></div>
+  <div class="frame"><div class="bar"><i></i><i></i><i></i><span class="url">https://smartbusiness.ar/smartprop/panel/links</span></div>
+    <div class="panel" data-side="p7"><div class="content">
+      <h3>Crear link para compartir</h3>
+      <div class="grid g3"><div class="field"><label for="u1">Destino</label><select id="u1"><option>Casa 3 dorm. con pileta</option><option>Home del sitio</option></select></div><div class="field"><label for="u2">¿Dónde lo vas a compartir?</label><select id="u2"><option>Bio de Instagram</option><option>Historia de Instagram</option><option>TikTok</option><option>Estado de WhatsApp</option><option>Email</option></select></div><div class="field"><label for="u3">Campaña (opcional)</label><input id="u3" type="text" placeholder="ej. loteo-norte"></div></div>
+      <div class="card" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><code style="flex:1;word-break:break-all">https://inmobiliariamohr.com.ar/venta/casa-3-dormitorios…?utm_source=instagram&amp;utm_medium=social&amp;utm_content=bio</code><button class="btn pri">Copiar</button></div>
+      <p class="hint">Sin este link, las visitas desde la app de Instagram o TikTok suelen aparecer como "directo".</p>
+    </div></div>
+  </div>
+</section>
+
+<!-- ============ P8 PAGO ============ -->
+<section class="screen" id="p8" aria-labelledby="t-p8">
+  <div class="meta"><h2 id="t-p8">P8 · Panel bloqueado: pantalla de pago</h2><span class="tag">D11</span><span class="tag">L11</span></div>
+  <div class="frame"><div class="bar"><i></i><i></i><i></i><span class="url">https://smartbusiness.ar/smartprop/panel/pago</span></div>
+    <div class="modal" style="box-shadow:none"><h3 style="margin-top:0">Tu suscripción está vencida</h3>
+      <p>No registramos el pago del 11/11. El panel está bloqueado hasta que regularices. <strong>Tu sitio sigue online y las consultas te siguen llegando por email</strong> hasta el 26/11.</p>
+      <div class="card"><strong>Plan Premium</strong><br>Monto: $ — · Vencido hace 8 días</div>
+      <p><a class="btn pri" href="#p1">Pagar con Mercado Pago</a></p>
+      <p class="hint">Es la única acción disponible. ¿Dudas? Escribinos.</p></div>
+  </div>
+</section>
+
+<!-- ============ B1 TENANTS ============ -->
+<template id="adminSide"><aside class="side" aria-label="Menú del backoffice"><div class="ph" style="height:30px;margin-bottom:8px">Backoffice</div><a href="#b1" data-k="b1">Inmobiliarias</a><a href="#b2" data-k="b2">Editor del sitio</a><a href="#b3" data-k="b3">Revisión y errores</a><a href="#b1" data-k="x">Despliegues</a><a href="#b1" data-k="y">Auditoría</a></aside></template>
+<section class="screen" id="b1" aria-labelledby="t-b1">
+  <div class="meta"><h2 id="t-b1">B1 · Inmobiliarias</h2><span class="tag">L11 estados</span><span class="tag">D4 tandas</span></div>
+  <div class="frame"><div class="bar"><i></i><i></i><i></i><span class="url">https://smartbusiness.ar/smartprop/admin</span></div>
+    <div class="panel" data-aside="b1"><div class="content">
+      <div class="toolbar"><h3 style="margin:0">Inmobiliarias</h3><span style="margin-left:auto"></span><button class="btn pri">+ Alta (genera comando onboard)</button></div>
+      <div class="scroll"><table><thead><tr><th>Inmobiliaria</th><th>Plan</th><th>Estado</th><th>Dominio</th><th>Email verificado</th><th>Versión</th><th>Tanda</th><th></th></tr></thead><tbody>
+        <tr><td>Inmobiliaria Mohr</td><td>Premium</td><td><span class="badge b-pub">active</span></td><td>inmobiliariamohr.com.ar</td><td>✔</td><td>a1b2c3</td><td>0 · piloto</td><td><a href="#b2">Editar sitio</a></td></tr>
+        <tr><td>Piloto 2</td><td>Base</td><td><span class="badge b-paused">past_due</span></td><td>piloto2.com.ar</td><td>✔</td><td>a1b2c3</td><td>1</td><td><a href="#b2">Editar sitio</a></td></tr>
+        <tr><td>Piloto 3</td><td>Base</td><td><span class="badge b-draft">provisioning</span></td><td>piloto3.com.ar (DNS pendiente)</td><td>⏳ pendiente (usa respaldo)</td><td>—</td><td>1</td><td><a href="#b1">Ver onboarding</a></td></tr>
+      </tbody></table></div>
+    </div></div>
+  </div>
+</section>
+
+<!-- ============ B2 EDITOR ============ -->
+<section class="screen" id="b2" aria-labelledby="t-b2">
+  <div class="meta"><h2 id="t-b2">B2 · Editor de configuración del sitio</h2><span class="tag">D1, D1.1</span><span class="tag">L07</span></div>
+  <div class="states" role="group" aria-label="Estado" data-target="b2"><button aria-pressed="true" data-state="edit">Editando borrador</button><button aria-pressed="false" data-state="published">Publicado</button><button aria-pressed="false" data-state="planlock">Sección no incluida en el plan</button></div>
+  <div class="frame"><div class="bar"><i></i><i></i><i></i><span class="url">https://smartbusiness.ar/smartprop/admin/inmobiliarias/mohr/sitio</span></div>
+    <div class="panel" data-aside="b2"><div class="content">
+      <div class="toolbar"><h3 style="margin:0">Inmobiliaria Mohr · sitio</h3><span class="badge">Borrador sin publicar</span><span style="margin-left:auto"></span><select aria-label="Versiones" style="max-width:180px"><option>v7 · publicada 02/11</option><option>v6 · 28/10</option></select><button class="btn">Vista previa</button><button class="btn pri" onclick="setState('b2','published')">Publicar</button></div>
+      <div class="alert ok" data-show="published" role="status">Versión 8 publicada. El sitio se está revalidando (se reintenta solo si falla).</div>
+      <div class="grid g2">
+        <div>
+          <div class="card"><strong>Marca</strong><div class="grid g2" style="margin-top:8px"><div class="field"><label for="c1">Primario</label><input id="c1" type="text" value="#0B3D5C"></div><div class="field"><label for="c2">Secundario</label><input id="c2" type="text" value="#E8A33D"></div></div><div class="row"><div class="ph" style="height:50px;flex:1">Logo</div><div class="ph" style="height:50px;flex:1">Fondo hero</div></div></div>
+          <div class="card" style="margin-top:12px"><strong>Secciones</strong> <span class="hint">arrastrar para ordenar</span>
+            <ul class="sortable" style="margin-top:8px">
+              <li><span class="grip" aria-hidden="true">⋮⋮</span>Hero <input class="switch" type="checkbox" checked aria-label="Hero visible"></li>
+              <li><span class="grip" aria-hidden="true">⋮⋮</span>Destacadas <input class="switch" type="checkbox" checked aria-label="Destacadas visible"></li>
+              <li><span class="grip" aria-hidden="true">⋮⋮</span>Servicios <button class="btn sm">Editar textos</button><input class="switch" type="checkbox" checked aria-label="Servicios visible"></li>
+              <li><span class="grip" aria-hidden="true">⋮⋮</span>Blog <input class="switch" type="checkbox" checked aria-label="Blog visible"></li>
+              <li data-show="planlock" style="opacity:.6"><span class="grip" aria-hidden="true">⋮⋮</span>Informe de mercado <span class="badge">Requiere plan Pro</span><input class="switch" type="checkbox" disabled aria-label="Informe de mercado no disponible"></li>
+            </ul></div>
+          <div class="card" style="margin-top:12px"><strong>Idiomas, email y legales</strong><p class="hint">Español (principal) · Portugués · remitente consultas@inmobiliariamohr.com.ar ✔ · Términos v3 · Privacidad v3</p></div>
+        </div>
+        <div class="card"><strong>Vista previa (draft mode)</strong><div class="ph" style="height:420px;margin-top:8px">iframe del sitio del tenant con el borrador</div></div>
+      </div>
+    </div></div>
+  </div>
+</section>
+
+<!-- ============ B3 REVISIÓN Y ERRORES ============ -->
+<section class="screen" id="b3" aria-labelledby="t-b3">
+  <div class="meta"><h2 id="t-b3">B3 · Revisión de ubicaciones y errores</h2><span class="tag">D9 / L13</span><span class="tag">D17 errores nativos</span><span class="tag">D15 outbox</span></div>
+  <div class="frame"><div class="bar"><i></i><i></i><i></i><span class="url">https://smartbusiness.ar/smartprop/admin/revision</span></div>
+    <div class="panel" data-aside="b3"><div class="content">
+      <h3>Ubicaciones pendientes</h3>
+      <div class="scroll"><table><thead><tr><th>Cargada</th><th>Localidad</th><th>Por</th><th>Parecidas</th><th></th></tr></thead><tbody><tr><td>Barrio Las Acacias</td><td>Crespo</td><td>Inmobiliaria Mohr</td><td>Las Acacias (92%)</td><td><button class="btn sm">Aprobar</button> <button class="btn sm">Corregir</button> <button class="btn sm pri">Fusionar con "Las Acacias"</button></td></tr></tbody></table></div>
+      <h3 style="margin-top:20px">Errores</h3>
+      <div class="scroll"><table><thead><tr><th>Error</th><th>App</th><th>Inmobiliaria</th><th>Veces</th><th>Última vez</th><th></th></tr></thead><tbody><tr><td>TypeError: Cannot read properties of undefined (listing.media)</td><td>site</td><td>Piloto 2</td><td>37</td><td>hace 5 min</td><td><button class="btn sm">Ver stack</button> <button class="btn sm">Resuelto</button></td></tr></tbody></table></div>
+      <h3 style="margin-top:20px">Envíos fallidos (outbox)</h3>
+      <div class="scroll"><table><thead><tr><th>Tipo</th><th>Inmobiliaria</th><th>Intentos</th><th>Último error</th><th></th></tr></thead><tbody><tr><td>revalidate</td><td>Piloto 2</td><td>6</td><td>timeout</td><td><button class="btn sm">Reintentar</button></td></tr></tbody></table></div>
+    </div></div>
+  </div>
+</section>
+
+</main>
+</div>
+<script>
+(function(){
+  // Insertar menús laterales del panel/backoffice
+  document.querySelectorAll('[data-side]').forEach(function(p){
+    var n=document.getElementById('panelSide').content.cloneNode(true);
+    var k=p.getAttribute('data-side'); var a=n.querySelector('[data-k="'+k+'"]'); if(a){a.classList.add('on');a.setAttribute('aria-current','page')}
+    p.insertBefore(n,p.firstChild);
+  });
+  document.querySelectorAll('[data-aside]').forEach(function(p){
+    var n=document.getElementById('adminSide').content.cloneNode(true);
+    var k=p.getAttribute('data-aside'); var a=n.querySelector('[data-k="'+k+'"]'); if(a){a.classList.add('on');a.setAttribute('aria-current','page')}
+    p.insertBefore(n,p.firstChild);
+  });
+  // Estados por pantalla
+  window.setState=function(id,state){
+    var s=document.getElementById(id); if(!s) return;
+    s.querySelectorAll('.states button').forEach(function(b){b.setAttribute('aria-pressed',b.dataset.state===state?'true':'false')});
+    s.querySelectorAll('[data-show]').forEach(function(el){el.hidden=el.getAttribute('data-show').split(' ').indexOf(state)<0});
+    s.querySelectorAll('[data-inv]').forEach(function(el){el.classList.toggle('invalid',state==='invalid')});
+    s.querySelectorAll('[data-lock]').forEach(function(el){el.classList.toggle('locked',state==='base')});
+  };
+  document.querySelectorAll('.states').forEach(function(g){
+    g.addEventListener('click',function(e){var b=e.target.closest('button');if(b)setState(g.dataset.target,b.dataset.state)});
+    var first=g.querySelector('[aria-pressed="true"]'); setState(g.dataset.target, first.dataset.state);
+  });
+  // Ruteo por hash
+  function route(){
+    var id=(location.hash||'#s1').slice(1); if(!document.getElementById(id)||!document.getElementById(id).classList.contains('screen')) id='s1';
+    document.querySelectorAll('.screen').forEach(function(s){s.classList.toggle('on',s.id===id)});
+    document.querySelectorAll('.nav a').forEach(function(a){a.toggleAttribute('aria-current',a.getAttribute('href')==='#'+id); if(a.getAttribute('href')==='#'+id)a.setAttribute('aria-current','page')});
+    document.title='SmartProp · '+(document.querySelector('#'+id+' h2')||{}).textContent;
+    window.scrollTo(0,0);
+  }
+  window.go=function(id){location.hash=id};
+  window.addEventListener('hashchange',route); route();
+  // Tema
+  document.getElementById('themeBtn').addEventListener('click',function(){
+    var r=document.documentElement, cur=r.getAttribute('data-theme');
+    var dark=cur?cur==='dark':matchMedia('(prefers-color-scheme: dark)').matches;
+    r.setAttribute('data-theme',dark?'light':'dark');
+  });
+})();
+</script>
+</body>
+</html>

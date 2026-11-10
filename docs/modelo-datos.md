@@ -1,0 +1,610 @@
+# SmartProp — Modelo de datos (v0.1)
+
+> Día 5 de la guía: entidades, relaciones, diccionario, movimiento de datos y decisión de persistencia.
+> Alcance: **MVP-A**. La etapa de gestión agrega su propio modelo (ver [`gestion-inmobiliaria.md`](gestion-inmobiliaria.md)).
+> Base: el modelo del v2 (`smartprop/api/src/db/models`), revisado contra las decisiones de [`decisiones.md`](decisiones.md).
+
+---
+
+## Índice de diagramas
+
+| Código | Diagrama | Imagen |
+|---|---|---|
+| E01 | Tenencia, planes y usuarios | [`E01-tenencia-planes-usuarios.png`](img/v0.1/E01-tenencia-planes-usuarios.png) |
+| E02 | Inventario: inmuebles, publicaciones y catálogos | [`E02-inventario-inmuebles-publicaciones.png`](img/v0.1/E02-inventario-inmuebles-publicaciones.png) |
+| E03 | Contenido: blog | [`E03-contenido-blog.png`](img/v0.1/E03-contenido-blog.png) |
+| E04 | CRM: contactos, leads y visitas | [`E04-crm-contactos-leads.png`](img/v0.1/E04-crm-contactos-leads.png) |
+| E05 | Métricas, búsquedas y dataset de mercado | [`E05-metricas-busquedas-mercado.png`](img/v0.1/E05-metricas-busquedas-mercado.png) |
+| E06 | Infraestructura transversal | [`E06-infraestructura-transversal.png`](img/v0.1/E06-infraestructura-transversal.png) |
+| F00 | Mapa general de movimiento de datos | [`F00-mapa-movimiento-datos.png`](img/v0.1/F00-mapa-movimiento-datos.png) |
+
+---
+
+## 1. Decisión de persistencia
+
+### 1.1 Qué consultas y garantías se necesitan
+
+| Necesidad | Origen | Exige |
+|---|---|---|
+| Un lead no se pierde ni se duplica; el aviso por email se envía sí o sí | D6, D15 (outbox) | **Transacciones ACID** que abarquen varias tablas |
+| Ningún tenant ve datos de otro | D2 | Restricciones e índices por `tenantId`; opcionalmente Row-Level Security |
+| Relaciones fuertes: inmueble → publicaciones → leads → actividades; ubicaciones jerárquicas | D6, D9, D12 | **Claves foráneas** e integridad referencial |
+| Configuración flexible del sitio, snapshots de planes | D1, D5 | Documentos dentro de una fila (**JSONB**) |
+| Búsqueda de ubicaciones tolerante a acentos y errores | D9 | `unaccent` + `pg_trgm` |
+| Métricas: insertar mucho, agregar por día, borrar a los 30 días | D3 | Inserciones rápidas, `GROUP BY`, **particiones** para borrar barato |
+| Ledger inmutable (etapa de gestión) | gestión | Transacciones + restricciones + permisos por tabla |
+
+### 1.2 Alternativas evaluadas
+
+| Opción | ¿Sirve? | Motivo |
+|---|---|---|
+| **PostgreSQL** | ✅ **Elegida** | Cubre todo lo anterior en un solo motor: ACID, FK, JSONB, extensiones de búsqueda, particiones. Ya es la base del v2 y de Railway. Un solo motor = una sola cosa que operar, respaldar y monitorear (importante para una persona sola) |
+| NoSQL documental (MongoDB) | ❌ | Los datos son muy relacionales (leads ↔ publicaciones ↔ inmuebles ↔ ubicaciones). Perderíamos integridad referencial y transacciones simples. JSONB ya cubre la parte documental |
+| Base de series temporales (TimescaleDB, ClickHouse) | ❌ por ahora | El volumen estimado (~750.000 eventos/mes con 50 tenants, D3) entra holgado en Postgres con particiones. Se reevalúa si se superan ~decenas de millones de filas/mes |
+| Base vectorial | ❌ por ahora | Sin IA en el MVP (D5). Si la IA del plan Full necesita embeddings, **`pgvector`** dentro del mismo Postgres antes que otro motor |
+| Base de grafos | ❌ | No hay consultas de recorrido de relaciones profundas |
+| Archivos | Complemento | Imágenes en **Cloudinary** (públicas). Documentos privados de la etapa de gestión en almacenamiento privado con URLs firmadas |
+
+### 1.3 Convenciones
+
+- Claves primarias **UUID**. Fechas `TIMESTAMPTZ` en UTC; el panel y los resúmenes diarios usan la **zona horaria de cada tenant** (`Tenant.timezone`).
+- Montos como **enteros** en la unidad mínima (centavos) + moneda.
+- Toda tabla de un tenant tiene `tenantId NOT NULL` + índice compuesto que empieza por `tenantId` + **política de Row-Level Security** (ver `seguridad-validacion.md` §2.1). El `tenantId` **siempre** sale de la sesión o del `TENANT_ID` del sitio, nunca del cuerpo del request.
+- Enums de dominio (tipos de evento, canales, estados) definidos **una sola vez** en `packages/shared` y guardados como `TEXT` + restricción `CHECK` (agregar un valor = migración chica, sin tablas de catálogo que sumen joins).
+- Soft delete (`deletedAt`) solo donde la regla lo pide (D11); el resto se borra o se anonimiza.
+- Nombres de tablas y columnas en inglés (skill de backend).
+
+---
+
+## 2. Cambios respecto del modelo v2
+
+| v2 | v0.1 | Motivo |
+|---|---|---|
+| `Property` con precio, operación, estado, slug, título, destacada, métricas | **`Property`** (el inmueble) + **`Listing`** (la publicación) | D12 |
+| `Property.status` = draft/active/rented/sold/archived | `Listing.status` = draft/published/paused/closed + `closedReason` sold/rented | D12, L02 |
+| `Characteristic`, `Comodity`, `Room`, `PropertyType` **por tenant** | **Catálogos globales** con propuestas de los tenants en revisión (mismo mecanismo que D9) | Filtros coherentes entre sitios y dataset de mercado comparable (D13): "Casa" tiene que significar lo mismo en todas las inmobiliarias |
+| `Property.multimedia` (JSONB) | Tabla **`PropertyMedia`** | Orden, foto de portada y texto alternativo **por idioma** (SEO, accesibilidad, D1.4) |
+| `Metric_Type`, `Metric_Source` (tablas) | Enums en `packages/shared` (`eventType`, `channel`, `platform`) | Taxonomía definida en código (D3); evita joins en la tabla más grande |
+| `Campaign` (tabla) | `campaign` como texto (de `utm_campaign`) | No hay gestión de campañas en el MVP; se vuelve tabla si llega la integración con Ads |
+| `Search` + `Search_Summary` por filtro individual | `SearchEvent` (crudo, 30 días) + `SearchSummary` por **combinación en rangos** | D3: demanda insatisfecha por combinación |
+| `User.role` = admin/user/viewer | `owner / admin / agent` + `superadmin` sin tenant | D10 |
+| `Post.status` = active/drafted/archived | `draft / published / archived` + `PostTranslation` + campos SEO | D1.4, D5 |
+| `Payment.method` = mercado-pago/stripe | `provider` = `mercadopago` (extensible) | D7 |
+| `Modification` (antes/después de property/post) | **`AuditLog`** genérico + `ListingStatusHistory` | Auditoría de cualquier entidad (D2, D15) y días en el mercado (D3) |
+| `Tenant` mínimo | `Tenant` (identidad, estado, dominio) + **`TenantSite`** (configuración) + **`TenantFeature`** | D1, D1.1, D11 |
+| `Province/City/Neighborhood` creadas libremente | Seed desde Georef + `reviewStatus` + `aliasOfId` | D9 |
+| — | **Nuevas:** `Contact`, `Lead`, `LeadActivity`, `Visit`, `Consent`, `OutboxJob`, `MetricRejection`, `Deployment`, `OnboardingRun`, `RefreshToken`, `market.*` | D3, D4, D6, D13, D15 |
+
+---
+
+## 3. Diagramas entidad-relación
+
+Divididos por dominio para que se lean. Los atributos muestran solo lo esencial; el detalle está en el diccionario (§4).
+
+### E01 · Tenencia, planes y usuarios
+
+```mermaid
+---
+title: E01 · Tenencia, planes y usuarios
+---
+erDiagram
+    PLAN ||--o{ SUBSCRIPTION : "se contrata en"
+    TENANT ||--o{ SUBSCRIPTION : tiene
+    SUBSCRIPTION ||--o{ PAYMENT : registra
+    TENANT ||--|| TENANT_SITE : "configura su sitio"
+    TENANT_SITE ||--o{ TENANT_SITE_VERSION : versiona
+    TENANT ||--o{ TENANT_FEATURE : "add-ons y a medida"
+    TENANT ||--o{ USER : "emplea"
+    USER ||--o{ REFRESH_TOKEN : "sesiones"
+    TENANT ||--o{ DEPLOYMENT : "despliegues"
+    TENANT ||--o{ ONBOARDING_RUN : "alta"
+    USER ||--o{ AUDIT_LOG : "acciones"
+
+    TENANT {
+        uuid id PK
+        text slug UK
+        text timezone "IANA, ej. America/Argentina/Cordoba"
+        text status "provisioning|active|past_due|blocked|site_suspended|canceled|purged"
+        text domain
+        text siteUrl
+        text revalidateSecretEnc "cifrado"
+        text vercelProjectId
+        text wave
+    }
+    TENANT_SITE {
+        uuid tenantId PK
+        jsonb draftConfig
+        jsonb publishedConfig
+        int publishedVersion
+    }
+    PLAN {
+        uuid id PK
+        text slug UK "base|premium|pro|full"
+        jsonb features
+        int priceAmount
+        bool isSellable
+    }
+    SUBSCRIPTION {
+        uuid id PK
+        uuid tenantId FK
+        uuid planId FK
+        text status "active|past_due|canceled"
+        jsonb featuresSnapshot
+        int priceSnapshot
+        date currentPeriodEnd
+        text providerSubscriptionId
+    }
+    USER {
+        uuid id PK
+        uuid tenantId FK "null si superadmin"
+        text role "superadmin|owner|admin|agent"
+        text email UK
+        text passwordHash
+        text totpSecretEnc "solo superadmin"
+        bool isActive
+    }
+```
+
+### E02 · Inventario: inmuebles, publicaciones y catálogos
+
+```mermaid
+---
+title: E02 · Inventario - inmuebles, publicaciones y catálogos
+---
+erDiagram
+    TENANT ||--o{ PROPERTY : "tiene en cartera"
+    PROPERTY_TYPE ||--o{ PROPERTY : clasifica
+    LOCALITY ||--o{ PROPERTY : ubica
+    NEIGHBORHOOD |o--o{ PROPERTY : ubica
+    PROPERTY ||--o{ PROPERTY_MEDIA : "fotos y videos"
+    PROPERTY ||--o{ PROPERTY_ROOM : ambientes
+    ROOM_TYPE ||--o{ PROPERTY_ROOM : tipifica
+    PROPERTY ||--o{ PROPERTY_AMENITY : "tiene"
+    AMENITY ||--o{ PROPERTY_AMENITY : "es"
+    PROPERTY ||--o{ LISTING : "se publica como"
+    LISTING ||--o{ LISTING_TRANSLATION : "por idioma"
+    LISTING ||--o{ LISTING_STATUS_HISTORY : "historial"
+    USER |o--o{ LISTING : "agente responsable"
+    COUNTRY ||--o{ PROVINCE : contiene
+    PROVINCE ||--o{ DEPARTMENT : contiene
+    DEPARTMENT ||--o{ LOCALITY : contiene
+    LOCALITY ||--o{ NEIGHBORHOOD : contiene
+
+    PROPERTY {
+        uuid id PK
+        uuid tenantId FK
+        uuid propertyTypeId FK
+        uuid localityId FK
+        uuid neighborhoodId FK
+        text address
+        point geo
+        bool showExactLocation
+        int coveredM2
+        int totalM2
+        int rooms
+        int bedrooms
+        int bathrooms
+        text condition
+        int ageYears
+    }
+    LISTING {
+        uuid id PK
+        uuid tenantId FK
+        uuid propertyId FK
+        text operation "sale|rent|temporary"
+        text status "draft|published|paused|closed"
+        text closedReason "sold|rented"
+        int priceAmount
+        text priceCurrency "ARS|USD|EUR|BRL"
+        bool priceVisible
+        int expensesAmountArs
+        bool isFeatured
+        uuid agentId FK
+        timestamptz publishedAt
+    }
+    LISTING_TRANSLATION {
+        uuid listingId FK
+        text locale
+        text slug
+        text title
+        text description
+        text status "draft|approved"
+    }
+    PROPERTY_MEDIA {
+        uuid id PK
+        uuid propertyId FK
+        text type "image|video|floorplan|tour"
+        text cloudinaryId
+        int position
+        jsonb altByLocale
+    }
+    NEIGHBORHOOD {
+        uuid id PK
+        uuid localityId FK
+        text name
+        text reviewStatus "approved|pending_review"
+        uuid aliasOfId FK
+        uuid createdByTenantId
+    }
+```
+
+### E03 · Contenido: blog
+
+```mermaid
+---
+title: E03 · Contenido - blog
+---
+erDiagram
+    TENANT ||--o{ POST : publica
+    USER ||--o{ POST : escribe
+    POST ||--o{ POST_TRANSLATION : "por idioma"
+    POST ||--o{ POST_LISTING : "menciona"
+    LISTING ||--o{ POST_LISTING : "es mencionada"
+
+    POST {
+        uuid id PK
+        uuid tenantId FK
+        uuid authorId FK
+        text status "draft|published|archived"
+        text coverCloudinaryId
+        timestamptz publishedAt
+    }
+    POST_TRANSLATION {
+        uuid postId FK
+        text locale
+        text slug
+        text title
+        text excerpt
+        text contentJson "documento del editor"
+        text metaTitle
+        text metaDescription
+    }
+```
+
+### E04 · CRM: contactos, leads y visitas
+
+```mermaid
+---
+title: E04 · CRM - contactos, leads y visitas
+---
+erDiagram
+    TENANT ||--o{ CONTACT : "conoce a"
+    CONTACT ||--o{ LEAD : "abre"
+    LISTING |o--o{ LEAD : "origina"
+    USER |o--o{ LEAD : "asignado a"
+    LEAD ||--o{ LEAD_ACTIVITY : "línea de tiempo"
+    LEAD ||--o{ VISIT : agenda
+    CONTACT ||--o{ CONSENT : otorga
+    USER |o--o{ LEAD_ACTIVITY : "registra"
+
+    CONTACT {
+        uuid id PK
+        uuid tenantId FK
+        text name "PII"
+        text emailNorm "PII"
+        text phoneE164 "PII"
+        timestamptz anonymizedAt
+    }
+    LEAD {
+        uuid id PK
+        uuid tenantId FK
+        uuid contactId FK
+        uuid listingId FK
+        uuid assignedUserId FK
+        text status "new|contacted|visit_scheduled|visited|negotiating|won|lost"
+        text lostReason
+        text source "form|manual_whatsapp|manual_phone|manual_office"
+        text channel
+        text platform
+        text campaign
+        text landingPageType
+        text locale
+        text visitorDayHash
+        timestamptz seenAt
+        timestamptz firstResponseAt
+    }
+    LEAD_ACTIVITY {
+        uuid id PK
+        uuid leadId FK
+        text type "inquiry|note|call|status_change|visit|email"
+        text body "PII posible"
+        jsonb data
+        uuid userId FK
+        timestamptz createdAt
+    }
+    CONSENT {
+        uuid id PK
+        uuid contactId FK
+        text textVersion
+        timestamptz acceptedAt
+    }
+```
+
+### E05 · Métricas, búsquedas y dataset de mercado
+
+```mermaid
+---
+title: E05 · Métricas, búsquedas y dataset de mercado
+---
+erDiagram
+    TENANT ||--o{ METRIC_EVENT : "genera (crudo, 30 días)"
+    TENANT ||--o{ METRIC_SUMMARY : "resume (permanente)"
+    TENANT ||--o{ METRIC_REJECTION : "descarta"
+    TENANT ||--o{ SEARCH_EVENT : "registra (crudo, 30 días)"
+    TENANT ||--o{ SEARCH_SUMMARY : "resume"
+    METRIC_SUMMARY }o--|| MARKET_CELL : "alimenta (anónimo)"
+    SEARCH_SUMMARY }o--|| MARKET_CELL : "alimenta (anónimo)"
+
+    METRIC_EVENT {
+        uuid id PK
+        uuid tenantId
+        date day "partición: fecha UTC de occurredAt"
+        text eventType
+        text pageType
+        text section
+        uuid listingId
+        uuid postId
+        text channel
+        text platform
+        text campaign
+        text device
+        text locale
+        text country
+        text region
+        text visitorDayHash
+        timestamptz occurredAt
+    }
+    METRIC_SUMMARY {
+        uuid tenantId
+        date day
+        text eventType
+        text pageType
+        text section
+        uuid entityId
+        text channel
+        text platform
+        text campaign
+        text device
+        text locale
+        text country
+        text region
+        int count
+        int uniqueVisitors
+        int entries
+    }
+    SEARCH_SUMMARY {
+        uuid tenantId
+        date day
+        text operation
+        uuid propertyTypeId
+        uuid localityId
+        uuid neighborhoodId
+        text bedroomsBucket
+        text priceBucket
+        text currency
+        int searches
+        int zeroResults
+    }
+    MARKET_CELL {
+        date month
+        uuid localityId
+        uuid neighborhoodId
+        uuid propertyTypeId
+        text operation
+        text bedroomsBucket
+        int tenantsCount "debe ser >= 3"
+        int listingsCount "debe ser >= 10"
+        int medianPricePerM2
+        int medianDaysOnMarket
+        int searches
+        int zeroResults
+    }
+```
+
+### E06 · Infraestructura transversal
+
+```mermaid
+---
+title: E06 · Infraestructura transversal
+---
+erDiagram
+    TENANT |o--o{ OUTBOX_JOB : "efectos pendientes"
+    TENANT |o--o{ NOTIFICATION : "avisos en el panel"
+    USER |o--o{ NOTIFICATION : "destinatario"
+
+    OUTBOX_JOB {
+        uuid id PK
+        uuid tenantId
+        text type "email|revalidate|admin_alert"
+        jsonb payload
+        text idempotencyKey UK
+        text status "pending|done|failed"
+        int attempts
+        timestamptz nextRunAt
+    }
+    AUDIT_LOG {
+        uuid id PK
+        uuid tenantId
+        uuid userId
+        text entity
+        uuid entityId
+        text action
+        jsonb before
+        jsonb after
+        timestamptz createdAt
+    }
+    NOTIFICATION {
+        uuid id PK
+        uuid tenantId
+        uuid userId
+        text type
+        jsonb data
+        timestamptz readAt
+    }
+```
+
+---
+
+## 4. Diccionario de datos
+
+Columnas: **Sensib.** = 🔴 dato personal (PII) · 🟠 secreto/credencial · 🟡 dato comercial del tenant · ⚪ público o técnico. **Retención** según D6, D11, D3.
+
+### 4.1 Tenencia y usuarios
+
+| Entidad.campo | Tipo | Validación / regla | Sensib. | Retención |
+|---|---|---|---|---|
+| `Tenant.slug` | text | `^[a-z0-9-]{3,40}$`, único | ⚪ | Permanente |
+| `Tenant.timezone` | text | zona IANA válida, obligatoria, definida en el onboarding. Corta los días de métricas, programa el cron y formatea fechas del panel | ⚪ | Mientras exista el tenant |
+| `Tenant.status` | text | ciclo de L11; lo cambia solo el job de suscripciones o el superadmin | ⚪ | — |
+| `Tenant.legalName`, `cuit`, `brokerLicense` | text | CUIT con dígito verificador; matrícula obligatoria para publicar | 🟡 | Mientras exista el tenant |
+| `Tenant.revalidateSecretEnc` | text | cifrado con clave de la API (AES-GCM); nunca se devuelve en respuestas | 🟠 | Rotable |
+| `TenantSite.draftConfig/publishedConfig` | jsonb | `TenantSiteSchema` (Zod, `packages/shared`); secciones solo si el plan las habilita | 🟡 | Versiones: permanentes |
+| `User.email` | text | email válido, único global, normalizado a minúsculas | 🔴 | Hasta baja + 180 días (D11) |
+| `User.passwordHash` | text | bcrypt costo ≥ 12; contraseña ≥ 10 caracteres | 🟠 | — |
+| `User.totpSecretEnc` | text | cifrado; obligatorio si `role = superadmin` | 🟠 | — |
+| `RefreshToken.tokenHash` | text | se guarda solo el hash; rotación en cada uso; revocable | 🟠 | Vence a los 30 días |
+| `Subscription.featuresSnapshot` | jsonb | copia de `Plan.features` al contratar | ⚪ | Permanente |
+| `Payment.providerPaymentId` | text | único (idempotencia de webhooks de Mercado Pago) | 🟡 | Permanente (registro contable) |
+
+### 4.2 Inventario
+
+| Entidad.campo | Tipo | Validación / regla | Sensib. | Retención |
+|---|---|---|---|---|
+| `Property.address` | text | obligatorio; normalizado con Georef cuando es posible | 🟡 (🔴 si identifica al propietario) | Mientras exista |
+| `Property.geo` | point | lat/lng dentro de Argentina | 🟡 | — |
+| `Property.showExactLocation` | bool | si es `false`, el sitio muestra un círculo de ~300 m y oculta la dirección | ⚪ | — |
+| `Property.coveredM2` ≤ `totalM2` | int | > 0 | ⚪ | — |
+| `Listing.priceAmount` | int | > 0 en unidad mínima; obligatorio aunque `priceVisible = false` (lo usan métricas y mercado) | 🟡 | — |
+| `Listing.status` | text | transiciones de L02; `closed` no vuelve a abrirse (D15) | ⚪ | — |
+| `ListingTranslation.slug` | text | único por tenant + idioma; se genera del título | ⚪ | — |
+| `ListingStatusHistory` | — | una fila por transición (de, a, usuario, fecha) | ⚪ | Permanente (días en el mercado) |
+| `PropertyMedia.altByLocale` | jsonb | texto alternativo por idioma; obligatorio en la portada | ⚪ | — |
+| `Neighborhood.reviewStatus` | text | `pending_review` al crearla un tenant; `approved` por superadmin | ⚪ | — |
+
+### 4.3 CRM
+
+| Entidad.campo | Tipo | Validación / regla | Sensib. | Retención |
+|---|---|---|---|---|
+| `Contact.name/emailNorm/phoneE164` | text | al menos email o teléfono; email en minúsculas; teléfono E.164 (`libphonenumber`) | 🔴 | Anonimizado a los 24 meses sin actividad (D6) o a pedido; borrado/anonimizado a los 180 días de la baja del tenant (D11) |
+| Unicidad de contacto | — | índice único `(tenantId, emailNorm)` y `(tenantId, phoneE164)` parciales | — | — |
+| `Lead.status` | text | transiciones de L04; `lost` exige `lostReason` | ⚪ | Con el contacto |
+| `Lead.firstResponseAt` | timestamptz | se fija en la primera salida de `new` | ⚪ | — |
+| `Lead.visitorDayHash` | text | hash diario (D3); no permite identificar a la persona | ⚪ | Con el lead |
+| `LeadActivity.body` | text | ≤ 5.000 caracteres; puede contener PII escrita por el visitante | 🔴 | Con el contacto |
+| `Consent.textVersion` | text | versión del texto de consentimiento aceptado | 🔴 | Con el contacto |
+
+### 4.4 Métricas
+
+| Entidad.campo | Tipo | Validación / regla | Sensib. | Retención |
+|---|---|---|---|---|
+| `MetricEvent.*` | — | `MetricEventSchema` (Zod); enums de D3; **sin IP** | ⚪ | **30 días** (partición diaria; se borra la partición) |
+| `MetricEvent.visitorDayHash` | text | `sha256(ip + ua + tenantId + salDiaria)`; la sal se descarta a las 24 h | ⚪ | 30 días |
+| `MetricSummary` | — | clave única = todas las dimensiones + día; `UPSERT` idempotente | 🟡 | Permanente |
+| `SearchEvent` | — | filtros normalizados + cantidad de resultados | ⚪ | 30 días |
+| `SearchSummary` | — | combinación en rangos (precio, dormitorios) | 🟡 | Permanente |
+| `market.MarketCell` | — | solo celdas con `tenantsCount ≥ 3` y `listingsCount ≥ 10`; sin `tenantId` | ⚪ | Permanente (licencia D13) |
+
+### 4.5 Infraestructura
+
+| Entidad.campo | Tipo | Validación / regla | Sensib. | Retención |
+|---|---|---|---|---|
+| `OutboxJob.idempotencyKey` | text | único (ej. `lead:<id>:notify-tenant`) | ⚪ | Jobs `done`: 30 días |
+| `OutboxJob.payload` | jsonb | **sin PII completa**: guarda IDs y el worker lee los datos al ejecutar | ⚪ | 30 días |
+| `AuditLog.before/after` | jsonb | se excluyen campos 🟠 | 🟡 | 2 años |
+| `Deployment` | — | versión (commit), tanda, estado, tiempos | ⚪ | Permanente |
+| `OnboardingRun.steps` | jsonb | progreso por paso del script (idempotencia, D15) | ⚪ | Permanente |
+
+---
+
+## 5. Movimiento de los datos
+
+### F00 · Mapa general
+
+```mermaid
+---
+title: F00 · Mapa general de movimiento de datos
+---
+flowchart LR
+    subgraph Fuentes
+        VIS[Visitante del sitio]
+        AG[Usuarios de la inmobiliaria]
+        SA[Superadmin]
+        MP[Mercado Pago]
+        GEO[API Georef]
+    end
+    subgraph Sitio["Sitio del tenant x N"]
+        FORM[Formulario de consulta]
+        BEACON[Beacon de métricas]
+        PAGES[Páginas ISR]
+    end
+    subgraph SmartProp["App SmartProp"]
+        PANEL[Panel]
+        ADMIN[Backoffice]
+    end
+    subgraph API["API"]
+        VAL[Validación Zod + auth + tenant]
+        SRV[Servicios]
+        WRK[Worker outbox]
+        CRON[Cron nocturno]
+    end
+    subgraph Datos
+        PG[(PostgreSQL)]
+        CLD[(Cloudinary)]
+    end
+    EMAIL[Proveedor de email]
+
+    VIS --> FORM --> VAL
+    VIS --> BEACON --> VAL
+    AG --> PANEL --> VAL
+    SA --> ADMIN --> VAL
+    MP -- webhook --> VAL
+    GEO -- seed --> SRV
+    VAL --> SRV --> PG
+    PANEL -- fotos --> CLD
+    PG --> WRK --> EMAIL
+    WRK -- revalidar --> PAGES
+    PG --> CRON --> PG
+    PG --> PAGES --> VIS
+    CLD --> PAGES
+    PG --> PANEL
+```
+
+### 5.1 Ficha de cada flujo (formato de la guía, sección 03)
+
+| Flujo | Origen y dueño | Entrada y validación | Transformaciones | Destino y consumo | Protección y ciclo de vida | Fallos y reintentos |
+|---|---|---|---|---|---|---|
+| **F01 · Consulta (lead)** — L03 | Visitante; dueño del dato: la inmobiliaria (SmartProp lo trata por cuenta de ella) | `LeadSchema` en sitio y API; honeypot, rate limit, Turnstile; consentimiento obligatorio | Normalización de email/teléfono; deduplicación de contacto; asignación al agente; atribución del día | `Contact`, `Lead`, `LeadActivity`, `Consent` → panel, emails | Solo usuarios del tenant; PII anonimizada a los 24 meses o al purgar el tenant; sin PII en el outbox | Transacción única con el outbox; email con reintentos; si la API no responde, el sitio muestra WhatsApp/teléfono |
+| **F02 · Eventos de métricas** — L05, L06 | Navegador del visitante; dueño: la inmobiliaria (agregados con licencia D13) | `MetricEventSchema`; 6 capas anti-bots; firma sitio→API | Hash diario de visitante; clasificación de canal/plataforma; geolocalización país/región | `MetricEvent` → `MetricSummary`, contadores de `Listing`, `market.*` | Sin IP ni cookies; crudo 30 días (drop de partición); resúmenes permanentes | Mejor esfuerzo, sin reintentos; el cron es idempotente y no borra crudo sin resumen |
+| **F03 · Inmuebles y publicaciones** — L08 | Usuarios del tenant | `PropertySchema`, `ListingSchema`; ubicación del catálogo; matrícula cargada para publicar | Slugs por idioma; historial de estados; `AuditLog` | `Property`, `Listing`, `PropertyMedia` → sitio (ISR), mapa, sitemap | Escritura solo de usuarios del tenant; borrado/archivado solo owner/admin | Revalidación por outbox con reintentos; la publicación queda guardada aunque el sitio tarde en reflejarla |
+| **F04 · Fotos** | Usuarios del tenant | Tipo (jpg/png/webp/mp4), tamaño máx., firma de subida de Cloudinary generada por la API (el navegador sube directo) | Cloudinary genera formatos y tamaños | `PropertyMedia` + Cloudinary → sitio | Carpeta por tenant; públicas por diseño (son de avisos) | Si falla la subida no se crea `PropertyMedia`; huérfanas en Cloudinary se limpian con un job |
+| **F05 · Configuración del sitio** — L07 | Superadmin | `TenantSiteSchema`; plan del tenant | Borrador → publicación → versión | `TenantSite` → sitio | Solo superadmin; versiones permanentes; auditoría | Revalidación por outbox; rollback = publicar versión anterior |
+| **F06 · Pagos** | Mercado Pago | Webhook con **verificación de firma**; se consulta el pago a la API de MP antes de creerle al webhook | Actualiza `Subscription`/`Payment`; recalcula `Tenant.status` | Backoffice, pantalla de pago, ciclo L11 | Sin datos de tarjeta en SmartProp (los tiene MP) | Idempotente por `providerPaymentId`; un job diario reconcilia contra MP por si se perdió un webhook |
+| **F07 · Ubicaciones** — L13 | Georef (seed) y tenants (propuestas) | Búsqueda `unaccent` + `pg_trgm`; ubicación padre obligatoria | Fusión con alias | Catálogo global → formularios, filtros, mercado | Escritura de tenants solo como `pending_review` | Aviso al superadmin por outbox |
+| **F08 · Dataset de mercado** — L06 | Derivado de F02, F03 | Umbrales ≥3 tenants y ≥10 publicaciones por celda | Agregación mensual, medianas | `market.*` → informes y consultoría (D13) | Sin `tenantId` ni PII; licencia en TyC | Se recalcula completo cada noche (idempotente) |
+| **F09 · Autenticación** — L12 | Usuarios | `LoginSchema`; rate limit; 2FA superadmin | Hash bcrypt; tokens firmados | Cookie httpOnly; `RefreshToken` (hash) | Tokens en cookie `httpOnly`, `Secure`, `SameSite=Lax`; nunca en `localStorage` | Bloqueo temporal tras intentos fallidos; error genérico |
+
+---
+
+## 6. Índices y rendimiento (primeros)
+
+| Tabla | Índice | Para qué |
+|---|---|---|
+| `Listing` | `(tenantId, status, operation)` | Listado del sitio |
+| `Listing` | `(tenantId, status) INCLUDE (priceAmount, priceCurrency)` + GiST en `Property.geo` | Filtros y mapa |
+| `ListingTranslation` | único `(tenantId, locale, slug)` | Resolver URL → publicación |
+| `Lead` | `(tenantId, status, createdAt DESC)` | Bandeja de leads |
+| `Contact` | únicos parciales `(tenantId, emailNorm)`, `(tenantId, phoneE164)` | Deduplicación |
+| `MetricEvent` | particionada por `day`; índice `(tenantId, eventType)` por partición | Ingesta y "hoy en vivo" |
+| `MetricSummary` | único compuesto por todas las dimensiones | `UPSERT` del cron |
+| `Neighborhood`, `Locality` | GIN `pg_trgm` sobre `unaccent(name)` | Sugerencias |
+| `OutboxJob` | `(status, nextRunAt)` | Worker |
+
+---
+
+## 7. Supuestos y a validar al implementar
+
+- **Row-Level Security** en todas las tablas de tenant: decidida en el Día 8 (D18). Requiere fijar `app.tenant_id` por transacción desde Sequelize.
+- Particionado diario de `MetricEvent`: nativo de Postgres + job que crea particiones futuras y elimina las vencidas (o `pg_partman` si Railway lo permite).
+- Volumen: estimación de D3 a validar con los pilotos.
+- Editor del blog: el formato de `contentJson` depende del editor que se elija (Día 6/7).
+- Catálogos globales de tipos de inmueble, ambientes y amenities: lista inicial a definir con el seed del v2 como base.

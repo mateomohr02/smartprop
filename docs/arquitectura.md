@@ -1,0 +1,340 @@
+# SmartProp — Arquitectura e integraciones (v0.1)
+
+> Día 6 de la guía: componentes, responsabilidades, contratos, integraciones, límites de confianza y tecnologías candidatas.
+> Las decisiones tecnológicas nuevas de este documento se registran como **D17** en [`decisiones.md`](decisiones.md) (a confirmar).
+
+## Índice de diagramas
+
+| Código | Diagrama | Imagen |
+|---|---|---|
+| A01 | Contexto del sistema | [`A01-contexto-sistema.png`](img/v0.1/A01-contexto-sistema.png) |
+| A02 | Contenedores y despliegue | [`A02-contenedores-despliegue.png`](img/v0.1/A02-contenedores-despliegue.png) |
+| A03 | Componentes de la API | [`A03-componentes-api.png`](img/v0.1/A03-componentes-api.png) |
+| A04 | Límites de confianza | [`A04-limites-confianza.png`](img/v0.1/A04-limites-confianza.png) |
+
+---
+
+## A01 · Contexto del sistema
+
+Quién usa SmartProp y con qué sistemas externos se comunica.
+
+```mermaid
+---
+title: A01 · Contexto del sistema
+---
+flowchart TB
+    VIS(["Visitante<br/>busca propiedades"])
+    AGT(["Usuarios de la inmobiliaria<br/>dueño, admin, agente"])
+    SA(["Superadmin<br/>Smart Business"])
+    PROS(["Prospecto<br/>inmobiliaria interesada"])
+
+    SP["SmartProp<br/>sitios de inmobiliarias + panel + backoffice + API"]
+
+    MP["Mercado Pago<br/>suscripciones en ARS"]
+    CLD["Cloudinary<br/>imágenes y videos"]
+    VER["Vercel<br/>hosting, dominios, SSL"]
+    GEO["API Georef<br/>ubicaciones oficiales"]
+    MAIL["Proveedor de email<br/>transaccional"]
+    TS["Cloudflare Turnstile<br/>anti-bots"]
+    MAP["Proveedor de mapas<br/>teselas"]
+    GSC["Google Search Console<br/>verificación y sitemaps"]
+    BOTS["Buscadores y bots de IA<br/>Google, Bing, ChatGPT…"]
+
+    VIS -->|navega, consulta| SP
+    AGT -->|gestiona propiedades, leads, métricas| SP
+    SA -->|configura tenants y sitios| SP
+    PROS -->|pide demo, contrata| SP
+    BOTS -->|indexan según robots.txt| SP
+
+    SP -->|cobros y webhooks| MP
+    SP -->|sube y sirve medios| CLD
+    SP -->|crea proyectos, dominios, despliegues| VER
+    SP -->|seed y normalización| GEO
+    SP -->|avisos de leads, invitaciones| MAIL
+    SP -->|valida tokens del formulario| TS
+    SP -->|mapas del listado y detalle| MAP
+    SP -->|verificación y envío de sitemap| GSC
+```
+
+---
+
+## A02 · Contenedores y despliegue
+
+```mermaid
+---
+title: A02 · Contenedores y despliegue
+---
+flowchart LR
+    subgraph VERCEL["Vercel"]
+        SITE1["apps/site<br/>Sitio inmobiliaria A"]
+        SITE2["apps/site<br/>Sitio inmobiliaria B"]
+        SITEN["apps/site<br/>… x N"]
+        SPA["apps/smartprop<br/>marketing + panel + admin"]
+    end
+    subgraph RAILWAY["Railway (red privada)"]
+        API["apps/api<br/>Express + Sequelize<br/>servicio web x2 réplicas"]
+        WRK["apps/api<br/>worker + cron<br/>mismo código, otro proceso"]
+        PG[("PostgreSQL<br/>+ unaccent, pg_trgm,<br/>particiones")]
+    end
+    BK[("Backups cifrados<br/>almacenamiento externo")]
+    SHARED["packages/shared<br/>schemas Zod, enums, features"]
+
+    CF["Cloudflare<br/>proxy, WAF, DDoS"]
+    SITE1 -- HTTPS + firma del sitio --> CF
+    SITE2 --> CF
+    SITEN --> CF
+    SPA -- HTTPS + JWT --> CF
+    CF --> API
+    API --> PG
+    WRK --> PG
+    WRK -- revalidación --> SITE1
+    WRK -- revalidación --> SITE2
+    PG -. pg_dump nocturno .-> BK
+    SHARED -. compilado en .-> SITE1
+    SHARED -. compilado en .-> SPA
+    SHARED -. compilado en .-> API
+```
+
+| Contenedor | Responsabilidad | Escala |
+|---|---|---|
+| `apps/site` | Renderizar el sitio público con ISR; proxy de eventos (`/api/e`) y de leads; recibir revalidaciones | 1 proyecto de Vercel por tenant (D1) |
+| `apps/smartprop` | Sitio comercial, panel de inmobiliarias, backoffice; server actions con cookie httpOnly | 1 proyecto |
+| `apps/api` (web) | API REST: validación, autorización, reglas de negocio, webhooks | 1 servicio en Railway |
+| `apps/api` (worker) | Procesar el outbox (emails, revalidaciones, avisos), cron nocturno (resúmenes, retención, mercado, suscripciones, conciliación con Mercado Pago) | 1 servicio en Railway, mismo repo, otro comando de arranque |
+| PostgreSQL | Única base de datos | 1 instancia en Railway |
+
+**Por qué el worker es un proceso aparte:** si un envío de email masivo o el cron nocturno se demoran, no deben frenar las respuestas de la API. Al ser el mismo código, no se mantiene un segundo proyecto.
+
+---
+
+## A03 · Componentes de la API
+
+Estructura de la skill de backend: un módulo por dominio; controllers → services → modelos; nada de lógica en controllers.
+
+```mermaid
+---
+title: A03 · Componentes de la API
+---
+flowchart TB
+    subgraph MW["Middlewares (orden de L01)"]
+        direction LR
+        M1[validateSiteSignature] --> M2[validateTenant]
+        M3[authenticate] --> M4[restrictTo] --> M5[validateSubscription] --> M6[requireFeature] --> M7[validateBody]
+    end
+
+    subgraph MODS["modules/"]
+        AUTH[auth<br/>login, refresh, 2FA, invitaciones]
+        TEN[tenant<br/>estado, onboarding, deploy-targets]
+        SITE[tenant-site<br/>borrador, publicación, versiones]
+        PROP[property<br/>inmuebles, medios, ambientes]
+        LIST[listing<br/>publicaciones, estados, traducciones]
+        CAT[catalog<br/>ubicaciones, tipos, amenities, revisión]
+        POST[post<br/>blog]
+        CRM[crm<br/>contactos, leads, actividades, visitas]
+        MET[metrics<br/>ingesta, consultas del panel]
+        SRCH[search<br/>búsqueda pública, demanda]
+        BILL[billing<br/>planes, suscripciones, webhooks MP]
+        USR[user<br/>usuarios y roles]
+        MKT[market<br/>dataset agregado D13]
+    end
+
+    subgraph INFRA["shared infra"]
+        OUT[outbox<br/>encolar jobs]
+        AUD[audit<br/>AuditLog]
+        INT[integrations<br/>vercel, cloudinary, mercadopago,<br/>georef, email, turnstile]
+        UT[utils<br/>AppError, sendResponse, catchAsync, crypto]
+    end
+
+    MW --> MODS
+    MODS --> OUT
+    MODS --> AUD
+    MODS --> INT
+    MODS --> UT
+```
+
+---
+
+## A04 · Límites de confianza
+
+Dónde termina lo que se controla y qué se verifica al cruzar cada límite.
+
+```mermaid
+---
+title: A04 · Límites de confianza
+---
+flowchart LR
+    subgraph Z0["Zona 0 · Internet (no confiable)"]
+        BR["Navegador del visitante"]
+        BOT["Bots"]
+        WH["Webhooks entrantes"]
+    end
+    subgraph Z1["Zona 1 · Servidores de Next en Vercel"]
+        SS["Servidor del sitio<br/>agrega TENANT_ID y firma"]
+        SPS["Servidor de SmartProp<br/>lee cookie httpOnly"]
+    end
+    subgraph Z2["Zona 2 · API (Railway)"]
+        API["API<br/>autoriza todo de nuevo"]
+    end
+    subgraph Z3["Zona 3 · Datos (red privada)"]
+        DB[("PostgreSQL")]
+    end
+
+    BR -- "1 · datos sin confianza:<br/>Zod, Turnstile, rate limit" --> SS
+    BOT -- "robots, isbot, rate limit" --> SS
+    BR -- "cookie httpOnly, Secure, SameSite" --> SPS
+    SS -- "2 · HMAC por tenant + timestamp" --> API
+    SPS -- "2 · JWT en header desde el servidor" --> API
+    WH -- "3 · firma de MP + consulta a la API de MP" --> API
+    API -- "4 · usuario de DB con permisos mínimos,<br/>tenantId en toda consulta" --> DB
+```
+
+| Límite | Riesgo | Control |
+|---|---|---|
+| 1 · Navegador → servidor del sitio | Datos manipulados, bots, spam | Zod, honeypot, Turnstile, rate limit, `isbot`. El navegador **nunca** decide el `tenantId` |
+| 2 · Sitio → API | Que alguien se haga pasar por el sitio de una inmobiliaria y cargue leads o eventos falsos | **Firma HMAC por tenant** (`SITE_API_KEY`, distinta de `REVALIDATE_SECRET`) + timestamp para evitar repeticiones. La API valida que la firma corresponda al `TENANT_ID` enviado |
+| 2 · SmartProp → API | Robo de sesión | JWT de vida corta en cookie httpOnly; la API revalida rol, tenant, suscripción y feature en cada request |
+| 3 · Webhooks → API | Avisos de pago falsos o perdidos | Firma de Mercado Pago + consulta del pago a su API + idempotencia + conciliación diaria (D16) |
+| 4 · API → DB | Fuga entre tenants por un bug | `tenantId` obligatorio en servicios; usuario de DB sin permisos de `DROP`/`TRUNCATE`; tablas del ledger y de auditoría solo con `INSERT`/`SELECT`. RLS a evaluar (Día 8) |
+
+> **Nuevo respecto de D1:** cada tenant tiene **dos secretos** — `REVALIDATE_SECRET` (API → sitio) y `SITE_API_KEY` (sitio → API). Ambos los genera el script `onboard` y se guardan cifrados.
+
+---
+
+## Contratos de la API (v1)
+
+Prefijo `/api/v1`. Formato de respuesta único (skill de backend): `{ status, data, message? }` y errores `{ status: 'fail'|'error', message, errors? }`. Los schemas de entrada/salida viven en `packages/shared`.
+
+### Públicos — llamados por el servidor del sitio (firma HMAC)
+
+| Método y ruta | Uso | Notas |
+|---|---|---|
+| `GET /public/site` | Configuración publicada del sitio | Cache tag `tenant:<id>:site` |
+| `GET /public/listings?filtros&page&locale` | Listado con filtros | Cache tag `tenant:<id>:listings` |
+| `GET /public/listings/map?filtros` | Puntos del mapa (respeta `showExactLocation`) | |
+| `GET /public/listings/:locale/:slug` | Detalle; 404 si `paused`, 410 si `closed` | Tag `listing:<id>` |
+| `GET /public/locations` | Ubicaciones con publicaciones activas (D9) | |
+| `GET /public/posts`, `GET /public/posts/:locale/:slug` | Blog | |
+| `GET /public/sitemap` | Datos para `sitemap.ts` | |
+| `POST /public/leads` | Envío del formulario | Turnstile, honeypot, rate limit (L03) |
+| `POST /public/events` | Lote de eventos de métricas | L05 |
+| `POST /public/searches` | Búsqueda realizada + cantidad de resultados | D3 |
+
+### Panel — usuarios del tenant (cookie de sesión)
+
+| Recurso | Endpoints | Roles |
+|---|---|---|
+| Auth | `POST /auth/login`, `/auth/refresh`, `/auth/logout`, `/auth/invitations/accept`, `/auth/password/forgot`, `/auth/password/reset` | — |
+| Propiedades | `GET/POST /properties`, `GET/PUT /properties/:id`, `POST /properties/:id/duplicate`, `POST /properties/:id/media/sign` (firma de subida a Cloudinary), `PUT /properties/:id/media/order` | todos; `DELETE` owner/admin |
+| Publicaciones | `GET/POST /listings`, `PUT /listings/:id`, `POST /listings/:id/transition` `{to, reason?}` | todos; cerrar/eliminar owner/admin |
+| Blog | `GET/POST /posts`, `PUT /posts/:id`, `POST /posts/:id/transition` | todos |
+| CRM | `GET/POST /leads`, `GET/PUT /leads/:id`, `POST /leads/:id/activities`, `POST /leads/:id/transition`, `GET/POST /visits` | todos |
+| Métricas | `GET /metrics/overview`, `/metrics/traffic`, `/metrics/listings/:id/funnel`, `/metrics/searches/unmet`, `/metrics/leads` | según plan (`requireFeature`) |
+| UTM | `POST /utm-links` | todos |
+| Catálogos | `GET /catalog/locations?q=`, `POST /catalog/neighborhoods` (queda en revisión), `GET /catalog/property-types`, `/catalog/amenities` | todos |
+| Usuarios | `GET/POST /users` (invitar), `PUT /users/:id`, `POST /users/:id/deactivate`, `POST /tenant/transfer-ownership` | owner/admin; transferir solo owner |
+| Facturación | `GET /billing/subscription`, `GET /billing/payments`, `POST /billing/checkout` | owner/admin |
+
+### Backoffice — superadmin (cookie + 2FA)
+
+`GET/POST /admin/tenants` · `PUT /admin/tenants/:id` · `GET/PATCH /admin/tenants/:id/site/draft` · `POST /admin/tenants/:id/site/publish` · `POST /admin/tenants/:id/site/rollback/:version` · `PUT /admin/tenants/:id/features` · `GET /admin/catalog/reviews` · `POST /admin/catalog/:id/approve|merge` · `GET /admin/outbox?status=failed` · `POST /admin/outbox/:id/retry` · `GET /admin/deploy-targets` · `GET /admin/audit` · `POST /admin/tenants/:id/export`
+
+### Webhooks e internos
+
+| Ruta | Origen | Seguridad |
+|---|---|---|
+| `POST /webhooks/mercadopago` | Mercado Pago | Firma + consulta a la API de MP + idempotencia |
+| `POST <sitio>/api/revalidate` | Worker → sitio | `REVALIDATE_SECRET` |
+
+### Versionado
+
+La URL lleva `/v1`. Cambios compatibles (agregar campos opcionales) no cambian la versión; cambios incompatibles siguen *expand/contract* (D4) y, si hiciera falta, `/v2` conviviendo durante el canary.
+
+---
+
+## Tecnologías candidatas (D17)
+
+Para cada necesidad sin decidir, al menos dos alternativas y una recomendación.
+
+| Necesidad | Alternativas | Recomendación | Motivo | A verificar |
+|---|---|---|---|---|
+| **Cola y tareas programadas** | (a) Tabla `OutboxJob` propia + worker con `SELECT … FOR UPDATE SKIP LOCKED` + `node-cron` · (b) `pg-boss` (cola sobre Postgres) · (c) BullMQ + Redis | **(a)** | Sin infraestructura extra; ya está modelada (E06); el volumen es bajo. (c) agrega Redis solo para esto | — |
+| **Email transaccional** | Resend · Postmark · Amazon SES | **Resend** (plan Pro + paquete de dominios; SES si el costo por dominio pesa) | API simple, plantillas en React, verificación de dominios por API. Como **cada inmobiliaria envía desde su dominio**, el límite de dominios del plan es el factor clave: según fuentes secundarias, Pro incluye 10 dominios y se pueden sumar 100 más por USD 20/mes; Scale incluye 1.000. SES no limita dominios y es más barato por email, con más configuración | Límites y precios en resend.com/pricing; salida del sandbox de SES si se elige |
+| **Remitente de los emails** | Dominio de SmartProp · **dominio de cada inmobiliaria** | **Dominio de cada inmobiliaria (decisión del alumno)**, configurado en el onboarding | Ver "Emails desde el dominio de la inmobiliaria" abajo | — |
+| **Mapas** | **Leaflet** (ya usado en el v2) + teselas de un proveedor comercial · MapLibre + MapTiler · Leaflet + teselas públicas de OpenStreetMap | **Leaflet + proveedor de teselas comercial** (MapTiler, Stadia o Carto) | Leaflet es liviano (~40 KB), ya conocido y suficiente para listado con agrupación de marcadores (`Leaflet.markercluster`) y detalle. El problema no es la librería sino **de dónde salen las teselas**: la política de OpenStreetMap no permite uso intensivo de sus servidores y la comunidad recomienda un proveedor comercial para uso en producción. La URL de teselas va en configuración (no hardcodeada) para poder cambiar de proveedor. Se carga solo en el cliente (sin SSR) y bajo demanda | Plan gratuito del proveedor elegido; atribución obligatoria de OSM |
+| **Editor del blog** | Tiptap · Lexical · Markdown/MDX | **Tiptap** (confirmado; núcleo gratuito y de código abierto, corre dentro del panel) | Editor visual para usuarios no técnicos, guarda JSON (`contentJson`), extensible para insertar imágenes de Cloudinary y "tarjetas" de propiedades. MDX no es apto para inmobiliarias | — |
+| **Autenticación** | Implementación propia (skill) · Auth.js · Better Auth | **Propia, según la skill** (JWT corto + refresh rotativo en cookie httpOnly) + TOTP (`otplib`) para superadmin | Ya está definida en la skill y en parte en el v2; no hay login social | — |
+| **Rate limiting** | `rate-limiter-flexible` sobre Postgres · Redis/Upstash | **Postgres** | Un solo motor (D16). Si el volumen lo exige, Redis después | Rendimiento bajo carga |
+| **DNS de los dominios de clientes** | DNS de Vercel · Cloudflare DNS (sin proxy) · DNS del registrador | **Cloudflare DNS** gestionado por API | Gratuito, API completa, permite conservar los registros de email (MX) del cliente; sin proxy para no interferir con Vercel | Flujo de delegación desde NIC.ar |
+| **Errores y monitoreo** | Sentry · **registro nativo** · logs de Railway | **Registro nativo (decisión del alumno)** + monitor de disponibilidad externo + logs estructurados (`pino`) | Ver "Registro de errores nativo". El monitor de disponibilidad sigue siendo externo porque la API no puede avisar de su propia caída | Plan gratuito del monitor (ej. UptimeRobot) |
+| **Backups** | Backups de Railway · `pg_dump` propio a almacenamiento externo | **Ambos**: los de Railway + `pg_dump` nocturno cifrado a un bucket externo (ej. Cloudflare R2), 30 días; **prueba de restauración mensual** | No depender de un solo proveedor | Funcionalidades de backup del plan de Railway |
+| **Medios** | Cloudinary · Cloudflare Images · S3/R2 + transformaciones propias | **Cloudinary** (ya en el v2) | Transformaciones automáticas y loader de `next/image` | Consumo de créditos con N sitios |
+
+### Emails desde el dominio de la inmobiliaria
+
+Los avisos de leads, la confirmación al visitante y las invitaciones salen desde el dominio de cada inmobiliaria (ej. `consultas@inmobiliariamohr.com.ar`). Como Smart Business gestiona el DNS de los clientes (Cloudflare, punto 9 de D17), la configuración se automatiza en el onboarding:
+
+1. El cliente define en el formulario: dirección remitente, nombre visible y dirección de respuesta.
+2. El script `onboard` registra el dominio en el proveedor de email por API y recibe los registros DNS necesarios (**DKIM**, **SPF**, **DMARC**, MX de retorno).
+3. El script los crea en Cloudflare. **Cuidado con SPF:** un dominio solo puede tener un registro SPF; si el cliente ya tiene uno (por ejemplo, de Google Workspace), se **fusiona** con el nuevo `include`, no se agrega otro.
+4. Se espera la verificación del proveedor y se envía un email de prueba (parte del smoke test).
+5. **Mientras el dominio no esté verificado**, los emails salen desde un dominio de SmartProp con el nombre de la inmobiliaria, para no perder avisos de leads.
+
+### Registro de errores nativo
+
+**API.**
+- El `errorController` (skill de backend) registra todo error 5xx en la tabla `ErrorLog` con: `fingerprint` (hash de tipo de error + ruta + primera línea del stack), mensaje, stack, ruta, método, `tenantId` y `userId` si existen, versión desplegada (commit), contador, `firstSeenAt`, `lastSeenAt`, estado (`open`/`resolved`).
+- Errores iguales se **agrupan** por `fingerprint` (se incrementa el contador en lugar de crear filas nuevas).
+- **Alerta por email** (vía outbox) cuando aparece un `fingerprint` nuevo o cuando uno resuelto vuelve a aparecer. Como máximo un email por `fingerprint` por hora para no saturar.
+- Los datos sensibles se filtran antes de guardar (contraseñas, tokens, emails y teléfonos del cuerpo del request).
+
+**Sitios y panel (navegador).**
+- `error.tsx` / `global-error.tsx` de Next y los eventos `window.onerror` y `unhandledrejection` envían el error a `POST /public/client-errors` (sitio, a través de su proxy firmado) o `/client-errors` (panel).
+- Se guarda mensaje, URL, navegador, versión desplegada y stack tal como llega. **Limitación aceptada:** el stack del navegador llega minificado; traducirlo a las líneas originales (source maps) queda como mejora posterior.
+- Rate limit y muestreo para que un error en un sitio muy visitado no inunde la tabla.
+
+**Backoffice.** Vista "Errores" para el superadmin: lista agrupada, filtros por tenant y app, marcar como resuelto. Retención: 90 días.
+
+---
+
+## Escalabilidad y balanceo de carga
+
+### Carga esperada (supuesto a validar)
+
+| Supuesto | Valor |
+|---|---|
+| Tenants al año 1 | 50 |
+| Visitas por tenant | ~3.000/mes |
+| Visitas totales | ~150.000/mes ≈ 5.000/día |
+| Eventos de métricas | ~750.000/mes ≈ 0,3/s promedio; picos de ×20 (≈ 6/s) |
+| Usuarios del panel concurrentes | decenas |
+
+La carga es **baja**. "Atacarlo desde el momento 0" no significa sobredimensionar, sino que **ninguna pieza impida escalar** cuando haga falta y que se mida antes de lanzar.
+
+### Capa por capa
+
+| Capa | Cómo se balancea | Qué hace falta desde el día 0 |
+|---|---|---|
+| **Sitios (`apps/site`)** | Vercel distribuye automáticamente en su red global; las páginas ISR se sirven desde caché sin tocar la API | Nada adicional: es la capa que más tráfico recibe y la que mejor escala por diseño. Clave: que las páginas sean ISR y no dinámicas |
+| **SmartProp (`apps/smartprop`)** | Igual que los sitios (funciones serverless) | Nada adicional |
+| **API (`apps/api` web)** | **Réplicas en Railway**: copias idénticas del servicio entre las que Railway reparte las requests (su documentación dice round-robin en una página y aleatorio en otra). Sin sesiones pegajosas | **API sin estado**: sesión en JWT, rate limiting en Postgres, archivos en Cloudinary, nada en memoria. Endpoint `/health`. **Arrancar con 2 réplicas**: permite desplegar sin cortes y sobrevivir a la caída de una |
+| **Worker** | No se balancea por requests | **1 réplica**. Si se suman más, el outbox es seguro (`SKIP LOCKED` evita que dos procesen el mismo job) y el cron usa un **advisory lock** de Postgres para no correr dos veces |
+| **PostgreSQL** | Es el verdadero cuello de botella: no se escala sumando copias como la API | **Pool de conexiones acotado** por réplica (réplicas × pool < `max_connections`); **PgBouncer** cuando se sumen réplicas; ingesta de eventos **en lotes**; índices de §6 del modelo de datos; consultas del panel sobre **resúmenes**, no sobre crudo. Réplica de solo lectura para métricas: solo si se mide la necesidad |
+| **Borde (Cloudflare)** | El dominio de la API pasa por el proxy de Cloudflare (es dominio de SmartProp, no de Vercel) | Protección DDoS, WAF y rate limit de borde **antes** de que el tráfico llegue a Railway |
+
+### Validación antes del lanzamiento
+
+- **Prueba de carga con k6** sobre los endpoints públicos (listado, detalle, eventos, leads) con datos de prueba de 50 tenants.
+- **Criterio de aceptación:** 50 requests/s sostenidas durante 10 minutos con p95 < 300 ms y 0% de errores; ingesta de 20 eventos/s sin pérdida.
+- Alarmas: CPU y memoria por réplica, conexiones de Postgres, latencia p95, tamaño de la cola del outbox.
+
+### Escalado futuro (cuando las métricas lo pidan)
+
+Autoescalado horizontal de la API · PgBouncer · réplica de lectura · particiones más agresivas · cola dedicada (Redis) si el outbox crece · revisar si los eventos justifican una base de series temporales (D16).
+
+---
+
+## Supuestos y pendientes
+
+- Objetivos de recuperación propuestos: **RPO 24 h** (pérdida máxima de datos) y **RTO 4 h** (tiempo máximo de recuperación). Se validan en el Día 8.
+- La firma HMAC sitio → API es nueva (no estaba en D1): a confirmar en D17.
+- Todos los proveedores tienen planes gratuitos o baratos para arrancar; el costo mensual total con 3 pilotos se estima en el Día 8/10.

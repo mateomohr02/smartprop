@@ -1,0 +1,74 @@
+---
+name: smartprop-aislamiento
+description: Cómo implementar y probar el aislamiento entre inmobiliarias (tenants) en SmartProp - guard del ORM que falla cerrado, Row-Level Security con FORCE en todas las tablas de tenant, transacción por request y por job con SET LOCAL, roles de base de datos, acceso de superadmin y de jobs system (D20), y la suite de aislamiento bloqueante. Usar siempre que se cree o modifique un modelo, migración, endpoint, job, consulta o caché que toque datos de un tenant, o al revisar seguridad multi-tenant.
+---
+
+# Aislamiento entre tenants
+
+Requisito crítico del proyecto (D18, D20). Defensa en profundidad de 7 capas: `docs/seguridad-validacion.md` §2.1. Si una capa falla por un bug, la siguiente lo frena. **Ninguna capa reemplaza a otra.**
+
+## Checklist por cambio
+
+- [ ] La tabla nueva de tenant tiene `tenantId UUID NOT NULL`, índice compuesto que empieza por `tenantId`, **política RLS y `FORCE ROW LEVEL SECURITY`** en la misma migración.
+- [ ] El modelo de Sequelize está registrado como modelo de tenant (el guard lo protege).
+- [ ] El servicio obtiene el `tenantId` del contexto de la request o del job, **nunca** del body, la URL ni headers del navegador.
+- [ ] Un recurso de otro tenant responde **404**.
+- [ ] Las claves de caché y los tags de revalidación incluyen el `tenantId`.
+- [ ] Los archivos van a la carpeta del tenant en Cloudinary, con la firma restringida a esa carpeta.
+- [ ] El job abre una transacción por tenant con su `app.tenant_id`.
+- [ ] La suite de aislamiento cubre la ruta o el job nuevo (si no, falla sola: se genera desde el registro de rutas y de jobs).
+
+## Implementación de referencia
+
+### Roles de base de datos
+- `migrator`: dueño de las tablas; solo lo usan las migraciones.
+- `app`: lo usan la API y el worker. **No es dueño** de las tablas (si lo fuera, RLS no se aplicaría sin `FORCE`). Sin `BYPASSRLS`, sin `DROP`/`TRUNCATE`/`ALTER`. En `AuditLog`, solo `INSERT` y `SELECT`.
+- `readonly`: consultas de soporte sobre vistas sin datos personales.
+
+### Política RLS por tabla de tenant
+```sql
+ALTER TABLE "Lead" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "Lead" FORCE ROW LEVEL SECURITY;
+
+CREATE POLICY tenant_isolation ON "Lead"
+  USING ("tenantId" = NULLIF(current_setting('app.tenant_id', true), '')::uuid)
+  WITH CHECK ("tenantId" = NULLIF(current_setting('app.tenant_id', true), '')::uuid);
+```
+Sin `app.tenant_id` fijado, `current_setting(..., true)` es nulo y la política no devuelve filas: **falla cerrada** (SEC-10).
+
+### Superadmin y jobs `system` (D20)
+- Solo en las tablas que el backoffice necesita (`Tenant`, `Subscription`, `Payment`, `TenantSite` y versiones, `TenantFeature`, `Deployment`, `OnboardingRun`, `ErrorLog`, `OutboxJob`, `AuditLog`, catálogos):
+```sql
+CREATE POLICY superadmin_read ON "TenantSite" FOR SELECT
+  USING (current_setting('app.role', true) = 'superadmin');
+```
+- **Nunca** una política de superadmin en `Contact`, `Lead`, `LeadActivity`, `Visit`, `Consent` (SEC-11).
+- `system` solo puede listar `Tenant` y `Subscription`. Para trabajar con los datos de un tenant, el job abre su transacción con ese `app.tenant_id` (SEC-12).
+- `app.role` lo fija únicamente el middleware, después de autenticar (superadmin con 2FA) o al iniciar un job. Nunca desde un dato del request.
+
+### Contexto por request y por job
+- Un middleware abre una transacción por request autenticado o firmado y ejecuta `SET LOCAL app.tenant_id = $1` (y `SET LOCAL app.role` cuando corresponde) antes de cualquier consulta. La transacción viaja en un contexto asíncrono (`AsyncLocalStorage` / CLS de Sequelize) para que todas las consultas la usen.
+- `SET LOCAL` se descarta al terminar la transacción: **no se filtra a la siguiente request** que use la misma conexión del pool.
+- El worker hace lo mismo por cada job o por cada tenant que procesa.
+
+### Guard del ORM
+- Hook `beforeFind` / `beforeCount` / `beforeUpdate` / `beforeDestroy` / `beforeBulk*` en los modelos de tenant: si la consulta no incluye `tenantId` en el `where` (o el valor no coincide con el del contexto), **lanza un error**. No devuelve "todo".
+- Es la capa que detecta el bug en desarrollo; RLS es la que lo frena en producción.
+
+## Suite de aislamiento (bloqueante)
+
+En `apps/api/test/isolation/`, con Postgres real y dos tenants sembrados:
+1. **SEC-01 generado:** recorre el registro de rutas del panel. Para cada ruta con un recurso, un usuario de A pide el ID de un recurso de B → 404 y el cuerpo no contiene datos de B. Las rutas de listado no devuelven filas de B. **Una ruta sin caso hace fallar la suite.**
+2. **SEC-02:** request público firmado con la clave de A declarando el `TENANT_ID` de B → 401.
+3. **SEC-09 / SEC-12:** cada job registrado se corre para A con datos de B presentes; se verifica que B no cambió.
+4. **SEC-10:** con el rol `app` y sin `app.tenant_id`, cada tabla de tenant devuelve 0 filas.
+5. **SEC-11:** con `app.role = 'superadmin'`, `Contact`, `Lead`, `LeadActivity`, `Visit` y `Consent` devuelven 0 filas.
+6. **Catálogo:** una consulta a `pg_class` / `pg_policies` falla si una tabla con columna `tenantId` no tiene RLS habilitado y forzado.
+
+## Errores comunes que esta skill evita
+
+- Usar el usuario dueño de las tablas para la API (RLS no aplica sin `FORCE`).
+- `SET` en lugar de `SET LOCAL` (el tenant queda pegado a la conexión del pool).
+- Consultas fuera de la transacción del contexto (por ejemplo, en un `setTimeout` o un evento) que corren sin `app.tenant_id`.
+- Responder 403 ante un recurso de otro tenant (revela que existe).
+- Cachear una respuesta sin el `tenantId` en la clave.
