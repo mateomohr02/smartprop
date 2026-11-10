@@ -1,0 +1,16 @@
+{
+  "extends": "@smartprop/config/tsconfig/next.json",
+  "compilerOptions": {
+    "paths": { "@/*": ["./src/*"] },
+    "rootDir": "."
+  },
+  "include": [
+    "next-env.d.ts",
+    "src",
+    "*.config.ts",
+    "*.config.js",
+    "*.config.mjs",
+    ".next/types/**/*.ts"
+  ],
+  "exclude": ["node_modules"]
+}
