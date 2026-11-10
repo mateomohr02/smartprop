@@ -1,0 +1,34 @@
+import { z } from "zod";
+
+export const EnvSchema = z.object({
+  NEXT_PUBLIC_API_URL: z.url(),
+  NEXT_PUBLIC_APP_URL: z.url(),
+  NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
+});
+
+export type Env = z.infer<typeof EnvSchema>;
+
+/** Valida un objeto de entorno; lanza un error legible si falta algo. */
+export function parseEnv(source: Record<string, string | undefined>): Env {
+  const result = EnvSchema.safeParse(source);
+  if (!result.success) {
+    const fields = result.error.issues.map((i) => i.path.join(".")).join(", ");
+    throw new Error(`Variables de entorno invalidas: ${fields}`);
+  }
+  return result.data;
+}
+
+let cached: Env | undefined;
+
+/**
+ * Entorno validado. Es lazy para no romper el build cuando las variables aun no estan
+ * definidas; Next solo inlinea `process.env.NEXT_PUBLIC_*` con acceso literal.
+ */
+export function getEnv(): Env {
+  cached ??= parseEnv({
+    NEXT_PUBLIC_API_URL: process.env.NEXT_PUBLIC_API_URL,
+    NEXT_PUBLIC_APP_URL: process.env.NEXT_PUBLIC_APP_URL,
+    NODE_ENV: process.env.NODE_ENV,
+  });
+  return cached;
+}
