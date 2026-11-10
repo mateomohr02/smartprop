@@ -1,0 +1,12 @@
+**/node_modules
+**/dist
+**/.turbo
+**/.next
+.git
+.claude
+.husky
+docs
+apps
+tests
+**/*.test.ts
+.env*
