@@ -1,0 +1,143 @@
+name: CI
+
+# Compuertas de docs/desarrollo/plan-desarrollo.md seccion 6.
+#   push a cualquier rama : quality (lint, typecheck, unit) + secrets
+#   pull request a main   : + integration, contract, isolation, e2e (E2E del hito) y build por app
+on:
+  push:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  TURBO_TELEMETRY_DISABLED: "1"
+  DO_NOT_TRACK: "1"
+
+jobs:
+  quality:
+    name: Lint, typecheck y unitarias
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: ./.github/actions/setup
+      - run: pnpm format:check
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+
+  secrets:
+    name: Escaneo de secretos
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0 # historial completo: gitleaks revisa los commits
+      - uses: pnpm/action-setup@7088e561eb65bb68695d245aa206f005ef30921d # v4.1.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .nvmrc
+      - name: gitleaks (binario fijado con checksum) sobre el historial y el arbol
+        run: node scripts/secrets-scan.mjs --history --install
+
+  integration:
+    name: Integración (Postgres real + Testcontainers)
+    if: github.event_name == 'pull_request'
+    needs: quality
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: smartprop
+          POSTGRES_PASSWORD: smartprop_test # valor de prueba, sin significado fuera del job
+          POSTGRES_DB: smartprop_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U smartprop -d smartprop_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      # Las pruebas de integración levantan su propio Postgres con Testcontainers (Docker
+      # esta disponible en el runner). Este servicio queda como base de apoyo.
+      TEST_DATABASE_URL: postgres://smartprop:smartprop_test@localhost:5432/smartprop_test
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: ./.github/actions/setup
+      # TODO(M1-02/M1-03): cuando existan tests de DB, cada paquete expone `test:integration`.
+      # Hoy ninguno lo define, por eso turbo no ejecuta tareas y termina en 0. A partir de M1,
+      # scripts/run-gate.mjs falla la compuerta si no hay suites y REQUIRE_TESTS=1.
+      - run: pnpm test:integration
+
+  contract:
+    name: Contrato (respuestas vs packages/shared)
+    if: github.event_name == 'pull_request'
+    needs: quality
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: ./.github/actions/setup
+      # TODO(M1-05): primeras pruebas de contrato junto con los endpoints.
+      - run: pnpm test:contract
+
+  isolation:
+    name: Suite de aislamiento (bloqueante)
+    if: github.event_name == 'pull_request'
+    needs: quality
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: ./.github/actions/setup
+      # TODO(M1-09): SEC-01, 02, 09, 10, 11, 12. Desde M1-09 este job debe fallar si la suite
+      # no tiene tests (cambiar a REQUIRE_TESTS=1 en el paso).
+      - run: pnpm test:isolation
+
+  e2e:
+    name: E2E del hito en curso
+    if: github.event_name == 'pull_request'
+    needs: quality
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: ./.github/actions/setup
+      # TODO(M0-06): arnes Playwright (2 sitios + smartprop + api + worker) y "hola mundo" por app.
+      # Hasta entonces no hay suite: el paso pasa vacio.
+      - run: pnpm test:e2e
+
+  build:
+    name: Build (${{ matrix.app }})
+    if: github.event_name == 'pull_request'
+    needs: quality
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        app: ["@smartprop/api", "@smartprop/site", "@smartprop/smartprop"]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0 # turbo necesita la base del PR para calcular lo afectado
+      - uses: ./.github/actions/setup
+      - name: Afectada por el cambio (equivalente a turbo-ignore, que esta deprecado)
+        id: affected
+        run: |
+          # exit 1 = la app o una dependencia cambio respecto de la base del PR; 0 = no cambio.
+          if pnpm exec turbo query affected --packages "${{ matrix.app }}"               --base "origin/${{ github.base_ref }}" --head HEAD --exit-code > /dev/null; then
+            echo "affected=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "affected=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Build
+        if: steps.affected.outputs.affected == 'true'
+        run: pnpm exec turbo run build --filter="${{ matrix.app }}"

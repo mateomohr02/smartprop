@@ -22,6 +22,11 @@
       "dependsOn": ["^build"],
       "outputs": []
     },
+    "test:integration": { "dependsOn": ["^build"], "outputs": [], "cache": false },
+    "test:contract": { "dependsOn": ["^build"], "outputs": [], "cache": false },
+    "test:isolation": { "dependsOn": ["^build"], "outputs": [], "cache": false },
+    "test:e2e": { "dependsOn": ["^build"], "outputs": [], "cache": false },
+    "test:load": { "outputs": [], "cache": false },
     "format": { "cache": false },
     "dev": { "cache": false, "persistent": true }
   }
