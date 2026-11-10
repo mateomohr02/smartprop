@@ -1,0 +1,13 @@
+node_modules
+dist
+.next
+.turbo
+coverage
+pnpm-lock.yaml
+docs
+contexto
+Entrega-SmartProp
+media
+.claude
+CLAUDE.md
+COWORK.md

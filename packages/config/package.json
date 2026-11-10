@@ -1,0 +1,34 @@
+{
+  "name": "@smartprop/config",
+  "version": "0.0.0",
+  "private": true,
+  "description": "tsconfig, ESLint y Prettier compartidos",
+  "type": "module",
+  "exports": {
+    "./eslint": "./eslint/index.js",
+    "./eslint/next": "./eslint/next.js",
+    "./prettier": "./prettier/index.js",
+    "./tsconfig/base.json": "./tsconfig/base.json",
+    "./tsconfig/node.json": "./tsconfig/node.json",
+    "./tsconfig/next.json": "./tsconfig/next.json",
+    "./tsconfig/library.json": "./tsconfig/library.json"
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "node --check eslint/index.js && node --check eslint/next.js && node --check prettier/index.js",
+    "test": "echo \"sin pruebas en @smartprop/config\""
+  },
+  "peerDependencies": {
+    "eslint": "^9.0.0",
+    "prettier": "^3.0.0",
+    "typescript": "~6.0.0"
+  },
+  "dependencies": {
+    "@eslint/js": "^9.39.5",
+    "globals": "^17.14.0",
+    "typescript-eslint": "^8.72.2"
+  },
+  "devDependencies": {
+    "eslint": "^9.39.5"
+  }
+}

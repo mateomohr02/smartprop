@@ -1,0 +1,20 @@
+node_modules/
+dist/
+.next/
+.turbo/
+coverage/
+*.tsbuildinfo
+*.log
+npm-debug.log*
+pnpm-debug.log*
+.DS_Store
+Thumbs.db
+
+# Entorno: nunca versionar secretos
+.env*
+!.env.example
+
+# Material de la consigna (pendiente de decision del humano; no se versiona por ahora)
+contexto/
+Entrega-SmartProp/
+media/
