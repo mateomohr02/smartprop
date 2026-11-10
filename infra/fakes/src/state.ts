@@ -1,0 +1,131 @@
+import type { ServiceName } from "./services.js";
+
+export interface Fault {
+  service: ServiceName;
+  status: number;
+  /** Cuantas respuestas fallar; null = hasta que se limpie. */
+  remaining: number | null;
+  /** Si se indica, solo aplica a rutas que contengan este texto. */
+  pathContains?: string | undefined;
+  body?: unknown;
+}
+
+export interface MpPreapproval {
+  id: string;
+  status: string;
+  [key: string]: unknown;
+}
+export interface MpPayment {
+  id: string;
+  status: string;
+  preapproval_id: string;
+  transaction_amount: number;
+  currency_id: string;
+  [key: string]: unknown;
+}
+export interface MpWebhookDelivery {
+  url: string;
+  status: number | null;
+  error: string | null;
+  headers: Record<string, string>;
+  body: unknown;
+}
+
+export interface VercelDomain {
+  name: string;
+  projectId: string;
+  verified: boolean;
+}
+export interface VercelDeployment {
+  id: string;
+  projectId: string;
+  readyState: string;
+  target: string;
+  createdAt: number;
+}
+export interface VercelProject {
+  id: string;
+  name: string;
+  env: { key: string; value: string; target: string[] }[];
+  productionDeploymentId: string | null;
+}
+
+export interface CloudinaryUpload {
+  public_id: string;
+  bytes: number;
+  format: string;
+  folder: string;
+}
+
+export interface SentEmail {
+  id: string;
+  from: string;
+  to: string[];
+  subject: string;
+  html: string;
+  text: string;
+  receivedAt: string;
+}
+export interface ResendDomain {
+  id: string;
+  name: string;
+  status: "not_started" | "pending" | "verified" | "failed";
+}
+
+/** Estado en memoria de todos los fakes. `reset()` lo deja como recien arrancado. */
+export class FakeState {
+  faults: Fault[] = [];
+  latencyMs: Partial<Record<ServiceName, number>> = {};
+  counters: Record<string, number> = {};
+  requestLog: { service: ServiceName; method: string; path: string; status: number }[] = [];
+
+  mpPreapprovals = new Map<string, MpPreapproval>();
+  mpPayments = new Map<string, MpPayment>();
+  mpWebhooks: MpWebhookDelivery[] = [];
+
+  vercelProjects = new Map<string, VercelProject>();
+  vercelDomains = new Map<string, VercelDomain>();
+  vercelDeployments = new Map<string, VercelDeployment>();
+
+  cloudinaryUploads: CloudinaryUpload[] = [];
+  cloudinaryRejected: { reason: string }[] = [];
+
+  emails: SentEmail[] = [];
+  resendDomains = new Map<string, ResendDomain>();
+
+  reset(): void {
+    this.faults = [];
+    this.latencyMs = {};
+    this.counters = {};
+    this.requestLog = [];
+    this.mpPreapprovals.clear();
+    this.mpPayments.clear();
+    this.mpWebhooks = [];
+    this.vercelProjects.clear();
+    this.vercelDomains.clear();
+    this.vercelDeployments.clear();
+    this.cloudinaryUploads = [];
+    this.cloudinaryRejected = [];
+    this.emails = [];
+    this.resendDomains.clear();
+  }
+
+  /** Ids deterministas (`prefix_1`, `prefix_2`...) para que las pruebas sean repetibles. */
+  nextId(prefix: string): string {
+    const n = (this.counters[prefix] ?? 0) + 1;
+    this.counters[prefix] = n;
+    return `${prefix}_${n}`;
+  }
+
+  /** Devuelve la falla que aplica a esta request (consumiendo un uso) o undefined. */
+  takeFault(service: ServiceName, path: string): Fault | undefined {
+    const fault = this.faults.find(
+      (f) =>
+        f.service === service &&
+        (f.remaining === null || f.remaining > 0) &&
+        (!f.pathContains || path.includes(f.pathContains)),
+    );
+    if (fault && fault.remaining !== null) fault.remaining -= 1;
+    return fault;
+  }
+}

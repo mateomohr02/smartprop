@@ -1,0 +1,56 @@
+# Entorno local de desarrollo: Postgres 16, Mailpit y servidor de fakes.
+# Uso: docker compose up -d --wait
+# Variables (todas opcionales, ver .env.example): puertos y credenciales LOCALES de desarrollo.
+name: smartprop
+
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-smartprop_dev}
+      POSTGRES_USER: ${POSTGRES_USER:-smartprop}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-dev-local-4f9c2a71}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5434}:5432"
+    volumes:
+      - smartprop-pgdata:/var/lib/postgresql/data
+      - ./infra/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  mailpit:
+    image: axllent/mailpit:v1.21
+    ports:
+      - "127.0.0.1:${MAILPIT_SMTP_PORT:-1025}:1025"
+      - "127.0.0.1:${MAILPIT_HTTP_PORT:-8025}:8025"
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  fakes:
+    build:
+      context: .
+      dockerfile: infra/fakes/Dockerfile
+    ports:
+      - "127.0.0.1:${FAKES_PORT:-4010}:4010"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:4010/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+
+volumes:
+  smartprop-pgdata:

@@ -1,0 +1,458 @@
+import request from "supertest";
+import { beforeEach, describe, expect, it } from "vitest";
+import { createApp } from "./app.js";
+import { TEST_KEYS } from "./services.js";
+import { signCloudinaryParams, verifyMercadoPagoSignature } from "./signing.js";
+import { FakeState } from "./state.js";
+
+const AUTH = { Authorization: "Bearer test-token" };
+let state: FakeState;
+let app: ReturnType<typeof createApp>;
+
+beforeEach(() => {
+  state = new FakeState();
+  app = createApp(state);
+});
+
+describe("health and unknown routes", () => {
+  it("answers /health", async () => {
+    const res = await request(app).get("/health");
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ status: "ok" });
+  });
+  it("404s unknown paths", async () => {
+    expect((await request(app).get("/nope")).status).toBe(404);
+  });
+});
+
+describe("mercadopago", () => {
+  const preapproval = {
+    reason: "SmartProp Premium",
+    payer_email: "owner@example.com",
+    external_reference: "tenant-a",
+    auto_recurring: {
+      frequency: 1,
+      frequency_type: "months",
+      transaction_amount: 5000000,
+      currency_id: "ARS",
+    },
+  };
+
+  it("requires a bearer token", async () => {
+    expect((await request(app).post("/mercadopago/preapproval").send(preapproval)).status).toBe(
+      401,
+    );
+  });
+
+  it("creates, fetches and updates a subscription", async () => {
+    const created = await request(app).post("/mercadopago/preapproval").set(AUTH).send(preapproval);
+    expect(created.status).toBe(201);
+    expect(created.body).toMatchObject({
+      id: "mp_pre_1",
+      status: "pending",
+      external_reference: "tenant-a",
+    });
+
+    const put = await request(app)
+      .put("/mercadopago/preapproval/mp_pre_1")
+      .set(AUTH)
+      .send({ status: "authorized" });
+    expect(put.body.status).toBe("authorized");
+    const got = await request(app).get("/mercadopago/preapproval/mp_pre_1").set(AUTH);
+    expect(got.body.status).toBe("authorized");
+  });
+
+  it("validates the create body, status values and unknown ids", async () => {
+    expect((await request(app).post("/mercadopago/preapproval").set(AUTH).send({})).status).toBe(
+      400,
+    );
+    await request(app).post("/mercadopago/preapproval").set(AUTH).send(preapproval);
+    expect(
+      (
+        await request(app)
+          .put("/mercadopago/preapproval/mp_pre_1")
+          .set(AUTH)
+          .send({ status: "bogus" })
+      ).status,
+    ).toBe(400);
+    expect((await request(app).get("/mercadopago/preapproval/x").set(AUTH)).status).toBe(404);
+    expect((await request(app).put("/mercadopago/preapproval/x").set(AUTH).send({})).status).toBe(
+      404,
+    );
+  });
+
+  it("creates payments from control and serves them by id", async () => {
+    await request(app).post("/mercadopago/preapproval").set(AUTH).send(preapproval);
+    const pay = await request(app)
+      .post("/__control/mercadopago/payments")
+      .send({ preapprovalId: "mp_pre_1", status: "approved", amount: 5000000 });
+    expect(pay.status).toBe(201);
+    const got = await request(app).get(`/mercadopago/v1/payments/${pay.body.id}`).set(AUTH);
+    expect(got.body).toMatchObject({
+      status: "approved",
+      preapproval_id: "mp_pre_1",
+      currency_id: "ARS",
+    });
+    expect((await request(app).get("/mercadopago/v1/payments/zzz").set(AUTH)).status).toBe(404);
+    expect(
+      (await request(app).post("/__control/mercadopago/payments").send({ preapprovalId: "nope" }))
+        .status,
+    ).toBe(400);
+  });
+
+  it("issues a webhook signed with the fixed test key (and a bad one on demand)", async () => {
+    const ok = await request(app).post("/__control/mercadopago/webhook").send({ dataId: "42" });
+    expect(ok.body.delivered).toBe(false);
+    expect(ok.body.body.data.id).toBe("42");
+    expect(
+      verifyMercadoPagoSignature(
+        TEST_KEYS.mercadopagoWebhookSecret,
+        ok.body.headers["x-signature"],
+        "42",
+        ok.body.headers["x-request-id"],
+      ),
+    ).toBe(true);
+
+    const bad = await request(app)
+      .post("/__control/mercadopago/webhook")
+      .send({ dataId: "42", invalidSignature: true });
+    expect(
+      verifyMercadoPagoSignature(
+        TEST_KEYS.mercadopagoWebhookSecret,
+        bad.body.headers["x-signature"],
+        "42",
+        bad.body.headers["x-request-id"],
+      ),
+    ).toBe(false);
+    expect((await request(app).post("/__control/mercadopago/webhook").send({})).status).toBe(400);
+  });
+
+  it("delivers the webhook to a url and records the failure when unreachable", async () => {
+    const res = await request(app)
+      .post("/__control/mercadopago/webhook")
+      .send({ dataId: "7", url: "http://127.0.0.1:1/hook" });
+    expect(res.body.delivered).toBe(false);
+    expect(res.body.error).toBeTruthy();
+    const inspect = await request(app).get("/__inspect/mercadopago");
+    expect(inspect.body.webhooks).toHaveLength(1);
+  });
+});
+
+describe("vercel", () => {
+  it("runs the onboarding flow: project, env, domain, verify, deploy, rollback", async () => {
+    const project = await request(app)
+      .post("/vercel/v10/projects")
+      .set(AUTH)
+      .send({ name: "alfa-site" });
+    expect(project.status).toBe(200);
+    const id = project.body.id as string;
+    expect(
+      (await request(app).post("/vercel/v10/projects").set(AUTH).send({ name: "alfa-site" }))
+        .status,
+    ).toBe(409);
+    expect((await request(app).post("/vercel/v10/projects").set(AUTH).send({})).status).toBe(400);
+    expect((await request(app).get(`/vercel/v9/projects/${id}`).set(AUTH)).body.name).toBe(
+      "alfa-site",
+    );
+
+    expect(
+      (
+        await request(app)
+          .post(`/vercel/v10/projects/${id}/env`)
+          .set(AUTH)
+          .send({ key: "TENANT_ID", value: "a" })
+      ).status,
+    ).toBe(201);
+    expect(
+      (await request(app).post(`/vercel/v10/projects/${id}/env`).set(AUTH).send({})).status,
+    ).toBe(400);
+
+    const dom = await request(app)
+      .post(`/vercel/v10/projects/${id}/domains`)
+      .set(AUTH)
+      .send({ name: "alfa.example.com" });
+    expect(dom.body.verified).toBe(false);
+    expect(
+      (
+        await request(app)
+          .post(`/vercel/v10/projects/${id}/domains`)
+          .set(AUTH)
+          .send({ name: "alfa.example.com" })
+      ).status,
+    ).toBe(409);
+    await request(app).post(`/vercel/v9/projects/${id}/domains/alfa.example.com/verify`).set(AUTH);
+    expect(
+      (await request(app).get(`/vercel/v9/projects/${id}/domains/alfa.example.com`).set(AUTH)).body
+        .verified,
+    ).toBe(false);
+    await request(app).post("/__control/vercel/domains/alfa.example.com/verified");
+    expect(
+      (await request(app).get(`/vercel/v9/projects/${id}/domains/alfa.example.com`).set(AUTH)).body
+        .verified,
+    ).toBe(true);
+
+    const d1 = await request(app)
+      .post("/vercel/v13/deployments")
+      .set(AUTH)
+      .send({ project: id, target: "production" });
+    const d2 = await request(app)
+      .post("/vercel/v13/deployments")
+      .set(AUTH)
+      .send({ name: "alfa-site", target: "production" });
+    expect(
+      (await request(app).get(`/vercel/v13/deployments/${d2.body.id}`).set(AUTH)).body.readyState,
+    ).toBe("READY");
+    const rb = await request(app)
+      .post(`/vercel/v9/projects/${id}/rollback/${d1.body.id}`)
+      .set(AUTH);
+    expect(rb.body.productionDeploymentId).toBe(d1.body.id);
+  });
+
+  it("returns 404 for unknown resources", async () => {
+    expect((await request(app).get("/vercel/v9/projects/x").set(AUTH)).status).toBe(404);
+    expect(
+      (await request(app).post("/vercel/v10/projects/x/env").set(AUTH).send({ key: "A" })).status,
+    ).toBe(404);
+    expect(
+      (await request(app).post("/vercel/v10/projects/x/domains").set(AUTH).send({ name: "a.b" }))
+        .status,
+    ).toBe(404);
+    expect((await request(app).get("/vercel/v13/deployments/x").set(AUTH)).status).toBe(404);
+    expect((await request(app).post("/vercel/v13/deployments").set(AUTH).send({})).status).toBe(
+      404,
+    );
+    expect((await request(app).post("/vercel/v9/projects/x/rollback/y").set(AUTH)).status).toBe(
+      404,
+    );
+    expect((await request(app).post("/__control/vercel/domains/x/verified")).status).toBe(404);
+  });
+});
+
+describe("cloudinary", () => {
+  const params = { folder: "tenants/a", timestamp: "1700000000" };
+  const signed = () => ({
+    ...params,
+    api_key: TEST_KEYS.cloudinaryApiKey,
+    signature: signCloudinaryParams(params, TEST_KEYS.cloudinaryApiSecret),
+  });
+  const url = `/cloudinary/v1_1/${TEST_KEYS.cloudinaryCloudName}/image/upload`;
+
+  it("accepts a correctly signed multipart upload", async () => {
+    const req = request(app).post(url);
+    for (const [k, v] of Object.entries(signed())) req.field(k, v);
+    const res = await req.attach("file", Buffer.from("fake-image-bytes"), "casa.png");
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ format: "png", bytes: 16, resource_type: "image" });
+    const inspect = await request(app).get("/__inspect/cloudinary");
+    expect(inspect.body.uploads).toHaveLength(1);
+    expect(inspect.body.uploads[0].folder).toBe("tenants/a");
+  });
+
+  it("accepts a signed JSON upload with the file as a string", async () => {
+    const res = await request(app)
+      .post(url)
+      .send({ ...signed(), file: "data:image/png;base64,AAAA" });
+    expect(res.status).toBe(200);
+  });
+
+  it("rejects bad signature, bad key, missing fields, unknown cloud and missing file", async () => {
+    expect(
+      (
+        await request(app)
+          .post(url)
+          .send({ ...signed(), signature: "bad", file: "x" })
+      ).status,
+    ).toBe(401);
+    expect(
+      (
+        await request(app)
+          .post(url)
+          .send({ ...signed(), api_key: "nope", file: "x" })
+      ).status,
+    ).toBe(401);
+    expect(
+      (await request(app).post(url).send({ file: "x", api_key: TEST_KEYS.cloudinaryApiKey }))
+        .status,
+    ).toBe(400);
+    expect(
+      (await request(app).post("/cloudinary/v1_1/other/image/upload").send(signed())).status,
+    ).toBe(404);
+    expect((await request(app).post(url).send(signed())).status).toBe(400);
+    const inspect = await request(app).get("/__inspect/cloudinary");
+    expect(inspect.body.rejected).toHaveLength(5);
+    expect(inspect.body.uploads).toHaveLength(0);
+  });
+});
+
+describe("resend", () => {
+  it("records sent emails and filters them by recipient", async () => {
+    const send = await request(app)
+      .post("/resend/emails")
+      .set(AUTH)
+      .send({
+        from: "avisos@alfa.example.com",
+        to: ["owner@example.com"],
+        subject: "Nueva consulta",
+        html: "<p>hola</p>",
+      });
+    expect(send.status).toBe(200);
+    expect(send.body.id).toBe("email_1");
+    await request(app)
+      .post("/resend/emails")
+      .set(AUTH)
+      .send({ from: "a@b.c", to: "x@example.com", subject: "s" });
+    const all = await request(app).get("/__inspect/resend/emails");
+    expect(all.body.emails).toHaveLength(2);
+    const filtered = await request(app)
+      .get("/__inspect/resend/emails")
+      .query({ to: "owner@example.com" });
+    expect(filtered.body.emails).toHaveLength(1);
+    expect(filtered.body.emails[0].from).toBe("avisos@alfa.example.com");
+  });
+
+  it("validates emails and requires auth", async () => {
+    expect(
+      (await request(app).post("/resend/emails").set(AUTH).send({ subject: "s" })).status,
+    ).toBe(422);
+    expect((await request(app).post("/resend/emails").send({})).status).toBe(401);
+  });
+
+  it("registers and verifies domains", async () => {
+    const created = await request(app)
+      .post("/resend/domains")
+      .set(AUTH)
+      .send({ name: "alfa.example.com" });
+    expect(created.status).toBe(201);
+    expect(created.body.records.length).toBeGreaterThan(0);
+    expect(
+      (await request(app).post("/resend/domains").set(AUTH).send({ name: "alfa.example.com" }))
+        .status,
+    ).toBe(409);
+    expect((await request(app).post("/resend/domains").set(AUTH).send({})).status).toBe(422);
+    await request(app).post(`/resend/domains/${created.body.id}/verify`).set(AUTH);
+    expect(
+      (await request(app).get(`/resend/domains/${created.body.id}`).set(AUTH)).body.status,
+    ).toBe("pending");
+    await request(app)
+      .post(`/__control/resend/domains/${created.body.id}/status`)
+      .send({ status: "verified" });
+    expect(
+      (await request(app).get(`/resend/domains/${created.body.id}`).set(AUTH)).body.status,
+    ).toBe("verified");
+    expect((await request(app).get("/resend/domains/x").set(AUTH)).status).toBe(404);
+    expect((await request(app).post("/resend/domains/x/verify").set(AUTH)).status).toBe(404);
+    expect(
+      (await request(app).post("/__control/resend/domains/x/status").send({ status: "bogus" }))
+        .status,
+    ).toBe(400);
+  });
+});
+
+describe("georef", () => {
+  it("lists provinces and filters accent-insensitively", async () => {
+    const all = await request(app).get("/georef/api/provincias");
+    expect(all.body.cantidad).toBeGreaterThanOrEqual(4);
+    const f = await request(app).get("/georef/api/provincias").query({ nombre: "cordoba" });
+    expect(f.body.provincias.map((p: { nombre: string }) => p.nombre)).toEqual(["Córdoba"]);
+  });
+
+  it("finds Crespo in Entre Rios by province id or name", async () => {
+    const byId = await request(app)
+      .get("/georef/api/localidades")
+      .query({ provincia: "30", nombre: "crespo" });
+    expect(byId.body.localidades[0]).toMatchObject({
+      nombre: "Crespo",
+      provincia: { nombre: "Entre Ríos" },
+    });
+    const byName = await request(app)
+      .get("/georef/api/localidades")
+      .query({ provincia: "entre rios" });
+    expect(byName.body.cantidad).toBe(2);
+    const max = await request(app).get("/georef/api/localidades").query({ max: 1 });
+    expect(max.body.cantidad).toBe(1);
+    expect(max.body.total).toBe(5);
+  });
+});
+
+describe("control: faults, latency, reset", () => {
+  it("injects a fault N times then recovers, scoped by service", async () => {
+    await request(app).post("/__control/faults").send({ service: "georef", status: 503, times: 2 });
+    expect((await request(app).get("/georef/api/provincias")).status).toBe(503);
+    expect((await request(app).get("/resend/domains/x").set(AUTH)).status).toBe(404);
+    expect((await request(app).get("/georef/api/provincias")).status).toBe(503);
+    expect((await request(app).get("/georef/api/provincias")).status).toBe(200);
+  });
+
+  it("supports pathContains and persistent faults cleared by DELETE", async () => {
+    await request(app)
+      .post("/__control/faults")
+      .send({ service: "vercel", status: 500, pathContains: "deployments" });
+    expect(
+      (await request(app).post("/vercel/v10/projects").set(AUTH).send({ name: "p" })).status,
+    ).toBe(200);
+    expect((await request(app).post("/vercel/v13/deployments").set(AUTH).send({})).status).toBe(
+      500,
+    );
+    expect((await request(app).post("/vercel/v13/deployments").set(AUTH).send({})).status).toBe(
+      500,
+    );
+    await request(app).delete("/__control/faults");
+    expect((await request(app).post("/vercel/v13/deployments").set(AUTH).send({})).status).toBe(
+      404,
+    );
+  });
+
+  it("returns a custom fault body and validates the fault input", async () => {
+    await request(app)
+      .post("/__control/faults")
+      .send({ service: "resend", status: 429, times: 1, body: { name: "rate_limit" } });
+    const res = await request(app).post("/resend/emails").set(AUTH).send({});
+    expect(res.status).toBe(429);
+    expect(res.body).toEqual({ name: "rate_limit" });
+    expect(
+      (await request(app).post("/__control/faults").send({ service: "nope", status: 500 })).status,
+    ).toBe(400);
+    expect(
+      (await request(app).post("/__control/faults").send({ service: "resend", status: 200 }))
+        .status,
+    ).toBe(400);
+  });
+
+  it("adds latency and validates input", async () => {
+    await request(app).post("/__control/latency").send({ service: "georef", ms: 60 });
+    const t0 = Date.now();
+    await request(app).get("/georef/api/provincias");
+    expect(Date.now() - t0).toBeGreaterThanOrEqual(50);
+    await request(app).post("/__control/latency").send({ service: "georef", ms: 0 });
+    expect(state.latencyMs.georef).toBeUndefined();
+    expect(
+      (await request(app).post("/__control/latency").send({ service: "georef", ms: -1 })).status,
+    ).toBe(400);
+  });
+
+  it("logs requests and reset clears every store and the id counters", async () => {
+    await request(app)
+      .post("/resend/emails")
+      .set(AUTH)
+      .send({ from: "a@b.c", to: "x@example.com", subject: "s" });
+    await request(app).post("/__control/faults").send({ service: "georef", status: 500 });
+    const log = await request(app).get("/__inspect/requests");
+    expect(log.body.requests).toContainEqual({
+      service: "resend",
+      method: "POST",
+      path: "/resend/emails",
+      status: 200,
+    });
+    expect((await request(app).get("/__control/state")).body.counts.emails).toBe(1);
+
+    expect((await request(app).post("/__control/reset")).body).toEqual({ ok: true });
+    const after = await request(app).get("/__control/state");
+    expect(after.body.counts.emails).toBe(0);
+    expect(after.body.faults).toEqual([]);
+    const again = await request(app)
+      .post("/resend/emails")
+      .set(AUTH)
+      .send({ from: "a@b.c", to: "x@example.com", subject: "s" });
+    expect(again.body.id).toBe("email_1");
+  });
+});
