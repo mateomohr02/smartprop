@@ -21,11 +21,11 @@
 ## Tareas del hito en curso (M0)
 | ID | Tarea | Rol | Rama | Depende de | Archivos | Estado | Pruebas |
 |---|---|---|---|---|---|---|---|
-| M0-01 | git init (rama `main`), pnpm workspaces, Turborepo, `packages/config`, Husky + lint-staged, commitlint | platform-engineer | `feat/m0-01-monorepo` | — | raíz (`package.json`, `turbo.json`, `pnpm-workspace.yaml`, `.gitignore`, `.husky/**`), `packages/config/**`, `packages/shared/` (vacío) | ⬜ | `pnpm lint`/`typecheck` verdes en commit vacío |
+| M0-01 | git init (rama `main`), pnpm workspaces, Turborepo, `packages/config`, Husky + lint-staged, commitlint | platform-engineer | `feat/m0-01-monorepo` | — | raíz (`package.json`, `turbo.json`, `pnpm-workspace.yaml`, `.gitignore`, `.husky/**`), `packages/config/**`, `packages/shared/` (vacío) | ✅ integrado (61bbf39) | `pnpm lint`/`typecheck` verdes en commit vacío |
 | M0-02 | Docker Compose: Postgres 16 (`unaccent`, `pg_trgm`), Mailpit, servidor de fakes (MP, Vercel, Cloudinary, Resend, Georef) | platform-engineer | `feat/m0-02-compose` | M0-01 | `docker-compose*.yml`, `infra/**`, `.env.example` | ⛔ bloqueado: Docker no instalado | `docker compose up` sano |
-| M0-03 | Esqueleto `apps/api` (`env.ts` Zod, `AppError`, `catchAsync`, `sendResponse`, `/health`) | backend-engineer | `feat/m0-03-api-skeleton` | M0-01 | `apps/api/**` | ⬜ | unit + integración de `/health` |
-| M0-04a | Esqueleto `apps/site` (cliente de API, `env.ts`, layout) | site-engineer | `feat/m0-04a-site-skeleton` | M0-01 | `apps/site/**` | ⬜ | build verde |
-| M0-04b | Esqueleto `apps/smartprop` (cliente de API, `env.ts`, layout, `noindex` en panel/admin) | panel-engineer | `feat/m0-04b-smartprop-skeleton` | M0-01 | `apps/smartprop/**` | ⬜ | build verde |
+| M0-03 | Esqueleto `apps/api` (`env.ts` Zod, `AppError`, `catchAsync`, `sendResponse`, `/health`) | backend-engineer | `feat/m0-03-api-skeleton` | M0-01 | `apps/api/**` | ✅ integrado (cfceace) | unit + integración de `/health` |
+| M0-04a | Esqueleto `apps/site` (cliente de API, `env.ts`, layout) | site-engineer | `feat/m0-04a-site-skeleton` | M0-01 | `apps/site/**` | ✅ integrado (bfc4fb3) | build verde |
+| M0-04b | Esqueleto `apps/smartprop` (cliente de API, `env.ts`, layout, `noindex` en panel/admin) | panel-engineer | `feat/m0-04b-smartprop-skeleton` | M0-01 | `apps/smartprop/**` | ✅ integrado (68f03b6) | build verde |
 | M0-05 | CI (GitHub Actions): lint, typecheck, unit, integración Testcontainers, escaneo de secretos, audit, caché Turbo, `turbo-ignore` | platform-engineer | `feat/m0-05-ci` | M0-01 (y 03/04 para tener qué correr) | `.github/**`, `scripts/**` | ⬜ | pipeline verde (validado local; no hay push) |
 | M0-06 | Arnés de pruebas: Vitest, Supertest, Testcontainers, Playwright con 2 sitios + smartprop + api + worker, seed de prueba | qa-engineer (+ platform) | `feat/m0-06-harness` | M0-02..04 | `tests/**`, `apps/*/test-utils/**` | ⬜ | un E2E "hola mundo" por app |
 
@@ -48,3 +48,10 @@
 ## Deuda registrada
 | Fecha | Origen | Descripción | Hito previsto |
 |---|---|---|---|
+
+## Notas de integración M0 (2026-11-10)
+- Pendiente de decisión (menor): ZodError responde 400 en el esqueleto de la API; `plan-desarrollo.md` §5 habla de 422. Se alinea en M1-05 (`validateBody`) salvo que el humano indique otra cosa.
+- Pendiente: mover el plugin de Next a `@smartprop/config/eslint/next` (hoy lo suma cada app); tarea menor de platform en M0-05.
+- Sitio: falta migrar a `app/[locale]/` en M4 y reemplazar el envelope local por el schema de `packages/shared`.
+- Panel (Next 16): el guard de M1-08 usa `proxy.ts`, no `middleware.ts`.
+- Next genera `next-env.d.ts` con CRLF; agregarlo a `.prettierignore` (M0-05).
