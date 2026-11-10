@@ -1,0 +1,32 @@
+name: Setup SmartProp
+description: Node (de .nvmrc), pnpm (de packageManager), dependencias con lockfile congelado y cache de Turborepo.
+
+inputs:
+  turbo-cache-key:
+    description: Prefijo de la clave de cache de Turborepo
+    required: false
+    default: turbo
+
+runs:
+  using: composite
+  steps:
+    - name: pnpm
+      uses: pnpm/action-setup@7088e561eb65bb68695d245aa206f005ef30921d # v4.1.0
+
+    - name: Node
+      uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      with:
+        node-version-file: .nvmrc
+        cache: pnpm
+
+    - name: Cache de Turborepo
+      uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+      with:
+        path: .turbo/cache
+        key: ${{ inputs.turbo-cache-key }}-${{ runner.os }}-${{ github.sha }}
+        restore-keys: |
+          ${{ inputs.turbo-cache-key }}-${{ runner.os }}-
+
+    - name: Instalar dependencias
+      shell: bash
+      run: pnpm install --frozen-lockfile

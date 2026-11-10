@@ -1,0 +1,44 @@
+name: Nightly
+
+# Compuertas lentas fuera del camino de cada push.
+on:
+  schedule:
+    - cron: "0 6 * * *" # 06:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  TURBO_TELEMETRY_DISABLED: "1"
+  DO_NOT_TRACK: "1"
+
+jobs:
+  audit:
+    name: Auditoría de dependencias
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: ./.github/actions/setup
+      - run: pnpm audit:deps
+
+  e2e-full:
+    name: E2E completo
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: ./.github/actions/setup
+      # TODO(M0-06 / M9): suite E2E completa con Compose de pruebas (api, worker, 2 sitios, smartprop).
+      - run: pnpm test:e2e
+
+  k6-smoke:
+    name: k6 de humo
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: ./.github/actions/setup
+      # TODO(M11): k6 real (50 req/s, p95 < 300 ms, NF-01) contra el entorno de pruebas.
+      - run: pnpm test:load

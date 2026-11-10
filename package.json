@@ -14,8 +14,17 @@
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
+    "test:integration": "node scripts/run-gate.mjs integration",
+    "test:contract": "node scripts/run-gate.mjs contract",
+    "test:isolation": "node scripts/run-gate.mjs isolation",
+    "test:e2e": "node scripts/run-gate.mjs e2e",
+    "test:load": "node scripts/run-gate.mjs load",
     "format": "prettier --write . --log-level warn",
     "format:check": "prettier --check .",
+    "secrets": "node scripts/secrets-scan.mjs",
+    "audit:deps": "pnpm audit --audit-level=high",
+    "ci": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm secrets && pnpm audit:deps",
+    "ci:local": "pnpm run ci",
     "prepare": "husky"
   },
   "devDependencies": {
