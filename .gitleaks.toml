@@ -16,4 +16,6 @@ paths = [
   '''(^|/)dist/''',
   '''(^|/)coverage/''',
   '''(^|/)\.claude/worktrees/''',
+  # Claves de prueba publicas y fijas de los fakes (nunca reales).
+  '''^infra/fakes/''',
 ]

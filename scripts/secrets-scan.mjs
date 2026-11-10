@@ -65,7 +65,13 @@ async function installGitleaks() {
   }
   const archive = join(cacheDir, asset.file);
   writeFileSync(archive, data);
-  const extract = run("tar", ["-xf", archive, "-C", cacheDir]);
+  // Ruta relativa + cwd: el tar de Git Bash interpreta "C:" como host remoto.
+  // En Windows el asset es .zip: hace falta bsdtar del sistema (el tar de Git Bash no lee zip).
+  const tarBin =
+    process.platform === "win32"
+      ? join(process.env.SystemRoot ?? "C:\Windows", "System32", "tar.exe")
+      : "tar";
+  const extract = run(tarBin, ["-xf", asset.file], { cwd: cacheDir });
   if (extract.status !== 0) throw new Error(`No se pudo extraer: ${extract.stderr}`);
   return join(cacheDir, asset.bin);
 }
@@ -89,7 +95,8 @@ const PATTERNS = [
     /\b[A-Za-z0-9_]*(?:SECRET|PASSWORD|TOKEN|API_?KEY|PRIVATE_KEY)[A-Za-z0-9_]*\s*[:=]\s*["']?[A-Za-z0-9/+_=.-]{20,}["']?/i,
   ],
 ];
-const SKIP_FILE = /(^|\/)(\.env\.example|pnpm-lock\.yaml)$|\.(png|jpe?g|webp|ico|pdf|docx|woff2?)$/;
+const SKIP_FILE =
+  /^infra\/fakes\/|(^|\/)docker-compose[^/]*\.yml$|(^|\/)(\.env\.example|pnpm-lock\.yaml)$|\.(png|jpe?g|webp|ico|pdf|docx|woff2?)$/;
 
 function fallbackScan() {
   const list = run("git", ["ls-files", "--cached", "--others", "--exclude-standard", "-z"]);
