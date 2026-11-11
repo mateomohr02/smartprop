@@ -5,3 +5,5 @@ export * from "./outbox-job-type.enum.js";
 export * from "./outbox-job-status.enum.js";
 export * from "./db-role.enum.js";
 export * from "./error-code.enum.js";
+export * from "./error-source.enum.js";
+export * from "./error-log-status.enum.js";
