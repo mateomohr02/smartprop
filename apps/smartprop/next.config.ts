@@ -1,5 +1,6 @@
 import type { NextConfig } from "next";
 import { headerRulesFor } from "./src/config/indexing";
+import { securityHeaderRules } from "./src/config/security-headers";
 
 const nextConfig: NextConfig = {
   basePath: "/smartprop",
@@ -7,7 +8,10 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   transpilePackages: ["@smartprop/shared"],
   async headers() {
-    return headerRulesFor(process.env.VERCEL_ENV);
+    return [
+      ...securityHeaderRules(process.env.NODE_ENV !== "production"),
+      ...headerRulesFor(process.env.VERCEL_ENV),
+    ];
   },
 };
 
