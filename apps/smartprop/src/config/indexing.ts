@@ -9,7 +9,18 @@ export function isProductionEnv(vercelEnv: string | undefined): boolean {
 export const NOINDEX_HEADER = { key: "X-Robots-Tag", value: "noindex, nofollow" } as const;
 
 /** Rutas (relativas al basePath) que nunca se indexan, tampoco en produccion. */
-export const ALWAYS_NOINDEX_SOURCES = ["/panel", "/panel/:path*", "/admin", "/admin/:path*"];
+export const ALWAYS_NOINDEX_SOURCES = [
+  "/panel",
+  "/panel/:path*",
+  "/admin",
+  "/admin/:path*",
+  "/ingresar",
+  "/ingresar/:path*",
+  "/recuperar",
+  "/restablecer",
+  "/invitacion",
+  "/sesion/:path*",
+];
 
 /** Header `X-Robots-Tag` para entornos que no son produccion; `null` en produccion. */
 export function robotsHeaderFor(
@@ -18,7 +29,7 @@ export function robotsHeaderFor(
   return isProductionEnv(vercelEnv) ? null : { ...NOINDEX_HEADER };
 }
 
-/** Reglas de headers: todo el sitio fuera de produccion; solo panel y admin en produccion. */
+/** Reglas de headers: todo el sitio fuera de produccion; en produccion, panel, admin y pantallas de sesion. */
 export function headerRulesFor(
   vercelEnv: string | undefined,
 ): { source: string; headers: { key: string; value: string }[] }[] {

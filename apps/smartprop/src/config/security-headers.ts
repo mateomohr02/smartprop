@@ -47,12 +47,16 @@ export const NO_STORE_SOURCES = [
   "/sesion/:path*",
 ];
 
+/** HSTS de dos anos con subdominios. Sin `preload`: entrar a la lista es una decision aparte. */
+export const HSTS_VALUE = "max-age=63072000; includeSubDomains";
+
 export function securityHeaderRules(isDev: boolean): HeaderRule[] {
   return [
     {
       source: "/:path*",
       headers: [
         { key: "Content-Security-Policy", value: buildCsp(isDev) },
+        { key: "Strict-Transport-Security", value: HSTS_VALUE },
         { key: "X-Frame-Options", value: "DENY" },
         { key: "X-Content-Type-Options", value: "nosniff" },
         {

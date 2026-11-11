@@ -48,6 +48,17 @@ describe("produccion", () => {
     expect(sources).toEqual(ALWAYS_NOINDEX_SOURCES);
     expect(sources.some((s) => s === "/" || s === "/:path*")).toBe(false);
     for (const rule of rules) expect(rule.headers).toContainEqual(HEADER);
+    // Las pantallas de sesion y de token tampoco se indexan.
+    for (const source of [
+      "/ingresar",
+      "/ingresar/:path*",
+      "/recuperar",
+      "/restablecer",
+      "/invitacion",
+      "/sesion/:path*",
+    ]) {
+      expect(sources).toContain(source);
+    }
 
     expect(robots().rules).toMatchObject({
       allow: "/smartprop",
