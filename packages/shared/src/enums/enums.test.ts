@@ -3,6 +3,10 @@ import {
   DB_ROLES,
   DbRoleSchema,
   ERROR_CODES,
+  ERROR_LOG_STATUSES,
+  ERROR_SOURCES,
+  ErrorLogStatusSchema,
+  ErrorSourceSchema,
   ErrorCodeSchema,
   OUTBOX_JOB_STATUSES,
   OUTBOX_JOB_TYPES,
@@ -83,5 +87,21 @@ describe("enums de dominio", () => {
     }
     expect(ErrorCodeSchema.safeParse("OTHER_TENANT").success).toBe(false);
     expect(ERROR_CODES.some((c) => /TENANT/.test(c))).toBe(false);
+  });
+
+  it("ErrorSource: api, site o panel", () => {
+    expect([...ERROR_SOURCES]).toEqual(["api", "site", "panel"]);
+    expect(ErrorSourceSchema.safeParse("site").success).toBe(true);
+    const bad = ErrorSourceSchema.safeParse("worker");
+    expect(bad.success).toBe(false);
+    if (!bad.success) expect(bad.error.issues[0]?.message).toBe("El origen del error no es válido");
+  });
+
+  it("ErrorLogStatus: open o resolved", () => {
+    expect([...ERROR_LOG_STATUSES]).toEqual(["open", "resolved"]);
+    expect(ErrorLogStatusSchema.safeParse("resolved").success).toBe(true);
+    const bad = ErrorLogStatusSchema.safeParse("closed");
+    expect(bad.success).toBe(false);
+    if (!bad.success) expect(bad.error.issues[0]?.message).toBe("El estado del error no es válido");
   });
 });
