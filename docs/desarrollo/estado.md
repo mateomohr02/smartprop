@@ -33,9 +33,9 @@
 Contrato primero (M1-01). Una migración por vez, en serie: M1-02 → M1-03 → M1-04/M1-06/M1-07 (sin migración propia salvo la suya, en orden).
 | ID | Tarea | Rol | Depende de | Archivos | Estado | Cierra con |
 |---|---|---|---|---|---|---|
-| M1-01 | Contratos: enums de roles, estados de tenant, códigos de error, sobre de respuesta; schemas de login, usuario, invitación, recuperación | contracts | M0 | `packages/shared/**` | 🔄 lanzada | Tests de schemas |
-| M1-02 | Modelos y migraciones `Tenant`, `User`, `RefreshToken`, `AuditLog`, `ErrorLog`, `OutboxJob` (sin RLS aún) | backend | M1-01 | `apps/api/src/db/**`, módulos base | ⬜ | Integración |
-| M1-03 | Aislamiento: roles de DB, RLS con FORCE, guard del ORM, transacción por request/job, `app.role` (D20) + resolución de lecturas pre-tenant | backend | M1-02, **decisión del humano (D20 ampliada)** | `apps/api/src/db/**`, `apps/api/src/shared/tenancy/**` | ⏸ bloqueada por decisión | SEC-01/09/10/11/12 (arnés) |
+| M1-01 | Contratos: enums de roles, estados de tenant, códigos de error, sobre de respuesta; schemas de login, usuario, invitación, recuperación | contracts | M0 | `packages/shared/**` | ✅ integrado (1d13fbc) | Tests de schemas |
+| M1-02 | Modelos y migraciones `Tenant`, `User`, `RefreshToken`, `Invitation`, `PasswordResetToken`, `LoginRateLimit`, `AuditLog`, `ErrorLog`, `OutboxJob` (sin RLS aún) | backend | M1-01 | `apps/api/src/db/**` | 🔄 lanzada | Integración |
+| M1-03 | Aislamiento: roles de DB, RLS con FORCE, guard del ORM, transacción por request/job, `app.role` (D20) + 5 funciones SECURITY DEFINER (D20 ampliada) | backend | M1-02 | `apps/api/src/db/**`, `apps/api/src/shared/tenancy/**` | ⬜ (desbloqueada) | SEC-01/09/10/11/12 (arnés) |
 | M1-04 | Auth: login, refresh rotativo, logout, invitaciones, recuperación, bloqueo temporal, 2FA TOTP superadmin, revocación al desactivar | backend | M1-03 | `apps/api/src/modules/auth/**`, `user/**` | ⬜ | SEC-05, 07, T8; L12 |
 | M1-05 | Middlewares en el orden de L01; ZodError → 422 | backend | M1-03 | `apps/api/src/shared/middlewares/**` | ⬜ | L01; SEC-02, 04 |
 | M1-06 | Outbox + worker (`SKIP LOCKED`, reintentos, idempotencia), advisory lock del cron, `Clock` | backend | M1-02 | `apps/api/src/shared/outbox/**`, `worker/**` | ⬜ | FUN-02 |
@@ -44,8 +44,9 @@ Contrato primero (M1-01). Una migración por vez, en serie: M1-02 → M1-03 → 
 | M1-09 | Suite de aislamiento automática (rutas, jobs, catálogo `pg_policies`) | qa | M1-05 | `apps/api/test/isolation/**`, `tests/**` | ⬜ | SEC-01/02/09/10/11/12 bloqueante |
 | M1-D | Deuda de seguridad de M0 (M-1, M-2, M-3 y bajos B-1..B-4) | platform / backend / panel | M0 | ver Deuda registrada | ⬜ | antes de cerrar M1 |
 
-## Bloqueo M1 (escalado al humano 2026-11-10)
-Hueco de D20: el login, refresh, aceptar invitación, recuperar contraseña y obtener la clave HMAC del sitio por `TENANT_ID` consultan `User`/`RefreshToken`/`Tenant` sin tenant conocido, y con RLS + roles de D20 devuelven 0 filas. Opciones: (A) funciones SECURITY DEFINER mínimas ejecutables por `app` (recomendada), (B) `app.role = 'auth'` con política de lectura, (C) excluir `User`/`RefreshToken` de RLS (rompe la regla de CLAUDE.md). El humano pidió consultar con el Agente de Planeamiento SmartProp; respuesta pendiente.
+## Decisiones de M1
+- 2026-11-10 · Hueco de D20 (consultas previas al tenant) **resuelto**: D20 ampliada (cinco funciones `SECURITY DEFINER`, SEC-13 y SEC-14), confirmada por el humano; ver `decisiones.md`.
+- Dudas abiertas: `User` no tiene nombre en el modelo (lo usarán el panel y la asignación de leads); `LoginResponse` no cubre la redirección al pago para tenants bloqueados (se asume 403 `SUBSCRIPTION_BLOCKED` en el panel); `Tenant` necesita `siteApiKeyEnc` además de `revalidateSecretEnc` (D20 ampliada devuelve la clave del sitio cifrada).
 
 ## Orden y paralelismo (M0, histórico)
 1. M0-01 (solo, toca la raíz).
