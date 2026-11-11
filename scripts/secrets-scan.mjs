@@ -96,7 +96,7 @@ const PATTERNS = [
   ],
 ];
 const SKIP_FILE =
-  /^infra\/fakes\/|(^|\/)docker-compose[^/]*\.yml$|(^|\/)(\.env\.example|pnpm-lock\.yaml)$|\.(png|jpe?g|webp|ico|pdf|docx|woff2?)$/;
+  /^(?:infra\/fakes|tests\/shared)\/|(^|\/)docker-compose[^/]*\.yml$|(^|\/)(\.env\.example|pnpm-lock\.yaml)$|\.(png|jpe?g|webp|ico|pdf|docx|woff2?)$/;
 
 function fallbackScan() {
   const list = run("git", ["ls-files", "--cached", "--others", "--exclude-standard", "-z"]);

@@ -18,4 +18,6 @@ paths = [
   '''(^|/)\.claude/worktrees/''',
   # Claves de prueba publicas y fijas de los fakes (nunca reales).
   '''^infra/fakes/''',
+  # Constantes de prueba del seed (nunca reales).
+  '''^tests/shared/''',
 ]
