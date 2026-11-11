@@ -1,10 +1,8 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import { buildRootMetadata } from "./metadata";
 
-export const metadata: Metadata = {
-  title: { default: "SmartProp", template: "%s | SmartProp" },
-  description: "El sitio web y el panel de gestion para tu inmobiliaria.",
-};
+export const metadata: Metadata = buildRootMetadata(process.env.VERCEL_ENV);
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
