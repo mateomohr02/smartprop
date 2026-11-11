@@ -36,6 +36,9 @@ export function siteEnv(tenant: TestTenant): Record<string, string> {
 
 export const API_ENV: Record<string, string> = {
   NODE_ENV: "test",
+  // Sin secretos reales el arnes usa secretos efimeros: exige esta variable explicita, NODE_ENV=test y una
+  // base de loopback (la API se niega en cualquier otro caso; ver requireSecurityEnv).
+  ALLOW_EPHEMERAL_SECRETS: "1",
   PORT: String(PORTS.api),
   LOG_LEVEL: "silent",
   CORS_ORIGINS: [URLS.siteA, URLS.siteB, URLS.smartprop].join(","),
