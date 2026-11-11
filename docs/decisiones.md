@@ -840,6 +840,19 @@ Detalle en [`red-team.md`](red-team.md). Las 6 contradicciones (RT-01 a RT-06) y
 
 **Motivo.** Mantiene el principio de D20 (acceso mínimo y explícito por rol) y evita tanto un tenant "de plataforma" que cambiaría D10 como tablas duplicadas.
 
+### Tercera ampliación de D20 — Worker: alertas globales y estado del tenant · Cerrada (confirmada por el alumno el 2026-11-11)
+
+**Hallazgo (M1-06).** El worker no podía procesar los `admin_alert` sin tenant (D20 solo deja a `system` listar `Tenant` e insertar esas filas), ni el job del ciclo de suscripción (L11) podía cambiar `Tenant.status` (`system` no tenía UPDATE y el trigger lo bloquea desde un contexto de tenant).
+
+**Decisión.**
+1. **`OutboxJob` con `tenantId` nulo:** se agregan políticas de lectura y actualización para `system`, **solo sobre esas filas**. No ve ni toca filas de ningún tenant; sin DELETE.
+2. **`Tenant.status`:** `system` puede actualizar `Tenant`, limitado por el trigger a las columnas `status` y `updatedAt`; sin INSERT ni DELETE. El resto de las columnas sigue protegido.
+3. **Diferido a M11 (endurecimiento):** cambiar el dueño de las funciones `SECURITY DEFINER` a un rol sin login ni `BYPASSRLS`, y separar los pools de conexión (backoffice y worker con roles de login propios, para que un SQL arbitrario en la API pública no pueda fijar `app.role`).
+4. **Errores globales:** una fila de `ErrorLog` sin tenant no cuenta repeticiones (solo se inserta); el backoffice las muestra "sin conteo" en el MVP-A.
+
+**Motivo.** Acceso mínimo y explícito por rol, sin ensanchar el proceso del worker a `superadmin`.
+
+
 
 ---
 
