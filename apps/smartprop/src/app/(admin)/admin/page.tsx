@@ -1,8 +1,8 @@
 export default function AdminHomePage() {
   return (
-    <main className="mx-auto max-w-3xl px-4 py-16">
-      <h1 className="text-2xl font-semibold">Backoffice de SmartProp</h1>
-      <p className="mt-4 text-muted-foreground">Proximamente.</p>
-    </main>
+    <section className="max-w-3xl space-y-3">
+      <h1 className="text-2xl font-semibold">Inmobiliarias</h1>
+      <p className="text-muted-foreground">Próximamente.</p>
+    </section>
   );
 }
