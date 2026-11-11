@@ -1,0 +1,109 @@
+"use client";
+
+import { zodResolver } from "@hookform/resolvers/zod";
+import { LoginSchema, type LoginInput } from "@smartprop/shared";
+import Link from "next/link";
+import { useState, useTransition } from "react";
+import { useForm } from "react-hook-form";
+import { Alert } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { FormField } from "@/components/ui/form-field";
+import { Input } from "@/components/ui/input";
+import { ROUTES } from "@/config/routes";
+import { useLockout } from "../hooks/use-lockout";
+import type { ActionResult } from "../types/action-result";
+
+export type LoginNotice = "unavailable" | "password-updated" | "account-created";
+
+const NOTICES: Record<LoginNotice, { variant: "error" | "success"; text: string }> = {
+  unavailable: {
+    variant: "error",
+    text: "No pudimos verificar tu sesión. Probá de nuevo en unos minutos.",
+  },
+  "password-updated": {
+    variant: "success",
+    text: "Listo, cambiaste tu contraseña. Ingresá con la nueva.",
+  },
+  "account-created": {
+    variant: "success",
+    text: "Tu cuenta quedó activa. Ingresá con tu email y la contraseña que elegiste.",
+  },
+};
+
+export interface LoginFormProps {
+  /** Server action `loginAction`. Si el login sale bien, redirige y no retorna. */
+  action: (input: LoginInput, next: string | null) => Promise<ActionResult>;
+  /** Ruta ya validada con `sanitizeNext` en el servidor. */
+  next: string | null;
+  notice?: LoginNotice | null;
+}
+
+export function LoginForm({ action, next, notice = null }: LoginFormProps) {
+  const [isPending, startTransition] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  const lockout = useLockout();
+  const {
+    register,
+    handleSubmit,
+    formState: { errors },
+  } = useForm<LoginInput>({
+    resolver: zodResolver(LoginSchema),
+    defaultValues: { email: "", password: "" },
+  });
+
+  const onSubmit = handleSubmit((values) => {
+    setError(null);
+    startTransition(async () => {
+      const result = await action(values, next);
+      if (result.ok) return;
+      setError(result.message);
+      if (result.kind === "locked") lockout.lock(result.retryAfterSeconds ?? 900);
+    });
+  });
+
+  const shownNotice = notice ? NOTICES[notice] : null;
+
+  return (
+    <form onSubmit={onSubmit} noValidate className="space-y-4" aria-busy={isPending}>
+      {shownNotice && !error ? (
+        <Alert variant={shownNotice.variant}>{shownNotice.text}</Alert>
+      ) : null}
+      {error ? <Alert variant={lockout.locked ? "warning" : "error"}>{error}</Alert> : null}
+
+      <FormField id="login-email" label="Email" error={errors.email?.message}>
+        {(control) => (
+          <Input
+            {...control}
+            type="email"
+            inputMode="email"
+            autoComplete="username"
+            autoCapitalize="none"
+            spellCheck={false}
+            {...register("email")}
+          />
+        )}
+      </FormField>
+
+      <FormField id="login-password" label="Contraseña" error={errors.password?.message}>
+        {(control) => (
+          <Input
+            {...control}
+            type="password"
+            autoComplete="current-password"
+            {...register("password")}
+          />
+        )}
+      </FormField>
+
+      <Button type="submit" className="w-full" disabled={isPending || lockout.locked}>
+        {isPending ? "Ingresando…" : "Ingresar"}
+      </Button>
+
+      <p className="text-sm">
+        <Link href={ROUTES.forgotPassword} className="text-primary underline underline-offset-2">
+          Olvidé mi contraseña
+        </Link>
+      </p>
+    </form>
+  );
+}

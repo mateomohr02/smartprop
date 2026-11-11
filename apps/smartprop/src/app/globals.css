@@ -1,28 +1,59 @@
 @import "tailwindcss";
 
+/* Tokens de diseno de la app (alineados con docs/prototipo). Los colores de estado cumplen contraste AA. */
 :root {
   --background: #ffffff;
   --foreground: #0f172a;
+  --surface: #ffffff;
   --muted: #f1f5f9;
   --muted-foreground: #475569;
   --border: #cbd5e1;
   --primary: #1e3a8a;
   --primary-foreground: #ffffff;
   --ring: #1d4ed8;
+  --err: #b3261e;
+  --warn: #8a5a00;
+  --ok: #2e7d4f;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #15181c;
+    --foreground: #e7eaee;
+    --surface: #1d2127;
+    --muted: #252a31;
+    --muted-foreground: #aab3bd;
+    --border: #3a414a;
+    --primary: #7fb0e0;
+    --primary-foreground: #0d1620;
+    --ring: #9cc4ee;
+    --err: #ff8a80;
+    --warn: #f2b84b;
+    --ok: #6fcf97;
+  }
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+  --color-surface: var(--surface);
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
   --color-border: var(--border);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
   --color-ring: var(--ring);
+  --color-err: var(--err);
+  --color-warn: var(--warn);
+  --color-ok: var(--ok);
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
+}
+
+:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 2px;
 }

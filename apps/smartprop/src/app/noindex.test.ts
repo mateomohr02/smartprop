@@ -11,6 +11,11 @@ const HEADER = { key: "X-Robots-Tag", value: "noindex, nofollow" };
 
 afterEach(() => vi.unstubAllEnvs());
 
+/** next.config tambien lleva las cabeceras de seguridad (M1-08): aca solo importan las reglas de indexacion. */
+function noindexRules<T extends { headers: { key: string }[] }>(rules: T[] | undefined): T[] {
+  return (rules ?? []).filter((rule) => rule.headers.some((h) => h.key === HEADER.key));
+}
+
 describe("noindex fuera de produccion", () => {
   it.each([["preview"], ["development"], [undefined]])(
     "VERCEL_ENV=%s: header, metadata y robots.txt bloquean todo el sitio",
@@ -22,7 +27,9 @@ describe("noindex fuera de produccion", () => {
 
       // Cableado real: next.config y robots.ts leen process.env.VERCEL_ENV.
       vi.stubEnv("VERCEL_ENV", vercelEnv);
-      expect(await nextConfig.headers?.()).toEqual([{ source: "/:path*", headers: [HEADER] }]);
+      expect(noindexRules(await nextConfig.headers?.())).toEqual([
+        { source: "/:path*", headers: [HEADER] },
+      ]);
       expect(robots().rules).toEqual({ userAgent: "*", disallow: "/" });
     },
   );
@@ -36,7 +43,7 @@ describe("produccion", () => {
     expect(publicMetadata.robots).toBeUndefined();
     expect(nextConfig.basePath).toBe("/smartprop");
 
-    const rules = (await nextConfig.headers?.()) ?? [];
+    const rules = noindexRules(await nextConfig.headers?.());
     const sources = rules.map((r) => r.source);
     expect(sources).toEqual(ALWAYS_NOINDEX_SOURCES);
     expect(sources.some((s) => s === "/" || s === "/:path*")).toBe(false);
