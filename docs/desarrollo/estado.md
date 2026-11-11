@@ -86,3 +86,9 @@ Contrato primero (M1-01). Una migración por vez, en serie: M1-02 → M1-03 → 
 | 2026-11-10 | QA M0-06 | Tenant del sitio no observable (home estática); acceder a la API con firma HMAC y tenant correcto | M4 |
 | 2026-11-10 | M0-05 | `REQUIRE_TESTS=1` en los jobs de integración, contrato, aislamiento y E2E cuando existan las suites; quitar `@next/eslint-plugin-next` sin uso en `apps/site`; advertencia moderada de minimatch | M1 |
 | 2026-11-10 | Seguridad | CSP en `apps/site` y `apps/smartprop` antes del blog; `trust proxy`, CSRF/SameSite | M1 / M7 |
+
+## Punto de reanudación (2026-11-10, límite de uso alcanzado)
+- Integradas en main: M1-01, M1-01b, M1-01c, M1-02, M1-D1, M1-D2 (todas con ci, integración y E2E verdes).
+- **M1-03** lista en la rama `feat/m1-03-isolation` (commit `048a78a`, 2ª iteración que cierra B1 y las 4 decisiones del humano). Resultados del agente: aislamiento 100 tests, integración 88, E2E 12. **NO integrada**: falta que yo corra las compuertas sobre main + merge, y **re-pasar por el security-reviewer** (B1 era bloqueante).
+- Dudas abiertas que M1-03 reporta: (1) quién actualiza `Tenant.status` en el job de suscripciones (system no tiene UPDATE; opciones: política UPDATE de status para system / función SECURITY DEFINER nueva / contexto superadmin); (2) actualizar la skill smartprop-aislamiento (receta `tenantIsolationPolicy()` excluye superadmin/system) y registrar app.user_id y app.audit_tenant_id en decisiones.md; (3) del revisor: `migrator` con BYPASSRLS (rol dueño sin login) y roles de login por pool (backoffice/worker): decisión del humano.
+- Siguiente: integrar M1-03 → M1-06, M1-07 (backend, en paralelo), M1-04, M1-05 → M1-08 (panel), M1-09 (qa) → cierre M1 con security-reviewer y demo. Pendiente chico: reemplazar enums provisorios de ErrorLog en `apps/api/src/db/constants.ts` por los de shared.
