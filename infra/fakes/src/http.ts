@@ -1,5 +1,29 @@
 import type { NextFunction, Request, RequestHandler, Response } from "express";
 
+/** Hosts a los que el fake puede entregar webhooks: loopback y nombres de servicio de compose. */
+export const WEBHOOK_ALLOWED_HOSTS: readonly string[] = [
+  "localhost",
+  "127.0.0.1",
+  "[::1]",
+  "host.docker.internal",
+  "api",
+  "worker",
+  "fakes",
+];
+
+/** Solo http(s) hacia un host permitido y sin credenciales en la URL (evita SSRF desde /__control). */
+export function isAllowedWebhookUrl(raw: string): boolean {
+  let parsed: URL;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    return false;
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return false;
+  if (parsed.username !== "" || parsed.password !== "") return false;
+  return WEBHOOK_ALLOWED_HOSTS.includes(parsed.hostname);
+}
+
 /** Lee un valor de query/body como texto o undefined. */
 export function str(value: unknown): string | undefined {
   return typeof value === "string" && value !== "" ? value : undefined;
