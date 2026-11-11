@@ -1,0 +1,23 @@
+{
+  "name": "@smartprop/e2e",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Pruebas E2E (Playwright): api + sitio del tenant A + sitio del tenant B + smartprop",
+  "type": "module",
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test:e2e": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.0",
+    "@smartprop/api": "workspace:*",
+    "@smartprop/config": "workspace:*",
+    "@smartprop/site": "workspace:*",
+    "@smartprop/smartprop": "workspace:*",
+    "@smartprop/test-seed": "workspace:*",
+    "@types/node": "^22.20.5",
+    "eslint": "^9.39.5",
+    "typescript": "~6.0.3"
+  }
+}
