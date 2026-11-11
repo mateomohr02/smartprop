@@ -106,3 +106,11 @@ Contrato primero (M1-01). Una migración por vez, en serie: M1-02 → M1-03 → 
 - Siguen: M1-04 (auth), M1-08 (panel), M1-09 (qa), cierre de M1.
 - Deuda BAJA de la última revisión: runner secuencial (un handler lento frena a todos los tenants: tope por tenant/ronda), `CHECK` de `OutboxJob` nulo solo `admin_alert`, IPv6 sin redactar en el scrubber.
 - Decisiones del humano registradas: tercera ampliación de D20 (`7b44d2a`); refuerzos M2/M3 diferidos a M11.
+
+## Punto de reanudación (2026-11-11, límite de uso alcanzado)
+- **En main (`902c9dd`)**, con ci/integración 337/aislamiento 227/E2E 12 en verde: M1-01…M1-09 (contratos, modelos, aislamiento D20 + 3 ampliaciones, outbox/worker, ErrorLog/rate limit, middlewares L01, auth completa + endurecimiento M1-04b, suite de aislamiento generada, login y shell del panel). Todas pasaron revisión de seguridad.
+- **Pendiente de integrar:**
+  - `feat/m1-08b-panel-hardening` (commit `5b71607`): panel ajustado al contrato final (refresh `raced`, 2FA reintento, `/sesion/renovar`, server-only, HSTS, noindex). Reportó ci 0, E2E 12, 226 tests del panel. **Falta:** merge + compuertas en main + revisión de seguridad corta (sesión/cookies).
+  - `feat/m1-04c-auth-residuals`: tarea **todavía corriendo** al momento del corte (tope de cola de bcrypt, secretos distintos dos a dos, relleno de forgot, contador 2FA, migración 011 con mensaje claro, teardown de Testcontainers, notas de despliegue). Su reporte llegará por notificación; **falta** merge, compuertas y revisión.
+- **Cierre de M1 (pendiente):** QA corre E2E del hito y verifica ramas L01/L12; actualizar matriz; entrada de M1 en `COWORK.md`; guion de demo; aprobación del humano.
+- Decisiones abiertas para el humano al cierre: estados del tenant en panel/sitio (403/503), endpoint de invitación y `GET /auth/me` (hoy `sp_profile`), token de reseteo en fragmento, CSP con nonce antes de producción/blog, `REQUIRE_TESTS=1` y Docker en el runner de CI.
