@@ -32,3 +32,36 @@ export function getEnv(): Env {
   });
   return cached;
 }
+
+/**
+ * Variables SOLO de servidor. Nunca llevan el prefijo NEXT_PUBLIC_ y se leen solo desde codigo de
+ * servidor (proxy, server actions, route handlers): una prueba verifica que ningun componente de
+ * cliente importe los modulos que las usan.
+ */
+export const ServerEnvSchema = z.object({
+  /** Secreto compartido con la API para firmar la IP real del visitante (condicion de seguridad A1). */
+  SMARTPROP_SERVER_SECRET: z
+    .string("SMARTPROP_SERVER_SECRET es obligatoria")
+    .min(32, "SMARTPROP_SERVER_SECRET debe tener al menos 32 caracteres"),
+});
+
+export type ServerEnv = z.infer<typeof ServerEnvSchema>;
+
+/** Nombra solo la variable que falla; nunca repite su valor. */
+export function parseServerEnv(source: Record<string, string | undefined>): ServerEnv {
+  const result = ServerEnvSchema.safeParse(source);
+  if (!result.success) {
+    const fields = result.error.issues.map((i) => i.path.join(".")).join(", ");
+    throw new Error(`Variables de entorno de servidor invalidas: ${fields}`);
+  }
+  return result.data;
+}
+
+let cachedServer: ServerEnv | undefined;
+
+export function getServerEnv(): ServerEnv {
+  cachedServer ??= parseServerEnv({
+    SMARTPROP_SERVER_SECRET: process.env.SMARTPROP_SERVER_SECRET,
+  });
+  return cachedServer;
+}

@@ -1,0 +1,42 @@
+import type { Metadata } from "next";
+import { redirect } from "next/navigation";
+import { getSessionView } from "@/lib/auth/session";
+import { sanitizeNext } from "@/lib/auth/safe-next";
+import { homeForRole } from "@/lib/auth/guard";
+import { loginAction } from "@/modules/auth/actions/login.action";
+import { LoginForm, type LoginNotice } from "@/modules/auth/components/login-form";
+
+export const metadata: Metadata = { title: "Ingresar" };
+
+function noticeFrom(aviso: string | undefined, error: string | undefined): LoginNotice | null {
+  if (error === "unavailable") return "unavailable";
+  if (aviso === "password-updated" || aviso === "account-created") return aviso;
+  return null;
+}
+
+export default async function LoginPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const params = await searchParams;
+  const pick = (key: string): string | undefined => {
+    const value = params[key];
+    return typeof value === "string" ? value : undefined;
+  };
+
+  // Quien ya tiene sesion vigente no necesita el formulario (los claims solo enrutan; la API decide).
+  const session = await getSessionView({ onlyUnexpired: true });
+  if (session) redirect(homeForRole(session.claims.role));
+
+  return (
+    <>
+      <h1 className="mb-4 text-xl font-semibold">Ingresar a SmartProp</h1>
+      <LoginForm
+        action={loginAction}
+        next={sanitizeNext(pick("next"))}
+        notice={noticeFrom(pick("aviso"), pick("error"))}
+      />
+    </>
+  );
+}
