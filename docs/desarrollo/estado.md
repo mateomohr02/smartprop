@@ -1,12 +1,12 @@
 # Estado del desarrollo
 
-**Hito en curso:** M0 (Fundaciones, cerrado a la espera de aprobación)   **Última actualización:** 2026-11-10
+**Hito en curso:** M1 (Núcleo multi-tenant y seguridad)   **Última actualización:** 2026-11-10
 
 ## Hitos
 | Hito | Estado | Aprobado por el humano |
 |---|---|---|
-| M0 | ✅ tareas integradas; ⏳ esperando aprobación del humano | — |
-| M1 | ⬜ pendiente | — |
+| M0 | ✅ cerrado | 2026-11-10 |
+| M1 | 🔄 en curso | — |
 | M2 | ⬜ pendiente | — |
 | M3 | ⬜ pendiente | — |
 | M4 | ⬜ pendiente | — |
@@ -29,7 +29,25 @@
 | M0-05 | CI (GitHub Actions): lint, typecheck, unit, integración Testcontainers, escaneo de secretos, audit, caché Turbo, `turbo-ignore` | platform-engineer | `feat/m0-05-ci` | M0-01 (y 03/04 para tener qué correr) | `.github/**`, `scripts/**` | ✅ integrado | pipeline verde (validado local; no hay push) |
 | M0-06 | Arnés de pruebas: Vitest, Supertest, Testcontainers, Playwright con 2 sitios + smartprop + api + worker, seed de prueba | qa-engineer (+ platform) | `feat/m0-06-harness` | M0-02..04 | `tests/**`, `apps/*/test-utils/**` | ✅ integrado | un E2E "hola mundo" por app |
 
-## Orden y paralelismo
+## Tareas del hito en curso (M1)
+Contrato primero (M1-01). Una migración por vez, en serie: M1-02 → M1-03 → M1-04/M1-06/M1-07 (sin migración propia salvo la suya, en orden).
+| ID | Tarea | Rol | Depende de | Archivos | Estado | Cierra con |
+|---|---|---|---|---|---|---|
+| M1-01 | Contratos: enums de roles, estados de tenant, códigos de error, sobre de respuesta; schemas de login, usuario, invitación, recuperación | contracts | M0 | `packages/shared/**` | 🔄 lanzada | Tests de schemas |
+| M1-02 | Modelos y migraciones `Tenant`, `User`, `RefreshToken`, `AuditLog`, `ErrorLog`, `OutboxJob` (sin RLS aún) | backend | M1-01 | `apps/api/src/db/**`, módulos base | ⬜ | Integración |
+| M1-03 | Aislamiento: roles de DB, RLS con FORCE, guard del ORM, transacción por request/job, `app.role` (D20) + resolución de lecturas pre-tenant | backend | M1-02, **decisión del humano (D20 ampliada)** | `apps/api/src/db/**`, `apps/api/src/shared/tenancy/**` | ⏸ bloqueada por decisión | SEC-01/09/10/11/12 (arnés) |
+| M1-04 | Auth: login, refresh rotativo, logout, invitaciones, recuperación, bloqueo temporal, 2FA TOTP superadmin, revocación al desactivar | backend | M1-03 | `apps/api/src/modules/auth/**`, `user/**` | ⬜ | SEC-05, 07, T8; L12 |
+| M1-05 | Middlewares en el orden de L01; ZodError → 422 | backend | M1-03 | `apps/api/src/shared/middlewares/**` | ⬜ | L01; SEC-02, 04 |
+| M1-06 | Outbox + worker (`SKIP LOCKED`, reintentos, idempotencia), advisory lock del cron, `Clock` | backend | M1-02 | `apps/api/src/shared/outbox/**`, `worker/**` | ⬜ | FUN-02 |
+| M1-07 | `ErrorLog` nativo con filtro de datos personales + rate limit sobre Postgres | backend | M1-02 | `apps/api/src/shared/errorlog/**`, `ratelimit/**` | ⬜ | SEC-08 |
+| M1-08 | Login y layout del panel y backoffice con guard por prefijo y rol (`proxy.ts`) | panel | M1-04 | `apps/smartprop/**` | ⬜ | E2E-04 |
+| M1-09 | Suite de aislamiento automática (rutas, jobs, catálogo `pg_policies`) | qa | M1-05 | `apps/api/test/isolation/**`, `tests/**` | ⬜ | SEC-01/02/09/10/11/12 bloqueante |
+| M1-D | Deuda de seguridad de M0 (M-1, M-2, M-3 y bajos B-1..B-4) | platform / backend / panel | M0 | ver Deuda registrada | ⬜ | antes de cerrar M1 |
+
+## Bloqueo M1 (escalado al humano 2026-11-10)
+Hueco de D20: el login, refresh, aceptar invitación, recuperar contraseña y obtener la clave HMAC del sitio por `TENANT_ID` consultan `User`/`RefreshToken`/`Tenant` sin tenant conocido, y con RLS + roles de D20 devuelven 0 filas. Opciones: (A) funciones SECURITY DEFINER mínimas ejecutables por `app` (recomendada), (B) `app.role = 'auth'` con política de lectura, (C) excluir `User`/`RefreshToken` de RLS (rompe la regla de CLAUDE.md). El humano pidió consultar con el Agente de Planeamiento SmartProp; respuesta pendiente.
+
+## Orden y paralelismo (M0, histórico)
 1. M0-01 (solo, toca la raíz).
 2. En paralelo, sin archivos en común: M0-02, M0-03, M0-04a, M0-04b (cada uno en su directorio; M0-02 es el único que toca la raíz con `docker-compose*.yml`/`infra/`).
 3. M0-05 (toca `.github/**`, `scripts/**`) puede arrancar apenas esté M0-01, pero cierra después de 03/04.
