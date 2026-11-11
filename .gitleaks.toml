@@ -23,6 +23,9 @@ description = "Claves de prueba de los fakes y constantes de prueba del seed (ar
 paths = [
   '''^infra/fakes/src/services\.ts$''',
   '''^tests/shared/src/index\.ts$''',
+  # Corpus de datos marcados (JWT de prueba inventados) para probar el scrubber y SEC-08.
+  '''^apps/api/src/shared/errorlog/scrubber\.test\.ts$''',
+  '''^apps/api/test/integration/sec08\.int\.test\.ts$''',
 ]
 
 # Los .env.example NO tienen excepcion: sus lineas vacias o con placeholder (CLAVE=,
