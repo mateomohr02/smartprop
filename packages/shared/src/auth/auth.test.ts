@@ -22,12 +22,26 @@ const tenant = {
   status: "active",
 };
 const ownerSession = {
-  user: { id: USER_ID, tenantId: TENANT_ID, role: "owner", email: "o@mohr.com.ar", isActive: true },
+  user: {
+    id: USER_ID,
+    tenantId: TENANT_ID,
+    role: "owner",
+    email: "o@mohr.com.ar",
+    name: "Ana Pérez",
+    isActive: true,
+  },
   tenant,
   role: "owner",
 };
 const superSession = {
-  user: { id: USER_ID, tenantId: null, role: "superadmin", email: "s@sb.ar", isActive: true },
+  user: {
+    id: USER_ID,
+    tenantId: null,
+    role: "superadmin",
+    email: "s@sb.ar",
+    name: "Sofía Núñez",
+    isActive: true,
+  },
   tenant: null,
   role: "superadmin",
 };
@@ -76,6 +90,10 @@ describe("SessionDtoSchema", () => {
         .success,
     ).toBe(false);
     expect(SessionDtoSchema.safeParse({ ...superSession, tenant }).success).toBe(false);
+    expect(
+      SessionDtoSchema.safeParse({ ...ownerSession, user: { ...ownerSession.user, name: "" } })
+        .success,
+    ).toBe(false);
   });
 
   it("descarta secretos anidados en user y tenant", () => {
@@ -160,6 +178,10 @@ describe("contraseña nueva: 9 vs 10 caracteres", () => {
     expect(bad.success).toBe(false);
     if (!bad.success) expect(bad.error.issues[0]?.message).toMatch(/al menos 10 caracteres/);
     expect(AcceptInvitationSchema.safeParse({ token: "", password: ten }).success).toBe(false);
+    // El nombre llega en la invitación: no se pide ni se acepta al aceptar.
+    expect(
+      AcceptInvitationSchema.parse({ token: "tok", password: ten, name: "Otro" }),
+    ).not.toHaveProperty("name");
   });
 
   it("PasswordResetSchema", () => {

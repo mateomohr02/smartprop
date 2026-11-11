@@ -10,6 +10,7 @@ describe("UserDtoSchema", () => {
     tenantId: TENANT_ID,
     role: "agent",
     email: "ana@mohr.com.ar",
+    name: "Ana Pérez",
     isActive: true,
   };
 
@@ -26,6 +27,12 @@ describe("UserDtoSchema", () => {
     expect(UserDtoSchema.safeParse({ ...agent, tenantId: null }).success).toBe(false);
   });
 
+  it("exige el nombre", () => {
+    const { name: _name, ...sinNombre } = agent;
+    expect(UserDtoSchema.safeParse(sinNombre).success).toBe(false);
+    expect(UserDtoSchema.safeParse({ ...agent, name: "" }).success).toBe(false);
+  });
+
   it("descarta passwordHash y totpSecretEnc", () => {
     const parsed = UserDtoSchema.parse({
       ...agent,
@@ -39,25 +46,39 @@ describe("UserDtoSchema", () => {
 });
 
 describe("InviteUserSchema", () => {
-  it("acepta admin o agent y normaliza el email", () => {
-    const r = InviteUserSchema.parse({ email: "  Nuevo@Mohr.com.ar ", role: "agent" });
-    expect(r).toEqual({ email: "nuevo@mohr.com.ar", role: "agent" });
-    expect(InviteUserSchema.safeParse({ email: "a@b.com", role: "admin" }).success).toBe(true);
+  const base = { email: "a@b.com", name: "Nuevo Agente", role: "agent" };
+
+  it("acepta admin o agent, normaliza el email y recorta el nombre", () => {
+    const r = InviteUserSchema.parse({
+      email: "  Nuevo@Mohr.com.ar ",
+      name: "  Nuevo Agente ",
+      role: "agent",
+    });
+    expect(r).toEqual({ email: "nuevo@mohr.com.ar", name: "Nuevo Agente", role: "agent" });
+    expect(InviteUserSchema.safeParse({ ...base, role: "admin" }).success).toBe(true);
   });
 
   it("rechaza owner, superadmin, rol desconocido y email inválido", () => {
-    expect(InviteUserSchema.safeParse({ email: "a@b.com", role: "owner" }).success).toBe(false);
-    expect(InviteUserSchema.safeParse({ email: "a@b.com", role: "superadmin" }).success).toBe(
-      false,
-    );
-    expect(InviteUserSchema.safeParse({ email: "a@b.com", role: "dios" }).success).toBe(false);
-    expect(InviteUserSchema.safeParse({ email: "no-es-email", role: "agent" }).success).toBe(false);
+    expect(InviteUserSchema.safeParse({ ...base, role: "owner" }).success).toBe(false);
+    expect(InviteUserSchema.safeParse({ ...base, role: "superadmin" }).success).toBe(false);
+    expect(InviteUserSchema.safeParse({ ...base, role: "dios" }).success).toBe(false);
+    expect(InviteUserSchema.safeParse({ ...base, email: "no-es-email" }).success).toBe(false);
+  });
+
+  it("exige el nombre", () => {
+    const { name: _name, ...sinNombre } = base;
+    const r = InviteUserSchema.safeParse(sinNombre);
+    expect(r.success).toBe(false);
+    if (!r.success) expect(r.error.issues[0]?.message).toBe("El nombre es obligatorio");
+    expect(InviteUserSchema.safeParse({ ...base, name: "   " }).success).toBe(false);
   });
 });
 
 describe("UpdateUserSchema", () => {
-  it("acepta un cambio de rol permitido", () => {
+  it("acepta un cambio de rol permitido, de nombre, o ambos", () => {
     expect(UpdateUserSchema.safeParse({ role: "admin" }).success).toBe(true);
+    expect(UpdateUserSchema.safeParse({ name: "Ana María Núñez" }).success).toBe(true);
+    expect(UpdateUserSchema.safeParse({ role: "agent", name: "Ana" }).success).toBe(true);
   });
 
   it("rechaza un body vacío y un rol no asignable", () => {
@@ -65,5 +86,10 @@ describe("UpdateUserSchema", () => {
     expect(empty.success).toBe(false);
     if (!empty.success) expect(empty.error.issues[0]?.message).toBe("No hay nada para actualizar");
     expect(UpdateUserSchema.safeParse({ role: "owner" }).success).toBe(false);
+  });
+
+  it("rechaza un nombre inválido aunque venga con rol válido", () => {
+    expect(UpdateUserSchema.safeParse({ role: "admin", name: "" }).success).toBe(false);
+    expect(UpdateUserSchema.safeParse({ name: "x".repeat(121) }).success).toBe(false);
   });
 });
