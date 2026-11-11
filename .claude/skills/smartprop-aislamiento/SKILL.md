@@ -95,6 +95,14 @@ En `apps/api/test/isolation/`, con Postgres real y dos tenants sembrados:
 7. **SEC-13:** `pg_proc` con `prosecdef = true` contiene exactamente las cinco funciones de D20 ampliada; ninguna ejecutable por `PUBLIC`; con clave inexistente, `%` o vacía devuelven 0 filas y nunca más de 1.
 8. **SEC-14:** tokens de refresh, invitación y recuperación del tenant A no leen ni modifican nada de B; login con email inexistente responde igual que con contraseña incorrecta.
 
+### Actualización (M1-03 y segunda ampliación de D20)
+- **La política `tenant_isolation` solo vale para el contexto de tenant plano** (`app.role` vacío): no aplica a `superadmin` ni a `system`, aunque tengan `app.tenant_id`. Para tablas nuevas usá `tenantIsolationPolicy()` de `apps/api/src/db/rls.ts`, no el SQL a mano de arriba.
+- El superadmin **nunca** fija `app.tenant_id`. Para auditar una acción sobre un tenant usa `app.audit_tenant_id` (solo habilita INSERT en `AuditLog`). `app.user_id` lo fija el middleware tras el 2FA y habilita únicamente las filas propias del superadmin (`User`, `RefreshToken` con `tenantId` nulo).
+- Filas con `tenantId` nulo (`AuditLog`, `ErrorLog`, `OutboxJob`): `system` y `superadmin` solo INSERTAN (sin `RETURNING`); el superadmin lee; nadie actualiza.
+- El worker procesa un tenant por transacción; no hay lectura de `OutboxJob` entre tenants.
+- `Tenant`: el rol del tenant solo puede cambiar `legalName`, `cuit`, `brokerLicense` (trigger `tenant_protect_columns`); el resto es del superadmin.
+- SEC-15: el superadmin, con o sin contexto de auditoría, no lee ni escribe `User`, `RefreshToken`, `Invitation` ni `PasswordResetToken` de un tenant.
+
 ## Errores comunes que esta skill evita
 
 - Usar el usuario dueño de las tablas para la API (RLS no aplica sin `FORCE`).
