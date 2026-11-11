@@ -1,0 +1,22 @@
+{
+  "name": "@smartprop/test-seed",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Seed de prueba compartido (tenants A y B, usuarios): constantes para integracion, aislamiento y E2E",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@smartprop/config": "workspace:*",
+    "@types/node": "^22.20.5",
+    "eslint": "^9.39.5",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.0"
+  }
+}
