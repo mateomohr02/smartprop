@@ -13,5 +13,10 @@ test("M0 · api · una ruta inexistente responde 404 en el formato estandar", as
 }) => {
   const res = await request.get(`${apiUrl}/no-existe`);
   expect(res.status()).toBe(404);
-  expect(await res.json()).toEqual({ status: "fail", message: "Recurso no encontrado" });
+  // M1-04: el 404 lleva `code: NOT_FOUND` (sobre de error estandar de @smartprop/shared).
+  expect(await res.json()).toEqual({
+    status: "fail",
+    message: "Recurso no encontrado",
+    code: "NOT_FOUND",
+  });
 });
