@@ -99,3 +99,10 @@ Contrato primero (M1-01). Una migración por vez, en serie: M1-02 → M1-03 → 
 - Deuda nueva (BAJOS de la re-revisión de M1-03): L-1 `RefreshToken` con `tenantId` nulo y `userId` no superadmin (acotar la política con EXISTS o rechazar en el refresh); L-2 reincidencia de `ErrorLog` sin tenant (ON CONFLICT DO NOTHING; lo cubre M1-07); L-3 regla ESLint eludible (MemberExpression `query`, prohibir `pg` fuera de `db/`, `noInlineConfig`); L-4 renombrar el describe a "SEC-15" y actualizar la matriz; L-5 timeout de conexión del bootstrap; L-6 documentar PostgreSQL ≥ 15.
 - Deuda: las suites de integración y aislamiento se saltean en silencio si Docker no corre (debe fallar); activar `REQUIRE_TESTS=1` en CI (M1-09).
 - Decisiones abiertas para el humano: `Tenant.status` en el job de suscripciones (`system` no tiene UPDATE); M2 `migrator` con BYPASSRLS (rol dueño sin login) y M3 roles de login por pool (backoffice/worker).
+
+## Actualización 2026-11-11 (tarde)
+- **Integradas en main** (`5cfb3a0`, ff desde `int/m1-06-07`): M1-06 (outbox, worker, Clock), M1-07 (ErrorLog, errorHandler seguro, rate limit), M1-06b (migración 010: `system` sobre `OutboxJob` nulo y `Tenant.status`) y las correcciones de seguridad. Revisión de seguridad: **aprobadas**. Compuertas: ci 0, integración 156, aislamiento 142, E2E 12.
+- **En curso:** M1-07b (MEDIOS 1 a 3 de la revisión: ReDoS del fingerprint, `sanitizeError` con errores de DB, errores de `JSON.parse`; y BAJOS 4 a 6) y M1-05 (middlewares L01, JWT, registro de rutas, cableado). **Orden obligatorio:** integrar M1-07b antes de M1-05 (M1-05 activa el cableado de `errorLog`, lo que vuelve activo el MEDIO-1).
+- Siguen: M1-04 (auth), M1-08 (panel), M1-09 (qa), cierre de M1.
+- Deuda BAJA de la última revisión: runner secuencial (un handler lento frena a todos los tenants: tope por tenant/ronda), `CHECK` de `OutboxJob` nulo solo `admin_alert`, IPv6 sin redactar en el scrubber.
+- Decisiones del humano registradas: tercera ampliación de D20 (`7b44d2a`); refuerzos M2/M3 diferidos a M11.
