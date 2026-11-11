@@ -1,0 +1,26 @@
+import { z } from "zod";
+
+/**
+ * Códigos de error estables de la API (campo opcional `code` del sobre de error).
+ * El HTTP status lo fija la API; el `code` permite al cliente distinguir casos con el mismo status
+ * (p. ej. 403 `SUBSCRIPTION_BLOCKED` lleva a la pantalla de pago, D15 punto 5).
+ *
+ * Regla de aislamiento: un recurso de otro tenant responde 404 `NOT_FOUND`, nunca 403 (D15 punto 3).
+ * Por eso no existe un código "recurso de otro tenant".
+ */
+export const ERROR_CODES = [
+  "VALIDATION_ERROR",
+  "UNAUTHORIZED",
+  "FORBIDDEN",
+  "NOT_FOUND",
+  "CONFLICT",
+  "SUBSCRIPTION_BLOCKED",
+  "FEATURE_NOT_AVAILABLE",
+  "ACCOUNT_DISABLED",
+  "RATE_LIMITED",
+  "TWO_FACTOR_REQUIRED",
+  "SERVICE_UNAVAILABLE",
+  "INTERNAL_ERROR",
+] as const;
+export const ErrorCodeSchema = z.enum(ERROR_CODES, "El código de error no es válido");
+export type ErrorCode = z.infer<typeof ErrorCodeSchema>;

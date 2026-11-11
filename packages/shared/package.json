@@ -7,7 +7,13 @@
   "main": "./src/index.ts",
   "types": "./src/index.ts",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./enums": "./src/enums/index.ts",
+    "./common": "./src/common/index.ts",
+    "./http": "./src/http/index.ts",
+    "./tenants": "./src/tenants/index.ts",
+    "./users": "./src/users/index.ts",
+    "./auth": "./src/auth/index.ts"
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
