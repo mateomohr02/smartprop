@@ -39,6 +39,8 @@ export const API_ENV: Record<string, string> = {
   PORT: String(PORTS.api),
   LOG_LEVEL: "silent",
   CORS_ORIGINS: [URLS.siteA, URLS.siteB, URLS.smartprop].join(","),
+  // Requerida por el env de la API desde M1-02. Aun no se conecta (M1-03+): apunta al Postgres de docker-compose.test.yml.
+  DATABASE_URL: "postgresql://e2e_app:e2e_pass@127.0.0.1:5433/smartprop_test",
 };
 
 export const SMARTPROP_ENV: Record<string, string> = {
