@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { EmailSchema } from "../common/email.schema.js";
+import { PersonNameSchema } from "../common/person-name.schema.js";
 import { UserRoleSchema } from "../enums/user-role.enum.js";
 
 /**
@@ -12,6 +13,7 @@ export const UserDtoSchema = z
     tenantId: z.uuid().nullable(),
     role: UserRoleSchema,
     email: EmailSchema,
+    name: PersonNameSchema,
     isActive: z.boolean(),
   })
   .refine((u) => (u.role === "superadmin") === (u.tenantId === null), {
