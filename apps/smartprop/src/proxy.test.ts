@@ -141,17 +141,44 @@ describe("proxy: renovacion de sesion", () => {
     expect(response.headers.get("x-middleware-request-cookie")).toContain(`sp_access=${renewed}`);
   });
 
-  it("si la API rechaza el refresh borra las cookies y va al login", async () => {
+  it("si la API rechaza el refresh (401 con cookies de borrado) borra las cookies y va al login", async () => {
     vi.stubGlobal("fetch", fetchMock);
-    fetchMock.mockResolvedValue(
-      new Response(JSON.stringify({ status: "fail", message: "x" }), { status: 401 }),
-    );
+    const rejected = new Response(JSON.stringify({ status: "fail", message: "x" }), {
+      status: 401,
+      headers: new Headers(),
+    });
+    rejected.headers.append("set-cookie", "sp_access=; Max-Age=0; Path=/; HttpOnly");
+    rejected.headers.append("set-cookie", "sp_refresh=; Max-Age=0; Path=/api/v1/auth; HttpOnly");
+    fetchMock.mockResolvedValue(rejected);
     const response = await proxy(request("/panel", { sp_refresh: "rechazado".padEnd(43, "q") }));
 
     expect(location(response)).toContain("/smartprop/ingresar?next=");
     const cleared = response.headers.getSetCookie();
     expect(cleared.some((c) => c.startsWith("sp_refresh=;") && /Max-Age=0/.test(c))).toBe(true);
   });
+
+  it("carrera (401 sin Set-Cookie): NO borra cookies y va al login", async () => {
+    vi.stubGlobal("fetch", fetchMock);
+    fetchMock.mockResolvedValue(
+      new Response(JSON.stringify({ status: "fail", message: "x" }), { status: 401 }),
+    );
+    const response = await proxy(request("/panel", { sp_refresh: "carrera-p".padEnd(43, "q") }));
+    expect(location(response)).toContain("/smartprop/ingresar?next=");
+    expect(response.headers.getSetCookie()).toEqual([]);
+  });
+
+  it.each([400, 403, 404, 429, 500])(
+    "la API responde %i: unavailable, no borra cookies",
+    async (status) => {
+      vi.stubGlobal("fetch", fetchMock);
+      fetchMock.mockResolvedValue(new Response("{}", { status }));
+      const response = await proxy(
+        request("/panel", { sp_refresh: `status-${status}`.padEnd(43, "s") }),
+      );
+      expect(location(response)).toBe("http://localhost:3001/smartprop/ingresar?error=unavailable");
+      expect(response.headers.getSetCookie()).toEqual([]);
+    },
+  );
 
   it("si la API no responde no borra las cookies", async () => {
     vi.stubGlobal("fetch", fetchMock);

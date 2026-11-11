@@ -1,3 +1,4 @@
+import "server-only";
 import { getEnv } from "@/config/env";
 import { parseApiSetCookies, type ApiCookieName, type ParsedCookie } from "@/lib/auth/cookies";
 import { ApiError } from "../errors";

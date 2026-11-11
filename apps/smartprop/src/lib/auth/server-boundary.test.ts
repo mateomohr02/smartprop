@@ -43,6 +43,19 @@ describe("frontera servidor / navegador", () => {
     expect(offenders).toEqual([]);
   });
 
+  it("todo modulo de servidor importa 'server-only'", () => {
+    const serverModules = files.filter((f) => {
+      const rel = f.slice(root.length + 1).replace(/\\/g, "/");
+      return (
+        rel.startsWith("lib/api/server/") ||
+        ["lib/auth/session.ts", "lib/auth/redirect.ts", "proxy.ts"].includes(rel)
+      );
+    });
+    expect(serverModules.length).toBeGreaterThan(6);
+    const missing = serverModules.filter((f) => !/^import ["']server-only["'];/m.test(text(f)));
+    expect(missing).toEqual([]);
+  });
+
   it("SMARTPROP_SERVER_SECRET solo se lee en config/env.ts y nunca con prefijo NEXT_PUBLIC_", () => {
     const readers = files.filter((f) => text(f).includes("SMARTPROP_SERVER_SECRET"));
     expect(readers.map((f) => f.slice(root.length + 1).replace(/\\/g, "/")).sort()).toEqual([

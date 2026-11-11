@@ -87,4 +87,19 @@ describe("TwoFactorForm", () => {
       true,
     );
   });
+
+  it("el bloqueo de 1 hora muestra la espera y mantiene el envio deshabilitado", async () => {
+    const { user } = setup({
+      ok: false,
+      kind: "locked",
+      message: "Demasiados intentos. Probá de nuevo en 1 hora.",
+      retryAfterSeconds: 3600,
+    });
+    await user.type(screen.getByLabelText("Código de verificación"), "123456");
+    await user.click(screen.getByRole("button", { name: "Verificar" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("1 hora");
+    expect((screen.getByRole("button", { name: "Verificar" }) as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+  });
 });

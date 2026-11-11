@@ -13,12 +13,21 @@ import { ROUTES } from "@/config/routes";
 import { useLockout } from "../hooks/use-lockout";
 import type { ActionResult } from "../types/action-result";
 
-export type LoginNotice = "unavailable" | "password-updated" | "account-created";
+export type LoginNotice =
+  "unavailable" | "session-ended" | "two-factor-expired" | "password-updated" | "account-created";
 
 const NOTICES: Record<LoginNotice, { variant: "error" | "success"; text: string }> = {
   unavailable: {
     variant: "error",
     text: "No pudimos verificar tu sesión. Probá de nuevo en unos minutos.",
+  },
+  "session-ended": {
+    variant: "error",
+    text: "Tu sesión terminó. Ingresá de nuevo para continuar.",
+  },
+  "two-factor-expired": {
+    variant: "error",
+    text: "La verificación venció. Volvé a ingresar con tu email y contraseña.",
   },
   "password-updated": {
     variant: "success",

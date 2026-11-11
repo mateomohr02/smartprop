@@ -1,3 +1,4 @@
+import "server-only";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import type { ZodType } from "zod";
@@ -79,10 +80,15 @@ export async function authedRequest<T>(endpoint: string, options: AuthedOptions<
       writeCookies(jar, clearSessionCookies());
       redirect(loginUrl());
     }
-    const outcome = await refreshSession(refresh, await authCallContext());
+    const outcome = await refreshSession(refresh, await authCallContext(), {
+      rereadToken: async () => (await cookies()).get(COOKIE.refresh)?.value,
+    });
     if (outcome.kind === "unavailable") {
       throw new ApiError("No pudimos conectarnos con el servidor.", { kind: "network" });
     }
+    // Carrera con otro pedido del mismo navegador: la sesion sigue viva, asi que NO se borra nada. Se va
+    // al login, que si ya hay cookies nuevas manda a cada uno a su area.
+    if (outcome.kind === "raced") redirect(loginUrl());
     writeCookies(jar, outcome.cookies);
     if (outcome.kind === "rejected") redirect(loginUrl());
 

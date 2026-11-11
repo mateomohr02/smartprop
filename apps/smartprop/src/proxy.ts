@@ -1,3 +1,4 @@
+import "server-only";
 import { NextResponse, type NextRequest } from "next/server";
 import { getServerEnv } from "@/config/env";
 import { ROUTES } from "@/config/routes";
@@ -42,6 +43,11 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   }
   if (outcome.kind === "rejected") {
     return redirectTo(request, loginRedirect(pathname, search), outcome.cookies);
+  }
+  if (outcome.kind === "raced") {
+    // Otro pedido del mismo navegador ya roto el token: la sesion sigue viva, asi que NO se borra nada.
+    // Sus cookies nuevas llegan con su respuesta; el login, si ya las tiene, lo manda a su area.
+    return redirectTo(request, loginRedirect(pathname, search));
   }
 
   const renewed = outcome.cookies.find((c) => c.name === COOKIE.access)?.value;

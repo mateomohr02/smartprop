@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { getSessionView } from "@/lib/auth/session";
 import { sanitizeNext } from "@/lib/auth/safe-next";
-import { homeForRole } from "@/lib/auth/guard";
+import { signedInLanding } from "@/lib/auth/guard";
 import { loginAction } from "@/modules/auth/actions/login.action";
 import { LoginForm, type LoginNotice } from "@/modules/auth/components/login-form";
 
@@ -10,6 +10,8 @@ export const metadata: Metadata = { title: "Ingresar" };
 
 function noticeFrom(aviso: string | undefined, error: string | undefined): LoginNotice | null {
   if (error === "unavailable") return "unavailable";
+  if (error === "session") return "session-ended";
+  if (aviso === "two-factor-expired") return aviso;
   if (aviso === "password-updated" || aviso === "account-created") return aviso;
   return null;
 }
@@ -26,8 +28,14 @@ export default async function LoginPage({
   };
 
   // Quien ya tiene sesion vigente no necesita el formulario (los claims solo enrutan; la API decide).
+  // Se usa la MISMA decision que el guard: si el guard no dejaria entrar a su area (p. ej. superadmin sin
+  // `mfa`), no se lo manda alla, o rebotarian login <-> admin. Con `error` (sesion terminada, API caida)
+  // tampoco se rebota: el servidor ya dijo que esa sesion no sirve.
   const session = await getSessionView({ onlyUnexpired: true });
-  if (session) redirect(homeForRole(session.claims.role));
+  if (session && pick("error") === undefined) {
+    const landing = signedInLanding(session.claims);
+    if (landing !== null) redirect(landing);
+  }
 
   return (
     <>

@@ -30,7 +30,20 @@ export async function verifyTwoFactorAction(
   }
 
   const result = await verifyTwoFactorRequest(parsed.data.code, challenge, await authCallContext());
-  if (!result.ok) return failureResult("twoFactor", result.failure);
+  if (!result.ok) {
+    // El 401 trae el `sp_2fa` nuevo para reintentar (o lo borra). Solo se aplica esa cookie: un error
+    // nunca fija ni borra otra cosa de la sesion.
+    const challengeCookies = (result.failure.cookies ?? []).filter(
+      (cookie) => cookie.name === COOKIE.challenge,
+    );
+    writeCookies(jar, challengeCookies);
+    const cleared = challengeCookies.some((cookie) => cookie.maxAge <= 0);
+    if (cleared && result.failure.kind === "invalid") {
+      // Desafio gastado y sin reemplazo (10.o fallo, o desafio ya usado): hay que volver a la contrasena.
+      return { ok: false, kind: "expired", message: MESSAGES.challengeExpired };
+    }
+    return failureResult("twoFactor", result.failure);
+  }
 
   writeCookies(jar, result.cookies);
   redirect(sanitizeNext(next, "admin") ?? result.data.redirectTo);
