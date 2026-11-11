@@ -45,11 +45,11 @@ Matriz de roles: D10. Reglas transversales:
 |---|---|---|
 | 1 · Origen del tenant | El `tenantId` sale de la sesión (panel) o de la firma HMAC del sitio (público). Nunca del body, la URL ni headers del navegador | Que un usuario "elija" otro tenant |
 | 2 · Guard en el ORM | Hook de Sequelize en todos los modelos de tenant: **si una consulta no incluye `tenantId`, lanza un error** (falla cerrada, no devuelve todo) | Un servicio que olvidó filtrar |
-| 3 · Row-Level Security | **RLS en todas las tablas de tenant**, con `FORCE ROW LEVEL SECURITY` y el rol `app` sin privilegio para saltearla. Cada request (y cada job del worker) abre su transacción con `SET LOCAL app.tenant_id` | Cualquier consulta que, aun pasando el guard, intente leer filas de otro tenant: la base no las devuelve |
+| 3 · Row-Level Security | **RLS en todas las tablas de tenant**, con `FORCE ROW LEVEL SECURITY` y el rol `app` sin privilegio para saltearla. Cada request (y cada job del worker) abre su transacción con `SET LOCAL app.tenant_id`. Las únicas lecturas previas a conocer el tenant (login, refresh, invitación, recuperación, clave del sitio) pasan por **cinco funciones `SECURITY DEFINER` de búsqueda puntual** (D20 ampliada) | Cualquier consulta que, aun pasando el guard, intente leer filas de otro tenant: la base no las devuelve |
 | 4 · Respuestas | 404 ante recursos de otro tenant; IDs UUID no secuenciales | Enumeración de recursos |
 | 5 · Caché y archivos | Tags de caché de Next con el `tenantId`; la API no cachea respuestas entre tenants; fotos en carpetas de Cloudinary por tenant con firma de subida restringida a esa carpeta | Fugas por caché compartida o por archivos |
 | 6 · Procesos internos | Jobs del outbox y cron con contexto de tenant explícito; exportaciones y emails construidos solo con datos del tenant del job; el dataset de mercado sin `tenantId` (rol `aggregator`) | Mezcla de datos en tareas de fondo |
-| 7 · Verificación continua | **Suite automática de aislamiento** (SEC-01, SEC-02, SEC-09, SEC-10, SEC-11, SEC-12) que crea dos tenants y prueba **todos** los endpoints, jobs y exportaciones en cada despliegue; si falla, no se despliega | Regresiones |
+| 7 · Verificación continua | **Suite automática de aislamiento** (SEC-01, SEC-02, SEC-09, SEC-10, SEC-11, SEC-12, SEC-13, SEC-14) que crea dos tenants y prueba **todos** los endpoints, jobs y exportaciones en cada despliegue; si falla, no se despliega | Regresiones |
 
 **Alternativas evaluadas.** Una base de datos o un *schema* por tenant da un aislamiento físico más fuerte, pero con N inmobiliarias multiplica migraciones, backups, conexiones y operación para una sola persona. **Esquema compartido + RLS en todas las tablas** logra un aislamiento a nivel de motor de base de datos con una sola base que operar.
 
@@ -131,6 +131,8 @@ Formato: **Dado / Cuando / Entonces**. Prioridad: 🔴 bloqueante para lanzar ·
 | SEC-10 | 🔴 | **Dado** el rol `app` conectado sin `app.tenant_id` fijado, **cuando** consulta cualquier tabla de tenant, **entonces** obtiene 0 filas (RLS falla cerrado). |
 | SEC-11 | 🔴 | **Dado** un superadmin autenticado con 2FA, **cuando** intenta leer leads, contactos, actividades o consentimientos de cualquier tenant (por endpoint o consulta directa con `app.role = 'superadmin'`), **entonces** no obtiene filas (D20). |
 | SEC-12 | 🔴 | **Dado** un job con `app.role = 'system'` que recorre tenants, **cuando** procesa el tenant A, **entonces** solo lee y escribe filas de A dentro de su transacción (D20). |
+| SEC-13 | 🔴 | **Dado** el catálogo de Postgres, **cuando** se listan las funciones `SECURITY DEFINER`, **entonces** solo existen las cinco de D20 ampliada, ninguna es ejecutable por `PUBLIC`, y cada una con clave inexistente, comodín (`%`) o vacía devuelve 0 filas y nunca más de 1. |
+| SEC-14 | 🔴 | **Dado** un refresh token, una invitación o un token de recuperación del tenant A, **cuando** se usan, **entonces** no permiten leer ni modificar nada del tenant B; **y** el login con un email inexistente devuelve el mismo mensaje que con contraseña incorrecta y ejecuta la comparación de hash igual (D20 ampliada). |
 | SEC-08 | 🟠 | Ningún log, `ErrorLog`, `AuditLog` ni `OutboxJob` contiene contraseñas, tokens, emails ni teléfonos completos. *Verificación automatizada con datos de prueba marcados.* |
 
 ### 6.2 Funcionales críticos

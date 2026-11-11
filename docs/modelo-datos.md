@@ -462,6 +462,9 @@ Columnas: **Sensib.** = 🔴 dato personal (PII) · 🟠 secreto/credencial · �
 | `User.email` | text | email válido, único global, normalizado a minúsculas | 🔴 | Hasta baja + 180 días (D11) |
 | `User.passwordHash` | text | bcrypt costo ≥ 12; contraseña ≥ 10 caracteres | 🟠 | — |
 | `User.totpSecretEnc` | text | cifrado; obligatorio si `role = superadmin` | 🟠 | — |
+| `Invitation` | — | `tenantId`, email normalizado, rol, `tokenHash`, `expiresAt`, `acceptedAt`; uso único; RLS (D20 ampliada) | 🔴 (email) | Hasta aceptarse o vencer + 30 días |
+| `PasswordResetToken` | — | `tenantId`, `userId`, `tokenHash`, `expiresAt` (30 min), `usedAt`; uso único; RLS | 🟠 | 30 días |
+| `LoginRateLimit` | — | Tabla **global de infraestructura** (sin RLS): `keyHash` (hash de email o IP), ventana, contador. Sin datos personales en claro | ⚪ | 24 h |
 | `RefreshToken.tokenHash` | text | se guarda solo el hash; rotación en cada uso; revocable | 🟠 | Vence a los 30 días |
 | `Subscription.featuresSnapshot` | jsonb | copia de `Plan.features` al contratar | ⚪ | Permanente |
 | `Payment.providerPaymentId` | text | único (idempotencia de webhooks de Mercado Pago) | 🟡 | Permanente (registro contable) |

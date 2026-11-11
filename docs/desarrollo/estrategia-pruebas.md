@@ -89,6 +89,8 @@ Detalle de implementación en la skill `smartprop-aislamiento`. Resumen:
 | SEC-10 | Con el rol `app` y sin `app.tenant_id`, toda tabla de tenant devuelve 0 filas |
 | SEC-11 | El superadmin no obtiene filas de `Contact`, `Lead`, `LeadActivity`, `Visit`, `Consent` |
 | SEC-12 | Un job `system` que recorre tenants solo toca el tenant de cada transacción |
+| SEC-13 | Solo existen las cinco funciones `SECURITY DEFINER` de D20 ampliada; no ejecutables por `PUBLIC`; con clave inexistente, comodín o vacía devuelven 0 filas y nunca más de 1 |
+| SEC-14 | Tokens de refresh, invitación y recuperación de A no tocan B; login con email inexistente indistinguible de contraseña incorrecta |
 | — | Cada tabla nueva de tenant tiene política RLS: una prueba consulta el catálogo de Postgres y falla si una tabla con `tenantId` no tiene RLS con `FORCE` |
 
 ---

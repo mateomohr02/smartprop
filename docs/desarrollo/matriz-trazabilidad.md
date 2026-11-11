@@ -65,5 +65,5 @@
 
 | ID | Estado |
 |---|---|
-| SEC-01 · SEC-02 · SEC-03 · SEC-04 · SEC-05 · SEC-09 · SEC-10 · SEC-11 · SEC-12 | ⬜ |
+| SEC-01 · SEC-02 · SEC-03 · SEC-04 · SEC-05 · SEC-09 · SEC-10 · SEC-11 · SEC-12 · SEC-13 · SEC-14 | ⬜ |
 | SEC-06 · SEC-07 · SEC-08 | ⬜ |

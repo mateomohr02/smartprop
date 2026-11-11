@@ -81,13 +81,13 @@ Formato: **ID** · tarea · rol · depende de · pruebas que la cierran (IDs de 
 |---|---|---|---|---|
 | M1-01 | Contratos: enums de roles, estados de tenant, errores; schemas de login y usuario | contracts | M0 | Tests de schemas |
 | M1-02 | Modelos y migraciones `Tenant` (con `timezone`), `User`, `RefreshToken`, `AuditLog`, `ErrorLog`, `OutboxJob` | backend | M1-01 | Integración |
-| M1-03 | **Aislamiento** según la skill `smartprop-aislamiento`: guard del ORM, roles de DB (`app`, `migrator`, `readonly`), políticas RLS con `FORCE`, middleware de transacción por request, contexto por job, `app.role` superadmin y system (D20) | backend | M1-02 | SEC-01, 09, 10, 11, 12 (arnés) |
-| M1-04 | Auth: login, refresh rotativo, logout, invitaciones, recuperación de contraseña, bloqueo temporal, 2FA TOTP para superadmin, revocación al desactivar | backend | M1-03 | SEC-05, 07, T8; L12 |
+| M1-03 | **Aislamiento** según la skill `smartprop-aislamiento`: guard del ORM, roles de DB (`app`, `migrator`, `readonly`), políticas RLS con `FORCE`, middleware de transacción por request, contexto por job, `app.role` superadmin y system, **cinco funciones `SECURITY DEFINER` de búsqueda puntual** (D20 ampliada) | backend | M1-02 | SEC-01, 09, 10, 11, 12, 13 (arnés) |
+| M1-04 | Auth: login, refresh rotativo, logout, invitaciones, recuperación de contraseña, bloqueo temporal, 2FA TOTP para superadmin, revocación al desactivar — usando **solo** las funciones de búsqueda puntual antes de conocer el tenant (D20 ampliada); `Invitation`, `PasswordResetToken`, `LoginRateLimit` | backend | M1-03 | SEC-05, 07, 14, T8; L12 |
 | M1-05 | Middlewares en el orden de L01 (`validateSiteSignature`, `validateTenant`, `authenticate`, `restrictTo`, `validateSubscription`, `requireFeature`, `validateBody`) | backend | M1-03 | Integración de cada rama de L01; SEC-02, 04 |
 | M1-06 | Outbox + worker (`SKIP LOCKED`, reintentos con espera creciente, idempotencia) + advisory lock para el cron + `Clock` inyectable | backend | M1-02 | Unit + integración; FUN-02 |
 | M1-07 | Registro de errores nativo (filtro de datos personales en mensaje y stack, RT-11) + rate limit sobre Postgres | backend | M1-02 | SEC-08 |
 | M1-08 | Login y layout del panel y del backoffice con guard de rutas por prefijo y rol | panel | M1-04 | E2E-04 |
-| M1-09 | Suite de aislamiento automática: enumera todas las rutas registradas y prueba acceso cruzado | qa | M1-05 | SEC-01, 02, 09, 10, 11, 12 en CI, bloqueante |
+| M1-09 | Suite de aislamiento automática: enumera todas las rutas registradas y prueba acceso cruzado | qa | M1-05 | SEC-01, 02, 09, 10, 11, 12, 13, 14 en CI, bloqueante |
 
 ### M2 a M10 (resumen por hito; el orquestador detalla cada tarea con el formato de arriba antes de iniciar el hito)
 | Hito | Tareas principales (rol) | Cierra con |

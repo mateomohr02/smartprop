@@ -35,7 +35,7 @@
 | D17 | Arquitectura y tecnologías candidatas | Cerrada |
 | D18 | Seguridad y validación | Cerrada |
 | D19 | Hallazgos de la revisión adversarial (Día 9) | Cerrada |
-| D20 | Acceso fuera de un tenant (superadmin y jobs) | Cerrada |
+| D20 | Acceso fuera de un tenant (superadmin, jobs y consultas previas al tenant) | Cerrada (ampliada el 2026-11-10) |
 
 ---
 
@@ -790,6 +790,40 @@ Detalle en [`red-team.md`](red-team.md). Las 6 contradicciones (RT-01 a RT-06) y
 - **`app.role = 'system'`** (solo procesos del worker): puede **listar** `Tenant` y `Subscription` para saber sobre qué tenants trabajar. Todo trabajo sobre los datos de un tenant se hace en **una transacción por tenant** con su `app.tenant_id`, como un request normal.
 - El rol `aggregator` (D13) no existe en el MVP-A.
 - **Casos de prueba nuevos (bloqueantes):** SEC-11 (un superadmin no puede leer leads ni contactos por ningún endpoint ni consulta) y SEC-12 (un job `system` que procesa el tenant A no lee ni escribe filas de B).
+
+### Ampliación de D20 — Consultas antes de conocer el tenant · Cerrada (confirmada por el alumno el 2026-11-10)
+
+**Hallazgo (orquestador, al detallar M1).** Con RLS que falla cerrado en `User`, `RefreshToken` y `Tenant`, cinco operaciones necesitan encontrar una fila **antes** de conocer el tenant y hoy devolverían 0 filas: **login** (login único con email único), **refresh**, **aceptar invitación**, **recuperar contraseña** y **obtener la clave del sitio** por `TENANT_ID` para verificar la firma HMAC.
+
+**Alternativas evaluadas.**
+- Rol `app.role = 'auth'` con política de lectura en `User` y `RefreshToken`: RLS no puede limitar *cómo* se consulta; con ese rol se leen todos los usuarios de todos los tenants. Descartada.
+- Tabla global de identidad sin RLS: emails y hashes quedan legibles por el rol `app` fuera de RLS. Descartada.
+- Excluir `User` y `RefreshToken` de RLS: rompe la regla de RLS en todas las tablas de tenant. Descartada.
+- **Funciones `SECURITY DEFINER` de búsqueda puntual. Elegida.**
+
+**Decisión.**
+1. **Cinco funciones de Postgres**, de solo lectura, cada una busca **una fila por una clave única exacta** y devuelve solo las columnas necesarias:
+
+   | Función | Clave | Devuelve |
+   |---|---|---|
+   | `auth_lookup_user_by_email(email_norm)` | email normalizado, solo usuarios activos | id, `tenantId` (nulo si es superadmin), rol, hash de contraseña, si exige 2FA |
+   | `auth_lookup_refresh_token(token_hash)` | hash del refresh token | id del token, usuario, `tenantId`, vencimiento, revocado |
+   | `auth_lookup_invitation(token_hash)` | hash del token de invitación | invitación, `tenantId`, email, rol, vencimiento, si ya se usó |
+   | `auth_lookup_password_reset(token_hash)` | hash del token de recuperación | token, usuario, `tenantId`, vencimiento, si ya se usó |
+   | `site_lookup_key(tenant_id)` | id del tenant | clave del sitio cifrada y estado del tenant |
+
+   El pedido de recuperación ("olvidé mi contraseña") usa `auth_lookup_user_by_email`.
+2. **Garantías de cada función:** `SECURITY DEFINER` con `SET search_path` fijo; dueño `migrator`; `REVOKE ALL ... FROM PUBLIC` y `GRANT EXECUTE` solo al rol `app`; sin `LIKE`, rangos ni comodines; `LIMIT 1`; **no escriben**.
+3. **Solo las usan** el módulo `auth` y el middleware `validateSiteSignature`. Una regla de lint impide importarlas desde otro módulo.
+4. **En cuanto se conoce el tenant, se vuelve al camino normal:** todo lo que sigue (rotar el refresh, registrar intentos fallidos, marcar invitación o token como usados, crear la sesión) corre en una transacción con `SET LOCAL app.tenant_id` y RLS activo. Para un superadmin, `app.role = 'superadmin'` se fija recién **después** de validar el 2FA.
+5. **Resguardos:**
+   - Tiempo de respuesta parejo: con un email inexistente se compara igual contra un hash ficticio; mismo mensaje genérico que con contraseña incorrecta.
+   - El rate limit del login corre **antes** de la búsqueda, sobre una tabla global de infraestructura que guarda un hash de email e IP (sin datos personales en claro).
+   - **Lista cerrada de funciones privilegiadas:** una prueba falla si existe una función `SECURITY DEFINER` fuera de estas cinco. Agregar una exige decisión nueva y revisión de seguridad.
+6. **Modelo de datos:** se agregan `Invitation` y `PasswordResetToken` (con `tenantId`, hash del token, vencimiento, uso único y RLS) y la tabla global `LoginRateLimit` (ver `modelo-datos.md` §4.1).
+7. **Casos de prueba nuevos (bloqueantes):** **SEC-13** (las funciones no son ejecutables por `PUBLIC`; con clave inexistente, comodín o vacía devuelven 0 filas y nunca más de 1; no existe otra función `SECURITY DEFINER`) y **SEC-14** (un refresh, una invitación o un token de recuperación del tenant A no permiten leer ni modificar nada de B; el login con email inexistente responde igual y en tiempo comparable al de contraseña incorrecta).
+
+**Motivo.** Con estas funciones, el peor bug posible expone la fila de una clave que el atacante ya conoce (su propio email o token). El aislamiento por RLS sigue intacto para todo lo demás.
 
 ---
 

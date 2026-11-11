@@ -52,7 +52,8 @@ PostgreSQL (`unaccent`, `pg_trgm`, particiones) · Cloudinary (fotos) · Mercado
 - Row-Level Security en **todas** las tablas de tenant (`FORCE`); cada request y cada job abre transacción con `SET LOCAL app.tenant_id`.
 - Recurso de otro tenant → **404**, nunca 403.
 - **Acceso fuera de un tenant (D20):** el superadmin opera con `app.role = 'superadmin'` y solo sobre las tablas que el backoffice necesita; **nunca** lee contactos, leads, actividades ni consentimientos. Los jobs que recorren tenants usan `app.role = 'system'` para listarlos y una transacción por tenant con su `app.tenant_id` para trabajar. El rol `aggregator` (dataset de mercado, D13) no existe en el MVP-A.
-- La suite de aislamiento (SEC-01, 02, 09, 10, 11, 12) es **bloqueante**: si falla, no se despliega.
+- **Consultas antes de conocer el tenant (D20 ampliada):** login, refresh, aceptar invitación, recuperar contraseña y clave del sitio usan **solo** las cinco funciones `SECURITY DEFINER` de búsqueda puntual (`auth_lookup_*`, `site_lookup_key`), exclusivas del módulo `auth` y de `validateSiteSignature`. Apenas se conoce el tenant, todo sigue con `SET LOCAL app.tenant_id` y RLS. No se crean otras funciones `SECURITY DEFINER` sin decisión nueva.
+- La suite de aislamiento (SEC-01, 02, 09, 10, 11, 12, 13, 14) es **bloqueante**: si falla, no se despliega.
 
 **Plantilla y configuración**
 
