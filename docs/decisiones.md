@@ -825,6 +825,22 @@ Detalle en [`red-team.md`](red-team.md). Las 6 contradicciones (RT-01 a RT-06) y
 
 **Motivo.** Con estas funciones, el peor bug posible expone la fila de una clave que el atacante ya conoce (su propio email o token). El aislamiento por RLS sigue intacto para todo lo demás.
 
+### Segunda ampliación de D20 — Filas sin tenant, worker, fingerprint y nombre · Cerrada (confirmada por el alumno el 2026-11-10)
+
+**Hallazgo (revisión de M1-03).** D20 y su primera ampliación no definían: (1) quién accede a las filas con `tenantId` nulo (`User` y `RefreshToken` del superadmin; `AuditLog`, `ErrorLog` y `OutboxJob` de eventos fuera de tenant); (2) cómo reclama jobs el worker; (3) la unicidad de `ErrorLog.fingerprint` frente a RLS por tenant; (4) el nombre del usuario, ausente del modelo. Además, la revisión de seguridad detectó que un superadmin operando "dentro de un tenant" heredaba la política `tenant_isolation` (lectura y escritura de `User`, tokens y, a futuro, PII): eso contradice D20 y queda prohibido.
+
+**Decisión.**
+1. **El superadmin nunca fija `app.tenant_id`.** Para registrar en `AuditLog` una acción sobre un tenant usa un parámetro aparte (`app.audit_tenant_id`) que solo consulta la política de `INSERT` de `AuditLog`.
+2. **Filas sin tenant, políticas acotadas.** Tras validar el 2FA, el middleware fija además `app.user_id` (solo desde ahí). El superadmin accede únicamente a **sus propias** filas de `User` (lectura y actualización) y `RefreshToken` (lectura, alta y rotación). En `AuditLog`, `ErrorLog` y `OutboxJob`: el superadmin lee todo; `system` y `superadmin` pueden **insertar** filas con `tenantId` nulo; no hay otra operación de `system` sobre ellas.
+3. **Worker: ciclo por tenant.** `system` solo lista `Tenant`; cada tenant se procesa en su transacción con `SET LOCAL app.tenant_id` y `SKIP LOCKED` dentro del tenant. No hay política de lectura de `OutboxJob` entre tenants.
+4. **`ErrorLog.fingerprint`:** único por `(tenantId, fingerprint)`, con el tenant nulo tratado como un valor más (`NULLS NOT DISTINCT`).
+5. **`User.name`** y **`Invitation.name`**: texto obligatorio de 1 a 120 caracteres (dato personal 🔴).
+6. **Columnas de `Tenant`:** el rol `app` solo puede actualizar las columnas que el propio tenant edita (datos legales); `status`, claves y datos de despliegue los cambian solo el superadmin y el job del ciclo de suscripción.
+7. **Casos de prueba (bloqueantes):** **SEC-15** (el superadmin, con o sin contexto de auditoría, no lee ni escribe `User`, `RefreshToken`, `Invitation` ni `PasswordResetToken` de ningún tenant ni filas ajenas con tenant nulo, y no accede a PII) y ampliación de SEC-12 (el worker procesa un tenant por transacción).
+
+**Motivo.** Mantiene el principio de D20 (acceso mínimo y explícito por rol) y evita tanto un tenant "de plataforma" que cambiaría D10 como tablas duplicadas.
+
+
 ---
 
 ## Decisiones abiertas — propuesta inicial de la IA (pendientes de discusión)

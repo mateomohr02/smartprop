@@ -460,6 +460,7 @@ Columnas: **Sensib.** = 🔴 dato personal (PII) · 🟠 secreto/credencial · �
 | `Tenant.revalidateSecretEnc` | text | cifrado con clave de la API (AES-GCM); nunca se devuelve en respuestas | 🟠 | Rotable |
 | `TenantSite.draftConfig/publishedConfig` | jsonb | `TenantSiteSchema` (Zod, `packages/shared`); secciones solo si el plan las habilita | 🟡 | Versiones: permanentes |
 | `User.email` | text | email válido, único global, normalizado a minúsculas | 🔴 | Hasta baja + 180 días (D11) |
+| `User.name` | text | obligatorio, 1 a 120 caracteres; también en `Invitation.name` (segunda ampliación de D20) | 🔴 | Hasta baja + 180 días (D11) |
 | `User.passwordHash` | text | bcrypt costo ≥ 12; contraseña ≥ 10 caracteres | 🟠 | — |
 | `User.totpSecretEnc` | text | cifrado; obligatorio si `role = superadmin` | 🟠 | — |
 | `Invitation` | — | `tenantId`, email normalizado, rol, `tokenHash`, `expiresAt`, `acceptedAt`; uso único; RLS (D20 ampliada) | 🔴 (email) | Hasta aceptarse o vencer + 30 días |

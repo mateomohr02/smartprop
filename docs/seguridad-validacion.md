@@ -133,6 +133,7 @@ Formato: **Dado / Cuando / Entonces**. Prioridad: 🔴 bloqueante para lanzar ·
 | SEC-12 | 🔴 | **Dado** un job con `app.role = 'system'` que recorre tenants, **cuando** procesa el tenant A, **entonces** solo lee y escribe filas de A dentro de su transacción (D20). |
 | SEC-13 | 🔴 | **Dado** el catálogo de Postgres, **cuando** se listan las funciones `SECURITY DEFINER`, **entonces** solo existen las cinco de D20 ampliada, ninguna es ejecutable por `PUBLIC`, y cada una con clave inexistente, comodín (`%`) o vacía devuelve 0 filas y nunca más de 1. |
 | SEC-14 | 🔴 | **Dado** un refresh token, una invitación o un token de recuperación del tenant A, **cuando** se usan, **entonces** no permiten leer ni modificar nada del tenant B; **y** el login con un email inexistente devuelve el mismo mensaje que con contraseña incorrecta y ejecuta la comparación de hash igual (D20 ampliada). |
+| SEC-15 | 🔴 | **Dado** un superadmin autenticado con 2FA, con o sin contexto de auditoría de un tenant, **cuando** consulta `User`, `RefreshToken`, `Invitation` o `PasswordResetToken` (o la PII de cualquier tenant), **entonces** solo obtiene sus propias filas sin tenant y nunca filas de un tenant; y no puede insertar ni modificar filas de tenant fuera de `AuditLog` (segunda ampliación de D20). |
 | SEC-08 | 🟠 | Ningún log, `ErrorLog`, `AuditLog` ni `OutboxJob` contiene contraseñas, tokens, emails ni teléfonos completos. *Verificación automatizada con datos de prueba marcados.* |
 
 ### 6.2 Funcionales críticos
