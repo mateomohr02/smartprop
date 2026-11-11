@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { Router } from "express";
-import { obj, str } from "../http.js";
+import { isAllowedWebhookUrl, obj, str } from "../http.js";
 import { isServiceName } from "../services.js";
 import { signMercadoPagoWebhook } from "../signing.js";
 import type { FakeState } from "../state.js";
@@ -132,6 +132,10 @@ export function controlRouter(state: FakeState): Router {
     const url = str(input["url"]);
     if (!url) {
       res.json({ delivered: false, headers, body: payload });
+      return;
+    }
+    if (!isAllowedWebhookUrl(url)) {
+      res.status(400).json({ error: "url must be http(s) to loopback or a compose service host" });
       return;
     }
     const delivery = {

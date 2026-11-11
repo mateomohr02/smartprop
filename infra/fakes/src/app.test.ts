@@ -138,6 +138,64 @@ describe("mercadopago", () => {
   });
 });
 
+describe("webhook delivery url restrictions", () => {
+  const post = (url: string) =>
+    request(app).post("/__control/mercadopago/webhook").send({ dataId: "1", url });
+
+  it.each([
+    "http://example.com/hook",
+    "http://169.254.169.254/latest/meta-data",
+    "http://10.0.0.5/hook",
+    "https://api.mercadopago.com/hook",
+    "http://localhost.evil.com/hook",
+    "http://127.0.0.1.evil.com/hook",
+    "http://user:pass@localhost/hook",
+    "file:///etc/passwd",
+    "ftp://localhost/hook",
+    "not a url",
+  ])("rejects %s without attempting delivery", async (url) => {
+    const res = await post(url);
+    expect(res.status).toBe(400);
+    expect(state.mpWebhooks).toHaveLength(0);
+  });
+
+  it.each([
+    "http://localhost:1/hook",
+    "http://127.0.0.1:1/hook",
+    "http://[::1]:1/hook",
+    "http://host.docker.internal:1/hook",
+    "http://api:1/hook",
+  ])("accepts %s (delivery fails, but it is attempted and recorded)", async (url) => {
+    const res = await post(url);
+    expect(res.status).toBe(200);
+    expect(state.mpWebhooks).toHaveLength(1);
+  });
+});
+
+describe("body parsers", () => {
+  it("does not parse urlencoded bodies outside cloudinary", async () => {
+    const res = await request(app)
+      .post("/__control/mercadopago/webhook")
+      .type("form")
+      .send({ dataId: "42" });
+    expect(res.status).toBe(400);
+  });
+
+  it("still parses urlencoded bodies on the cloudinary upload route", async () => {
+    const params = { folder: "tenants/a", timestamp: "1700000000" };
+    const res = await request(app)
+      .post(`/cloudinary/v1_1/${TEST_KEYS.cloudinaryCloudName}/image/upload`)
+      .type("form")
+      .send({
+        ...params,
+        api_key: TEST_KEYS.cloudinaryApiKey,
+        signature: signCloudinaryParams(params, TEST_KEYS.cloudinaryApiSecret),
+        file: "data:image/png;base64,AAAA",
+      });
+    expect(res.status).toBe(200);
+  });
+});
+
 describe("vercel", () => {
   it("runs the onboarding flow: project, env, domain, verify, deploy, rollback", async () => {
     const project = await request(app)

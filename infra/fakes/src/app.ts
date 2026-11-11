@@ -36,7 +36,6 @@ export function createApp(state: FakeState = new FakeState()): Express {
   const app = express();
   app.disable("x-powered-by");
   app.use(express.json());
-  app.use(express.urlencoded({ extended: false }));
 
   app.get("/health", (_req, res) => {
     res.json({ status: "ok" });

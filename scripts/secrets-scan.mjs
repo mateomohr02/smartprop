@@ -69,7 +69,7 @@ async function installGitleaks() {
   // En Windows el asset es .zip: hace falta bsdtar del sistema (el tar de Git Bash no lee zip).
   const tarBin =
     process.platform === "win32"
-      ? join(process.env.SystemRoot ?? "C:\Windows", "System32", "tar.exe")
+      ? join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe")
       : "tar";
   const extract = run(tarBin, ["-xf", asset.file], { cwd: cacheDir });
   if (extract.status !== 0) throw new Error(`No se pudo extraer: ${extract.stderr}`);
@@ -92,18 +92,32 @@ const PATTERNS = [
   ],
   [
     "Asignacion de secreto",
-    /\b[A-Za-z0-9_]*(?:SECRET|PASSWORD|TOKEN|API_?KEY|PRIVATE_KEY)[A-Za-z0-9_]*\s*[:=]\s*["']?[A-Za-z0-9/+_=.-]{20,}["']?/i,
+    /\b[A-Za-z0-9_]*(?:SECRET|PASSWORD|TOKEN|API_?KEY|PRIVATE_KEY)[A-Za-z0-9_]*\s*[:=]\s*["']?(?![A-Z][A-Z0-9_]*\.[A-Za-z])[A-Za-z0-9/+_=.-]{20,}["']?/i,
   ],
 ];
-const SKIP_FILE =
-  /^(?:infra\/fakes|tests\/shared)\/|(^|\/)docker-compose[^/]*\.yml$|(^|\/)(\.env\.example|pnpm-lock\.yaml)$|\.(png|jpe?g|webp|ico|pdf|docx|woff2?)$/;
+// Alineado con .gitleaks.toml: archivos exactos, nunca carpetas de codigo enteras.
+const SKIP_FILE = new RegExp(
+  [
+    "^pnpm-lock\\.yaml$",
+    "^(?:node_modules|\\.turbo)/",
+    "^(?:apps|packages|infra|tests)/[^/]+/(?:node_modules|\\.next|\\.turbo|dist|coverage)/",
+    "^\\.claude/worktrees/",
+    "^infra/fakes/src/services\\.ts$",
+    "^tests/shared/src/index\\.ts$",
+    // Solo del respaldo: sus defaults de prueba (`${VAR:-test-local-...}`) son un falso positivo
+    // del patron generico; gitleaks los acepta sin excepcion.
+    "^docker-compose(?:\\.test)?\\.yml$",
+    "\\.(?:png|jpe?g|webp|ico|pdf|docx|woff2?)$",
+  ].join("|"),
+);
+// Los .env.example se escanean completos (sin excepcion), igual que en .gitleaks.toml.
 
 function fallbackScan() {
   const list = run("git", ["ls-files", "--cached", "--others", "--exclude-standard", "-z"]);
   if (list.status !== 0) throw new Error(`git ls-files fallo: ${list.stderr}`);
   const findings = [];
   for (const file of list.stdout.split("\0").filter(Boolean)) {
-    if (SKIP_FILE.test(file) || file.startsWith(".claude/worktrees/")) continue;
+    if (SKIP_FILE.test(file)) continue;
     const abs = join(root, file);
     if (!existsSync(abs)) continue;
     let text;

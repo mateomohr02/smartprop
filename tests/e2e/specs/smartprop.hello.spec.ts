@@ -7,8 +7,9 @@ test("M0 · smartprop · /smartprop responde 200 (sitio comercial)", async ({
   const res = await request.get(smartpropUrl);
   expect(res.status()).toBe(200);
   expect(await res.text()).toContain("SmartProp");
-  // El sitio comercial si se indexa: no lleva noindex.
-  expect(res.headers()["x-robots-tag"] ?? "").not.toContain("noindex");
+  // Fuera de produccion (el E2E no define VERCEL_ENV) todo smartprop lleva noindex (M1-D2).
+  // El caso de produccion (comercial indexable) lo cubren las pruebas unitarias de apps/smartprop.
+  expect(res.headers()["x-robots-tag"]).toBe("noindex, nofollow");
 });
 
 test("M0 · smartprop · /smartprop/panel responde 200 con noindex", async ({

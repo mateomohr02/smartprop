@@ -1,36 +1,55 @@
-import { describe, expect, it } from "vitest";
-import nextConfig, { NOINDEX_SOURCES } from "../../next.config";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import nextConfig from "../../next.config";
+import { ALWAYS_NOINDEX_SOURCES, headerRulesFor, robotsHeaderFor } from "@/config/indexing";
 import { metadata as adminMetadata } from "./(admin)/layout";
 import { metadata as panelMetadata } from "./(panel)/layout";
 import { metadata as publicMetadata } from "./(public)/page";
-import { metadata as rootMetadata } from "./layout";
+import { buildRootMetadata } from "./metadata";
+import robots, { buildRobots } from "./robots";
 
-describe("noindex", () => {
-  it("el layout del panel no se indexa", () => {
-    expect(panelMetadata.robots).toMatchObject({ index: false });
-  });
+const HEADER = { key: "X-Robots-Tag", value: "noindex, nofollow" };
 
-  it("el layout del backoffice no se indexa", () => {
-    expect(adminMetadata.robots).toMatchObject({ index: false });
-  });
+afterEach(() => vi.unstubAllEnvs());
 
-  it("el sitio comercial no declara noindex", () => {
+describe("noindex fuera de produccion", () => {
+  it.each([["preview"], ["development"], [undefined]])(
+    "VERCEL_ENV=%s: header, metadata y robots.txt bloquean todo el sitio",
+    async (vercelEnv) => {
+      expect(robotsHeaderFor(vercelEnv)).toEqual(HEADER);
+      expect(headerRulesFor(vercelEnv)).toEqual([{ source: "/:path*", headers: [HEADER] }]);
+      expect(buildRootMetadata(vercelEnv).robots).toEqual({ index: false, follow: false });
+      expect(buildRobots(vercelEnv).rules).toEqual({ userAgent: "*", disallow: "/" });
+
+      // Cableado real: next.config y robots.ts leen process.env.VERCEL_ENV.
+      vi.stubEnv("VERCEL_ENV", vercelEnv);
+      expect(await nextConfig.headers?.()).toEqual([{ source: "/:path*", headers: [HEADER] }]);
+      expect(robots().rules).toEqual({ userAgent: "*", disallow: "/" });
+    },
+  );
+});
+
+describe("produccion", () => {
+  it("la parte comercial se indexa: sin header global, sin noindex, robots permite", async () => {
+    vi.stubEnv("VERCEL_ENV", "production");
+    expect(robotsHeaderFor("production")).toBeNull();
+    expect(buildRootMetadata("production").robots).toBeUndefined();
     expect(publicMetadata.robots).toBeUndefined();
-    expect(rootMetadata.robots).toBeUndefined();
-  });
-
-  it("la cabecera X-Robots-Tag cubre panel y admin, y no el comercial", async () => {
     expect(nextConfig.basePath).toBe("/smartprop");
+
     const rules = (await nextConfig.headers?.()) ?? [];
     const sources = rules.map((r) => r.source);
-
-    expect(sources).toEqual(NOINDEX_SOURCES);
-    expect(sources).toEqual(
-      expect.arrayContaining(["/panel", "/panel/:path*", "/admin", "/admin/:path*"]),
-    );
-    for (const rule of rules) {
-      expect(rule.headers).toContainEqual({ key: "X-Robots-Tag", value: "noindex, nofollow" });
-    }
+    expect(sources).toEqual(ALWAYS_NOINDEX_SOURCES);
     expect(sources.some((s) => s === "/" || s === "/:path*")).toBe(false);
+    for (const rule of rules) expect(rule.headers).toContainEqual(HEADER);
+
+    expect(robots().rules).toMatchObject({
+      allow: "/smartprop",
+      disallow: ["/smartprop/panel", "/smartprop/admin"],
+    });
+  });
+
+  it("panel y admin mantienen noindex en metadata", () => {
+    expect(panelMetadata.robots).toMatchObject({ index: false });
+    expect(adminMetadata.robots).toMatchObject({ index: false });
   });
 });

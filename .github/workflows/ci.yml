@@ -131,13 +131,18 @@ jobs:
       - uses: ./.github/actions/setup
       - name: Afectada por el cambio (equivalente a turbo-ignore, que esta deprecado)
         id: affected
+        env:
+          APP: ${{ matrix.app }}
+          BASE_REF: ${{ github.base_ref }}
         run: |
           # exit 1 = la app o una dependencia cambio respecto de la base del PR; 0 = no cambio.
-          if pnpm exec turbo query affected --packages "${{ matrix.app }}"               --base "origin/${{ github.base_ref }}" --head HEAD --exit-code > /dev/null; then
+          if pnpm exec turbo query affected --packages "$APP" --base "origin/$BASE_REF" --head HEAD --exit-code > /dev/null; then
             echo "affected=false" >> "$GITHUB_OUTPUT"
           else
             echo "affected=true" >> "$GITHUB_OUTPUT"
           fi
       - name: Build
         if: steps.affected.outputs.affected == 'true'
-        run: pnpm exec turbo run build --filter="${{ matrix.app }}"
+        env:
+          APP: ${{ matrix.app }}
+        run: pnpm exec turbo run build --filter="$APP"
