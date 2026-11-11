@@ -13,6 +13,7 @@
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
+    "@hookform/resolvers": "^7.0.5",
     "@radix-ui/react-slot": "^1.2.3",
     "@smartprop/shared": "workspace:*",
     "class-variance-authority": "^0.7.1",
@@ -20,17 +21,23 @@
     "next": "^16.4.6",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "react-hook-form": "^7.92.0",
     "tailwind-merge": "^3.7.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@smartprop/config": "workspace:*",
     "@tailwindcss/postcss": "^4.3.5",
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.9",
     "@types/node": "^22.20.5",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
+    "axe-core": "^4.14.0",
     "eslint": "^9.39.5",
     "eslint-config-next": "^16.4.6",
+    "jsdom": "^26.1.0",
     "tailwindcss": "^4.3.5",
     "typescript": "~6.0.3",
     "vitest": "^5.1.0"
