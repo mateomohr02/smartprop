@@ -2,7 +2,7 @@
 
 > Requisito → caso de uso → prueba. La mantienen el orquestador y el qa-engineer. Un hito no se cierra con huecos en su alcance.
 > Estado: ⬜ sin prueba · 🟨 prueba escrita, no verde · 🟧 parcial (parte verde, parte pendiente: el detalle dice cuál) · ✅ verde. Al iniciar el desarrollo todo está en ⬜.
-> Última actualización: M1-09 (2026-11-11), sobre `main` d321739 + la suite de aislamiento generada. Solo se marca ✅ lo que corrió verde en esa fecha (salida literal en el reporte de M1-09); M1-04 (auth) todavía no está integrado, así que todo lo que depende de sus rutas figura pendiente.
+> Última actualización: M1-09 (2026-11-11), sobre `main` con M1-04 (auth y users) + la suite de aislamiento generada. Solo se marca ✅ lo que corrió verde en esa fecha (salida literal en el reporte de M1-09).
 
 ## 1. Requisitos funcionales
 
@@ -21,7 +21,7 @@
 | RF-11 | Pipeline con motivo de pérdida y visitas | UC-07 | E2E-03 | M5 | ⬜ |
 | RF-12 | Métricas generales y segmentadas por plan | UC-09 | E2E-07, E2E-10, MET-01..07 | M6 | ⬜ |
 | RF-13 | Links con UTM | UC-10 | E2E-07 (clasificación), unit del generador | M6 | ⬜ |
-| RF-14 | Usuarios: invitar y desactivar | UC-11 | E2E-04, SEC-05 | M1 | 🟧 (desactivar corta el acceso al instante: `middlewares.int` ✅; invitar y E2E-04 esperan M1-04 y M1-08) |
+| RF-14 | Usuarios: invitar y desactivar | UC-11 | E2E-04, SEC-05 | M1 | 🟧 (API ✅: `user.int`, `routes.iso`; E2E-04 espera M1-08) |
 | RF-15 | Suscripción en ARS y ciclo por falta de pago | UC-12 | E2E-06, SEC-03, FUN-10 | M8 | ⬜ |
 | RF-16 | Alta de inmobiliaria y editor del sitio con versiones | UC-13, UC-14 | E2E-05, E2E-12 | M9 | ⬜ |
 | RF-17 | Revisión de ubicaciones, errores y envíos fallidos | UC-15 | E2E-08, unit de `ErrorLog` | M2, M9 | ⬜ |
@@ -37,7 +37,7 @@
 | RN-03 | Sin dominio propio no hay producción | E2E-12 | ⬜ |
 | RN-05 | Una publicación cerrada no se reabre | E2E-02, unit de L02 | ⬜ |
 | RN-06 | Precio obligatorio aunque esté oculto | E2E-02b | ⬜ |
-| RN-07 | Un usuario pertenece a un solo tenant | SEC-01, E2E-04 | 🟧 (el email es único aun entre tenants: `db-schema.int` ✅; SEC-01 generado ✅ sobre rutas canario; E2E-04 pendiente) |
+| RN-07 | Un usuario pertenece a un solo tenant | SEC-01, E2E-04 | 🟧 (email único aun entre tenants: `db-schema.int`; SEC-01 generado ✅ sobre `/users`; E2E-04 pendiente) |
 | RN-10 | Días cortados en la zona horaria del tenant | MET-05, E2E-07 | ⬜ |
 | RN-11 | 180 días de conservación y anonimización | Integración con reloj | ⬜ |
 
@@ -46,9 +46,9 @@
 | Diagrama | Rama | Prueba | Estado |
 |---|---|---|---|
 | L01 | Pública: tenant activo / suspendido (503) | Integración (`middlewares.int` "blocked y past_due", `chain.test` validateTenant), E2E-06 | 🟧 integración ✅; E2E-06 pendiente (M8) |
-| L01 | 401 sin token · refresh válido · refresh inválido | Integración (`middlewares.int` authenticate: sin token, vencido, desactivado, tenant ajeno ✅), E2E-04 | 🟧 401 ✅; refresh válido/inválido esperan M1-04 |
+| L01 | 401 sin token · refresh válido · refresh inválido | Integración (`middlewares.int` authenticate: sin token, vencido, desactivado, tenant ajeno ✅), E2E-04 | 🟧 integración ✅ (`auth-session.int`: rotación, reutilización, inválido); E2E-04 pendiente |
 | L01 | 403 rol · 403 `SUBSCRIPTION_BLOCKED` · 403 feature | Integración (`middlewares.int`, `chain.test`; además 403 de rol, de audiencia y de rol no permitido generados por ruta en `routes.iso`), E2E-04, E2E-06, E2E-10 | 🟧 integración ✅; E2E pendientes |
-| L01 | 422 validación · 404 otro tenant · 409 conflicto · 500 sin detalles | Integración, SEC-01 (generado), `errorHandler.test`, `sec08.int` | 🟧 422 ✅ · 404 ✅ · 500 ✅ · 409 ⬜ (aún no hay ruta con conflicto; lo agrega M1-04) |
+| L01 | 422 validación · 404 otro tenant · 409 conflicto · 500 sin detalles | Integración, SEC-01 (generado), `errorHandler.test`, `sec08.int` | 🟧 422 ✅ · 404 ✅ · 500 ✅ · 409 ✅ (`user.int`, `auth-credentials.int`); E2E pendiente |
 | L02 | draft→published · published↔paused · →closed (sold/rented) · eliminar borrador · cerrada no reabre | E2E-02, unit | ⬜ |
 | L03 | Bot (200 simulado) · contacto nuevo · contacto existente · falla el proveedor · API caída | E2E-01, 01b–01e | ⬜ |
 | L04 | Todas las transiciones · motivo obligatorio · reabrir · anonimizar a 24 meses | E2E-03, integración con reloj | ⬜ |
@@ -59,7 +59,7 @@
 | L09 | Con / sin llamada · pago rechazado · datos incompletos · paso fallido y re-ejecución · cliente no aprueba · smoke test fallido · `active` | E2E-12, FUN-12 | ⬜ |
 | L10 | CI falla · qué cambió (api / smartprop / site) · pilotos OK / falla → rollback · release | E2E-13 | ⬜ |
 | L11 | Todas las transiciones con reloj, incluida la recontratación antes de los 180 días y el purgado | E2E-06, integración con reloj | ⬜ |
-| L12 | Rate limit · credenciales inválidas · 2FA · usuario inactivo · tenant bloqueado / suspendido · OK | E2E-04, `ratelimit.int` | 🟧 rate limit (10 intentos, 429 antes de buscar al usuario, mensaje idéntico) ✅ y usuario inactivo / tenant bloqueado a nivel middleware ✅; credenciales inválidas, 2FA y OK esperan M1-04 y M1-08 |
+| L12 | Rate limit · credenciales inválidas · 2FA · usuario inactivo · tenant bloqueado / suspendido · OK | E2E-04, `ratelimit.int` | 🟧 API ✅ (`auth-login.int`: rate limit, credenciales inválidas, 2FA, usuario inactivo, tenant bloqueado, OK); E2E-04 espera M1-08 |
 | L13 | Encontrada · nueva en revisión · aprobar · corregir · fusionar | E2E-08 | ⬜ |
 
 ## 4. Seguridad (bloqueantes y recomendados)
@@ -68,40 +68,40 @@ Las 🔴 condicionan el lanzamiento; las de aislamiento (SEC-01, 02, 09, 10, 11,
 
 | ID | Prueba | Estado |
 |---|---|---|
-| SEC-01 | `routes.iso` (generado desde `listRoutes()`: 404 con el mismo cuerpo que un ID inexistente, sin datos de B, B intacto, ids de B por parámetro, listados, tenantId inyectado por header/query/body, token con `tid` ajeno, rol no permitido) · `engine.iso` (motor sano + 6 rutas rotas a propósito que debe detectar) · `middlewares.int` | 🟧 mecanismo ✅. La API de producción solo tiene `/health` (exenta): no hay rutas de panel reales que recorrer; las de M1-04 y siguientes se cubren solas o hacen fallar la suite |
-| SEC-02 | `routes.iso`/`engine.iso` (por ruta `public`: sin firma, firma de A declarando B, firma de B declarando A, clave inventada, firma vencida, recurso de B con firma de A) · `validateSiteSignature.test` · `middlewares.int` | 🟧 mecanismo ✅; sin rutas públicas reales aún (M4/M5) |
+| SEC-01 | `routes.iso` (generado desde `listRoutes()`: por ruta, 404 con el mismo cuerpo que un ID inexistente, sin datos de B, B intacto, tenantId inyectado por header/query/body, token con `tid` ajeno, rol no permitido) sobre las rutas REALES `GET/POST /users`, `PUT /users/:id`, `POST /users/:id/deactivate` (casos `panel`) y `POST /tenant/transfer-ownership` (caso `custom`: el `userId` del body es un recurso) · `engine.iso` (motor sano + 6 rutas rotas a propósito) · `auth.iso` · `user.int` · `middlewares.int` | ✅ (admin: sin rutas reales aún; el motor `kind: "admin"` está listo) |
+| SEC-02 | `engine.iso` (por ruta `public`: sin firma, firma de A declarando B, firma de B declarando A, clave inventada, firma vencida, recurso de B con firma de A) · `validateSiteSignature.test` · `middlewares.int` | 🟧 motor ✅ y verificado con rutas públicas canario; la API aún no tiene rutas `public` reales (M4/M5): cuando se registren, `routes.iso` las exige y las recorre sola |
 | SEC-03 | Webhook de Mercado Pago con firma inválida / pago rechazado | ⬜ (M8) |
-| SEC-04 | `chain.test` y `middlewares.int` (matriz de roles D10); `routes.iso` prueba que todo rol no permitido de cada ruta recibe 403 | 🟧 middleware ✅; los endpoints reales (eliminar publicación, invitar) esperan M1-04 y M3 |
-| SEC-05 | Usuario desactivado: sus tokens vigentes dejan de servir (`middlewares.int` ✅). Refresh token de un desactivado | 🟧 (refresh y login esperan M1-04) |
+| SEC-04 | `chain.test`, `middlewares.int`, `user.int` (agente: 403 al invitar y desactivar); `routes.iso` prueba que todo rol no permitido de cada ruta real recibe 403 (p. ej. `agent` en `/users`, `admin` en `transfer-ownership`) | ✅ para invitar y desactivar; eliminar publicación espera M3 |
+| SEC-05 | `auth-session.int` (refresh y login de un desactivado, access token vivo tras revocar, sid ajeno), `user.int` (desactivar revoca sesiones), `auth.iso` | ✅ |
 | SEC-06 | XSS en posts | ⬜ (M7) |
-| SEC-07 | `ratelimit.int` (10 intentos, el 11 da 429 `RATE_LIMITED` antes de buscar al usuario; mensaje idéntico exista o no el email) | 🟧 limitador y simulación ✅; el login real espera M1-04 |
+| SEC-07 | `auth-login.int` (10 intentos y el 11 da 429 aunque la clave sea correcta; sin consultar al usuario; mensaje idéntico), `auth-ratelimit.int` (X-Forwarded-For), `ratelimit.int` | ✅ |
 | SEC-08 | `sec08.int`, `errorlog.int`, `errorHandler.test`, scrubber/fingerprint (unit) | ✅ para ErrorLog, logs y respuestas; AuditLog/outbox sin datos propios todavía |
 | SEC-09 | `jobs.iso` (generado: cada tipo de `OUTBOX_JOB_TYPES` y cada handler/cron que `src/` registre; se corre para A con B presente y se compara B antes/después, incluida su cola; simetría; falla; idempotencia) · `outbox.iso` | 🟧 mecanismo ✅ con handlers de referencia; no existe ningún handler ni cron real (los registra M3/M5/M9), ver Dudas de M1-09 |
 | SEC-10 | `catalog.iso` (por tabla de `MODEL_REGISTRY`: 0 filas sin `app.tenant_id`) · `rls.iso` | ✅ |
 | SEC-11 | `catalog.iso` (superadmin sin filas de tenant fuera de las tablas de D20; ninguna política de superadmin/system en tablas de datos personales) · `rls.iso` (receta de políticas) | ✅ (las tablas de datos personales aún no existen: la receta y el catálogo las vigilan cuando se creen) |
 | SEC-12 | `catalog.iso` (system solo ve `Tenant` y las filas nulas de `OutboxJob`; cada tenant solo ve lo suyo) · `jobs.iso` · `outbox.iso` · `system-policies.iso` · `context.iso` | ✅ |
 | SEC-13 | `catalog.iso` (exactamente las cinco `SECURITY DEFINER`, ninguna ejecutable por PUBLIC) · `lookups.iso` (clave inexistente, `%`, vacía) | ✅ |
-| SEC-14 | `lookups.iso` (cada token resuelve a su tenant y no abre B; las funciones no enumeran) | 🟧 a nivel funciones ✅; los endpoints de login/refresh/invitación/recuperación y "email inexistente = contraseña incorrecta" esperan M1-04 (caso `custom` en `route-cases.ts`) |
-| SEC-15 | `rls.iso`, `catalog.iso` (superadmin con o sin `app.audit_tenant_id`, con `app.tenant_id` o `app.user_id`: nunca filas de tenant en `User`, `RefreshToken`, `Invitation`, `PasswordResetToken`; solo INSERT en `AuditLog`) | 🟧 a nivel base de datos ✅; a nivel endpoint de admin: motor listo (`kind: "admin"` compara el estado de A y B), sin rutas de admin reales aún |
+| SEC-14 | `routes.iso` (casos `custom` sobre login, refresh, logout, aceptar invitación, olvidé y restablecer contraseña: email inexistente = contraseña incorrecta, tokens de A no tocan a B y la sesión de B sigue viva, `tenantId`/`role` del body ignorados) · `auth-credentials.int` · `auth-login.int` · `auth-session.int` · `auth.iso` · `lookups.iso` | ✅ |
+| SEC-15 | `routes.iso` (caso `custom` de `login/2fa`: tras un login real con 2FA el superadmin solo ve su fila de `User` y sus `RefreshToken` sin tenant, con o sin `auditTenantId`, y no escribe en tenants; su token da 403 en el panel) · `auth.iso` · `rls.iso` · `catalog.iso` | ✅ (a nivel endpoint de admin: sin rutas aún) |
 
 ## 5. Otras pruebas de M1 (trazadas a su requisito)
 
 | ID | Qué prueba | Archivos | Estado |
 |---|---|---|---|
 | FUN-02 | Con el proveedor caído el job queda pendiente y se envía **una sola vez** al volver; si cae tras el efecto, el reintento no duplica | `outbox.int` (idempotencia), `jobs.iso` | 🟧 mecanismo del outbox ✅ con proveedor falso; el flujo del lead y el handler de email real esperan M5 |
-| T7 | Fuerza bruta: rate limit por IP y por email, antes de la búsqueda | `ratelimit.int` | 🟧 (login real: M1-04) |
-| T8 | Recuperación de contraseña: token de un uso, hasheado, 30 min, no revela el email | — | ⬜ (M1-04) |
+| T7 | Fuerza bruta: rate limit por IP y por email, antes de la búsqueda | `auth-login.int`, `auth-ratelimit.int`, `ratelimit.int` | ✅ |
+| T8 | Recuperación de contraseña: token de un uso, hasheado, 30 min, no revela el email, aviso por email | `auth-credentials.int` (forgot idéntico exista o no la cuenta, tiempo parejo, 30 min, un uso, cierra sesiones, aviso por outbox), `routes.iso` (olvidé y restablecer) | ✅ |
 | T-orm | Guard del ORM falla cerrado, contexto por request y por job, `SET LOCAL` no se filtra a la conexión siguiente | `context.iso` | ✅ |
 | T-roles | Roles `app`/`migrator`/`readonly`, privilegios, `AuditLog` solo INSERT/SELECT, bootstrap SCRAM | `rls.iso`, `bootstrap-roles.int` | ✅ |
 | T-esquema | Migraciones, CHECK, UNIQUE, FK, índices compuestos por `tenantId` | `db-schema.int`, `migration-009.int` | ✅ |
 | T-reloj | `Clock` inyectado, reintentos y plazos sin esperas fijas | `outbox.int`, `outbox-fairness.int`, `outbox-global.int`, `worker.unit.test`, `clock.test` | ✅ |
 | T-cron | Advisory lock: una sola instancia ejecuta el cron; se libera si la sesión muere o la tarea falla | `outbox.int`, `advisory-lock.int`, `worker.unit.test` | ✅ |
-| T-compuerta | Las suites con Postgres real **fallan** (no se saltan) sin Docker, con 0 pruebas o con pruebas saltadas | `require-docker.ts` (globalSetup) y `strict-reporter.ts` en `vitest.isolation.config.ts` y `vitest.integration.config.ts` | ✅ (verificado apagando Docker y con un `it.skip`, ver reporte) |
+| T-compuerta | Las suites con Postgres real **fallan** (no se saltan) sin Docker, con 0 pruebas o con pruebas saltadas | `require-docker.ts` (globalSetup) y `strict-reporter.ts` en `vitest.isolation.config.ts` y `vitest.integration.config.ts` | ✅ (verificado apagando Docker y con un `it.skip`) |
 
 ## 6. Cómo se mantiene la compuerta de aislamiento
 
-- **Rutas:** `routes.iso.test.ts` arma la app real, enumera `listRoutes()` y genera una prueba por ruta. Toda ruta registrada necesita una entrada en `apps/api/test/isolation/coverage/route-cases.ts` (caso) o en `route-exemptions.ts` (exención con motivo, revisada por un humano; una ruta con `resource`/`lists` no puede eximirse). Sin entrada, la suite falla con un mensaje que dice qué agregar. Las rutas de `auth` de M1-04 se cubren con casos `custom` (SEC-14/SEC-15) o exención justificada.
-- **Jobs:** `jobs.iso.test.ts` exige un caso en `coverage/job-cases.ts` por cada tipo de `OUTBOX_JOB_TYPES` (el `Record` exhaustivo rompe la compilación) y por cada `registry.register("tipo", …)` o `cronTask("nombre", …)` que encuentre en `src/`. Un registro sin literal también falla.
+- **Rutas:** `routes.iso.test.ts` arma la app real, enumera `listRoutes()` y genera una prueba por ruta. Toda ruta registrada necesita una entrada en `apps/api/test/isolation/cases/route-cases.ts` (caso) o en `route-exemptions.ts` (exención con motivo, revisada por un humano; una ruta con `resource`/`lists` no puede eximirse). Sin entrada, la suite falla con un mensaje que dice qué agregar. Las rutas de `auth` y `POST /tenant/transfer-ownership` se cubren con casos `custom` (`cases/auth-cases.ts`).
+- **Jobs:** `jobs.iso.test.ts` exige un caso en `cases/job-cases.ts` por cada tipo de `OUTBOX_JOB_TYPES` (el `Record` exhaustivo rompe la compilación) y por cada `registry.register("tipo", …)` o `cronTask("nombre", …)` que encuentre en `src/`. Un registro sin literal también falla.
 - **Catálogo:** `catalog.iso.test.ts` falla si una tabla con `tenantId` no está en `MODEL_REGISTRY` (o al revés), si le falta RLS, `FORCE` o `tenant_isolation`, si una política de superadmin/system aparece fuera de D20, o si hay una función `SECURITY DEFINER` más.
 - **El motor se prueba a sí mismo:** `engine.iso.test.ts` ejecuta rutas canario sanas y seis rutas deliberadamente rotas (403 en vez de 404, fuga, 404 distinguible, escritura en B, admin que devuelve emails, pública que ignora el tenant) y exige que cada una sea detectada.
-- **Sin Docker no hay verde:** ver T-compuerta. En CI, `REQUIRE_TESTS=1` hace fallar la compuerta si ningún workspace define el script (`.github/**` es de platform: ver Dudas de M1-09).
+- **Sin Docker no hay verde:** ver T-compuerta. En CI, `REQUIRE_TESTS=1` hace fallar la compuerta si ningún workspace define el script (`.github/**` es de platform).
