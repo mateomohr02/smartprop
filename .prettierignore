@@ -12,3 +12,7 @@ media
 CLAUDE.md
 COWORK.md
 **/next-env.d.ts
+
+# artefactos de Playwright
+**/test-results/
+**/playwright-report/
