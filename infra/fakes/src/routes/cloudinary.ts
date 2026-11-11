@@ -1,4 +1,4 @@
-import { Router } from "express";
+import express, { Router } from "express";
 import multer from "multer";
 import { obj, str } from "../http.js";
 import { TEST_KEYS } from "../services.js";
@@ -13,6 +13,8 @@ import type { FakeState } from "../state.js";
  */
 export function cloudinaryRouter(state: FakeState): Router {
   const router = Router();
+  // urlencoded solo aca: es el unico fake que lo documenta (la API real de Cloudinary lo acepta).
+  router.use(express.urlencoded({ extended: false }));
   const upload = multer({ storage: multer.memoryStorage() });
 
   router.post("/v1_1/:cloud/image/upload", upload.any(), (req, res) => {

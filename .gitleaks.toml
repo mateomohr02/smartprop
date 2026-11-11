@@ -1,23 +1,31 @@
 # Configuracion de gitleaks para SmartProp.
-# Extiende las reglas por defecto y solo agrega excepciones acotadas.
+# Extiende las reglas por defecto y solo agrega excepciones acotadas: archivos puntuales por
+# ruta exacta o lineas con un formato concreto. Nunca se ignoran carpetas de codigo enteras.
+# Si cambias algo aca, alinea SKIP_FILE en scripts/secrets-scan.mjs (escaner de respaldo).
 title = "SmartProp gitleaks"
 
 [extend]
 useDefault = true
 
+# Artefactos regenerables y dependencias, solo en los lugares donde existen (rutas ancladas).
 [[allowlists]]
-description = "Plantilla de entorno (sin valores reales) y artefactos regenerables"
+description = "Lockfile, dependencias, caches y salidas de build (rutas ancladas)"
 paths = [
-  '''(^|/)\.env\.example$''',
-  '''(^|/)pnpm-lock\.yaml$''',
-  '''(^|/)node_modules/''',
-  '''(^|/)\.next/''',
-  '''(^|/)\.turbo/''',
-  '''(^|/)dist/''',
-  '''(^|/)coverage/''',
-  '''(^|/)\.claude/worktrees/''',
-  # Claves de prueba publicas y fijas de los fakes (nunca reales).
-  '''^infra/fakes/''',
-  # Constantes de prueba del seed (nunca reales).
-  '''^tests/shared/''',
+  '''^pnpm-lock\.yaml$''',
+  '''^(node_modules|\.turbo)/''',
+  '''^(apps|packages|infra|tests)/[^/]+/(node_modules|\.next|\.turbo|dist|coverage)/''',
+  '''^\.claude/worktrees/''',
 ]
+
+# Valores publicos y fijos de prueba (nunca reales), solo en estos dos archivos.
+[[allowlists]]
+description = "Claves de prueba de los fakes y constantes de prueba del seed (archivos exactos)"
+paths = [
+  '''^infra/fakes/src/services\.ts$''',
+  '''^tests/shared/src/index\.ts$''',
+]
+
+# Los .env.example NO tienen excepcion: sus lineas vacias o con placeholder (CLAVE=,
+# USUARIO:CLAVE) no disparan ninguna regla, y cualquier valor con forma de secreto se detecta.
+# Nota: en una allowlist global, `paths` omite el archivo ENTERO aunque se combine con `regexes`
+# y condition = "AND" (verificado con gitleaks 8.28.0), por eso no se usa para .env.example.
