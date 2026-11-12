@@ -1,0 +1,68 @@
+import { spawn } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import requireDocker from "../../apps/api/test-utils/require-docker";
+import { provision, type Provisioned } from "./support/provision";
+import { WORLD_FILE_ENV } from "./support/world";
+
+/**
+ * Compuerta E2E (`pnpm test:e2e`):
+ *   1. exige Docker (si no responde, FALLA con un mensaje claro: sin base real no hay E2E);
+ *   2. levanta un Postgres 16 real y efimero, crea los roles, migra y siembra el mundo (A, B, superadmin);
+ *   3. ejecuta Playwright, que arranca las 4 piezas (API con el rol `app`, smartprop, sitios A y B);
+ *   4. baja el Postgres y borra el archivo del mundo, pase lo que pase.
+ * Los argumentos extra se pasan a Playwright: `pnpm test:e2e -- specs/e2e-04-login.spec.ts`.
+ */
+async function main(): Promise<number> {
+  try {
+    await requireDocker();
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    return 1;
+  }
+
+  let provisioned: Provisioned | undefined;
+  const dir = mkdtempSync(join(tmpdir(), "smartprop-e2e-"));
+  const cleanup = async (): Promise<void> => {
+    rmSync(dir, { recursive: true, force: true });
+    await provisioned?.stop();
+  };
+  const onSignal = (): void => {
+    void cleanup().finally(() => process.exit(130));
+  };
+  process.once("SIGINT", onSignal);
+  process.once("SIGTERM", onSignal);
+
+  try {
+    provisioned = await provision();
+    const worldFile = join(dir, "world.json");
+    writeFileSync(worldFile, JSON.stringify(provisioned.world), { mode: 0o600 });
+
+    const extra = process.argv.slice(2).filter((arg) => arg !== "--");
+    return await new Promise<number>((resolve, reject) => {
+      const child = spawn("pnpm", ["exec", "playwright", "test", ...extra], {
+        stdio: "inherit",
+        shell: process.platform === "win32",
+        env: { ...process.env, [WORLD_FILE_ENV]: worldFile },
+      });
+      child.once("error", reject);
+      child.once("exit", (code) => resolve(code ?? 1));
+    });
+  } catch (error) {
+    console.error(
+      `No se pudo preparar el entorno E2E: ${error instanceof Error ? error.message : String(error)}`,
+    );
+    return 1;
+  } finally {
+    await cleanup();
+  }
+}
+
+main().then(
+  (code) => process.exit(code),
+  (error: unknown) => {
+    console.error(error);
+    process.exit(1);
+  },
+);

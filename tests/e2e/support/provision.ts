@@ -1,0 +1,210 @@
+import { randomBytes, randomUUID } from "node:crypto";
+import { TENANT_A, TENANT_B, SUPERADMIN, type TestTenant } from "@smartprop/test-seed";
+import type { Client } from "pg";
+import {
+  createAesGcmCipher,
+  encodeBase32,
+  hashPassword,
+  totpAad,
+  type Cipher,
+} from "../../../apps/api/src/shared/crypto/index.js";
+import { startPostgres, type TestPostgres } from "../../../apps/api/test-utils/postgres.js";
+import type { SeedRole, World, WorldTenant, WorldUser } from "./world";
+
+/** Costo bajo SOLO para sembrar (cada login de la corrida verifica el hash); produccion usa 12. */
+const SEED_BCRYPT_COST = 4;
+
+const rand = (bytes: number, encoding: "hex" | "base64" = "hex"): string =>
+  randomBytes(bytes).toString(encoding);
+
+interface TenantSpec {
+  readonly id: string;
+  readonly slug: string;
+  readonly status: string;
+  readonly timezone: string;
+  readonly domain: string | null;
+  readonly siteApiKey: string | null;
+  readonly users: ReadonlyArray<{ key: string; email: string; role: SeedRole; active?: boolean }>;
+}
+
+async function insertTenant(
+  db: Client,
+  cipher: Cipher,
+  spec: TenantSpec,
+  passwordHash: string,
+): Promise<WorldTenant> {
+  await db.query(
+    `INSERT INTO "Tenant" ("id","slug","timezone","status","domain","siteApiKeyEnc")
+     VALUES ($1,$2,$3,$4,$5,$6)`,
+    [
+      spec.id,
+      spec.slug,
+      spec.timezone,
+      spec.status,
+      spec.domain,
+      // Misma regla que `validateSiteSignature`: el AAD es el id del tenant.
+      spec.siteApiKey ? cipher.encrypt(spec.siteApiKey, spec.id) : null,
+    ],
+  );
+  const created: Record<string, WorldUser> = {};
+  for (const user of spec.users) {
+    const { rows } = await db.query<{ id: string }>(
+      `INSERT INTO "User" ("tenantId","role","email","emailNorm","name","passwordHash","isActive")
+       VALUES ($1,$2,$3,$3,$4,$5,$6) RETURNING "id"`,
+      [
+        spec.id,
+        user.role,
+        user.email,
+        `${user.key} ${spec.slug}`,
+        passwordHash,
+        user.active ?? true,
+      ],
+    );
+    created[user.key] = { id: rows[0]!.id, email: user.email, role: user.role, tenantId: spec.id };
+  }
+  const { owner, admin, agent, ...extras } = created;
+  return {
+    id: spec.id,
+    slug: spec.slug,
+    status: spec.status,
+    owner: owner!,
+    admin: admin ?? null,
+    agent: agent ?? null,
+    extras,
+  };
+}
+
+/** Usuarios estandar de un tenant (los emails salen de `@smartprop/test-seed`). */
+function standardUsers(tenant: TestTenant): TenantSpec["users"] {
+  return [
+    { key: "owner", email: tenant.users.owner.email, role: "owner" },
+    { key: "admin", email: tenant.users.admin.email, role: "admin" },
+    { key: "agent", email: tenant.users.agent.email, role: "agent" },
+  ];
+}
+
+function otherTenant(slug: string, status: string): TenantSpec {
+  return {
+    id: randomUUID(),
+    slug,
+    status,
+    timezone: "America/Argentina/Cordoba",
+    domain: null,
+    siteApiKey: null,
+    users: [{ key: "owner", email: `owner.${slug}@example.com`, role: "owner" }],
+  };
+}
+
+export interface Provisioned {
+  readonly world: World;
+  readonly postgres: TestPostgres;
+  stop(): Promise<void>;
+}
+
+/**
+ * Levanta el Postgres real (Testcontainers: roles + migraciones) y siembra el mundo del E2E: tenants A y B
+ * con sus usuarios, un usuario desactivado, cuentas dedicadas, cuatro tenants en otros estados de
+ * suscripcion y un superadmin con TOTP (secreto cifrado con AAD = userId, como exige la API).
+ * Todos los valores secretos son aleatorios en cada corrida.
+ */
+export async function provision(): Promise<Provisioned> {
+  const postgres = await startPostgres();
+  try {
+    const db = await postgres.connect("migrator");
+    try {
+      const secrets = {
+        jwt: rand(48, "base64"),
+        encryption: rand(32, "base64"),
+        rateLimitSalt: rand(24),
+        smartpropServer: rand(32),
+      };
+      const password = `${rand(9, "base64")}aA1!`;
+      const passwordHash = await hashPassword(password, SEED_BCRYPT_COST);
+      const cipher = createAesGcmCipher([secrets.encryption]);
+
+      const A = await insertTenant(
+        db,
+        cipher,
+        {
+          id: TENANT_A.id,
+          slug: TENANT_A.slug,
+          status: "active",
+          timezone: TENANT_A.timezone,
+          domain: TENANT_A.domain,
+          siteApiKey: TENANT_A.siteApiKey,
+          users: [
+            ...standardUsers(TENANT_A),
+            { key: "inactive", email: "inactivo.alfa@example.com", role: "agent", active: false },
+            { key: "lockout", email: "bloqueo.alfa@example.com", role: "agent" },
+            { key: "recovery", email: "recupera.alfa@example.com", role: "agent" },
+            { key: "disposable", email: "descartable.alfa@example.com", role: "agent" },
+            { key: "expired", email: "vencido.alfa@example.com", role: "agent" },
+            { key: "noSession", email: "sinsesion.alfa@example.com", role: "agent" },
+          ],
+        },
+        passwordHash,
+      );
+      const B = await insertTenant(
+        db,
+        cipher,
+        {
+          id: TENANT_B.id,
+          slug: TENANT_B.slug,
+          status: "active",
+          timezone: TENANT_B.timezone,
+          domain: TENANT_B.domain,
+          siteApiKey: TENANT_B.siteApiKey,
+          users: standardUsers(TENANT_B),
+        },
+        passwordHash,
+      );
+      const blocked = await insertTenant(db, cipher, otherTenant("gama", "blocked"), passwordHash);
+      const pastDue = await insertTenant(
+        db,
+        cipher,
+        otherTenant("delta", "past_due"),
+        passwordHash,
+      );
+      const siteSuspended = await insertTenant(
+        db,
+        cipher,
+        otherTenant("epsilon", "site_suspended"),
+        passwordHash,
+      );
+      const canceled = await insertTenant(
+        db,
+        cipher,
+        otherTenant("zeta", "canceled"),
+        passwordHash,
+      );
+
+      // Superadmin: la fila exige un secreto TOTP al insertarse; se reemplaza por el cifrado con AAD = su id.
+      const totpSecret = randomBytes(20);
+      const { rows } = await db.query<{ id: string }>(
+        `INSERT INTO "User" ("tenantId","role","email","emailNorm","name","passwordHash","totpSecretEnc")
+         VALUES (NULL,'superadmin',$1,$1,$2,$3,'pendiente') RETURNING "id"`,
+        [SUPERADMIN.email, SUPERADMIN.fullName, passwordHash],
+      );
+      const superadminId = rows[0]!.id;
+      const totpSecretBase32 = encodeBase32(totpSecret);
+      await db.query(`UPDATE "User" SET "totpSecretEnc" = $1 WHERE "id" = $2`, [
+        cipher.encrypt(totpSecretBase32, totpAad(superadminId)),
+        superadminId,
+      ]);
+
+      const world: World = {
+        db: { appUri: postgres.appUri, migratorUri: postgres.migratorUri },
+        secrets,
+        password,
+        superadmin: { id: superadminId, email: SUPERADMIN.email, totpSecretBase32 },
+        tenants: { A, B, blocked, pastDue, siteSuspended, canceled },
+      };
+      return { world, postgres, stop: () => postgres.stop() };
+    } finally {
+      await db.end();
+    }
+  } catch (error) {
+    await postgres.stop();
+    throw error;
+  }
+}

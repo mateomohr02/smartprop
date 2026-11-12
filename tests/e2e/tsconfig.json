@@ -2,11 +2,13 @@
   "extends": "@smartprop/config/tsconfig/node.json",
   "compilerOptions": {
     "noEmit": true,
-    "rootDir": ".",
+    "rootDir": "../..",
     "module": "ESNext",
     "moduleResolution": "Bundler",
     "exactOptionalPropertyTypes": false,
-    "verbatimModuleSyntax": false
+    "verbatimModuleSyntax": false,
+    "skipLibCheck": true,
+    "lib": ["ES2023", "DOM"]
   },
-  "include": ["*.ts", "specs", "helpers"]
+  "include": ["*.ts", "specs", "helpers", "support"]
 }
