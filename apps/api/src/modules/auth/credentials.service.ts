@@ -40,6 +40,10 @@ function assertPasswordBytes(password: string): void {
   }
 }
 
+/** D21.4 · mensaje de contrato del 409 al aceptar una invitacion con un email que ya tiene cuenta. */
+export const EMAIL_ALREADY_REGISTERED_MESSAGE =
+  "Ya existe una cuenta con este email. Pida que lo inviten con otro email o inicie sesion si ya tiene acceso.";
+
 /** Token de invitacion o de recuperacion no valido, vencido o ya usado: el mismo error en los tres casos. */
 const invalidLink = (): CodedError =>
   validationError([{ field: "token", message: "El enlace no es valido o ya vencio" }]);
@@ -127,7 +131,10 @@ export function createCredentialsService(deps: CredentialsServiceDeps): Credenti
           });
         } catch (error) {
           if ((error as { name?: string }).name === "SequelizeUniqueConstraintError") {
-            throw new CodedError("El email ya esta registrado", 409, "CONFLICT");
+            // D21.4 · el rechazo llega al aceptar. El mensaje es para el invitado y NO revela en que
+            // inmobiliaria existe la cuenta (ni siquiera si es esta). La transaccion hace rollback: la
+            // invitacion NO se consume y quien invito la sigue viendo "pendiente".
+            throw new CodedError(EMAIL_ALREADY_REGISTERED_MESSAGE, 409, "CONFLICT");
           }
           throw error;
         }

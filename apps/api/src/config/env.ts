@@ -74,6 +74,9 @@ const EnvSchema = z.object({
   REFRESH_REUSE_GRACE_SECONDS: z.coerce.number().int().min(0).max(60).default(10),
   /** Vida del desafio de 2FA del superadmin (segundos). */
   TWO_FACTOR_CHALLENGE_TTL_SECONDS: z.coerce.number().int().min(60).max(600).default(300),
+  /** D21.1 · primer bloqueo del 2FA del superadmin (ms; por defecto 1 h) y bloqueos siguientes (por defecto 24 h). */
+  TWO_FACTOR_LOCK_FIRST_MS: z.coerce.number().int().min(1000).default(3_600_000),
+  TWO_FACTOR_LOCK_REPEAT_MS: z.coerce.number().int().min(1000).default(86_400_000),
   /** Hashes/comparaciones bcrypt simultaneas por proceso (el resto espera en cola). */
   PASSWORD_HASH_CONCURRENCY: z.coerce.number().int().min(1).max(64).default(4),
   /** Pedidos de bcrypt que pueden esperar turno por proceso; el siguiente recibe 429 con `Retry-After`. */

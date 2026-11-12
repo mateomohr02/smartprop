@@ -237,8 +237,9 @@ test.describe("E2E-04 · login del superadmin con 2FA", () => {
     let challenge = (await api.login(world.superadmin.email, world.password)).challenge;
     expect(challenge).not.toBe("");
 
-    // 5 intentos por ventana de 5 min. La ventana es fija y alineada al reloj: si los intentos cruzan un
-    // borde el contador arranca de cero y el bloqueo llega despues, pero nunca antes del 6.o.
+    // 5 intentos por ventana deslizante de 5 min (D21.2: contador ponderado de dos ventanas). Con 5 intentos o
+    // menos el peso nunca pasa del limite, asi que el bloqueo no llega antes del 6.o; si los intentos cruzan
+    // un borde de ventana, los anteriores pesan casi enteros y el bloqueo llega en el 6.o o poco despues.
     let lockedAt = 0;
     for (let attempt = 1; attempt <= 12 && lockedAt === 0; attempt += 1) {
       const result = await api.post("/api/v1/auth/login/2fa", {

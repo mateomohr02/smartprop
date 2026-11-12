@@ -102,9 +102,10 @@ test.describe("E2E-04 · login de usuarios de una inmobiliaria", () => {
     const victim = A.extras.lockout!;
     const beforeB = await db.fingerprint(B.id);
 
-    // Las ventanas del limitador son fijas y alineadas al reloj (`floor(now / ventana)`): si los intentos
-    // cruzan un borde, el contador arranca de cero. Por eso el bloqueo llega en el intento 11 si todos caen
-    // en la misma ventana, y en uno posterior (a lo sumo el 20) si cruzan; nunca antes del 11.
+    // Ventana deslizante (D21.2): contador ponderado de dos ventanas. Con 10 intentos o menos el peso nunca
+    // pasa del limite, asi que el bloqueo no llega antes del 11; si los intentos cruzan un borde de ventana,
+    // los de la ventana anterior pesan casi enteros (ya no se reinicia el contador) y el bloqueo llega en el
+    // 11 o, si pasaron muchos segundos entre intentos, en uno posterior (a lo sumo el 20).
     const form = loginForm(page);
     await openHydrated(page, `${smartpropUrl}/ingresar`);
     let lockedAt = 0;
