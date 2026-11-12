@@ -75,8 +75,10 @@ describe("GET /sesion/renovar: Sec-Fetch-Site", () => {
       const response = await call({ site, cookies: { sp_refresh: refresh } });
       expect(response.status).toBe(307);
       expect(response.headers.get("location")).toBe(
-        `http://localhost:3001/smartprop/ingresar?next=${encodeURIComponent("/panel/leads")}`,
+        `http://localhost:3001/smartprop/ingresar?next=${encodeURIComponent("/panel/leads")}&error=session`,
       );
+      // El login no debe rebotar al panel con `error=session` (evita el bucle de redirecciones).
+      expect(response.headers.get("location")).toContain("error=session");
       expect(response.headers.getSetCookie()).toEqual([]);
       expect(fetchMock).not.toHaveBeenCalled();
     },

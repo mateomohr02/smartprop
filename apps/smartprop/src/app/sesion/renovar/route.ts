@@ -29,7 +29,8 @@ export async function GET(request: NextRequest) {
 
   const fetchSite = request.headers.get("sec-fetch-site");
   if (fetchSite === null || !ALLOWED_FETCH_SITES.has(fetchSite)) {
-    return redirectTo(request, toLogin);
+    // `error=session`: sin esto el login rebota al panel (claims vigentes) y se arma un bucle de redirecciones.
+    return redirectTo(request, `${toLogin}&error=session`);
   }
 
   const refresh = request.cookies.get(COOKIE.refresh)?.value;
