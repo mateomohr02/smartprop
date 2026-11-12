@@ -421,14 +421,106 @@ describe("georef", () => {
     expect(byId.body.localidades[0]).toMatchObject({
       nombre: "Crespo",
       provincia: { nombre: "Entre Ríos" },
+      departamento: { id: "30084", nombre: "Paraná" },
     });
     const byName = await request(app)
       .get("/georef/api/localidades")
       .query({ provincia: "entre rios" });
-    expect(byName.body.cantidad).toBe(2);
+    expect(byName.body.cantidad).toBe(6);
     const max = await request(app).get("/georef/api/localidades").query({ max: 1 });
     expect(max.body.cantidad).toBe(1);
-    expect(max.body.total).toBe(5);
+    expect(max.body.total).toBe(19);
+  });
+
+  it("includes Misiones with its official id", async () => {
+    const res = await request(app).get("/georef/api/provincias").query({ nombre: "misiones" });
+    expect(res.body.provincias[0]).toMatchObject({ id: "54", nombre: "Misiones" });
+  });
+
+  it("lists departments by province with the real response shape", async () => {
+    const res = await request(app).get("/georef/api/departamentos").query({ provincia: "30" });
+    expect(res.body).toMatchObject({ cantidad: 4, total: 4, inicio: 0 });
+    expect(res.body.departamentos[0]).toMatchObject({
+      id: "30008",
+      nombre: "Colón",
+      provincia: { id: "30" },
+    });
+  });
+
+  it("paginates with inicio and max and reports the total", async () => {
+    const first = await request(app)
+      .get("/georef/api/localidades")
+      .query({ provincia: "30", max: 4, inicio: 0 });
+    const second = await request(app)
+      .get("/georef/api/localidades")
+      .query({ provincia: "30", max: 4, inicio: 4 });
+    expect(first.body).toMatchObject({ cantidad: 4, inicio: 0, total: 6 });
+    expect(second.body).toMatchObject({ cantidad: 2, inicio: 4, total: 6 });
+  });
+
+  it("projects `campos` including nested fields", async () => {
+    const res = await request(app)
+      .get("/georef/api/localidades")
+      .query({ provincia: "30", campos: "id,nombre,departamento.id", max: 1 });
+    expect(res.body.localidades[0]).toEqual({
+      id: "30008020",
+      nombre: "Colón",
+      departamento: { id: "30008" },
+    });
+    expect(res.body.parametros.campos).toEqual(["id", "nombre", "departamento.id"]);
+  });
+
+  it("rejects max above 5000 with the real error shape", async () => {
+    const res = await request(app).get("/georef/api/localidades").query({ max: 5001 });
+    expect(res.status).toBe(400);
+    expect(res.body.errores[0]).toMatchObject({ codigo_interno: 1001, nombre_parametro: "max" });
+  });
+});
+
+describe("ibge", () => {
+  it("lists the launch states with ids and acronyms", async () => {
+    const res = await request(app).get("/ibge/api/v1/localidades/estados");
+    expect(res.body.map((e: { sigla: string }) => e.sigla)).toEqual(["PR", "SC", "RS"]);
+    expect(res.body[1]).toMatchObject({ id: 42, nome: "Santa Catarina", regiao: { sigla: "S" } });
+  });
+
+  it("lists microregions of a state with the nested mesoregion and UF", async () => {
+    const res = await request(app).get("/ibge/api/v1/localidades/estados/42/microrregioes");
+    expect(res.body[0]).toMatchObject({
+      id: 42001,
+      nome: "São Miguel do Oeste",
+      mesorregiao: { UF: { id: 42, sigla: "SC" } },
+    });
+  });
+
+  it("lists municipalities of a state and of a microregion", async () => {
+    const byState = await request(app).get("/ibge/api/v1/localidades/estados/SC/municipios");
+    expect(byState.body.map((m: { nome: string }) => m.nome)).toEqual([
+      "Blumenau",
+      "Florianópolis",
+      "São Miguel do Oeste",
+    ]);
+    expect(byState.body[0].microrregiao).toMatchObject({ id: 42016 });
+    const byMicro = await request(app).get(
+      "/ibge/api/v1/localidades/microrregioes/42001/municipios",
+    );
+    expect(byMicro.body).toHaveLength(1);
+  });
+
+  it("returns a null microregion for the municipality that has none", async () => {
+    const res = await request(app).get("/ibge/api/v1/localidades/estados/43/municipios");
+    expect(res.body.some((m: { microrregiao: unknown }) => m.microrregiao === null)).toBe(true);
+  });
+
+  it("answers [] for an unknown state, like the real API", async () => {
+    const res = await request(app).get("/ibge/api/v1/localidades/estados/99/municipios");
+    expect(res.body).toEqual([]);
+  });
+
+  it("supports injected faults on the ibge service", async () => {
+    await request(app).post("/__control/faults").send({ service: "ibge", status: 503, times: 1 });
+    expect((await request(app).get("/ibge/api/v1/localidades/estados")).status).toBe(503);
+    expect((await request(app).get("/ibge/api/v1/localidades/estados")).status).toBe(200);
   });
 });
 
