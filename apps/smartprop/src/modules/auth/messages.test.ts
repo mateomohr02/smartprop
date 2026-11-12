@@ -35,6 +35,19 @@ describe("mensajes de error", () => {
     expect(messageFor("login", { kind: "validation" })).toBe(MESSAGES.checkData);
   });
 
+  it("409 al aceptar la invitacion: mensaje accionable sin pistas del tenant; en otras pantallas no cambia", () => {
+    const text = messageFor("invitation", { kind: "conflict" });
+    expect(text).toBe(MESSAGES.invitationEmailTaken);
+    expect(text).toMatch(/Ya existe una cuenta con ese email en SmartProp/);
+    expect(text).toMatch(/otro email/);
+    expect(text.toLowerCase()).not.toMatch(/tenant|esta inmobiliaria|en la inmobiliaria/);
+    expect(messageFor("login", { kind: "conflict" })).toBe(MESSAGES.emailTaken);
+    expect(messageFor("invitation", { kind: "validation" })).toBe(MESSAGES.invalidLink);
+    expect(messageFor("invitation", { kind: "locked", retryAfterSeconds: 60 })).toBe(
+      "Demasiados intentos. Probá de nuevo en 1 minuto.",
+    );
+  });
+
   it("red caida o 5xx: mensaje de servicio, sin detalles", () => {
     expect(messageFor("login", { kind: "unavailable" })).toBe(MESSAGES.unavailable);
   });

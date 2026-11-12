@@ -67,7 +67,11 @@ export function NewPasswordForm({ mode, action }: NewPasswordFormProps) {
   const copy = COPY[mode];
   const { token, ready } = useUrlToken();
   const [isPending, startTransition] = useTransition();
-  const [error, setError] = useState<{ message: string; terminal: boolean } | null>(null);
+  const [error, setError] = useState<{
+    message: string;
+    terminal: boolean;
+    conflict: boolean;
+  } | null>(null);
   const [done, setDone] = useState(false);
   const lockout = useLockout();
   const {
@@ -112,10 +116,10 @@ export function NewPasswordForm({ mode, action }: NewPasswordFormProps) {
         setDone(true);
         return;
       }
-      // Token invalido/vencido/usado o cuenta ya existente: reintentar con el mismo no sirve.
-      const terminal =
-        result.kind === "validation" || result.kind === "invalid" || result.kind === "conflict";
-      setError({ message: result.message, terminal });
+      // Token invalido/vencido/usado: reintentar con el mismo no sirve. Con un 409 la invitacion
+      // NO se consume (D21.4): el formulario sigue disponible.
+      const terminal = result.kind === "validation" || result.kind === "invalid";
+      setError({ message: result.message, terminal, conflict: result.kind === "conflict" });
       if (result.kind === "locked") lockout.lock(result.retryAfterSeconds ?? 900);
     });
   });
@@ -123,6 +127,16 @@ export function NewPasswordForm({ mode, action }: NewPasswordFormProps) {
   return (
     <form onSubmit={onSubmit} noValidate className="space-y-4" aria-busy={isPending || !ready}>
       {error ? <Alert variant={lockout.locked ? "warning" : "error"}>{error.message}</Alert> : null}
+      {error?.conflict ? (
+        <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+          <Link href={ROUTES.login} className="text-primary underline underline-offset-2">
+            Ingresar
+          </Link>
+          <Link href={ROUTES.forgotPassword} className="text-primary underline underline-offset-2">
+            Olvidé mi contraseña
+          </Link>
+        </p>
+      ) : null}
 
       <FormField
         id="new-password"
