@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { InviteUserSchema, UpdateUserSchema, UserDtoSchema } from "./index.js";
+import {
+  InvitationDtoSchema,
+  InvitationListResponseSchema,
+  InviteUserResponseSchema,
+  InviteUserSchema,
+  UpdateUserSchema,
+  UserDtoSchema,
+} from "./index.js";
 
 const USER_ID = "7d1c5f0e-2a3b-4c4d-8e9f-0a1b2c3d4e5f";
 const TENANT_ID = "3f2b8a2e-6c1d-4f0a-9b7e-1a2b3c4d5e6f";
@@ -91,5 +98,56 @@ describe("UpdateUserSchema", () => {
   it("rechaza un nombre inválido aunque venga con rol válido", () => {
     expect(UpdateUserSchema.safeParse({ role: "admin", name: "" }).success).toBe(false);
     expect(UpdateUserSchema.safeParse({ name: "x".repeat(121) }).success).toBe(false);
+  });
+});
+
+describe("InvitationDtoSchema", () => {
+  const invitation = {
+    id: USER_ID,
+    email: "nuevo@mohr.com.ar",
+    name: "Nuevo Agente",
+    role: "agent",
+    status: "pending",
+    expiresAt: "2026-11-19T12:00:00.000Z",
+  };
+
+  it("acepta una invitación pendiente de admin o agent", () => {
+    expect(InvitationDtoSchema.safeParse(invitation).success).toBe(true);
+    expect(InvitationDtoSchema.safeParse({ ...invitation, role: "admin" }).success).toBe(true);
+  });
+
+  it("rechaza el rol owner, el email inválido y un estado distinto de pending", () => {
+    expect(InvitationDtoSchema.safeParse({ ...invitation, role: "owner" }).success).toBe(false);
+    expect(InvitationDtoSchema.safeParse({ ...invitation, email: "no-es-email" }).success).toBe(
+      false,
+    );
+    expect(InvitationDtoSchema.safeParse({ ...invitation, status: "accepted" }).success).toBe(
+      false,
+    );
+  });
+
+  it("rechaza id no uuid y vencimiento no ISO", () => {
+    expect(InvitationDtoSchema.safeParse({ ...invitation, id: "1" }).success).toBe(false);
+    expect(InvitationDtoSchema.safeParse({ ...invitation, expiresAt: "mañana" }).success).toBe(
+      false,
+    );
+  });
+
+  it("descarta token, tokenHash y tenantId", () => {
+    const parsed = InvitationDtoSchema.parse({
+      ...invitation,
+      token: "t",
+      tokenHash: "h",
+      tenantId: TENANT_ID,
+    });
+    expect(parsed).toEqual(invitation);
+  });
+
+  it("la lista y la respuesta de POST /users usan el mismo DTO", () => {
+    expect(InvitationListResponseSchema.safeParse([invitation, invitation]).success).toBe(true);
+    expect(InvitationListResponseSchema.safeParse([{ ...invitation, role: "owner" }]).success).toBe(
+      false,
+    );
+    expect(InviteUserResponseSchema.safeParse(invitation).success).toBe(true);
   });
 });

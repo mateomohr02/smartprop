@@ -13,6 +13,8 @@ import {
   PropertyTypeDtoSchema,
   ProvinceDtoSchema,
   RoomTypeDtoSchema,
+  InvitationDtoSchema,
+  InvitationListResponseSchema,
   LoginSuccessSchema,
   RefreshResponseSchema,
   SessionDtoSchema,
@@ -30,6 +32,7 @@ const FORBIDDEN_KEYS = [
   "refreshToken",
   "accessToken",
   "password",
+  "token",
 ];
 
 function collectKeys(schema: z.ZodType, seen = new Set<z.ZodType>()): string[] {
@@ -91,6 +94,8 @@ describe("DTOs de catálogo hacia el panel y el sitio", () => {
 describe("DTOs de salida no exponen secretos", () => {
   it.each([
     ["UserDto", UserDtoSchema],
+    ["InvitationDto", InvitationDtoSchema],
+    ["InvitationListResponse", InvitationListResponseSchema],
     ["TenantDto", TenantDtoSchema],
     ["SessionDto", SessionDtoSchema],
     ["LoginSuccess", LoginSuccessSchema],
@@ -99,5 +104,10 @@ describe("DTOs de salida no exponen secretos", () => {
     const keys = collectKeys(schema);
     expect(keys.length).toBeGreaterThan(0);
     for (const forbidden of FORBIDDEN_KEYS) expect(keys).not.toContain(forbidden);
+  });
+
+  it("la invitación no declara tenantId", () => {
+    expect(collectKeys(InvitationDtoSchema)).not.toContain("tenantId");
+    expect(collectKeys(InvitationListResponseSchema)).not.toContain("tenantId");
   });
 });
