@@ -4,6 +4,7 @@ import {
   ApproveCatalogItemSchema,
   CATALOG_REVIEW_ACTIONS,
   CATALOG_SEED_SOURCES,
+  CatalogNameSchema,
   COUNTRY_CODE,
   COUNTRY_CODES,
   CatalogReviewActionSchema,
@@ -363,5 +364,31 @@ describe("respuestas de revisión", () => {
       MergeCatalogItemsResponseSchema.safeParse({ ...ok, reassigned: { properties: 1.5 } }).success,
     ).toBe(false);
     expect(MergeCatalogItemsResponseSchema.safeParse({ ...ok, aliasId: "x" }).success).toBe(false);
+  });
+});
+
+describe("CatalogNameSchema: caracteres de formato Unicode", () => {
+  it.each([
+    ["ancho cero", "Pal​ermo"],
+    ["BOM", "﻿Palermo"],
+    ["control bidireccional", "Palermo‮"],
+    ["aislador bidireccional", "Pa⁦lermo"],
+    ["separador de linea", "Pal ermo"],
+    ["etiqueta HTML", "<b>Palermo</b>"],
+  ])("rechaza %s", (_nombre, valor) => {
+    expect(CatalogNameSchema.safeParse(valor).success).toBe(false);
+  });
+
+  it("acepta nombres con tildes, eñes, ç, ã, apóstrofe, guion y punto", () => {
+    for (const valor of [
+      "Villa Ñandú",
+      "São José",
+      "Barrio Güemes",
+      "Santa Rosa d'Oeste",
+      "B° Nueva Córdoba",
+      "Alto Verde-Sur",
+    ]) {
+      expect(CatalogNameSchema.safeParse(valor).success).toBe(true);
+    }
   });
 });
