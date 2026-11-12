@@ -8,6 +8,7 @@ export const ROUTES = {
   resetPassword: "/restablecer",
   acceptInvitation: "/invitacion",
   renewSession: "/sesion/renovar",
+  subscriptionBlocked: "/sesion/bloqueada",
   panelHome: "/panel",
   panelSubscription: "/panel/suscripcion",
   adminHome: "/admin",

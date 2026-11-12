@@ -1,3 +1,4 @@
+import type { TenantStatus } from "@smartprop/shared";
 import type { Area } from "@/config/routes";
 
 export interface NavItem {
@@ -28,6 +29,9 @@ export const NAV: Record<Area, NavItem[]> = {
     { label: "Auditoría", screen: "B1" },
   ],
 };
+
+/** Estados en que la API responde 403 `SUBSCRIPTION_BLOCKED` (L12 H2): solo queda la pantalla de pago. */
+export const BLOCKING_STATUSES: readonly TenantStatus[] = ["blocked", "site_suspended", "canceled"];
 
 /** Con el panel bloqueado por falta de pago solo queda disponible la pantalla de pago. */
 export const BLOCKED_ALLOWED_HREF = "/panel/suscripcion";

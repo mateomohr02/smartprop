@@ -6,8 +6,10 @@ import { useCallback, useEffect, useState } from "react";
  * Bloqueo temporal tras un 429 (`Retry-After`): mientras dura, el formulario no se puede enviar.
  * Se desbloquea solo al vencer el plazo.
  */
-export function useLockout() {
-  const [until, setUntil] = useState<number | null>(null);
+export function useLockout(initialSeconds = 0) {
+  const [until, setUntil] = useState<number | null>(() =>
+    initialSeconds > 0 ? Date.now() + initialSeconds * 1000 : null,
+  );
 
   useEffect(() => {
     if (until === null) return;

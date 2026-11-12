@@ -126,6 +126,17 @@ describe("verifyTwoFactorAction: errores del 2FA", () => {
       message: "Demasiados intentos. Probá de nuevo en 1 hora.",
       retryAfterSeconds: 3600,
     });
+    // L12 B1: marca de bloqueo (solo el fin de la espera) para que /ingresar/2fa no tome el desafio
+    // borrado por la API como "vencido".
+    const lock = jar.sets.find((c) => c.name === "sp_2fa_lock");
+    expect(lock).toMatchObject({ maxAge: 3600, path: "/smartprop/ingresar" });
+    expect(Number(lock?.value)).toBeGreaterThan(Date.now() / 1000);
+  });
+
+  it("un fallo comun (401) no fija la marca de bloqueo", async () => {
+    arrange(api(401, [`sp_2fa=${retryChallenge}; Max-Age=300; Path=/`]));
+    await verifyTwoFactorAction({ code: "123456" }, null);
+    expect(jar.sets.some((c) => c.name === "sp_2fa_lock")).toBe(false);
   });
 
   it("sin desafio no llama a la API", async () => {

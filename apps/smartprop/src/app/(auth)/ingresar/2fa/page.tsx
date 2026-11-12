@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { ROUTES } from "@/config/routes";
-import { COOKIE } from "@/lib/auth/cookies";
+import { COOKIE, currentLockSeconds } from "@/lib/auth/cookies";
 import { sanitizeNext } from "@/lib/auth/safe-next";
 import { verifyTwoFactorAction } from "@/modules/auth/actions/two-factor.action";
 import { TwoFactorForm } from "@/modules/auth/components/two-factor-form";
@@ -15,9 +15,13 @@ export default async function TwoFactorPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   // Sin desafio pendiente (vencio, o la API lo borro tras agotar los intentos) no hay nada que verificar:
-  // se vuelve al primer paso con un mensaje claro.
+  // se vuelve al primer paso con un mensaje claro. Con un bloqueo temporal vigente (429) se queda aca:
+  // el aviso de espera (L12 B1) se muestra aunque la API haya borrado el desafio.
   const jar = await cookies();
-  if (!jar.get(COOKIE.challenge)?.value) redirect(`${ROUTES.login}?aviso=two-factor-expired`);
+  const lockedSeconds = currentLockSeconds(jar.get(COOKIE.lock)?.value);
+  if (!jar.get(COOKIE.challenge)?.value && lockedSeconds === 0) {
+    redirect(`${ROUTES.login}?aviso=two-factor-expired`);
+  }
 
   const { next } = await searchParams;
   return (
@@ -28,6 +32,7 @@ export default async function TwoFactorPage({
       </p>
       <TwoFactorForm
         action={verifyTwoFactorAction}
+        initialLockedSeconds={lockedSeconds}
         next={sanitizeNext(typeof next === "string" ? next : undefined, "admin")}
       />
     </>

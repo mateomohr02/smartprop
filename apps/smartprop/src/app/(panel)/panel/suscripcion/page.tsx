@@ -1,19 +1,13 @@
 import type { Metadata } from "next";
-import { BlockedSubscription } from "@/modules/shell/components/blocked-subscription";
 
 export const metadata: Metadata = { title: "Suscripción" };
 
 /**
- * P8. Informativa por ahora. Un 403 `SUBSCRIPTION_BLOCKED` de la API redirige aca con `?estado=bloqueado`
- * (el estado de la cookie de pantalla puede estar desactualizado).
+ * P8. Informativa por ahora. Con la inmobiliaria bloqueada (blocked, site_suspended o canceled) el shell
+ * muestra la pantalla de pago en su lugar; un 403 `SUBSCRIPTION_BLOCKED` de la API pasa por
+ * `/sesion/bloqueada` para que el shell lo sepa aunque la cookie de pantalla estuviera desactualizada.
  */
-export default async function SubscriptionPage({
-  searchParams,
-}: {
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
-}) {
-  const { estado } = await searchParams;
-  if (estado === "bloqueado") return <BlockedSubscription />;
+export default function SubscriptionPage() {
   return (
     <section className="max-w-3xl space-y-3">
       <h1 className="text-2xl font-semibold">Suscripción</h1>

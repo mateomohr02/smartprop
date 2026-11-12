@@ -275,11 +275,8 @@ test.describe("E2E-04 · login del superadmin con 2FA", () => {
     world,
     smartpropUrl,
   }) => {
-    // BUG-QA-2: la API contesta 429 y BORRA el desafio; la Server Action vuelve a renderizar /ingresar/2fa, que sin
-    // desafio redirige a /ingresar con "La verificacion vencio". El aviso de espera desaparece y el usuario ve
-    // un mensaje equivocado. Prototipo P0 "Bloqueo temporal" / L12 (B1): el aviso de espera debe mantenerse.
-    // Fallo esperado (`test.fail`): cuando se corrija, esta prueba pasa y Playwright avisa que hay que quitar la marca.
-    test.fail(true, "BUG-QA-2: el 429 del 2FA termina en el login con 'La verificacion vencio'");
+    // La API contesta 429 y BORRA el desafio: la pantalla se queda en /ingresar/2fa gracias a la marca
+    // `sp_2fa_lock` (prototipo P0 "Bloqueo temporal", L12 B1) y no cae en "La verificacion vencio".
     await toTwoFactorScreen(page, smartpropUrl, world);
     const form = loginForm(page);
     for (let attempt = 1; attempt <= 12; attempt += 1) {
@@ -293,6 +290,13 @@ test.describe("E2E-04 · login del superadmin con 2FA", () => {
     await page
       .waitForURL((url) => !url.pathname.endsWith("/ingresar/2fa"), { timeout: 3_000 })
       .catch(() => undefined);
+    await expect(page).toHaveURL(`${smartpropUrl}/ingresar/2fa`);
+    await expect(form.alert).toContainText(TEXT.lockedPrefix);
+    await expect(form.alert).toContainText(/Probá de nuevo en \d+ (segundos?|minutos?|horas?)/);
+    await expect(form.alert).not.toContainText("venció");
+    await expect(page.getByRole("button", { name: "Verificar" })).toBeDisabled();
+    // Recargar (el desafio ya no existe) conserva el aviso: la marca del bloqueo sigue vigente.
+    await page.reload();
     await expect(page).toHaveURL(`${smartpropUrl}/ingresar/2fa`);
     await expect(form.alert).toContainText(TEXT.lockedPrefix);
     await expect(page.getByRole("button", { name: "Verificar" })).toBeDisabled();

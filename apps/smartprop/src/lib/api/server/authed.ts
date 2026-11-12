@@ -102,7 +102,7 @@ export async function authedRequest<T>(endpoint: string, options: AuthedOptions<
   }
 
   if (response.status === 403 && envelopeCode(response) === "SUBSCRIPTION_BLOCKED") {
-    redirect(`${ROUTES.panelSubscription}?estado=bloqueado`);
+    redirect(ROUTES.subscriptionBlocked);
   }
   if (response.status < 200 || response.status >= 300) throw failure(response);
 

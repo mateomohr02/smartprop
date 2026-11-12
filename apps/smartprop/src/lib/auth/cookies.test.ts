@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import {
   clearSessionCookies,
   cookieOptions,
+  lockCookie,
+  lockRemainingSeconds,
   COOKIE,
   mergeCookieHeader,
   parseApiSetCookies,
@@ -75,10 +77,10 @@ describe("cookieOptions", () => {
 });
 
 describe("writeCookies / clearSessionCookies", () => {
-  it("al cerrar sesion borra las cinco cookies con las mismas banderas", () => {
+  it("al cerrar sesion borra las seis cookies con las mismas banderas", () => {
     const written = writeTo(clearSessionCookies());
     expect(written.map((c) => c.name).sort()).toEqual(
-      ["sp_2fa", "sp_access", "sp_profile", "sp_refresh", "sp_renewed"].sort(),
+      ["sp_2fa", "sp_2fa_lock", "sp_access", "sp_profile", "sp_refresh", "sp_renewed"].sort(),
     );
     for (const cookie of written) {
       expect(cookie).toMatchObject({ value: "", maxAge: 0, httpOnly: true, secure: true });
@@ -139,5 +141,26 @@ describe("mergeCookieHeader", () => {
     expect(mergeCookieHeader(null, [{ name: "sp_access", value: "x", maxAge: 5 }])).toBe(
       "sp_access=x",
     );
+  });
+});
+
+describe("bloqueo temporal del 2FA", () => {
+  it("la marca dura la espera, vive solo en las pantallas de login y calcula el tiempo restante", () => {
+    const now = 1_700_000_000_000;
+    const cookie = lockCookie(300, now);
+    expect(cookie).toEqual({ name: "sp_2fa_lock", value: "1700000300", maxAge: 300 });
+    expect(cookieOptions(COOKIE.lock, 300).path).toBe("/smartprop/ingresar");
+    expect(lockRemainingSeconds(cookie.value, now + 100_000)).toBe(200);
+    expect(lockRemainingSeconds(cookie.value, now + 400_000)).toBe(0);
+  });
+
+  it("valores ausentes o mal formados no cuentan como bloqueo", () => {
+    for (const raw of [undefined, "", "abc", "-5", "1e9", "9".repeat(20)]) {
+      expect(lockRemainingSeconds(raw, 0)).toBe(0);
+    }
+  });
+
+  it("el cierre de sesion tambien borra la marca", () => {
+    expect(clearSessionCookies().map((c) => c.name)).toContain("sp_2fa_lock");
   });
 });

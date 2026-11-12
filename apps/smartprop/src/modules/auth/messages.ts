@@ -21,6 +21,7 @@ export const MESSAGES = {
   invalidLink: "El enlace no es válido, venció o ya se usó. Pedí uno nuevo.",
   checkData: "Revisá los datos ingresados.",
   emailTaken: "Ya existe una cuenta con ese email. Ingresá con tu contraseña.",
+  lockEnded: "Ya pasó la espera. Volvé a ingresar con tu email y contraseña.",
   unavailable: "No pudimos conectarnos con el servidor. Probá de nuevo en unos minutos.",
   locked: (seconds: number) => `Demasiados intentos. Probá de nuevo en ${formatWait(seconds)}.`,
 } as const;
