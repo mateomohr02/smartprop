@@ -5,7 +5,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { verifyTwoFactorRequest } from "@/lib/api/server/auth-api";
 import { authCallContext } from "@/lib/api/server/context";
-import { COOKIE, writeCookies } from "@/lib/auth/cookies";
+import { COOKIE, lockCookie, writeCookies } from "@/lib/auth/cookies";
 import { sanitizeNext } from "@/lib/auth/safe-next";
 import { failureResult, MESSAGES } from "../messages";
 import type { ActionResult } from "../types/action-result";
@@ -41,6 +41,11 @@ export async function verifyTwoFactorAction(
     if (cleared && result.failure.kind === "invalid") {
       // Desafio gastado y sin reemplazo (10.o fallo, o desafio ya usado): hay que volver a la contrasena.
       return { ok: false, kind: "expired", message: MESSAGES.challengeExpired };
+    }
+    if (result.failure.kind === "locked") {
+      // La API borra el desafio al bloquear. Sin esta marca, /ingresar/2fa lo tomaria por "vencido" y
+      // mostraria el login, perdiendo el aviso de espera. Solo lleva el fin del bloqueo: ni token ni datos.
+      writeCookies(jar, [lockCookie(result.failure.retryAfterSeconds ?? 300, Date.now())]);
     }
     return failureResult("twoFactor", result.failure);
   }

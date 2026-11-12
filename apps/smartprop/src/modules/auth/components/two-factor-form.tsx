@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
 import { ROUTES } from "@/config/routes";
+import { MESSAGES } from "../messages";
 import { useLockout } from "../hooks/use-lockout";
 import type { ActionResult } from "../types/action-result";
 
@@ -17,12 +18,25 @@ export interface TwoFactorFormProps {
   /** Server action `verifyTwoFactorAction`. Si el codigo es correcto, redirige y no retorna. */
   action: (input: TotpVerifyInput, next: string | null) => Promise<ActionResult>;
   next: string | null;
+  /** Segundos que quedan de un bloqueo temporal vigente (429) al cargar la pantalla. */
+  initialLockedSeconds?: number;
 }
 
-export function TwoFactorForm({ action, next }: TwoFactorFormProps) {
+interface Failure {
+  message: string;
+  expired: boolean;
+  /** Bloqueo temporal (429): la API ya descarto el desafio, asi que no hay nada que reintentar aca. */
+  locked: boolean;
+}
+
+export function TwoFactorForm({ action, next, initialLockedSeconds = 0 }: TwoFactorFormProps) {
   const [isPending, startTransition] = useTransition();
-  const [failure, setFailure] = useState<{ message: string; expired: boolean } | null>(null);
-  const lockout = useLockout();
+  const [failure, setFailure] = useState<Failure | null>(() =>
+    initialLockedSeconds > 0
+      ? { message: MESSAGES.locked(initialLockedSeconds), expired: false, locked: true }
+      : null,
+  );
+  const lockout = useLockout(initialLockedSeconds);
   const {
     register,
     handleSubmit,
@@ -38,7 +52,11 @@ export function TwoFactorForm({ action, next }: TwoFactorFormProps) {
     startTransition(async () => {
       const result = await action(values, next);
       if (result.ok) return;
-      setFailure({ message: result.message, expired: result.kind === "expired" });
+      setFailure({
+        message: result.message,
+        expired: result.kind === "expired",
+        locked: result.kind === "locked",
+      });
       if (result.kind === "locked") lockout.lock(result.retryAfterSeconds ?? 300);
       // Un codigo se usa una sola vez: se limpia el campo para el reintento.
       setValue("code", "");
@@ -51,12 +69,15 @@ export function TwoFactorForm({ action, next }: TwoFactorFormProps) {
     },
   });
 
+  // Terminada la espera, el desafio ya no existe: hay que volver a ingresar la contrasena.
+  const lockEnded = failure?.locked === true && !lockout.locked;
+
   return (
     <form onSubmit={onSubmit} noValidate className="space-y-4" aria-busy={isPending}>
       {failure ? (
         <Alert variant={lockout.locked ? "warning" : "error"}>
-          {failure.message}
-          {failure.expired ? (
+          {lockEnded ? MESSAGES.lockEnded : failure.message}
+          {failure.expired || lockEnded ? (
             <>
               {" "}
               <Link href={ROUTES.login} className="underline underline-offset-2">
@@ -87,7 +108,7 @@ export function TwoFactorForm({ action, next }: TwoFactorFormProps) {
         )}
       </FormField>
 
-      <Button type="submit" className="w-full" disabled={isPending || lockout.locked}>
+      <Button type="submit" className="w-full" disabled={isPending || failure?.locked === true}>
         {isPending ? "Verificando…" : "Verificar"}
       </Button>
 

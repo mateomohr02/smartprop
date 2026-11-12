@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { seriousViolations } from "@/test/axe";
@@ -86,6 +86,33 @@ describe("TwoFactorForm", () => {
     expect((screen.getByRole("button", { name: "Verificar" }) as HTMLButtonElement).disabled).toBe(
       true,
     );
+  });
+
+  it("al cargar con un bloqueo vigente muestra la espera, deshabilita el envio y no habla de 'venció'", () => {
+    const action = vi.fn<Action>(async () => ({ ok: true, data: null }));
+    render(<TwoFactorForm action={action} next="/admin" initialLockedSeconds={300} />);
+    const alert = screen.getByRole("alert");
+    expect(alert.textContent).toContain("Demasiados intentos. Probá de nuevo en 5 minutos.");
+    expect(alert.textContent).not.toContain("venció");
+    expect((screen.getByRole("button", { name: "Verificar" }) as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+  });
+
+  it("al terminar la espera ofrece volver a ingresar la contraseña", () => {
+    vi.useFakeTimers();
+    try {
+      const action = vi.fn<Action>(async () => ({ ok: true, data: null }));
+      render(<TwoFactorForm action={action} next="/admin" initialLockedSeconds={2} />);
+      act(() => {
+        vi.advanceTimersByTime(2500);
+      });
+      const alert = screen.getByRole("alert");
+      expect(alert.textContent).toContain("Ya pasó la espera");
+      expect(alert.querySelector("a")?.getAttribute("href")).toBe("/ingresar");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("el bloqueo de 1 hora muestra la espera y mantiene el envio deshabilitado", async () => {

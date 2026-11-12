@@ -368,14 +368,6 @@ test.describe("E2E-04 · login de usuarios de una inmobiliaria", () => {
       world,
       smartpropUrl,
     }) => {
-      // BUG-QA-1: L12 (H2) manda a site_suspended / canceled a la pantalla de pago / reactivacion, pero el shell
-      // solo la muestra para `blocked`. Se escribe la prueba segun el diseño y se marca como fallo esperado
-      // (`test.fail`) para que la compuerta siga verde SIN relajarla: cuando se corrija, esta prueba pasa y
-      // Playwright avisa que hay que quitar la marca.
-      test.fail(
-        key === "siteSuspended" || key === "canceled",
-        "BUG-QA-1: el panel de un tenant site_suspended/canceled no muestra la pantalla de pago/reactivacion (L12 H2)",
-      );
       const tenant = world.tenants[key];
       await submitLogin(page, smartpropUrl, tenant.owner.email, world.password);
       await expect(page).toHaveURL(`${smartpropUrl}/panel`);

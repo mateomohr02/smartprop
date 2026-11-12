@@ -59,7 +59,7 @@
 | L09 | Con / sin llamada · pago rechazado · datos incompletos · paso fallido y re-ejecución · cliente no aprueba · smoke test fallido · `active` | E2E-12, FUN-12 | ⬜ |
 | L10 | CI falla · qué cambió (api / smartprop / site) · pilotos OK / falla → rollback · release | E2E-13 | ⬜ |
 | L11 | Todas las transiciones con reloj, incluida la recontratación antes de los 180 días y el purgado | E2E-06, integración con reloj | ⬜ |
-| L12 | Rate limit · credenciales inválidas · 2FA · usuario inactivo · tenant bloqueado / suspendido · OK | E2E-04, `ratelimit.int` | 🟧 casi todo ✅ en E2E (ver §3.1, una fila por rama); 🟥 H2 (site_suspended / canceled sin pantalla de pago) y 🟥 429 del 2FA en la interfaz; divergencia G1 (401 genérico vs 403 del diagrama) en Dudas |
+| L12 | Rate limit · credenciales inválidas · 2FA · usuario inactivo · tenant bloqueado / suspendido · OK | E2E-04, `ratelimit.int` | 🟧 todas las ramas ✅ en E2E (ver §3.1, una fila por rama; H2 y B1-UI cerradas); divergencia G1 (401 genérico vs 403 del diagrama) en Dudas |
 | L13 | Encontrada · nueva en revisión · aprobar · corregir · fusionar | E2E-08 | ⬜ |
 
 ### 3.1 Ramas de L01 y L12: una prueba por rama (M1-QA)
@@ -99,14 +99,15 @@ Cada fila es una flecha con condición, un nodo de decisión o un desenlace de l
 | D superadmin → E 2FA obligatorio | E2E `superadmin` "contraseña → pantalla 2FA (todavía sin sesión)" (solo `sp_2fa`; `/admin` no abre) | ✅ |
 | E1 código inválido → C1 (401 genérico, desafío nuevo para reintentar) | E2E `superadmin` "código incorrecto" (mensaje genérico, desafío nuevo, luego entra) y "un código ya usado no sirve de nuevo" | ✅ |
 | E1 sin desafío / vencido | E2E `superadmin` "sin desafío pendiente" (vuelve al primer paso con aviso) | ✅ |
-| 2FA: intentos agotados → 429 | E2E `superadmin` "rate limit del 2FA (API)" (429, `Retry-After`, ni el código correcto entra, sin sesión) | ✅ API · 🟥 interfaz (BUG-QA-2) |
+| 2FA: intentos agotados → 429 | E2E `superadmin` "rate limit del 2FA (API)" (429, `Retry-After`, ni el código correcto entra, sin sesión) | ✅ |
+| 2FA: 429 en la interfaz (B1-UI, prototipo P0 "Bloqueo temporal") | E2E `superadmin` "rate limit del 2FA (UI)" (se queda en `/ingresar/2fa` con "Demasiados intentos…", la espera, botón deshabilitado, sin "venció", y se conserva al recargar); unitarias `two-factor.action`, `two-factor-form`, `cookies` | ✅ (BUG-QA-2 cerrado con la marca `sp_2fa_lock`, sin cambios en la API) |
 | 2FA: 10 fallos en 24 h bloquean 1 h | `auth-hardening-2fa.int` | ✅ integración · ⬜ E2E: exige mover el reloj (endpoint de reloj de M1-06 pendiente) |
 | E1 válido → F cookie httpOnly + redirect `/admin` | E2E `superadmin` "contraseña → … → /admin" (cookies httpOnly/Secure/Lax, storage vacío, sesión sin tenant con `mfaVerifiedAt`, auditoría) | ✅ |
 | Contraseña incorrecta de la cuenta de superadmin | E2E `superadmin` (mismo 401 genérico, sin desafío, auditoría `auth.superadmin_login_failed`) | ✅ |
 | D owner / admin / agent → G | E2E `login` (una prueba por rol) | ✅ |
 | G usuario inactivo → G1 | E2E `login` "usuario desactivado" y `api-l01` (SEC-05): sin acceso con contraseña correcta, mismo mensaje genérico, ninguna sesión | ✅ comportamiento · ⚠ divergencia con el diagrama: G1 dice "403 Cuenta desactivada" y la app responde 401 genérico (ver Dudas del reporte) |
 | H `blocked` → H1 pantalla de pago | E2E `login` "tenant blocked" (el login entra, el panel muestra solo la pantalla de pago, el resto del menú deshabilitado) | ✅ contenido · ⚠ el diagrama dice "Redirect": la app muestra la pantalla en `/panel` sin cambiar de URL |
-| H `site_suspended` / `canceled` → H2 pantalla de pago / reactivación | E2E `login` "tenant siteSuspended" y "tenant canceled" (`test.fail`) | 🟥 BUG-QA-1: el panel se renderiza normal |
+| H `site_suspended` / `canceled` → H2 pantalla de pago / reactivación | E2E `login` "tenant siteSuspended" y "tenant canceled" (solo la pantalla de pago y "Suscripción" activa); unitarias `app-shell` y `sesion/bloqueada` (un 403 `SUBSCRIPTION_BLOCKED` lleva a esa pantalla aunque `sp_profile` esté desactualizado) | ✅ (BUG-QA-1 cerrado) |
 | H `active` / `past_due` → I cookie + `/panel` | E2E `login` (A, B y `pastDue` con su aviso) | ✅ |
 | H `purged` → sin sesión | `auth-login.int` ("tenant en purged: no hay sesión") | ✅ integración · ⬜ E2E (el diagrama no dibuja esta rama) |
 | Guard de rutas por rol ("redirección por rol") | E2E `login` "rol equivocado en la URL" (sin sesión, agente → `/admin` → `/panel`; `next` interno, externo y de otra área), `superadmin` "superadmin → /panel redirige a /admin" | ✅ |
@@ -147,7 +148,7 @@ Las 🔴 condicionan el lanzamiento; las de aislamiento (SEC-01, 02, 09, 10, 11,
 | T-reloj | `Clock` inyectado, reintentos y plazos sin esperas fijas | `outbox.int`, `outbox-fairness.int`, `outbox-global.int`, `worker.unit.test`, `clock.test` | ✅ |
 | T-cron | Advisory lock: una sola instancia ejecuta el cron; se libera si la sesión muere o la tarea falla | `outbox.int`, `advisory-lock.int`, `worker.unit.test` | ✅ |
 | T-compuerta | Las suites con Postgres real **fallan** (no se saltan) sin Docker, con 0 pruebas o con pruebas saltadas | `require-docker.ts` (globalSetup) y `strict-reporter.ts` en `vitest.isolation.config.ts` y `vitest.integration.config.ts` | ✅ (verificado apagando Docker y con un `it.skip`) |
-| E2E-04 | Login, ramas de L01 y L12, recuperación e invitación, por la interfaz y la API reales | `e2e-04-login`, `e2e-04-superadmin`, `e2e-04-recovery-invitation`, `e2e-04-api-l01` (`tests/e2e/specs`) | 🟧 todo ✅ salvo 🟥 BUG-QA-1 y BUG-QA-2 (fallos esperados) y "agente intenta eliminar una publicación → 403" (espera M3: no hay publicaciones) |
+| E2E-04 | Login, ramas de L01 y L12, recuperación e invitación, por la interfaz y la API reales | `e2e-04-login`, `e2e-04-superadmin`, `e2e-04-recovery-invitation`, `e2e-04-api-l01` (`tests/e2e/specs`) | 🟧 todo ✅ (BUG-QA-1 y BUG-QA-2 cerrados) salvo "agente intenta eliminar una publicación → 403" (espera M3: no hay publicaciones) |
 | SEG-cab | Cabeceras de seguridad de `/ingresar`, `/recuperar`, `/restablecer`, `/invitacion` (CSP, HSTS, X-Frame-Options, nosniff, Permissions-Policy, `no-store`, `Referrer-Policy`, `noindex`) y de la API; sin tokens en `localStorage`, `sessionStorage` ni `document.cookie`; cookies httpOnly + Secure + Lax | `e2e-04-login`, `e2e-04-superadmin`, `e2e-04-api-l01` | ✅ |
 | E2E-env | El entorno E2E usa Postgres real (Testcontainers: roles, migraciones, siembra de A, B y un superadmin con TOTP cifrado con AAD = userId), la API con el rol `app` y secretos aleatorios, y el mismo `SMARTPROP_SERVER_SECRET` en la API y en smartprop; sin Docker la compuerta **falla** con un mensaje claro | `tests/e2e/run-e2e.ts`, `support/provision.ts` | ✅ (verificado con `DOCKER_HOST` inválido: exit 1) |
 | Q-prototipo | P0 contra `docs/prototipo/index.html`: título, campos, `autocomplete`, textos de error y de bloqueo | `e2e-04-login` ("pantalla P0 contra el prototipo"), `e2e-04-superadmin` | ✅ (diferencias menores en el reporte) |
