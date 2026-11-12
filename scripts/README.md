@@ -14,6 +14,33 @@ Escaneo de secretos (misma compuerta en local y en CI). Comando: `pnpm secrets`.
   placeholder (`USUARIO:CLAVE`) no disparan reglas; un valor con forma de secreto se detecta. (En
   gitleaks, `paths` de una allowlist global omite el archivo entero aun con `condition = "AND"`.)
 
+## `check-test-fail.mjs`
+
+Chequeo de `test.fail` y pruebas saltadas (D21.5; estrategia-pruebas.md seccion 8). Comando:
+`pnpm check:test-fail`. Corre en `pnpm run ci` y en el job `quality` de CI. Node puro, sin dependencias.
+
+Recorre `**/*.{test,spec}.{ts,tsx}` (incluye `.iso.test` e `.int.test`) y todo `tests/**` (ts, tsx, js,
+mjs, cjs), excluyendo `node_modules`, `.next`, `dist`, `.git`, `.turbo`, `coverage` y `.claude/worktrees`.
+Falla (exit 1) si encuentra:
+
+- `test.skip`, `it.skip`, `describe.skip`, `test.describe.skip`, `test.fixme`, `it.fixme`, `xit`, `xtest`,
+  `xdescribe`: siempre.
+- `test.fail` / `it.fail` sin el comentario `// BUG-<ID> <AAAA-MM-DD>` en la misma linea o en la
+  anterior (ID alfanumerico, admite guiones como `BUG-QA-7`; fecha de calendario valida).
+- `test.fail` en `apps/api/test/isolation/**` o en un caso SEC-01..SEC-15 (nombre del archivo, del test
+  o de un `describe` que lo contiene).
+
+Opciones:
+
+- `--release` (o `RELEASE=1`): cualquier `test.fail` falla, aunque este bien marcado. Se usa al cerrar
+  un hito: `pnpm check:test-fail --release`.
+- `--root <dir>` y `--matrix <archivo>`: raiz a recorrer y matriz a cruzar (para pruebas).
+
+Cruce con `docs/desarrollo/matriz-trazabilidad.md`: si el `BUG-<ID>` no aparece en una fila con el
+semaforo rojo, o la matriz no existe, imprime un aviso (no falla).
+
+Pruebas del script: `node --test scripts/check-test-fail.test.mjs` (archivos temporales fuera del repo).
+
 ## `run-gate.mjs`
 
 Ejecuta una compuerta de pruebas (`integration`, `contract`, `isolation`, `e2e`, `load`) via Turborepo.
