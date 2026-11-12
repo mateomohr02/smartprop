@@ -131,3 +131,14 @@ Contrato primero (M1-01). Una migración por vez, en serie: M1-02 → M1-03 → 
 
 ## Decisiones del humano al cierre de M1 (2026-11-12) y trabajo derivado
 D21 registrada (`decisiones.md`). Tareas derivadas: M1-10 (2FA progresivo + aviso por outbox, rate limit deslizante, invitación pendiente/409: backend), M1-10b (mensaje al invitado: panel), M1-10c (chequeo CI de `test.fail` y regeneración de la imagen de L12: plataforma). M2 arranca con contratos primero.
+
+## Tareas del hito en curso (M2 · Catálogos y ubicaciones)
+Contrato primero. Una migración por vez. Sin pantallas en M2 (P3 y B3 llegan en M3 y M9): la API y las pruebas son lo que se demuestra. Decisiones: D9 y su ampliación del 2026-11-12 (provincias AR: Entre Ríos, Santa Fe, Córdoba, Misiones; Brasil: SC, RS, PR con IBGE; barrios pendientes visibles solo para su creador).
+| ID | Tarea | Rol | Depende de | Cierra con |
+|---|---|---|---|---|
+| M2-01 | Contratos de catálogo: país/provincia/departamento/localidad/barrio, tipos de inmueble, amenities, tipos de ambiente, búsqueda de ubicaciones, alta de barrio, revisión (aprobar, corregir, fusionar) | contracts | M1 | Tests de schemas |
+| M2-02 | Modelos y migración de catálogos globales (RLS por `createdByTenantId` en `Neighborhood`, alias, índices `unaccent`/trigramas, grants) + actualización del catálogo de la suite de aislamiento (tablas globales) | backend | M2-01 | Integración; SEC-10..13 intactos |
+| M2-03 | Snapshot versionado (Georef AR + IBGE BR), script de generación, seed idempotente, fakes de Georef e IBGE | platform + backend | M2-02 | FUN-08 (parte seed) |
+| M2-04 | Módulo `catalog`: `GET /catalog/locations?q=`, `POST /catalog/neighborhoods` (pending, aviso al superadmin por outbox), `GET /catalog/property-types`, `/catalog/amenities` | backend | M2-02, M2-03 | Integración; FUN-08; SEC-01 |
+| M2-05 | Backoffice: `GET /admin/catalog/reviews`, aprobar, corregir, fusionar (reasigna referencias con un registro extensible y deja alias; la búsqueda por el nombre viejo sigue funcionando) | backend | M2-04 | FUN-08; ramas de L13 |
+| M2-06 | QA: E2E-08 en lo disponible hasta M3 (alta, uso inmediato, aviso, fusión, alias, aislamiento de pendientes), matriz, mutaciones | qa | M2-05 | E2E-08 (parcial), L13 |

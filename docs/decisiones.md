@@ -573,6 +573,17 @@ Contact   (persona; deduplicación por tenant + email o teléfono normalizado E.
 - Barrios: la inmobiliaria puede proponer uno nuevo; el sistema sugiere los parecidos antes de crearlo y el superadmin puede fusionar duplicados.
 - Coordenadas con pin en el mapa; flag `showExactLocation` (ubicación aproximada para quien no quiere mostrar la dirección exacta).
 
+### Ampliación de D9 — Provincias de lanzamiento, fuente de Brasil y visibilidad de barrios pendientes · Cerrada (confirmada por el alumno el 2026-11-12)
+
+**Decisión.**
+1. **Provincias del seed inicial (Argentina, API Georef):** Entre Ríos, Santa Fe, Córdoba y Misiones.
+2. **Brasil:** estados de **Santa Catarina, Rio Grande do Sul y Paraná**. Georef es solo argentina, así que la fuente oficial de Brasil es la **API de Localidades del IBGE**. Equivalencia con el modelo (`País → Provincia → Departamento → Localidad`): **estado (UF) → provincia**, **microrregión → departamento**, **município → localidad**. Nadie los crea a mano. Los barrios (`bairros` y barrios argentinos) los proponen las inmobiliarias, como en D9.
+3. **Snapshot versionado:** los datos se cargan desde un snapshot versionado dentro del repo (generado una vez por un script contra las APIs públicas de Georef e IBGE; las pruebas usan solo el snapshot y los fakes, nunca las APIs reales). Se amplía al sumar provincias o estados.
+4. **Visibilidad de un barrio `pending_review`:** hasta que el superadmin lo apruebe, lo ven (y se sugiere en las búsquedas) **solo la inmobiliaria que lo creó y el superadmin**; las demás ven únicamente los aprobados. Se implementa con una política RLS por `createdByTenantId` (los catálogos siguen siendo tablas globales). Al aprobarse, pasa a ser visible para todas; al fusionarse, queda como alias del barrio destino.
+5. **Idioma de los nombres:** el nombre oficial de la fuente (sin traducir); la búsqueda es tolerante a acentos, mayúsculas y errores de tipeo (`unaccent` + `pg_trgm`).
+
+**Motivo.** Cubrir la región donde se lanza el producto (incluido el sur de Brasil) con fuentes oficiales, y evitar que una inmobiliaria vea las zonas que otra está cargando (información comercial).
+
 ---
 
 ## D10 — Roles · Cerrada
