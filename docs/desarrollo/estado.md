@@ -6,7 +6,7 @@
 | Hito | Estado | Aprobado por el humano |
 |---|---|---|
 | M0 | ✅ cerrado | 2026-11-10 |
-| M1 | 🔄 en curso | — |
+| M1 | ✅ cerrado a la espera de aprobación del humano | — |
 | M2 | ⬜ pendiente | — |
 | M3 | ⬜ pendiente | — |
 | M4 | ⬜ pendiente | — |
@@ -114,3 +114,17 @@ Contrato primero (M1-01). Una migración por vez, en serie: M1-02 → M1-03 → 
   - `feat/m1-04c-auth-residuals`: tarea **todavía corriendo** al momento del corte (tope de cola de bcrypt, secretos distintos dos a dos, relleno de forgot, contador 2FA, migración 011 con mensaje claro, teardown de Testcontainers, notas de despliegue). Su reporte llegará por notificación; **falta** merge, compuertas y revisión.
 - **Cierre de M1 (pendiente):** QA corre E2E del hito y verifica ramas L01/L12; actualizar matriz; entrada de M1 en `COWORK.md`; guion de demo; aprobación del humano.
 - Decisiones abiertas para el humano al cierre: estados del tenant en panel/sitio (403/503), endpoint de invitación y `GET /auth/me` (hoy `sp_profile`), token de reseteo en fragmento, CSP con nonce antes de producción/blog, `REQUIRE_TESTS=1` y Docker en el runner de CI.
+
+## Cierre de M1 (2026-11-12)
+- **En main** (`22a48ed`): M1-01…M1-09, M1-04b, M1-04c, M1-06b, M1-07b, M1-08b, M1-08c y el cierre QA. Todas las tareas con revisión de seguridad aprobada.
+- **Compuertas:** `pnpm run ci` 0 (gitleaks sin hallazgos) · integración 351 · aislamiento 227 · E2E 56 (con Postgres real, API, panel y dos sitios) · panel 245 pruebas.
+- **Ramas de L01 y L12:** una prueba por rama en `matriz-trazabilidad.md` §3.1; sin prueba E2E por falta de funciones (rutas públicas, `requireFeature`, admin, reloj): 503 público, 403 por feature, superadmin sin `validateSubscription`, 500 sin detalles.
+- **Deuda registrada para M2+:**
+  - `transferOwnership` verifica la contraseña dentro de la transacción (requiere opción en `route-registry`/`authenticate`).
+  - Semáforo de bcrypt global: carriles separados o límite en Cloudflare antes del lanzamiento (MEDIO-1 de M1-04c).
+  - `run-e2e.ts`: construir sin caché de `.next` (la caché de turbo restauró un `.next` viejo y rompió las acciones del servidor).
+  - Ventana fija de los límites (BUG-QA-3).
+  - CSP con nonce y token en fragmento antes de producción o del blog; Authenticated Origin Pulls y bcrypt nativo (M11); M2/M3 de seguridad (dueño sin `BYPASSRLS` y roles por pool) en M11.
+  - `REQUIRE_TESTS=1` y Docker en el runner de CI; handlers y crons reales en el catálogo de jobs; rutas `admin` reales.
+  - Endpoint de invitación y `GET /auth/me`; enrolamiento de TOTP del superadmin (M9).
+- **Decisiones del humano pendientes:** política del contador 2FA (reinicio al bloquear: ≈240 intentos/día vs 10), ventana fija vs deslizante, actualizar L12 (G1: 401 genérico en vez de 403 "Cuenta desactivada"; H1: pantalla de pago dentro de `/panel`), invitar un email existente en otro tenant (409 recién al aceptar), uso de `test.fail`, y los estados del tenant en panel/sitio (403/503).
