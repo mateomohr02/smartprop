@@ -22,7 +22,17 @@ src/http      sobre de respuesta: apiSuccessSchema, ApiFail, ApiError
 src/tenants   slug, zona horaria, TenantDto
 src/users     UserDto, InviteUser, UpdateUser
 src/auth      Login, TOTP, sesión, refresh, invitación, reseteo de contraseña
+src/catalog   ubicaciones (D9), tipos/amenities/ambientes, búsqueda, alta de barrio y revisión del backoffice
 ```
+
+### Catálogos (`@smartprop/shared/catalog`)
+
+- Enums en `src/enums`: `LocationKind`, `NeighborhoodReviewStatus`, `CatalogReviewAction`, `CountryCode` (`COUNTRY_CODE.AR|BR`), `CatalogSeedSource` (`georef|ibge`, `SEED_SOURCE_BY_COUNTRY`).
+- DTOs de ubicación: `CountryDto`, `ProvinceDto`, `DepartmentDto`, `LocalityDto` (padre mínimo `{ id, name }`), `NeighborhoodDto` (panel, con `isOwn`) y `NeighborhoodAdminDto` (backoffice, con `aliasOfId`). Ninguno expone `createdByTenantId`.
+- `GET /catalog/locations`: `LocationSearchQuerySchema` → `LocationSearchResultDto[]` (`path` va del elemento hacia el país; la UI lo une con `LOCATION_PATH_SEPARATOR`).
+- `POST /catalog/neighborhoods`: `CreateNeighborhoodSchema` → `CreateNeighborhoodResponse` (`neighborhood` + `similar`).
+- Backoffice (`/admin/catalog/...`): `CatalogReviewListQuerySchema` → `CatalogReviewListDto`; `ApproveCatalogItemSchema`, `CorrectCatalogNameSchema`, `MergeCatalogItemsSchema` (+ `mergeCatalogItemsSchemaFor(sourceId)` que rechaza fusionar consigo mismo) → `MergeCatalogItemsResponse`.
+- Errores nuevos: `ALREADY_REVIEWED` y `MERGE_CONFLICT` (409).
 
 ```ts
 import { LoginSchema, type UserRole } from "@smartprop/shared";

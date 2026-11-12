@@ -15,7 +15,7 @@ describe("consumo en Node puro", () => {
       encoding: "utf8",
     });
     expect(output).toContain("ok @smartprop/shared\n");
-    for (const sub of ["enums", "common", "http", "tenants", "users", "auth"]) {
+    for (const sub of ["enums", "common", "http", "tenants", "users", "auth", "catalog"]) {
       expect(output).toContain(`ok @smartprop/shared/${sub}\n`);
     }
     expect(output).toContain("ok validacion con Zod en runtime");

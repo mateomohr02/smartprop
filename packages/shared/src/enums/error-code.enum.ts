@@ -5,6 +5,10 @@ import { z } from "zod";
  * El HTTP status lo fija la API; el `code` permite al cliente distinguir casos con el mismo status
  * (p. ej. 403 `SUBSCRIPTION_BLOCKED` lleva a la pantalla de pago, D15 punto 5).
  *
+ * `ALREADY_REVIEWED` (409, M2-01): el barrio ya no está pendiente (otro superadmin lo resolvió); el backoffice
+ * refresca la bandeja en vez de mostrar un error genérico. `MERGE_CONFLICT` (409): fusión inválida (destino
+ * pendiente, alias de otro barrio o de otra localidad); el `message` explica el motivo.
+ *
  * Regla de aislamiento: un recurso de otro tenant responde 404 `NOT_FOUND`, nunca 403 (D15 punto 3).
  * Por eso no existe un código "recurso de otro tenant".
  */
@@ -14,6 +18,8 @@ export const ERROR_CODES = [
   "FORBIDDEN",
   "NOT_FOUND",
   "CONFLICT",
+  "ALREADY_REVIEWED",
+  "MERGE_CONFLICT",
   "SUBSCRIPTION_BLOCKED",
   "FEATURE_NOT_AVAILABLE",
   "ACCOUNT_DISABLED",

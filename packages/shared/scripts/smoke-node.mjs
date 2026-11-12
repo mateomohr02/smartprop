@@ -7,6 +7,7 @@ import * as http from "@smartprop/shared/http";
 import * as tenants from "@smartprop/shared/tenants";
 import * as users from "@smartprop/shared/users";
 import * as auth from "@smartprop/shared/auth";
+import * as catalog from "@smartprop/shared/catalog";
 
 const checks = [
   ["@smartprop/shared", root.UserRoleSchema],
@@ -16,6 +17,7 @@ const checks = [
   ["@smartprop/shared/tenants", tenants.TenantDtoSchema],
   ["@smartprop/shared/users", Object.values(users)[0]],
   ["@smartprop/shared/auth", auth.LoginSchema],
+  ["@smartprop/shared/catalog", catalog.CreateNeighborhoodSchema],
 ];
 
 for (const [name, value] of checks) {
