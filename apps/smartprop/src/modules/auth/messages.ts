@@ -21,6 +21,9 @@ export const MESSAGES = {
   invalidLink: "El enlace no es válido, venció o ya se usó. Pedí uno nuevo.",
   checkData: "Revisá los datos ingresados.",
   emailTaken: "Ya existe una cuenta con ese email. Ingresá con tu contraseña.",
+  // D21.4: no dice en que inmobiliaria esta la cuenta ni da pistas de cual es.
+  invitationEmailTaken:
+    "Ya existe una cuenta con ese email en SmartProp y no se puede crear una segunda cuenta con él. Pedile a quien te invitó que te reinvite con otro email. Si la cuenta es tuya, ingresá con tu contraseña.",
   lockEnded: "Ya pasó la espera. Volvé a ingresar con tu email y contraseña.",
   unavailable: "No pudimos conectarnos con el servidor. Probá de nuevo en unos minutos.",
   locked: (seconds: number) => `Demasiados intentos. Probá de nuevo en ${formatWait(seconds)}.`,
@@ -34,7 +37,7 @@ export function messageFor(screen: AuthScreen, failure: AuthFailure): string {
     case "unavailable":
       return MESSAGES.unavailable;
     case "conflict":
-      return MESSAGES.emailTaken;
+      return screen === "invitation" ? MESSAGES.invitationEmailTaken : MESSAGES.emailTaken;
     case "validation":
       return screen === "reset" || screen === "invitation"
         ? MESSAGES.invalidLink

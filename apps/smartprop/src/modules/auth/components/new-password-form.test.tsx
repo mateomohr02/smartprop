@@ -3,6 +3,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { seriousViolations } from "@/test/axe";
+import { failureResult } from "../messages";
 import type { ActionResult } from "../types/action-result";
 import { NewPasswordForm } from "./new-password-form";
 
@@ -121,14 +122,27 @@ describe("NewPasswordForm: invitacion", () => {
     );
   });
 
-  it("si el email ya tiene cuenta, lo dice y no deja reintentar con el mismo token", async () => {
+  it("409: mensaje claro sin nombrar inmobiliarias, con enlaces y la invitacion sigue usable", async () => {
     visit(`?token=${token}`);
-    const { user } = setup("invitation", {
-      ok: false,
-      kind: "conflict",
-      message: "Ya existe una cuenta con ese email. Ingresá con tu contraseña.",
-    });
+    const { action, view, user } = setup(
+      "invitation",
+      failureResult("invitation", { kind: "conflict" }),
+    );
     await submit(user);
-    expect((await screen.findByRole("alert")).textContent).toContain("Ya existe una cuenta");
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("Ya existe una cuenta con ese email en SmartProp");
+    expect(alert.textContent).toContain("otro email");
+    expect(alert.textContent?.toLowerCase()).not.toMatch(/inmobiliaria [a-z]|tenant|sucursal de/);
+    expect(screen.getByRole("link", { name: "Ingresar" }).getAttribute("href")).toBe("/ingresar");
+    expect(screen.getByRole("link", { name: "Olvidé mi contraseña" }).getAttribute("href")).toBe(
+      "/recuperar",
+    );
+    // Reintentable: el formulario sigue ahi y el token no se pierde.
+    expect(screen.getByLabelText("Contraseña nueva")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Activar mi cuenta" }));
+    await waitFor(() => expect(action).toHaveBeenCalledTimes(2));
+    expect(action).toHaveBeenLastCalledWith({ token, password });
+    expect(await seriousViolations(view.container)).toEqual([]);
   });
 });
