@@ -20,7 +20,7 @@ src/enums     roles, estados, outbox, roles de base de datos, códigos de error
 src/common    email, contraseña nueva, token opaco
 src/http      sobre de respuesta: apiSuccessSchema, ApiFail, ApiError
 src/tenants   slug, zona horaria, TenantDto
-src/users     UserDto, InviteUser, UpdateUser
+src/users     UserDto, InvitationDto, InvitationListResponse, InviteUser(Response), UpdateUser
 src/auth      Login, TOTP, sesión, refresh, invitación, reseteo de contraseña
 src/catalog   ubicaciones (D9), tipos/amenities/ambientes, búsqueda, alta de barrio y revisión del backoffice
 ```
