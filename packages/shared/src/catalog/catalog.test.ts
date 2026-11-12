@@ -370,7 +370,7 @@ describe("respuestas de revisión", () => {
 describe("CatalogNameSchema: caracteres de formato Unicode", () => {
   it.each([
     ["ancho cero", "Pal​ermo"],
-    ["BOM", "﻿Palermo"],
+    ["BOM en medio del nombre", "Pal﻿ermo"],
     ["control bidireccional", "Palermo‮"],
     ["aislador bidireccional", "Pa⁦lermo"],
     ["separador de linea", "Pal ermo"],
