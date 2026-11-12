@@ -1,0 +1,68 @@
+import { readFileSync } from "node:fs";
+
+/**
+ * El "mundo" de una corrida E2E: lo que `run-e2e.ts` sembro en el Postgres real y los valores
+ * aleatorios de esa corrida (claves, contrasena, secreto TOTP). Se pasa a Playwright por un archivo
+ * temporal (`E2E_WORLD_FILE`): ni va al repo ni queda en el entorno de los procesos hijos mas alla de lo
+ * que cada app necesita.
+ */
+export type SeedRole = "owner" | "admin" | "agent";
+
+export interface WorldUser {
+  readonly id: string;
+  readonly email: string;
+  readonly role: SeedRole;
+  readonly tenantId: string;
+}
+
+/** Usuarios de un tenant: los tres roles estandar mas cuentas dedicadas a pruebas puntuales. */
+export interface WorldTenant {
+  readonly id: string;
+  readonly slug: string;
+  readonly status: string;
+  readonly owner: WorldUser;
+  readonly admin: WorldUser | null;
+  readonly agent: WorldUser | null;
+  /** Cuentas con un solo fin para no contaminar a las demas pruebas (que corren en paralelo). */
+  readonly extras: Readonly<Record<string, WorldUser>>;
+}
+
+export interface World {
+  readonly db: { readonly appUri: string; readonly migratorUri: string };
+  readonly secrets: {
+    readonly jwt: string;
+    readonly encryption: string;
+    readonly rateLimitSalt: string;
+    readonly smartpropServer: string;
+  };
+  /** Contrasena comun de los usuarios sembrados en esta corrida (aleatoria). */
+  readonly password: string;
+  readonly superadmin: {
+    readonly id: string;
+    readonly email: string;
+    readonly totpSecretBase32: string;
+  };
+  readonly tenants: {
+    readonly A: WorldTenant;
+    readonly B: WorldTenant;
+    /** Tenants en otros estados de suscripcion (rama H de L12 / A6 de L01). */
+    readonly blocked: WorldTenant;
+    readonly pastDue: WorldTenant;
+    readonly siteSuspended: WorldTenant;
+    readonly canceled: WorldTenant;
+  };
+}
+
+export const WORLD_FILE_ENV = "E2E_WORLD_FILE";
+
+/** Lee el mundo de la corrida; falla claro si se invoco Playwright sin pasar por `pnpm test:e2e`. */
+export function loadWorld(): World {
+  const file = process.env[WORLD_FILE_ENV];
+  if (!file) {
+    throw new Error(
+      `Falta ${WORLD_FILE_ENV}: el E2E necesita el Postgres real que levanta "pnpm test:e2e" ` +
+        "(tests/e2e/run-e2e.ts). No ejecute 'playwright test' a mano.",
+    );
+  }
+  return JSON.parse(readFileSync(file, "utf8")) as World;
+}

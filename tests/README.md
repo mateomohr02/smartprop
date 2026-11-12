@@ -39,20 +39,32 @@ Un solo archivo: `pnpm --filter @smartprop/api exec vitest run --config vitest.i
 
 ### E2E (Playwright)
 
-`pnpm test:e2e` compila las apps, y `tests/e2e/playwright.config.ts` levanta con `webServer` las 4 piezas desde el build, en puertos fijos (definidos en `tests/e2e/environment.ts`):
+`pnpm test:e2e` compila las apps y ejecuta `tests/e2e/run-e2e.ts`, que:
 
-| Pieza                                    | Puerto | Entorno propio                    |
-| ---------------------------------------- | ------ | --------------------------------- |
-| `apps/api` (`node dist/server.js`)       | 4100   | `NODE_ENV=test`                   |
-| `apps/site` con el tenant A              | 4201   | `TENANT_ID` y `SITE_API_KEY` de A |
-| `apps/site` con el tenant B              | 4202   | `TENANT_ID` y `SITE_API_KEY` de B |
-| `apps/smartprop` (basePath `/smartprop`) | 4300   | —                                 |
+1. exige Docker (si no responde, **falla** con un mensaje claro: sin base real no hay E2E);
+2. levanta un Postgres 16 real y efímero (Testcontainers), crea los roles, migra y siembra el mundo de la corrida (`support/provision.ts`): tenants A y B con owner/admin/agent, un usuario desactivado, cuentas dedicadas a pruebas puntuales, cuatro tenants en otros estados de suscripción (`blocked`, `past_due`, `site_suspended`, `canceled`) y un superadmin con TOTP (secreto cifrado con AAD = su id, como exige la API). Claves, contraseña y secreto TOTP son **aleatorios en cada corrida**;
+3. escribe ese mundo en un archivo temporal (`E2E_WORLD_FILE`, se borra al terminar) y ejecuta Playwright, que levanta con `webServer` las 4 piezas desde el build, en puertos fijos (`tests/e2e/environment.ts`);
+4. baja el Postgres pase lo que pase. Argumentos extra van a Playwright: `pnpm test:e2e -- specs/e2e-04-login.spec.ts`.
 
-Los secretos de prueba son valores obvios de `tests/shared/src/index.ts` y solo existen en el entorno de los procesos del test. `reuseExistingServer` está en `false`: un puerto ocupado falla en voz alta.
+| Pieza                                    | Puerto | Entorno propio                                                                        |
+| ---------------------------------------- | ------ | ------------------------------------------------------------------------------------- |
+| `apps/api` (`node dist/server.js`)       | 4100   | `NODE_ENV=test`, `DATABASE_URL` del rol `app` (RLS activo), secretos aleatorios       |
+| `apps/site` con el tenant A              | 4201   | `TENANT_ID` y `SITE_API_KEY` de A                                                     |
+| `apps/site` con el tenant B              | 4202   | `TENANT_ID` y `SITE_API_KEY` de B                                                     |
+| `apps/smartprop` (basePath `/smartprop`) | 4300   | `NEXT_PUBLIC_API_URL` (con `/api/v1`) y el MISMO `SMARTPROP_SERVER_SECRET` que la API |
 
-Sin esperas fijas: nada de `waitForTimeout`; se espera con `expect(...)` (reintento por condición). El reloj de prueba y `worker.runOnce()` se enganchan en `tests/e2e/fixtures.ts` cuando existan (M1-06).
+`reuseExistingServer` está en `false`: un puerto ocupado falla en voz alta. No se ejecuta `playwright test` a mano: sin el mundo de la corrida no hay base y la config falla con un mensaje que lo dice.
 
-Para depurar: `pnpm --filter @smartprop/e2e exec playwright test --ui` (con las apps ya compiladas).
+Reglas de las pruebas de `tests/e2e/specs`:
+
+- **Sin esperas fijas**: nada de `waitForTimeout`. Se espera por condición (`expect(...)`, `waitForURL`, `waitForResponse` de la Server Action) y, antes de escribir en un formulario, a la hidratación de React (`waitForHydration`), porque un clic previo dispara el submit nativo.
+- **Reloj**: la API corre con el reloj del sistema (el endpoint de reloj llega con M1-06). Los códigos TOTP se calculan con el secreto sembrado; los plazos (token vencido) se siembran ya vencidos; los límites con ventana fija alineada al reloj se prueban con un bucle que acepta un cruce de ventana.
+- **Dos tenants**: toda prueba verifica que B no cambió (`TestDb.fingerprint`). Como las pruebas corren en paralelo, A no se compara entero: solo lo que la prueba escribió.
+- **IP del visitante**: cada prueba manda una `X-Forwarded-For` propia; el servidor de SmartProp la firma y la API la usa en el rate limit (la prueba comprueba el hash de esa IP en `LoginRateLimit`).
+- **Atajo documentado**: el email de invitación/recuperación no se envía hasta M5 y el outbox solo guarda IDs; el token se emite con `support/tokens.ts` (solo el hash en la base, como el servicio). Cuando exista el handler, se lee el enlace de Mailpit.
+- **Bugs conocidos**: una prueba escrita según el diseño que falla por un bug de la app se deja con `test.fail(true, "BUG-QA-n: ...")` (no se relaja ni se borra); cuando se corrige, Playwright avisa que hay que quitar la marca.
+
+Para depurar: `pnpm test:e2e -- --ui`.
 
 ### Entorno completo de pruebas (Compose)
 
@@ -63,7 +75,7 @@ docker compose -f docker-compose.test.yml up -d --wait   # Postgres 5433, Mailpi
 docker compose -f docker-compose.test.yml down
 ```
 
-El E2E de M0 no lo necesita (la api todavía no usa base ni servicios externos). Cuando llegue la DB (M1-02/03) y los emails (M5), el `webServer` de la api se conecta a este Compose.
+El E2E de M1 no usa este Compose: levanta su propio Postgres con Testcontainers. Cuando lleguen los emails (M5) y los fakes, el `webServer` de la API se conectará a este Compose.
 
 ## Seed de prueba
 
@@ -71,8 +83,7 @@ El E2E de M0 no lo necesita (la api todavía no usa base ni servicios externos).
 
 ## Pendientes que dejó este arnés (enganches documentados, no inventados)
 
-- **Worker y reloj (M1-06):** fixture `worker` en `tests/e2e/fixtures.ts`; hoy `runOnce()` falla con un mensaje claro.
-- **Seed en la DB (M1-02/03):** `seedDatabase()` sobre `@smartprop/test-seed`, con RLS activo. `startPostgres().connect()` necesita aceptar un rol (`app`, `migrator`, `readonly`).
+- **Worker y reloj (M1-06):** fixture `worker` en `tests/e2e/fixtures.ts`; hoy `runOnce()` falla con un mensaje claro. Sin endpoint de reloj no se puede probar por E2E el bloqueo de 1 h del 2FA ni la reutilización de un refresh fuera de la ventana de gracia (están en integración).
 - **Qué tenant sirve cada sitio (M4):** el sitio todavía no expone su tenant (la home es estática). Hoy el E2E verifica que cada instancia recibe SU `TENANT_ID`/clave por configuración y que el HTML no filtra claves. Cuando el sitio haga su primer request firmado a la API, el E2E debe verificar que la API recibió el tenant correcto.
 - **Resend → Mailpit (M5):** el fake de Resend todavía no reenvía a Mailpit.
 - **Calidad (Lighthouse, axe), k6:** fuera del alcance del arnés de M0.

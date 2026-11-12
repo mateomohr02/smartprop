@@ -1,4 +1,5 @@
 import { TENANT_A, TENANT_B, type TestTenant } from "@smartprop/test-seed";
+import { loadWorld } from "./support/world";
 
 /**
  * Entorno E2E: puertos fijos (distintos de los de desarrollo y del compose de pruebas) y
@@ -34,23 +35,34 @@ export function siteEnv(tenant: TestTenant): Record<string, string> {
   };
 }
 
-export const API_ENV: Record<string, string> = {
-  NODE_ENV: "test",
-  // Sin secretos reales el arnes usa secretos efimeros: exige esta variable explicita, NODE_ENV=test y una
-  // base de loopback (la API se niega en cualquier otro caso; ver requireSecurityEnv).
-  ALLOW_EPHEMERAL_SECRETS: "1",
-  PORT: String(PORTS.api),
-  LOG_LEVEL: "silent",
-  CORS_ORIGINS: [URLS.siteA, URLS.siteB, URLS.smartprop].join(","),
-  // Requerida por el env de la API desde M1-02. Aun no se conecta (M1-03+): apunta al Postgres de docker-compose.test.yml.
-  DATABASE_URL: "postgresql://e2e_app:e2e_pass@127.0.0.1:5433/smartprop_test",
-};
+/**
+ * La API corre con el rol `app` (RLS activo) contra el Postgres real de la corrida y con secretos
+ * explicitos y aleatorios (sin `ALLOW_EPHEMERAL_SECRETS`): son los mismos que ve la prueba cuando
+ * necesita calcular un hash de rate limit. `SMARTPROP_SERVER_SECRET` es el MISMO que recibe smartprop.
+ */
+export function apiEnv(): Record<string, string> {
+  const { db, secrets } = loadWorld();
+  return {
+    NODE_ENV: "test",
+    PORT: String(PORTS.api),
+    LOG_LEVEL: "silent",
+    CORS_ORIGINS: [URLS.siteA, URLS.siteB, URLS.smartprop].join(","),
+    DATABASE_URL: db.appUri,
+    JWT_ACCESS_SECRET: secrets.jwt,
+    DATA_ENCRYPTION_KEY: secrets.encryption,
+    RATE_LIMIT_HASH_SALT: secrets.rateLimitSalt,
+    SMARTPROP_SERVER_SECRET: secrets.smartpropServer,
+  };
+}
 
-export const SMARTPROP_ENV: Record<string, string> = {
-  NODE_ENV: "production",
-  NEXT_PUBLIC_API_URL: URLS.api,
-  NEXT_PUBLIC_APP_URL: URLS.smartprop,
-  NEXT_TELEMETRY_DISABLED: "1",
-};
+export function smartpropEnv(): Record<string, string> {
+  return {
+    NODE_ENV: "production",
+    NEXT_PUBLIC_API_URL: `${URLS.api}/api/v1`,
+    NEXT_PUBLIC_APP_URL: URLS.smartpropBase,
+    NEXT_TELEMETRY_DISABLED: "1",
+    SMARTPROP_SERVER_SECRET: loadWorld().secrets.smartpropServer,
+  };
+}
 
 export const SITE_ENVS = { A: siteEnv(TENANT_A), B: siteEnv(TENANT_B) } as const;

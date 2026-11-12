@@ -1,6 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { defineConfig, devices } from "@playwright/test";
-import { API_ENV, HOST, PORTS, SITE_ENVS, SMARTPROP_ENV, URLS } from "./environment";
+import { apiEnv, HOST, PORTS, SITE_ENVS, smartpropEnv, URLS } from "./environment";
 
 /** Carpeta de una app del monorepo (relativa a este archivo: tests/e2e -> ../../apps/<app>). */
 const appDir = (name: string): string =>
@@ -43,7 +43,7 @@ export default defineConfig({
       command: "node dist/server.js",
       cwd: appDir("api"),
       url: `${URLS.api}/health`,
-      env: API_ENV,
+      env: apiEnv(),
     }),
     server({
       name: "site-a",
@@ -64,7 +64,7 @@ export default defineConfig({
       command: nextStart(PORTS.smartprop),
       cwd: appDir("smartprop"),
       url: URLS.smartpropBase,
-      env: SMARTPROP_ENV,
+      env: smartpropEnv(),
     }),
   ],
 });
