@@ -1,6 +1,18 @@
 import { describe, expect, it } from "vitest";
 import type { z } from "zod";
 import {
+  AmenityDtoSchema,
+  CatalogReviewItemDtoSchema,
+  CatalogReviewListDtoSchema,
+  CountryDtoSchema,
+  CreateNeighborhoodResponseSchema,
+  DepartmentDtoSchema,
+  LocalityDtoSchema,
+  LocationSearchResultDtoSchema,
+  NeighborhoodDtoSchema,
+  PropertyTypeDtoSchema,
+  ProvinceDtoSchema,
+  RoomTypeDtoSchema,
   LoginSuccessSchema,
   RefreshResponseSchema,
   SessionDtoSchema,
@@ -32,6 +44,8 @@ function collectKeys(schema: z.ZodType, seen = new Set<z.ZodType>()): string[] {
     case "optional":
     case "nullable":
       return collectKeys((schema as z.ZodOptional).unwrap() as z.ZodType, seen);
+    case "array":
+      return collectKeys((schema as z.ZodArray).element as z.ZodType, seen);
     case "pipe":
       return collectKeys((schema as z.ZodPipe).def.in as z.ZodType, seen);
     case "union":
@@ -40,6 +54,39 @@ function collectKeys(schema: z.ZodType, seen = new Set<z.ZodType>()): string[] {
       return [];
   }
 }
+
+/** Del catálogo: ningún DTO hacia tenants expone el creador ni el destino de un alias (D9). */
+const TENANT_CATALOG_DTOS = [
+  ["CountryDto", CountryDtoSchema],
+  ["ProvinceDto", ProvinceDtoSchema],
+  ["DepartmentDto", DepartmentDtoSchema],
+  ["LocalityDto", LocalityDtoSchema],
+  ["NeighborhoodDto", NeighborhoodDtoSchema],
+  ["PropertyTypeDto", PropertyTypeDtoSchema],
+  ["AmenityDto", AmenityDtoSchema],
+  ["RoomTypeDto", RoomTypeDtoSchema],
+  ["LocationSearchResultDto", LocationSearchResultDtoSchema],
+  ["CreateNeighborhoodResponse", CreateNeighborhoodResponseSchema],
+] as const;
+
+describe("DTOs de catálogo hacia el panel y el sitio", () => {
+  it.each(TENANT_CATALOG_DTOS)("%s no declara createdByTenantId ni aliasOfId", (_name, schema) => {
+    const keys = collectKeys(schema);
+    expect(keys.length).toBeGreaterThan(0);
+    expect(keys).not.toContain("createdByTenantId");
+    expect(keys).not.toContain("aliasOfId");
+    expect(keys).not.toContain("tenantId");
+  });
+
+  it("el DTO de revisión no declara createdByTenantId ni datos del tenant más allá del slug", () => {
+    for (const schema of [CatalogReviewItemDtoSchema, CatalogReviewListDtoSchema]) {
+      const keys = collectKeys(schema);
+      expect(keys).not.toContain("createdByTenantId");
+      expect(keys).not.toContain("tenantId");
+    }
+    expect(Object.keys(CatalogReviewItemDtoSchema.shape.createdByTenant.shape)).toEqual(["slug"]);
+  });
+});
 
 describe("DTOs de salida no exponen secretos", () => {
   it.each([
