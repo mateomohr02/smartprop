@@ -1,4 +1,11 @@
-export const SERVICES = ["mercadopago", "vercel", "cloudinary", "resend", "georef"] as const;
+export const SERVICES = [
+  "mercadopago",
+  "vercel",
+  "cloudinary",
+  "resend",
+  "georef",
+  "ibge",
+] as const;
 export type ServiceName = (typeof SERVICES)[number];
 
 export function isServiceName(value: string): value is ServiceName {

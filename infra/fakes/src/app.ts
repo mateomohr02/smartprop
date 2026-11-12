@@ -2,6 +2,7 @@ import express, { type Express, type RequestHandler } from "express";
 import { controlRouter } from "./routes/control.js";
 import { cloudinaryRouter } from "./routes/cloudinary.js";
 import { georefRouter } from "./routes/georef.js";
+import { ibgeRouter } from "./routes/ibge.js";
 import { mercadoPagoRouter } from "./routes/mercadopago.js";
 import { resendRouter } from "./routes/resend.js";
 import { vercelRouter } from "./routes/vercel.js";
@@ -47,6 +48,7 @@ export function createApp(state: FakeState = new FakeState()): Express {
   app.use("/cloudinary", chaos(state, "cloudinary"), cloudinaryRouter(state));
   app.use("/resend", chaos(state, "resend"), resendRouter(state));
   app.use("/georef", chaos(state, "georef"), georefRouter());
+  app.use("/ibge", chaos(state, "ibge"), ibgeRouter());
 
   app.use((_req, res) => {
     res.status(404).json({ error: "not_found" });
