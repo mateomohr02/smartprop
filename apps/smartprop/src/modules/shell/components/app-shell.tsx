@@ -5,7 +5,7 @@ import type { Area } from "@/config/routes";
 import { ROUTES } from "@/config/routes";
 import type { SessionProfile } from "@/lib/auth/cookies";
 import { logoutAction } from "@/modules/auth/actions/logout.action";
-import { BLOCKED_ALLOWED_HREF, NAV, ROLE_LABELS } from "../nav";
+import { BLOCKED_ALLOWED_HREF, BLOCKING_STATUSES, NAV, ROLE_LABELS } from "../nav";
 import { BlockedSubscription } from "./blocked-subscription";
 import { ShellNav } from "./shell-nav";
 
@@ -22,7 +22,7 @@ export interface AppShellProps {
  */
 export function AppShell({ area, profile, children }: AppShellProps) {
   const status = area === "panel" ? profile.tenant?.status : undefined;
-  const blocked = status === "blocked";
+  const blocked = status !== undefined && BLOCKING_STATUSES.includes(status);
   const title = area === "panel" ? "Panel" : "Backoffice";
 
   return (

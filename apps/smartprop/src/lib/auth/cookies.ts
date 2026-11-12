@@ -14,6 +14,8 @@ export const COOKIE = {
   profile: "sp_profile",
   /** Marca de vida corta: ya se renovo la sesion; evita bucles de renovacion. */
   renewed: "sp_renewed",
+  /** Bloqueo temporal del 2FA (429): instante de fin en segundos epoch. No es un secreto ni autoriza nada. */
+  lock: "sp_2fa_lock",
 } as const;
 
 export type AppCookieName = (typeof COOKIE)[keyof typeof COOKIE];
@@ -76,7 +78,8 @@ export function cookieOptions(name: AppCookieName, maxAge: number): CookieOption
     secure: true,
     sameSite: "lax",
     // El desafio 2FA solo hace falta en las pantallas de login; el resto, en toda la app.
-    path: name === COOKIE.challenge ? `${BASE_PATH}${ROUTES.login}` : BASE_PATH,
+    path:
+      name === COOKIE.challenge || name === COOKIE.lock ? `${BASE_PATH}${ROUTES.login}` : BASE_PATH,
     maxAge: Math.max(0, maxAge),
   };
 }
@@ -117,9 +120,14 @@ export function mergeCookieHeader(header: string | null, updates: readonly Parse
 
 /** Cookies que cierran la sesion en el navegador. */
 export function clearSessionCookies(): ParsedCookie[] {
-  return [COOKIE.access, COOKIE.refresh, COOKIE.challenge, COOKIE.profile, COOKIE.renewed].map(
-    (name) => ({ name, value: "", maxAge: 0 }),
-  );
+  return [
+    COOKIE.access,
+    COOKIE.refresh,
+    COOKIE.challenge,
+    COOKIE.profile,
+    COOKIE.renewed,
+    COOKIE.lock,
+  ].map((name) => ({ name, value: "", maxAge: 0 }));
 }
 
 // --- Perfil de pantalla -------------------------------------------------------------------
@@ -165,4 +173,46 @@ export function readProfile(raw: string | undefined): SessionProfile | null {
   } catch {
     return null;
   }
+}
+
+/**
+ * Perfil de pantalla con la inmobiliaria marcada como bloqueada. Se usa cuando la API contesta 403
+ * `SUBSCRIPTION_BLOCKED`: el dato de `sp_profile` puede estar desactualizado y la API manda. La proxima
+ * renovacion de la sesion lo vuelve a fijar con el estado real.
+ */
+export function blockedProfileCookie(profile: SessionProfile): ParsedCookie | null {
+  if (profile.tenant === null) return null;
+  const payload: z.infer<typeof ProfileSchema> = {
+    n: profile.name,
+    r: profile.role,
+    t: { s: profile.tenant.slug, st: "blocked" },
+  };
+  return {
+    name: COOKIE.profile,
+    value: Buffer.from(JSON.stringify(payload), "utf8").toString("base64url"),
+    maxAge: DEFAULT_PROFILE_MAX_AGE,
+  };
+}
+
+// --- Bloqueo temporal del 2FA --------------------------------------------------------------
+
+/** Cookie con el fin del bloqueo (429). `Max-Age` = la espera; el valor permite mostrar el tiempo restante. */
+export function lockCookie(retryAfterSeconds: number, nowMs: number): ParsedCookie {
+  const seconds = Math.max(1, Math.ceil(retryAfterSeconds));
+  return {
+    name: COOKIE.lock,
+    value: String(Math.floor(nowMs / 1000) + seconds),
+    maxAge: seconds,
+  };
+}
+
+/** Igual que `lockRemainingSeconds` con el reloj actual (para Server Components). */
+export function currentLockSeconds(raw: string | undefined): number {
+  return lockRemainingSeconds(raw, Date.now());
+}
+
+/** Segundos que faltan para que termine el bloqueo, o 0 si no hay uno vigente. */
+export function lockRemainingSeconds(raw: string | undefined, nowMs: number): number {
+  if (raw === undefined || !/^\d{1,12}$/.test(raw)) return 0;
+  return Math.max(0, Number.parseInt(raw, 10) - Math.floor(nowMs / 1000));
 }
