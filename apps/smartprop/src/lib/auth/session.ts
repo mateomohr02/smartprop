@@ -1,3 +1,4 @@
+import "server-only";
 import { cookies } from "next/headers";
 import { decodeAccessClaims, type AccessClaims } from "./claims";
 import { COOKIE, readProfile, type SessionProfile } from "./cookies";

@@ -1,3 +1,4 @@
+import "server-only";
 import {
   LoginResponseSchema,
   RefreshResponseSchema,
@@ -22,6 +23,11 @@ export interface AuthFailure {
   kind: FailureKind;
   /** Solo con `locked`: segundos hasta poder reintentar (`Retry-After`). */
   retryAfterSeconds?: number;
+  /**
+   * `Set-Cookie` de la respuesta de error, ya leidos. Solo el 2FA los usa: un 401 de `/auth/login/2fa`
+   * trae el `sp_2fa` nuevo de reintento (o lo borra, y hay que volver a pedir la contrasena).
+   */
+  cookies?: ParsedCookie[];
 }
 
 export type AuthResult<T> =
@@ -45,6 +51,13 @@ export function failureFromStatus(response: ServerApiResponse): AuthFailure {
     default:
       return { kind: "unavailable" };
   }
+}
+
+function failureWithCookies(response: ServerApiResponse): AuthFailure {
+  const failure = failureFromStatus(response);
+  return response.setCookies.length > 0
+    ? { ...failure, cookies: [...response.setCookies] }
+    : failure;
 }
 
 async function safeCall(
@@ -81,7 +94,7 @@ async function postAuth<T>(endpoint: string, options: PostOptions<T>): Promise<A
   });
   if (response === null) return { ok: false, failure: { kind: "unavailable" } };
   if (response.status < 200 || response.status >= 300) {
-    return { ok: false, failure: failureFromStatus(response) };
+    return { ok: false, failure: failureWithCookies(response) };
   }
 
   const raw = envelopeData(response);
@@ -171,15 +184,63 @@ export async function logoutRequest(
 export type RefreshOutcome =
   /** Renovada: hay que fijar `cookies` en el navegador. */
   | { kind: "ok"; cookies: ParsedCookie[]; session: SessionDto }
-  /** La API rechazo el refresh: la sesion termino. `cookies` la borran del navegador. */
+  /** La API termino la sesion (401 CON `Set-Cookie` de borrado). `cookies` la borran del navegador. */
   | { kind: "rejected"; cookies: ParsedCookie[] }
-  /** No se pudo hablar con la API: no se sabe nada de la sesion; no se borran las cookies. */
+  /**
+   * Carrera: 401 SIN `Set-Cookie`. Otro pedido del mismo navegador acaba de rotar el token (ventana de
+   * gracia de la API). La sesion sigue viva: NO se borra nada; las cookies nuevas las lleva la respuesta
+   * del pedido ganador.
+   */
+  | { kind: "raced" }
+  /** No se pudo hablar con la API o respondio algo inesperado: no se sabe nada; no se borran las cookies. */
   | { kind: "unavailable" };
 
 /** Ventana en la que un refresh token ya rotado reutiliza el resultado de la primera renovacion. */
 export const REFRESH_REMEMBER_MS = 10_000;
+/** Un refresh con resultado incierto se puede reintentar UNA vez (2 intentos en total) durante esta ventana. */
+export const REFRESH_TRANSIENT_WINDOW_MS = 30_000;
+/** Espera acotada antes de releer las cookies tras una carrera. */
+export const REFRESH_RACE_WAIT_MS = 250;
 
-const refreshFlight = createSingleFlight<RefreshOutcome>({ ttlMs: REFRESH_REMEMBER_MS });
+const refreshFlight = createSingleFlight<RefreshOutcome>({
+  ttlMs: REFRESH_REMEMBER_MS,
+  transient: {
+    // Tanto "incierto" como "carrera": el token que se mando ya no es (o puede no ser) el vigente.
+    isTransient: (outcome) => outcome.kind === "unavailable" || outcome.kind === "raced",
+    maxAttempts: 2,
+    ttlMs: REFRESH_TRANSIENT_WINDOW_MS,
+  },
+});
+
+function isClearing(cookie: ParsedCookie): boolean {
+  return cookie.maxAge <= 0 && (cookie.name === COOKIE.refresh || cookie.name === COOKIE.access);
+}
+
+/**
+ * Contrato del refresh (apps/api/src/modules/auth/README.md, punto 4):
+ * 2xx -> ok; 401 con Set-Cookie de borrado -> rejected; 401 sin Set-Cookie -> raced; todo lo demas
+ * (400/403/404/429/5xx, red, cuerpo raro) -> unavailable, sin borrar nada.
+ */
+export function classifyRefreshResponse(response: ServerApiResponse | null): RefreshOutcome {
+  if (response === null) return { kind: "unavailable" };
+  if (response.status >= 200 && response.status < 300) {
+    const parsed = RefreshResponseSchema.safeParse(envelopeData(response));
+    if (!parsed.success) return { kind: "unavailable" };
+    const { session } = parsed.data;
+    return {
+      kind: "ok",
+      session,
+      cookies: [...response.setCookies, profileCookie(session, refreshMaxAge(response.setCookies))],
+    };
+  }
+  if (response.status === 401) {
+    if (response.setCookies.some(isClearing)) {
+      return { kind: "rejected", cookies: clearSessionCookies() };
+    }
+    if (response.setCookies.length === 0) return { kind: "raced" };
+  }
+  return { kind: "unavailable" };
+}
 
 async function doRefresh(refreshToken: string, ctx: AuthCallContext): Promise<RefreshOutcome> {
   const response = await safeCall("/auth/refresh", {
@@ -187,35 +248,45 @@ async function doRefresh(refreshToken: string, ctx: AuthCallContext): Promise<Re
     cookies: { sp_refresh: refreshToken },
     clientIp: ctx.clientIp,
   });
-  if (response === null || response.status >= 500) return { kind: "unavailable" };
-  if (response.status === 429) return { kind: "unavailable" };
-  if (response.status < 200 || response.status >= 300) {
-    return { kind: "rejected", cookies: clearSessionCookies() };
-  }
+  return classifyRefreshResponse(response);
+}
 
-  const parsed = RefreshResponseSchema.safeParse(envelopeData(response));
-  if (!parsed.success) return { kind: "unavailable" };
-  const { session } = parsed.data;
-  return {
-    kind: "ok",
-    session,
-    cookies: [...response.setCookies, profileCookie(session, refreshMaxAge(response.setCookies))],
-  };
+function runRefresh(refreshToken: string, ctx: AuthCallContext): Promise<RefreshOutcome> {
+  return refreshFlight.run(
+    refreshToken,
+    () => doRefresh(refreshToken, ctx),
+    // Solo se recuerdan los resultados definitivos. Una carrera o un resultado incierto no se recuerdan.
+    (outcome) => outcome.kind === "ok" || outcome.kind === "rejected",
+  );
+}
+
+export interface RefreshOptions {
+  /**
+   * Relee el refresh token vigente (p. ej. `cookies()` en una Server Action). Si tras una carrera hay un
+   * token distinto del usado, se reintenta UNA vez con ese; nunca con el viejo.
+   */
+  rereadToken?: () => string | undefined | Promise<string | undefined>;
+  /** Espera acotada antes de releer (ms). */
+  raceWaitMs?: number;
 }
 
 /**
  * Renueva la sesion con el refresh token. UNA sola renovacion a la vez por refresh token en esta
  * instancia: las peticiones en paralelo comparten el mismo resultado (y lo reutilizan unos segundos,
  * porque el navegador sigue mandando el token viejo hasta recibir las cookies nuevas). Un resultado
- * `unavailable` no se recuerda: se puede reintentar.
+ * `unavailable` o `raced` no se recuerda, pero los inciertos tienen tope: tras un reintento, la
+ * instancia deja de usar ese token viejo hasta que pase la ventana.
  */
-export function refreshSession(
+export async function refreshSession(
   refreshToken: string,
   ctx: AuthCallContext,
+  options: RefreshOptions = {},
 ): Promise<RefreshOutcome> {
-  return refreshFlight.run(
-    refreshToken,
-    () => doRefresh(refreshToken, ctx),
-    (outcome) => outcome.kind !== "unavailable",
-  );
+  const outcome = await runRefresh(refreshToken, ctx);
+  if (outcome.kind !== "raced" || !options.rereadToken) return outcome;
+
+  await new Promise((resolve) => setTimeout(resolve, options.raceWaitMs ?? REFRESH_RACE_WAIT_MS));
+  const latest = await options.rereadToken();
+  if (latest === undefined || latest === "" || latest === refreshToken) return outcome;
+  return runRefresh(latest, ctx);
 }

@@ -59,4 +59,74 @@ describe("createSingleFlight", () => {
     await flight.run("a", task); // "a" ya fue desalojada
     expect(task).toHaveBeenCalledTimes(4);
   });
+
+  describe("barrido de vencidas", () => {
+    it("al consultar otra clave se descartan las vencidas (acceso)", async () => {
+      let now = 0;
+      const flight = createSingleFlight<number>({ ttlMs: 100, now: () => now, sweepIntervalMs: 0 });
+      await flight.run("a", async () => 1);
+      await flight.run("b", async () => 2);
+      expect(flight.size()).toBe(2);
+      now = 101;
+      await flight.run(
+        "c",
+        async () => 3,
+        () => false,
+      );
+      expect(flight.size()).toBe(0);
+    });
+
+    it("un timer descarta las vencidas aunque nadie consulte, y no mantiene vivo el proceso", async () => {
+      vi.useFakeTimers();
+      try {
+        const flight = createSingleFlight<number>({ ttlMs: 100, sweepIntervalMs: 50 });
+        await flight.run("a", async () => 1);
+        expect(flight.size()).toBe(1);
+        await vi.advanceTimersByTimeAsync(200);
+        expect(flight.size()).toBe(0);
+        // Sin entradas, el timer se apaga.
+        expect(vi.getTimerCount()).toBe(0);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+  });
+
+  describe("tope de reintentos tras resultados inciertos", () => {
+    const policy = { isTransient: (v: string) => v === "incierto", maxAttempts: 2, ttlMs: 1000 };
+
+    it("permite el primer intento y UN reintento; despues devuelve el ultimo resultado sin ejecutar", async () => {
+      const flight = createSingleFlight<string>({ ttlMs: 100, transient: policy });
+      const task = vi.fn(async () => "incierto");
+      for (let i = 0; i < 5; i++) await flight.run("k", task, () => false);
+      expect(task).toHaveBeenCalledTimes(2);
+    });
+
+    it("vencida la ventana, la clave empieza de cero", async () => {
+      let now = 0;
+      const flight = createSingleFlight<string>({
+        ttlMs: 100,
+        now: () => now,
+        transient: policy,
+        sweepIntervalMs: 0,
+      });
+      const task = vi.fn(async () => "incierto");
+      await flight.run("k", task, () => false);
+      await flight.run("k", task, () => false);
+      await flight.run("k", task, () => false);
+      expect(task).toHaveBeenCalledTimes(2);
+      now = 1001;
+      await flight.run("k", task, () => false);
+      expect(task).toHaveBeenCalledTimes(3);
+    });
+
+    it("un resultado definitivo reinicia la cuenta", async () => {
+      const flight = createSingleFlight<string>({ ttlMs: 100, transient: policy });
+      const results = ["incierto", "ok", "incierto"];
+      const task = vi.fn(async () => results.shift() ?? "incierto");
+      await flight.run("k", task, (v) => v === "ok");
+      await flight.run("k", task, (v) => v === "ok"); // ok: se recuerda
+      expect(task).toHaveBeenCalledTimes(2);
+    });
+  });
 });

@@ -55,6 +55,39 @@ describe("resolveClientIp", () => {
   });
 });
 
+describe("resolveClientIp en Vercel (process.env.VERCEL definido)", () => {
+  const onVercel = { VERCEL: "1" };
+
+  it("usa SOLO x-vercel-forwarded-for", () => {
+    expect(
+      resolveClientIp(
+        headers({ "x-vercel-forwarded-for": "203.0.113.7", "x-forwarded-for": "192.0.2.9" }),
+        onVercel,
+      ),
+    ).toBe("203.0.113.7");
+  });
+
+  it("sin x-vercel-forwarded-for NO cae a x-forwarded-for ni a x-real-ip (los controla el cliente)", () => {
+    expect(resolveClientIp(headers({ "x-forwarded-for": "192.0.2.9" }), onVercel)).toBeNull();
+    expect(resolveClientIp(headers({ "x-real-ip": "198.51.100.1" }), onVercel)).toBeNull();
+    expect(
+      buildClientIpHeaders(
+        headers({ "x-forwarded-for": "192.0.2.9" }),
+        secret,
+        1700000000000,
+        onVercel,
+      ),
+    ).toEqual({});
+  });
+
+  it("fuera de Vercel conserva el orden de desarrollo", () => {
+    expect(resolveClientIp(headers({ "x-forwarded-for": "192.0.2.9" }), {})).toBe("192.0.2.9");
+    expect(resolveClientIp(headers({ "x-forwarded-for": "192.0.2.9" }), { VERCEL: "" })).toBe(
+      "192.0.2.9",
+    );
+  });
+});
+
 describe("buildClientIpHeaders", () => {
   it("manda IP, instante en segundos y firma", () => {
     const result = buildClientIpHeaders(

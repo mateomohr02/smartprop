@@ -1,3 +1,4 @@
+import "server-only";
 import { createHmac } from "node:crypto";
 import { isIP } from "node:net";
 
@@ -23,17 +24,20 @@ function firstValidIp(value: string | null): string | null {
 }
 
 /**
- * IP del visitante segun el borde de Vercel. Vercel sobrescribe estas cabeceras con la IP real del
- * cliente, por eso se prefiere `x-vercel-forwarded-for`, luego `x-real-ip` y por ultimo el primer valor
- * valido de `x-forwarded-for`. Fuera de Vercel (desarrollo local) estas cabeceras las controla quien
- * hace el pedido: la API solo confia en la IP si la firma valida, y el secreto solo lo tiene el servidor.
- * Devuelve `null` si ninguna es una IP valida.
+ * IP del visitante. En Vercel (`process.env.VERCEL` definido) el borde sobrescribe `x-vercel-forwarded-for`
+ * con la IP real, y es la UNICA cabecera de confianza: `x-forwarded-for` y `x-real-ip` pueden traer lo que
+ * mande el cliente. Fuera de Vercel (desarrollo local) se aceptan tambien `x-real-ip` y `x-forwarded-for`:
+ * la API solo confia en la IP si la firma valida, y el secreto solo lo tiene el servidor.
+ * Devuelve `null` si no hay una IP valida.
  */
-export function resolveClientIp(headers: HeaderReader): string | null {
+export function resolveClientIp(
+  headers: HeaderReader,
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): string | null {
+  const vercel = firstValidIp(headers.get("x-vercel-forwarded-for"));
+  if (env.VERCEL !== undefined && env.VERCEL !== "") return vercel;
   return (
-    firstValidIp(headers.get("x-vercel-forwarded-for")) ??
-    firstValidIp(headers.get("x-real-ip")) ??
-    firstValidIp(headers.get("x-forwarded-for"))
+    vercel ?? firstValidIp(headers.get("x-real-ip")) ?? firstValidIp(headers.get("x-forwarded-for"))
   );
 }
 
@@ -50,8 +54,9 @@ export function buildClientIpHeaders(
   headers: HeaderReader,
   secret: string,
   nowMs: number,
+  env: Readonly<Record<string, string | undefined>> = process.env,
 ): Record<string, string> {
-  const ip = resolveClientIp(headers);
+  const ip = resolveClientIp(headers, env);
   if (ip === null) return {};
   const ts = Math.floor(nowMs / 1000);
   return {

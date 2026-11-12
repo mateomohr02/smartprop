@@ -1,6 +1,7 @@
 import type { SessionDto } from "@smartprop/shared";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import {
+  classifyRefreshResponse,
   forgotPasswordRequest,
   loginRequest,
   logoutRequest,
@@ -47,6 +48,11 @@ function apiResponse(
 const sessionCookies = [
   `sp_access=${accessValue}; Max-Age=900; Path=/; HttpOnly; Secure; SameSite=Lax`,
   `sp_refresh=${refreshValue}; Max-Age=2592000; Path=/api/v1/auth; HttpOnly; Secure; SameSite=Lax`,
+];
+
+const clearing = [
+  "sp_access=; Max-Age=0; Path=/; HttpOnly; Secure; SameSite=Lax",
+  "sp_refresh=; Max-Age=0; Path=/api/v1/auth; HttpOnly; Secure; SameSite=Lax",
 ];
 
 const fetchMock = vi.fn<typeof fetch>();
@@ -249,15 +255,68 @@ describe("refreshSession", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
-  it("401 de la API: la sesion termino y se borran todas las cookies", async () => {
+  it("401 CON Set-Cookie de borrado: la sesion termino y se borran todas las cookies", async () => {
     stubFetch();
-    fetchMock.mockResolvedValue(apiResponse(401, { status: "fail", message: "x" }));
+    fetchMock.mockResolvedValue(
+      apiResponse(401, { status: "fail", message: "x" }, { cookies: clearing }),
+    );
     const outcome = await refreshSession("rechazado".padEnd(43, "z"), ctx);
     expect(outcome.kind).toBe("rejected");
     if (outcome.kind === "rejected") {
       expect(outcome.cookies.map((c) => c.name).sort()).toContain("sp_refresh");
       expect(outcome.cookies.every((c) => c.maxAge === 0)).toBe(true);
     }
+  });
+
+  it("una carrera (401 sin cookies) no se recuerda: el siguiente pedido vuelve a la API", async () => {
+    stubFetch();
+    const token = "carrera".padEnd(43, "c");
+    fetchMock.mockResolvedValueOnce(apiResponse(401, { status: "fail", message: "x" }));
+    expect((await refreshSession(token, ctx)).kind).toBe("raced");
+    fetchMock.mockResolvedValueOnce(refreshOk());
+    expect((await refreshSession(token, ctx)).kind).toBe("ok");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("tras una carrera relee el refresh y reintenta UNA vez, y solo con un token distinto", async () => {
+    stubFetch();
+    const oldToken = "viejo".padEnd(43, "v");
+    const newToken = "nuevo".padEnd(43, "n");
+    fetchMock.mockResolvedValueOnce(apiResponse(401, { status: "fail", message: "x" }));
+    fetchMock.mockResolvedValueOnce(refreshOk());
+
+    const outcome = await refreshSession(oldToken, ctx, {
+      rereadToken: () => newToken,
+      raceWaitMs: 1,
+    });
+
+    expect(outcome.kind).toBe("ok");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(new Headers((fetchMock.mock.calls[1]?.[1] as RequestInit).headers).get("cookie")).toBe(
+      `sp_refresh=${newToken}`,
+    );
+  });
+
+  it("si tras la carrera el refresh sigue siendo el mismo, no reintenta con el viejo ni borra nada", async () => {
+    stubFetch();
+    const token = "igual".padEnd(43, "i");
+    fetchMock.mockResolvedValue(apiResponse(401, { status: "fail", message: "x" }));
+    const outcome = await refreshSession(token, ctx, { rereadToken: () => token, raceWaitMs: 1 });
+    expect(outcome).toEqual({ kind: "raced" });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("timeout de la API: reintenta con el token viejo UNA vez y despues deja de usarlo", async () => {
+    stubFetch();
+    const token = "timeout".padEnd(43, "t");
+    fetchMock.mockRejectedValue(new TypeError("timeout"));
+    expect((await refreshSession(token, ctx)).kind).toBe("unavailable");
+    expect((await refreshSession(token, ctx)).kind).toBe("unavailable");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    // Un tercer, cuarto... pedido con el mismo token viejo ya no llega a la API (riesgo de robo de token).
+    await refreshSession(token, ctx);
+    await refreshSession(token, ctx);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it("API caida: 'unavailable', no se borra nada y se puede reintentar enseguida", async () => {
@@ -268,6 +327,105 @@ describe("refreshSession", () => {
     fetchMock.mockResolvedValueOnce(refreshOk());
     expect((await refreshSession(token, ctx)).kind).toBe("ok");
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("classifyRefreshResponse: matriz respuesta de la API -> resultado", () => {
+  function response(status: number, setCookies: string[] = [], body: unknown = { status: "fail" }) {
+    return apiResponse(status, body, { cookies: setCookies });
+  }
+  async function classify(res: Response | null) {
+    if (res === null) return classifyRefreshResponse(null);
+    // Pasa por el mismo parseo que usa callApi.
+    stubFetch();
+    fetchMock.mockResolvedValueOnce(res);
+    const { callApi } = await import("./transport");
+    return classifyRefreshResponse(await callApi("/auth/refresh", { method: "POST" }));
+  }
+
+  it.each([
+    [
+      "200 con sesion",
+      () =>
+        apiResponse(
+          200,
+          { status: "success", data: { session: owner } },
+          { cookies: sessionCookies },
+        ),
+      "ok",
+    ],
+    [
+      "200 con cuerpo raro",
+      () => response(200, [], { status: "success", data: { hola: 1 } }),
+      "unavailable",
+    ],
+    ["401 con borrado de sp_refresh y sp_access", () => response(401, clearing), "rejected"],
+    ["401 solo con borrado de sp_refresh", () => response(401, [clearing[1] ?? ""]), "rejected"],
+    ["401 sin Set-Cookie (carrera)", () => response(401), "raced"],
+    [
+      "401 con una cookie que NO borra",
+      () => response(401, [sessionCookies[0] ?? ""]),
+      "unavailable",
+    ],
+    ["400", () => response(400), "unavailable"],
+    ["403", () => response(403, clearing), "unavailable"],
+    ["404", () => response(404), "unavailable"],
+    ["429", () => response(429), "unavailable"],
+    ["500", () => response(500), "unavailable"],
+    ["503", () => response(503), "unavailable"],
+  ] as const)("%s -> %s", async (_name, build, kind) => {
+    expect((await classify(build())).kind).toBe(kind);
+  });
+
+  it("error de red -> unavailable", () => {
+    expect(classifyRefreshResponse(null).kind).toBe("unavailable");
+  });
+
+  it("solo 'rejected' lleva cookies de borrado; 'raced' y 'unavailable' no llevan ninguna", async () => {
+    const raced = await classify(response(401));
+    const unavailable = await classify(response(503));
+    expect("cookies" in raced).toBe(false);
+    expect("cookies" in unavailable).toBe(false);
+    const rejected = await classify(response(401, clearing));
+    expect(rejected.kind === "rejected" && rejected.cookies.every((c) => c.maxAge === 0)).toBe(
+      true,
+    );
+  });
+});
+
+describe("failure de postAuth lleva los Set-Cookie del error (2FA)", () => {
+  it("401 con sp_2fa nuevo: la falla trae esa cookie de reintento", async () => {
+    stubFetch();
+    fetchMock.mockResolvedValue(
+      apiResponse(
+        401,
+        { status: "fail", message: "x" },
+        {
+          cookies: [`sp_2fa=${refreshValue}; Max-Age=300; Path=/api/v1/auth/login/2fa; HttpOnly`],
+        },
+      ),
+    );
+    const result = await verifyTwoFactorRequest("123456", "viejo".padEnd(43, "o"), ctx);
+    expect(result).toEqual({
+      ok: false,
+      failure: {
+        kind: "invalid",
+        cookies: [{ name: "sp_2fa", value: refreshValue, maxAge: 300 }],
+      },
+    });
+  });
+
+  it("429 trae la espera", async () => {
+    stubFetch();
+    fetchMock.mockResolvedValue(
+      apiResponse(
+        429,
+        { status: "fail", code: "RATE_LIMITED", message: "x" },
+        { headers: { "Retry-After": "3600" } },
+      ),
+    );
+    const result = await verifyTwoFactorRequest("123456", refreshValue, ctx);
+    expect(result).toEqual({ ok: false, failure: { kind: "locked", retryAfterSeconds: 3600 } });
   });
 });
 

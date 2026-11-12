@@ -34,10 +34,14 @@ describe("securityHeaderRules", () => {
     const keys = rules.find((r) => r.source === "/:path*")?.headers.map((h) => h.key);
     expect(keys).toEqual([
       "Content-Security-Policy",
+      "Strict-Transport-Security",
       "X-Frame-Options",
       "X-Content-Type-Options",
       "Permissions-Policy",
     ]);
+    expect(valueOf(rules, "/:path*", "Strict-Transport-Security")).toBe(
+      "max-age=63072000; includeSubDomains",
+    );
     expect(valueOf(rules, "/:path*", "X-Frame-Options")).toBe("DENY");
     expect(valueOf(rules, "/:path*", "X-Content-Type-Options")).toBe("nosniff");
   });

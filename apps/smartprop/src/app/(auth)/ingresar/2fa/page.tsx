@@ -14,9 +14,10 @@ export default async function TwoFactorPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  // Sin desafio pendiente no hay nada que verificar: se vuelve al primer paso.
+  // Sin desafio pendiente (vencio, o la API lo borro tras agotar los intentos) no hay nada que verificar:
+  // se vuelve al primer paso con un mensaje claro.
   const jar = await cookies();
-  if (!jar.get(COOKIE.challenge)?.value) redirect(ROUTES.login);
+  if (!jar.get(COOKIE.challenge)?.value) redirect(`${ROUTES.login}?aviso=two-factor-expired`);
 
   const { next } = await searchParams;
   return (

@@ -60,3 +60,19 @@ export function decideAccess(input: GuardInput): GuardDecision {
 export function homeForRole(role: AccessClaims["role"]): string {
   return role === "superadmin" ? ROUTES.adminHome : ROUTES.panelHome;
 }
+
+/**
+ * A donde mandar a quien abre el login con claims vigentes, o `null` si debe ver el formulario. Usa la
+ * MISMA decision que el guard: si el guard no lo dejaria entrar a su area (p. ej. superadmin sin `mfa`),
+ * no se lo manda alla, o rebotaria login <-> admin.
+ */
+export function signedInLanding(claims: AccessClaims, nowMs: number = Date.now()): string | null {
+  const home = homeForRole(claims.role);
+  const decision = decideAccess({
+    pathname: home,
+    claims,
+    hasRefreshToken: false,
+    nowSeconds: Math.floor(nowMs / 1000),
+  });
+  return decision.type === "allow" ? home : null;
+}
