@@ -439,20 +439,19 @@ stateDiagram-v2
 title: L12 · Login y redirección por rol
 ---
 flowchart TD
-    A[Login en el sitio de SmartProp] --> B{Rate limit / bloqueo temporal?}
-    B -->|Bloqueado| B1[429 Demasiados intentos]
-    B -->|OK| C{Email y contraseña válidos?}
-    C -->|No| C1[401 genérico: no revela si el email existe]
+    A[Login en el sitio de SmartProp] --> B{Rate limit / bloqueo temporal?<br/>ventana deslizante}
+    B -->|Bloqueado| B1[429 Demasiados intentos<br/>Retry-After exacto]
+    B -->|OK| C{Email y contraseña válidos<br/>y usuario activo?}
+    C -->|No| C1[401 genérico: no revela si el email existe<br/>ni si la cuenta está desactivada]
     C -->|Sí| D{Rol}
     D -->|superadmin| E[2FA obligatorio]
-    E --> E1{Código válido?}
-    E1 -->|No| C1
+    E --> E0{2FA bloqueado?}
+    E0 -->|Sí| E2[429 · bloqueo 1 h; luego 24 h<br/>sin reinicio del contador<br/>+ email al superadmin]
+    E0 -->|No| E1{Código válido?}
+    E1 -->|No| E3[401 + desafío de reintento]
     E1 -->|Sí| F[Cookie httpOnly · redirect /admin]
-    D -->|owner / admin / agent| G{Usuario activo?}
-    G -->|No| G1[403 Cuenta desactivada]
-    G -->|Sí| H{Estado del tenant}
-    H -->|blocked| H1[Redirect a pantalla de pago]
-    H -->|site_suspended / canceled| H2[Pantalla de pago / reactivación]
+    D -->|owner / admin / agent| H{Estado del tenant}
+    H -->|blocked / site_suspended / canceled| H1[Pantalla de pago / reactivación<br/>dentro de /panel]
     H -->|active / past_due| I[Cookie httpOnly · redirect /panel]
 ```
 

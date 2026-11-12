@@ -36,6 +36,7 @@
 | D18 | Seguridad y validación | Cerrada |
 | D19 | Hallazgos de la revisión adversarial (Día 9) | Cerrada |
 | D20 | Acceso fuera de un tenant (superadmin, jobs y consultas previas al tenant) | Cerrada (ampliada el 2026-11-10) |
+| D21 | Políticas de autenticación, de límites y de pruebas | Cerrada (2026-11-12) |
 
 ---
 
@@ -853,6 +854,21 @@ Detalle en [`red-team.md`](red-team.md). Las 6 contradicciones (RT-01 a RT-06) y
 **Motivo.** Acceso mínimo y explícito por rol, sin ensanchar el proceso del worker a `superadmin`.
 
 
+
+---
+
+## D21 — Políticas de autenticación, de límites y de pruebas · Cerrada (confirmada por el alumno el 2026-11-12)
+
+**Contexto.** Al cerrar M1 aparecieron seis puntos que el diseño no fijaba o que cambiaban una política de seguridad. El alumno los resolvió así.
+
+**Decisión.**
+1. **Bloqueo del 2FA del superadmin, progresivo y sin reinicio.** Se rechaza el reinicio del contador al colocarse el bloqueo (cambio de M1-04c). Los fallos de 2FA se acumulan: al llegar a 10 se bloquea **1 h**; tras ese primer bloqueo el contador **no se reinicia**, así que cualquier nuevo fallo vuelve a bloquear, ahora **24 h** (y los siguientes también 24 h). El contador solo vuelve a cero con un 2FA exitoso. **En cada bloqueo se avisa por email al superadmin**: se encola un `OutboxJob` sin tenant (tipo `admin_alert`, plantilla `superadmin_2fa_locked`, solo IDs; el handler de email llega en un hito posterior). Prueba nueva bloqueante: el escalado 1 h → 24 h, la ausencia de reinicio y el job encolado en cada bloqueo.
+2. **Rate limit con ventana deslizante.** El limitador sobre Postgres pasa de ventana fija a **contador ponderado de dos ventanas** (ventana actual más la anterior ponderada por el tiempo restante), con `Retry-After` exacto (segundos hasta que el contador ponderado vuelve a quedar por debajo del límite). Corrige el borde de ventana (hasta 2×límite−1 intentos seguidos) y el texto "15 minutos" de la interfaz. Aplica al limitador compartido (login y demás rutas).
+3. **L12.** Se aprueban dos cambios del diagrama: **G1**, un usuario desactivado recibe el mismo 401 genérico que cualquier credencial inválida (no se revela la baja; SEC-14 y D20); **H1**, el tenant `blocked` ve la pantalla de pago **dentro de `/panel`** (sin cambiar de URL), igual que `site_suspended` y `canceled`.
+4. **Invitación a un email que ya existe en otro tenant.** Se acepta que el rechazo (409) llegue **al aceptar**. El invitado ve un mensaje claro (no revela en qué inmobiliaria existe la cuenta); quien invita ve la invitación como **"pendiente"**.
+5. **`test.fail` en pruebas.** Se permite **solo** con un bug reportado: comentario con **ID del bug y fecha** junto al `test.fail`, y la fila de la matriz en 🟥. **Nunca** en la suite de aislamiento ni en casos SEC bloqueantes. **Ningún hito se cierra con `test.fail` presente**; un chequeo en CI lo verifica. Detalle en `estrategia-pruebas.md` §8 y en la skill `smartprop-pruebas`.
+
+**Motivo.** Mantener la política de seguridad original del 2FA (cambiarla exigía decisión humana) y endurecerla; eliminar un borde de los límites; alinear el diagrama con lo implementado y probado; y evitar que un bug conocido se esconda detrás de una prueba "verde".
 
 ---
 

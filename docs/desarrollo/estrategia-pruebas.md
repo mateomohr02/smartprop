@@ -141,3 +141,4 @@ Cada prueba E2E indica los casos de uso y las ramas de diagrama que recorre. **U
 - No se mockea la base de datos en las pruebas de integración ni de aislamiento: Postgres real con RLS.
 - Toda prueba E2E nueva se agrega a la matriz en la misma tarea.
 - Las pruebas no dependen del orden ni de esperas fijas: usan `runOnce` del worker y el reloj de prueba.
+- **`test.fail` (D21):** solo con un bug reportado. Cada uso lleva un comentario con el **ID del bug y la fecha**, y la fila de `matriz-trazabilidad.md` queda en 🟥. **Prohibido** en `apps/api/test/isolation/**` y en cualquier caso SEC bloqueante. **Ningún hito se cierra con un `test.fail` presente**: `pnpm check:test-fail` (también en CI) falla si encuentra uno sin ID y fecha, en un lugar prohibido, o con la opción de cierre de hito. Cuando el bug se corrige se quita la marca (Playwright avisa si la prueba empieza a pasar).

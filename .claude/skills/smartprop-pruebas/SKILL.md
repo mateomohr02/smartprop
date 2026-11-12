@@ -51,6 +51,12 @@ test('E2E-01 · L03 contacto nuevo · consulta llega al panel de A y no al de B'
 
 Las fixtures (`siteA`, `siteB`, `panelA`, `panelB`, `admin`, `mailpit`, `worker`, `clock`, `fakes`) las provee `tests/e2e/fixtures.ts`.
 
+## `test.fail` (D21)
+
+- Solo con un bug reportado: comentario `// BUG-<ID> <AAAA-MM-DD>` junto al `test.fail` y fila de la matriz en 🟥.
+- Nunca en `apps/api/test/isolation/**` ni en casos SEC bloqueantes (SEC-01…15).
+- Ningún hito se cierra con `test.fail` presente; `pnpm check:test-fail` y el CI lo verifican.
+
 ## Compuertas
 
 Ver `docs/desarrollo/plan-desarrollo.md` §6. La suite de aislamiento y los E2E del hito en curso bloquean la integración a `main`.

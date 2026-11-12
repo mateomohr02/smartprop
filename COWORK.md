@@ -447,3 +447,11 @@
 | **Verificación** | En main: `pnpm run ci` (gitleaks activo), integración 351, aislamiento 227, E2E 56 con Postgres real; informes de mutaciones de la suite (FORCE, exclusión de rol, 403 vs 404, ruta sin caso, filtro de tenant) la hacen fallar. |
 | **Desvíos / ajustes** | Errores de integración propios corregidos: suites que se saltaban sin Docker, carpeta `coverage/` ignorada por git, `.next` cacheado por turbo. Contrato nuevo no previsto: IP del visitante firmada con HMAC (`SMARTPROP_SERVER_SECRET`) entre SmartProp y la API. |
 | **Pendiente** | Aprobación del hito por el alumno. Deuda y decisiones abiertas en `docs/desarrollo/estado.md` ("Cierre de M1"). |
+
+### Entrada 12.4 — Cierre de M1: decisiones del alumno (D21) e inicio de M2
+
+| Campo | Registro |
+| ----- | -------- |
+| **Propuesta de IA** | Al cerrar M1 se pidió decidir seis puntos: política del contador 2FA, ventana de los límites, L12 (G1 y H1), invitación a un email existente en otro tenant y uso de `test.fail`. |
+| **Decisión humana** | M1 aprobado. (1) 2FA: se rechaza el reinicio del contador al bloquear; bloqueo progresivo 1 h y luego 24 h sin reiniciar, y aviso por email al superadmin en cada bloqueo (outbox sin tenant). (2) Rate limit con ventana deslizante (contador ponderado de dos ventanas) y `Retry-After` exacto. (3) L12 G1 (401 genérico) y H1 (pantalla de pago dentro de `/panel`) aprobados; se actualiza el diagrama y su imagen. (4) Invitación a un email existente en otro tenant: 409 al aceptar, mensaje claro al invitado y "pendiente" para quien invita. (5) `test.fail` solo con bug reportado (ID y fecha), nunca en aislamiento ni en SEC bloqueantes, y ningún hito se cierra con uno presente (chequeo en CI). |
+| **Cambio en el proyecto** | `decisiones.md` (D21), `diagramas.md` (L12), `estrategia-pruebas.md` §8, skill `smartprop-pruebas`. M2 arranca con el contrato primero. |

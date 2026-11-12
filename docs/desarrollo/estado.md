@@ -1,13 +1,13 @@
 # Estado del desarrollo
 
-**Hito en curso:** M1 (Núcleo multi-tenant y seguridad)   **Última actualización:** 2026-11-10
+**Hito en curso:** M2 (Catálogos y ubicaciones)   **Última actualización:** 2026-11-10
 
 ## Hitos
 | Hito | Estado | Aprobado por el humano |
 |---|---|---|
 | M0 | ✅ cerrado | 2026-11-10 |
-| M1 | ✅ cerrado a la espera de aprobación del humano | — |
-| M2 | ⬜ pendiente | — |
+| M1 | ✅ cerrado | 2026-11-12 |
+| M2 | 🔄 en curso | — |
 | M3 | ⬜ pendiente | — |
 | M4 | ⬜ pendiente | — |
 | M5 | ⬜ pendiente | — |
@@ -128,3 +128,6 @@ Contrato primero (M1-01). Una migración por vez, en serie: M1-02 → M1-03 → 
   - `REQUIRE_TESTS=1` y Docker en el runner de CI; handlers y crons reales en el catálogo de jobs; rutas `admin` reales.
   - Endpoint de invitación y `GET /auth/me`; enrolamiento de TOTP del superadmin (M9).
 - **Decisiones del humano pendientes:** política del contador 2FA (reinicio al bloquear: ≈240 intentos/día vs 10), ventana fija vs deslizante, actualizar L12 (G1: 401 genérico en vez de 403 "Cuenta desactivada"; H1: pantalla de pago dentro de `/panel`), invitar un email existente en otro tenant (409 recién al aceptar), uso de `test.fail`, y los estados del tenant en panel/sitio (403/503).
+
+## Decisiones del humano al cierre de M1 (2026-11-12) y trabajo derivado
+D21 registrada (`decisiones.md`). Tareas derivadas: M1-10 (2FA progresivo + aviso por outbox, rate limit deslizante, invitación pendiente/409: backend), M1-10b (mensaje al invitado: panel), M1-10c (chequeo CI de `test.fail` y regeneración de la imagen de L12: plataforma). M2 arranca con contratos primero.
