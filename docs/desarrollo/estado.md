@@ -142,3 +142,14 @@ Contrato primero. Una migración por vez. Sin pantallas en M2 (P3 y B3 llegan en
 | M2-04 | Módulo `catalog`: `GET /catalog/locations?q=`, `POST /catalog/neighborhoods` (pending, aviso al superadmin por outbox), `GET /catalog/property-types`, `/catalog/amenities` | backend | M2-02, M2-03 | Integración; FUN-08; SEC-01 |
 | M2-05 | Backoffice: `GET /admin/catalog/reviews`, aprobar, corregir, fusionar (reasigna referencias con un registro extensible y deja alias; la búsqueda por el nombre viejo sigue funcionando) | backend | M2-04 | FUN-08; ramas de L13 |
 | M2-06 | QA: E2E-08 en lo disponible hasta M3 (alta, uso inmediato, aviso, fusión, alias, aislamiento de pendientes), matriz, mutaciones | qa | M2-05 | E2E-08 (parcial), L13 |
+
+## Actualización 2026-11-12 (tarde)
+- **En main** (`f582f19`): D21 (M1-10: 2FA progresivo 1 h/24 h sin reinicio con aviso por outbox sin tenant, rate limit de ventana deslizante con `Retry-After` exacto, invitaciones pendientes y 409 al aceptar), M1-10b (mensaje al invitado), M1-10c (`pnpm check:test-fail` en CI e imagen de L12), M2-01 (contratos de catálogo) y M2-02 (migración 013: tablas globales con RLS; barrios pendientes visibles solo para su creador y el superadmin). Compuertas: ci 0 · integración 403 · aislamiento 282 · E2E 56. M1-10 y M2-02 con revisión de seguridad aprobada.
+- **Pendientes que salieron de las revisiones (registradas):**
+  - D21.1 incompleta de punta a punta: falta el **handler de email `superadmin_2fa_locked`** (sin handler el runner deja el job `failed` tras 5 intentos). Va con la integración de email (M5) o con un handler provisional; no se cierra D21.1 hasta enviarse el aviso. El README de auth dice que el job queda `pending`: corregirlo.
+  - **Runbook de desbloqueo del superadmin** (borrar las filas de `LoginRateLimit` de bloqueo y fallos por `keyHash` con el rol `migrator` y rotar la contraseña).
+  - `TWO_FACTOR_LOCK_*_MS` sin máximo (la limpieza borra a las 24 h): poner `.max(86_400_000)`; `placeTwoFactorLock` debe usar `ON CONFLICT DO NOTHING` o savepoint; aclarar en el README que el contador ponderado es una aproximación (hasta `limit+1`).
+  - Mover `InvitationDto` a `@smartprop/shared`.
+  - M2-04/M2-05: al aprobar un barrio poner `createdByTenantId = NULL`; cuota de pendientes por tenant (p. ej. 50) y rate limit del endpoint; validar el barrio bajo RLS antes de insertar propiedades (M3); el destino de una fusión debe estar `approved`; la purga de un tenant debe borrar antes sus pendientes; `POST /admin/catalog/:id/correct` (agregar a `arquitectura.md`); alta de un barrio existente devuelve el existente sin revelar pendientes ajenos.
+  - Propuesta de tenants sobre `PropertyType`/`Amenity`/`RoomType` con revisión (línea de D9): diferida; hoy solo escribe el superadmin.
+- **Siguiente:** M2-03 (snapshot Georef + IBGE, seed, fakes) y mover el DTO de invitaciones; luego M2-04, M2-05 y M2-06.
