@@ -36,7 +36,7 @@ export function uploadUrl(
  */
 export function buildUploadForm(file: Blob, signed: MediaSignResponseDto): FormData {
   const form = new FormData();
-  form.set("file", file);
+  form.set("file", file, "upload");
   form.set("api_key", signed.apiKey);
   form.set("timestamp", String(signed.timestamp));
   form.set("signature", signed.signature);
