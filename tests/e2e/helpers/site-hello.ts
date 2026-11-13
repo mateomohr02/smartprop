@@ -22,30 +22,39 @@ export function registerSiteHello(key: "A" | "B"): void {
       expect(SITE_ENVS[key].SITE_API_KEY).not.toBe(other.siteApiKey);
     });
 
-    test("responde 200, no se indexa y no expone claves ni ids de tenant", async ({
+    // La home ya no es el placeholder de M0: dibuja la configuracion publicada pidiendola a la API (M4-03), asi que
+    // depende del seed de TenantSite de M4-02. Hasta entonces (y el E2E de la home, M4-05) estas pruebas usan
+    // rutas que no consultan la API.
+    test("no se indexa, lleva cabeceras de seguridad y no expone claves ni ids de tenant", async ({
       request,
       siteA,
       siteB,
     }) => {
-      const res = await request.get(siteFixture({ siteA, siteB }).url);
+      const res = await request.get(`${siteFixture({ siteA, siteB }).url}/robots.txt`);
       expect(res.status()).toBe(200);
       // Fuera de VERCEL_ENV=production el sitio no se indexa (falla cerrado).
       expect(res.headers()["x-robots-tag"]).toContain("noindex");
-      const html = await res.text();
-      expect(html).toContain("Sitio en construccion");
+      expect(res.headers()["content-security-policy"]).toContain("default-src 'self'");
+      expect(res.headers()["x-content-type-options"]).toBe("nosniff");
+      const body = await res.text();
+      expect(body).toMatch(/Disallow: \//);
       // SITE_API_KEY nunca llega al navegador (ni la propia ni la del otro tenant).
       for (const tenant of [mine, other]) {
-        expect(html).not.toContain(tenant.siteApiKey);
-        expect(html).not.toContain(tenant.id);
+        expect(body).not.toContain(tenant.siteApiKey);
+        expect(body).not.toContain(tenant.id);
       }
     });
 
-    test("carga en el navegador sin errores de pagina", async ({ page, siteA, siteB }) => {
-      const errors: string[] = [];
-      page.on("pageerror", (e) => errors.push(e.message));
-      await page.goto(siteFixture({ siteA, siteB }).url);
-      await expect(page.getByRole("heading", { name: "Sitio en construccion" })).toBeVisible();
-      expect(errors).toEqual([]);
+    test("POST /api/revalidate sin secreto responde 401 o 500 (nunca 200) y no revalida", async ({
+      request,
+      siteA,
+      siteB,
+    }) => {
+      const res = await request.post(`${siteFixture({ siteA, siteB }).url}/api/revalidate`, {
+        data: { tags: [`tenant:${mine.id}:site`] },
+      });
+      // 401 si el sitio tiene REVALIDATE_SECRET; 500 generico si el entorno de la corrida no lo define todavia.
+      expect([401, 500]).toContain(res.status());
     });
   });
 }

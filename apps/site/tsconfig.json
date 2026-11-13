@@ -7,6 +7,7 @@
   "include": [
     "next-env.d.ts",
     "src",
+    "smoke",
     "*.config.ts",
     "*.config.js",
     "*.config.mjs",

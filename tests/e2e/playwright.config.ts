@@ -73,14 +73,15 @@ export default defineConfig({
       name: "site-a",
       command: nextStart(PORTS.siteA),
       cwd: appDir("site"),
-      url: URLS.siteA,
+      // `/robots.txt` no consulta la API: el sitio esta "arriba" aunque la API aun no tenga su configuracion.
+      url: `${URLS.siteA}/robots.txt`,
       env: SITE_ENVS.A,
     }),
     server({
       name: "site-b",
       command: nextStart(PORTS.siteB),
       cwd: appDir("site"),
-      url: URLS.siteB,
+      url: `${URLS.siteB}/robots.txt`,
       env: SITE_ENVS.B,
     }),
     server({

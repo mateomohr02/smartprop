@@ -1,0 +1,25 @@
+{
+  "layout": {
+    "skipToContent": "Skip to content",
+    "mainNavigation": "Main navigation",
+    "home": "Home",
+    "footer": {
+      "license": "License",
+      "contact": "Contact",
+      "call": "Call",
+      "whatsapp": "WhatsApp"
+    }
+  },
+  "consent": {
+    "title": "Cookies",
+    "body": "We use third-party cookies to measure visits and improve the site. They only run if you accept. You can change your choice at any time.",
+    "accept": "Accept",
+    "reject": "Reject",
+    "preferences": "Cookie preferences"
+  },
+  "notFound": {
+    "title": "We could not find this page",
+    "body": "The address does not exist or is no longer available.",
+    "backHome": "Back to home"
+  }
+}

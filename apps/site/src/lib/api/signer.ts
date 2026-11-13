@@ -1,32 +1,100 @@
 import "server-only";
-
-/** Lo que se firma en cada request sitio -> API (docs/arquitectura.md, limite 2: HMAC por tenant + timestamp). */
-export interface SigningInput {
-  method: string;
-  /** Ruta con prefijo y query, tal cual se envia. */
-  path: string;
-  /** Cuerpo serializado ("" si no hay). */
-  body: string;
-  tenantId: string;
-  /** Epoch en milisegundos, tomado del reloj del servidor del sitio. */
-  timestamp: number;
-}
-
-/** Punto de extension de la firma. Devuelve los headers de autenticacion a agregar al request. */
-export interface RequestSigner {
-  sign(input: SigningInput): Record<string, string>;
-}
+import { createHash, createHmac, randomBytes } from "node:crypto";
 
 /**
- * TODO(M4): implementar la firma HMAC-SHA256 con la clave HMAC del tenant (recibida por constructor desde `getServerEnv()`),
- * sobre metodo + ruta + timestamp + hash del cuerpo + tenantId, y definir los nombres de header junto con la API.
+ * Firma sitio -> API (docs/arquitectura.md, limite 2). Implementa el protocolo `SP-HMAC-V1` que verifica
+ * `validateSiteSignature` en la API (apps/api/src/shared/middlewares/validateSiteSignature.protocol.ts):
  *
- * En M0 falla cerrado: nunca se envia un request sin firma y esta clase no lee la clave.
+ *   HMAC-SHA256(SITE_API_KEY, "SP-HMAC-V1 \n METODO \n URL \n TIMESTAMP \n NONCE \n TENANT_ID \n SHA256(cuerpo)")
+ *
+ * La clave vive solo en el closure del firmador: no se expone como propiedad, no se serializa y no aparece en
+ * ningun error. El vector de prueba fijo (signer.test.ts) detecta cualquier divergencia con la API.
  */
-export function createStubSigner(): RequestSigner {
+export const SITE_HEADERS = {
+  tenantId: "x-sp-tenant-id",
+  timestamp: "x-sp-timestamp",
+  nonce: "x-sp-nonce",
+  signature: "x-sp-signature",
+} as const;
+
+export interface SignatureInput {
+  method: string;
+  /** Ruta con prefijo y query, exactamente como viaja (`/api/v1/public/listings?page=2`). */
+  url: string;
+  /** Segundos desde epoch (UTC). */
+  timestamp: number;
+  /** 16 a 64 caracteres url-safe, unico por request. */
+  nonce: string;
+  tenantId: string;
+  /** Cuerpo serializado ("" si no hay). */
+  body: string;
+}
+
+export function canonicalString(input: SignatureInput): string {
+  const bodyHash = createHash("sha256").update(input.body).digest("hex");
+  return [
+    "SP-HMAC-V1",
+    input.method.toUpperCase(),
+    input.url,
+    String(input.timestamp),
+    input.nonce,
+    input.tenantId.toLowerCase(),
+    bodyHash,
+  ].join("\n");
+}
+
+/** Firma (hex) de un request. Funcion pura: la usan el firmador y las pruebas. */
+export function computeSignature(siteApiKey: string, input: SignatureInput): string {
+  return createHmac("sha256", siteApiKey).update(canonicalString(input)).digest("hex");
+}
+
+/** Lo que firma un request concreto; el firmador agrega tenant, reloj y nonce. */
+export interface RequestToSign {
+  method: string;
+  url: string;
+  body: string;
+}
+
+/** Devuelve los headers de autenticacion de un request. */
+export interface RequestSigner {
+  sign(request: RequestToSign): Record<string, string>;
+}
+
+export interface HmacSignerOptions {
+  /** UUID del tenant (de `TENANT_ID`, nunca del navegador). */
+  tenantId: string;
+  siteApiKey: string;
+  /** Reloj en milisegundos (inyectable para pruebas). */
+  now?: () => number;
+  /** Generador de nonce (inyectable para pruebas). */
+  nonce?: () => string;
+}
+
+export function randomNonce(): string {
+  return randomBytes(16).toString("base64url");
+}
+
+export function createHmacSigner(options: HmacSignerOptions): RequestSigner {
+  const { tenantId, siteApiKey } = options;
+  if (siteApiKey.length < 32) throw new Error("SITE_API_KEY debe tener al menos 32 caracteres");
+  const now = options.now ?? Date.now;
+  const nonce = options.nonce ?? randomNonce;
   return {
-    sign() {
-      throw new Error("Firma HMAC sitio -> API no implementada (pendiente M4)");
+    sign(request) {
+      const timestamp = Math.floor(now() / 1000);
+      const requestNonce = nonce();
+      const signature = computeSignature(siteApiKey, {
+        ...request,
+        timestamp,
+        nonce: requestNonce,
+        tenantId,
+      });
+      return {
+        [SITE_HEADERS.tenantId]: tenantId,
+        [SITE_HEADERS.timestamp]: String(timestamp),
+        [SITE_HEADERS.nonce]: requestNonce,
+        [SITE_HEADERS.signature]: signature,
+      };
     },
   };
 }

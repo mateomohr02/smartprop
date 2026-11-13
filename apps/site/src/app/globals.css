@@ -1,16 +1,53 @@
 @import "tailwindcss";
 
-/* Variables de tema por tenant: en M4 salen de TenantSite; estos son los valores por defecto. */
-:root {
-  --background: #ffffff;
-  --foreground: #111827;
-  --primary: #1d4ed8;
-  --muted: #4b5563;
+/*
+ * Tema del tenant (D1, D8). Los nombres de las variables son los de `THEME_CSS_VARIABLES` (packages/shared);
+ * el layout inyecta en `:root` los valores del tenant con `themeToCssVariables` y, al ir fuera de toda capa, le
+ * ganan a estos valores por defecto. Estos solo existen para que Tailwind genere las utilidades (`bg-primary`,
+ * `text-on-primary`...) y para que una pagina sin tema siga siendo legible.
+ */
+@theme {
+  --color-primary: #1d4ed8;
+  --color-on-primary: #ffffff;
+  --color-secondary: #fde68a;
+  --color-on-secondary: #111827;
+  --color-background: #ffffff;
+  --color-foreground: #111827;
+  --color-surface: #f3f4f6;
 }
 
+:root {
+  --radius: 0.5rem;
+  --site-font-heading: ui-sans-serif, system-ui, sans-serif;
+  --site-font-body: ui-sans-serif, system-ui, sans-serif;
+}
+
+/* Fuentes y radios salen de variables del tema: `font-heading`, `font-body`, `rounded-*`. */
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --color-primary: var(--primary);
-  --color-muted: var(--muted);
+  --font-heading: var(--site-font-heading);
+  --font-body: var(--site-font-body);
+  --radius-sm: calc(var(--radius) * 0.5);
+  --radius-md: var(--radius);
+  --radius-lg: calc(var(--radius) * 2);
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+  }
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-heading);
+  }
+  /* Foco visible en todo el sitio (WCAG 2.4.7). `currentColor` cumple contraste sobre cualquier fondo del tema. */
+  :focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+  }
 }

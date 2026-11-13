@@ -1,27 +1,49 @@
 import "server-only";
+import { parseCacheTag } from "@smartprop/shared/site";
+import type { z } from "zod";
 import { getServerEnv } from "@/config/env";
-import { createStubSigner, type RequestSigner } from "./signer";
+import {
+  ApiContractError,
+  ApiError,
+  ApiGoneError,
+  ApiNotFoundError,
+  ApiUnauthorizedError,
+  ApiUnavailableError,
+} from "./errors";
+import { createHmacSigner, type RequestSigner } from "./signer";
 
 const API_PREFIX = "/api/v1";
+export const DEFAULT_TIMEOUT_MS = 5_000;
+/** Maximo de bytes que se leen de una respuesta (un DTO publico nunca se acerca). */
+const MAX_RESPONSE_BYTES = 2_000_000;
 
-/** Error de la API o de red. El mensaje nunca incluye headers ni el cuerpo enviado. */
-export class ApiError extends Error {
-  constructor(
-    message: string,
-    readonly httpStatus: number,
-  ) {
-    super(message);
-    this.name = "ApiError";
-  }
-}
+/**
+ * Segmentos de ruta permitidos: lo que sale de `encodeURIComponent` mas separadores. Impide que un valor
+ * armado con datos de la URL del visitante cambie de host (`//otro`), suba de directorio (`..`) o agregue
+ * query/fragmento por la ruta.
+ */
+const SAFE_PATH = /^\/(?:[A-Za-z0-9\-._~!$&'()*+,;=:@]|%[0-9A-Fa-f]{2}|\/)*$/;
+/** El tenant sale SOLO del entorno del servidor: ningun parametro puede llevarlo. */
+const FORBIDDEN_QUERY_KEYS = /^(tenant|tenant_?id)$/i;
 
-export interface ApiRequestOptions {
-  method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+export interface ApiRequestOptions<S extends z.ZodType | undefined = undefined> {
+  method?: "GET" | "POST";
   body?: unknown;
-  /** Tags de ISR bajo demanda: deben tener la forma `tenant:<id>:*`. */
-  tags?: string[];
-  /** Segundos de revalidacion por tiempo; `false` = sin cache. */
+  /** Parametros de query; los valores `undefined` se omiten y las claves se ordenan (URL estable). */
+  query?: Record<string, string | number | boolean | undefined>;
+  /** Tags de ISR (`PUBLIC_RESOURCE_TAGS`): del tenant del servidor o `listing:<id>`. */
+  tags?: readonly string[];
+  /** Segundos de revalidacion por tiempo (red de seguridad); `false` = hasta que un tag la invalide. */
   revalidate?: number | false;
+  /** Schema de `packages/shared` del `data` de la respuesta. */
+  schema?: S;
+  timeoutMs?: number;
+  /**
+   * Recibe los tags de `X-Cache-Tags` de una respuesta 2xx (solo los de este tenant). Un fetch de Next no puede
+   * sumar tags despues de responder: el llamador del detalle pasa en `tags` los conocidos de antemano
+   * (`PUBLIC_RESOURCE_TAGS.listings`, que tambien cubre 404/410) y usa esto para el resto.
+   */
+  onCacheTags?: (tags: string[]) => void;
 }
 
 export interface ApiClientDeps {
@@ -29,80 +51,156 @@ export interface ApiClientDeps {
   tenantId: string;
   signer: RequestSigner;
   fetchImpl?: typeof fetch;
-  now?: () => number;
 }
 
-/** Envelope de la API: `{ status, data, message? }`. TODO: reemplazar por el schema de `@smartprop/shared` cuando exista. */
-interface ApiEnvelope<T> {
-  status: string;
-  data: T;
-  message?: string;
+type Output<S> = S extends z.ZodType ? z.output<S> : unknown;
+
+function buildQuery(query: ApiRequestOptions["query"]): string {
+  if (!query) return "";
+  const params = new URLSearchParams();
+  for (const key of Object.keys(query).sort()) {
+    if (FORBIDDEN_QUERY_KEYS.test(key)) {
+      throw new Error("El tenant no se envia por query: lo resuelve la firma del servidor");
+    }
+    const value = query[key];
+    if (value !== undefined) params.set(key, String(value));
+  }
+  const text = params.toString();
+  return text ? `?${text}` : "";
+}
+
+function assertTags(tags: readonly string[] | undefined, tenantId: string): void {
+  for (const tag of tags ?? []) {
+    const parsed = parseCacheTag(tag);
+    if (!parsed || (parsed.scope === "tenant" && parsed.tenantId !== tenantId.toLowerCase())) {
+      throw new Error("Tag de cache invalido o de otro tenant");
+    }
+  }
+}
+
+async function readJson(res: Response): Promise<unknown> {
+  const declared = Number(res.headers.get("content-length") ?? 0);
+  if (declared > MAX_RESPONSE_BYTES) return undefined;
+  try {
+    const text = await res.text();
+    return text.length > MAX_RESPONSE_BYTES ? undefined : (JSON.parse(text) as unknown);
+  } catch {
+    return undefined;
+  }
+}
+
+/** Tags de `X-Cache-Tags` (M4-02), solo los validos y del tenant de este sitio: lo ajeno se descarta. */
+export function readCacheTags(headers: Headers, tenantId: string): string[] {
+  const raw = headers.get("x-cache-tags");
+  if (!raw) return [];
+  const tags: string[] = [];
+  for (const part of raw.split(",")) {
+    const tag = part.trim().toLowerCase();
+    const parsed = parseCacheTag(tag);
+    if (!parsed) continue;
+    if (parsed.scope === "tenant" && parsed.tenantId !== tenantId.toLowerCase()) continue;
+    if (!tags.includes(tag)) tags.push(tag);
+  }
+  return tags;
+}
+
+function errorCode(json: unknown): string | undefined {
+  if (typeof json === "object" && json !== null && "code" in json) {
+    const code = (json as { code: unknown }).code;
+    return typeof code === "string" ? code : undefined;
+  }
+  return undefined;
 }
 
 /**
- * Cliente de API del servidor del sitio. Es el unico lugar que hace `fetch` a la API.
- * El `tenantId` sale de `TENANT_ID` (entorno del servidor), nunca del navegador.
+ * Cliente de la API del servidor del sitio. Es el unico lugar que hace `fetch` a la API (proxy firmado):
+ *  - el `tenantId` sale de `TENANT_ID` (entorno del servidor), jamas del navegador, de la URL ni de la query;
+ *  - cada request lleva la firma HMAC (`signer`), con timestamp y nonce nuevos;
+ *  - cada `fetch` lleva los tags de ISR que le pasa el llamador y un timeout;
+ *  - 404 y 410 se propagan como `ApiNotFoundError` / `ApiGoneError` para que la pagina responda 404 / 410.
  */
 export function createApiClient(deps: ApiClientDeps) {
   const doFetch = deps.fetchImpl ?? fetch;
-  const now = deps.now ?? Date.now;
 
-  return async function apiFetch<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
-    if (!path.startsWith("/")) throw new Error("La ruta de la API debe empezar con '/'");
-    const tagPrefix = `tenant:${deps.tenantId}:`;
-    if (options.tags?.some((t) => !t.startsWith(tagPrefix))) {
-      throw new Error(`Los tags de cache deben empezar con "${tagPrefix}"`);
+  return async function apiFetch<S extends z.ZodType | undefined = undefined>(
+    path: string,
+    options: ApiRequestOptions<S> = {},
+  ): Promise<Output<S>> {
+    if (!SAFE_PATH.test(path) || path.startsWith("//") || path.split("/").includes("..")) {
+      throw new Error("Ruta de la API invalida");
     }
+    assertTags(options.tags, deps.tenantId);
+
     const method = options.method ?? "GET";
     const body = options.body === undefined ? "" : JSON.stringify(options.body);
-    const fullPath = `${API_PREFIX}${path}`;
-    const authHeaders = deps.signer.sign({
-      method,
-      path: fullPath,
-      body,
-      tenantId: deps.tenantId,
-      timestamp: now(),
-    });
+    const url = `${API_PREFIX}${path}${buildQuery(options.query)}`;
+    const authHeaders = deps.signer.sign({ method, url, body });
 
-    const nextOptions: { tags?: string[]; revalidate?: number | false } = {};
-    if (options.tags) nextOptions.tags = options.tags;
-    if (options.revalidate !== undefined) nextOptions.revalidate = options.revalidate;
+    const next: { tags?: string[]; revalidate?: number | false } = {};
+    if (options.tags) next.tags = [...options.tags];
+    if (options.revalidate !== undefined) next.revalidate = options.revalidate;
 
     let res: Response;
     try {
-      res = await doFetch(`${deps.apiUrl}${fullPath}`, {
+      res = await doFetch(`${deps.apiUrl}${url}`, {
         method,
         headers: {
           Accept: "application/json",
           ...(body ? { "Content-Type": "application/json" } : {}),
-          // TODO(M4): nombres finales de header acordados con la API.
-          "X-Tenant-Id": deps.tenantId,
           ...authHeaders,
         },
         ...(body ? { body } : {}),
-        next: nextOptions,
+        // Una redireccion de la API no se sigue: reenviaria los headers firmados a otro destino.
+        redirect: "error",
+        signal: AbortSignal.timeout(options.timeoutMs ?? DEFAULT_TIMEOUT_MS),
+        next,
       } as RequestInit);
     } catch {
-      throw new ApiError("No se pudo conectar con la API", 0);
+      throw new ApiUnavailableError();
     }
 
-    if (!res.ok) throw new ApiError(`La API respondio ${res.status}`, res.status);
-    const json = (await res.json()) as ApiEnvelope<T>;
-    return json.data;
+    if (res.status === 404)
+      throw new ApiNotFoundError(
+        errorCode(await readJson(res)),
+        readCacheTags(res.headers, deps.tenantId),
+      );
+    if (res.status === 410)
+      throw new ApiGoneError(
+        errorCode(await readJson(res)),
+        readCacheTags(res.headers, deps.tenantId),
+      );
+    if (res.status === 401 || res.status === 403) throw new ApiUnauthorizedError(res.status);
+    if (res.status === 429 || res.status >= 500) throw new ApiUnavailableError(res.status);
+    if (!res.ok) throw new ApiError("client_error", res.status, errorCode(await readJson(res)));
+
+    const json = await readJson(res);
+    options.onCacheTags?.(readCacheTags(res.headers, deps.tenantId));
+    if (
+      typeof json !== "object" ||
+      json === null ||
+      (json as { status?: unknown }).status !== "success"
+    ) {
+      throw new ApiContractError(res.status);
+    }
+    const data = (json as { data?: unknown }).data;
+    if (!options.schema) return data as Output<S>;
+    const parsed = options.schema.safeParse(data);
+    if (!parsed.success) throw new ApiContractError(res.status);
+    return parsed.data as Output<S>;
   };
 }
 
-type ApiFetch = ReturnType<typeof createApiClient>;
+export type ApiFetch = ReturnType<typeof createApiClient>;
 let defaultClient: ApiFetch | undefined;
 
-/** Cliente por defecto, armado perezosamente con el entorno del servidor. */
+/** Cliente por defecto, armado perezosamente con el entorno del servidor (el build no necesita secretos). */
 export const apiFetch: ApiFetch = (path, options) => {
   if (!defaultClient) {
     const env = getServerEnv();
     defaultClient = createApiClient({
       apiUrl: env.API_URL,
       tenantId: env.TENANT_ID,
-      signer: createStubSigner(),
+      signer: createHmacSigner({ tenantId: env.TENANT_ID, siteApiKey: env.SITE_API_KEY }),
     });
   }
   return defaultClient(path, options);

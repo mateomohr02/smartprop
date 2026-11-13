@@ -1,93 +1,282 @@
-import { readFileSync } from "node:fs";
+import { PUBLIC_RESOURCE_TAGS, PublicSiteDtoSchema } from "@smartprop/shared/site";
 import { describe, expect, it, vi } from "vitest";
-import { ApiError, createApiClient } from "./client";
-import { createStubSigner, type RequestSigner, type SigningInput } from "./signer";
+import { createApiClient } from "./client";
+import {
+  ApiContractError,
+  ApiError,
+  ApiGoneError,
+  ApiNotFoundError,
+  ApiUnauthorizedError,
+  ApiUnavailableError,
+} from "./errors";
+import { createHmacSigner, SITE_HEADERS } from "./signer";
 
 const TENANT = "3f1c9a52-8d7e-4b1a-9c2d-5e6f7a8b9c0d";
+const OTHER_TENANT = "7a0d1c3e-2b4f-4a6c-8e9d-0f1a2b3c4d5e";
 const KEY = "super-secret-key-".repeat(3);
 
-function setup(response: Response | Error, signer?: RequestSigner) {
-  const fetchImpl = vi.fn(async () => {
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+const ok = (data: unknown) => json({ status: "success", data });
+
+function setup(response: Response | Error) {
+  const fetchImpl = vi.fn(async (_url: string, _init: RequestInit) => {
     if (response instanceof Error) throw response;
     return response;
   });
-  const sign = vi.fn((_input: SigningInput) => ({ "X-Signature": "firma-de-prueba" }));
   const apiFetch = createApiClient({
     apiUrl: "https://api.example.com",
     tenantId: TENANT,
-    signer: signer ?? { sign },
+    signer: createHmacSigner({
+      tenantId: TENANT,
+      siteApiKey: KEY,
+      now: () => 1_700_000_000_000,
+      nonce: () => "abcdefghijklmnop",
+    }),
     fetchImpl: fetchImpl as unknown as typeof fetch,
-    now: () => 1_700_000_000_000,
   });
-  return { apiFetch, fetchImpl, sign };
+  const lastCall = () => {
+    const [url, init] = fetchImpl.mock.calls.at(-1) as [string, RequestInit & { next?: unknown }];
+    return { url, init, headers: init.headers as Record<string, string> };
+  };
+  return { apiFetch, fetchImpl, lastCall };
 }
 
-const ok = (data: unknown) =>
-  new Response(JSON.stringify({ status: "success", data }), { status: 200 });
+describe("apiFetch: firma y destino", () => {
+  it("antepone el prefijo, firma el request y devuelve data", async () => {
+    const { apiFetch, lastCall } = setup(ok({ hola: 1 }));
+    await expect(apiFetch("/public/site")).resolves.toEqual({ hola: 1 });
+    const { url, headers } = lastCall();
+    expect(url).toBe("https://api.example.com/api/v1/public/site");
+    expect(headers[SITE_HEADERS.tenantId]).toBe(TENANT);
+    expect(headers[SITE_HEADERS.timestamp]).toBe("1700000000");
+    expect(headers[SITE_HEADERS.signature]).toMatch(/^[0-9a-f]{64}$/);
+  });
 
-describe("apiFetch", () => {
-  it("agrega prefijo, TENANT_ID del servidor y la firma, y devuelve data", async () => {
-    const { apiFetch, fetchImpl, sign } = setup(ok({ hola: 1 }));
-    const data = await apiFetch<{ hola: number }>("/public/ping", { revalidate: 60 });
-    expect(data).toEqual({ hola: 1 });
-    const [url, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
-    expect(url).toBe("https://api.example.com/api/v1/public/ping");
-    const headers = init.headers as Record<string, string>;
-    expect(headers["X-Tenant-Id"]).toBe(TENANT);
-    expect(headers["X-Signature"]).toBe("firma-de-prueba");
-    expect(sign).toHaveBeenCalledWith({
-      method: "GET",
-      path: "/api/v1/public/ping",
-      body: "",
+  it("firma la URL con la query tal cual viaja (claves ordenadas, sin undefined)", async () => {
+    const { apiFetch, lastCall } = setup(ok(null));
+    await apiFetch("/public/listings", { query: { page: 2, locale: "es", q: undefined } });
+    const { url, headers } = lastCall();
+    expect(url).toBe("https://api.example.com/api/v1/public/listings?locale=es&page=2");
+    // Firma verificable: la misma URL firmada con el mismo reloj/nonce da la misma firma.
+    const expected = createHmacSigner({
       tenantId: TENANT,
-      timestamp: 1_700_000_000_000,
+      siteApiKey: KEY,
+      now: () => 1_700_000_000_000,
+      nonce: () => "abcdefghijklmnop",
+    }).sign({ method: "GET", url: "/api/v1/public/listings?locale=es&page=2", body: "" });
+    expect(headers[SITE_HEADERS.signature]).toBe(expected[SITE_HEADERS.signature]);
+  });
+
+  it("serializa el cuerpo y lo incluye en lo firmado", async () => {
+    const { apiFetch, lastCall } = setup(ok(null));
+    await apiFetch("/public/leads", { method: "POST", body: { a: 1 } });
+    const { init, headers } = lastCall();
+    expect(init.body).toBe('{"a":1}');
+    expect(headers["Content-Type"]).toBe("application/json");
+    const expected = createHmacSigner({
+      tenantId: TENANT,
+      siteApiKey: KEY,
+      now: () => 1_700_000_000_000,
+      nonce: () => "abcdefghijklmnop",
+    }).sign({ method: "POST", url: "/api/v1/public/leads", body: '{"a":1}' });
+    expect(headers[SITE_HEADERS.signature]).toBe(expected[SITE_HEADERS.signature]);
+  });
+
+  it("el tenant NUNCA va en la query ni se acepta como parametro", async () => {
+    const { apiFetch, fetchImpl } = setup(ok(null));
+    for (const key of ["tenantId", "tenant_id", "TenantId", "tenant"]) {
+      await expect(
+        apiFetch("/public/listings", { query: { [key]: OTHER_TENANT } }),
+      ).rejects.toThrow("tenant");
+    }
+    expect(fetchImpl).not.toHaveBeenCalled();
+    await apiFetch("/public/listings");
+    // El unico lugar donde viaja es el header firmado, tomado del entorno del servidor.
+    expect(fetchImpl.mock.calls[0]?.[0]).not.toContain(TENANT);
+  });
+
+  it("no manda cabeceras que dejen decidir el tenant al llamador", async () => {
+    const { apiFetch, lastCall } = setup(ok(null));
+    await apiFetch("/public/site");
+    const names = Object.keys(lastCall().headers).map((n) => n.toLowerCase());
+    expect(names).not.toContain("x-tenant-id");
+    expect(names).not.toContain("authorization");
+  });
+
+  it.each([
+    ["//otro-host.example/x"],
+    ["public/site"],
+    ["/public/../admin"],
+    ["/public/site?tenantId=x"],
+    ["/public/site#frag"],
+    ["/public/a b"],
+    ["https://evil.example/x"],
+  ])("rechaza la ruta %s", async (path) => {
+    const { apiFetch, fetchImpl } = setup(ok(null));
+    await expect(apiFetch(path)).rejects.toThrow("Ruta de la API invalida");
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it("acepta un segmento codificado con encodeURIComponent", async () => {
+    const { apiFetch, lastCall } = setup(ok(null));
+    await apiFetch(`/public/listings/es/${encodeURIComponent("casa/ñandú ?#")}`);
+    expect(lastCall().url).toContain("/public/listings/es/casa%2F%C3%B1and%C3%BA%20%3F%23");
+  });
+
+  it("no sigue redirecciones y usa timeout", async () => {
+    const { apiFetch, lastCall } = setup(ok(null));
+    await apiFetch("/public/site");
+    expect(lastCall().init.redirect).toBe("error");
+    expect(lastCall().init.signal).toBeInstanceOf(AbortSignal);
+  });
+});
+
+describe("apiFetch: tags de cache", () => {
+  it("pasa los tags y la revalidacion a next", async () => {
+    const { apiFetch, lastCall } = setup(ok(null));
+    await apiFetch("/public/site", {
+      tags: PUBLIC_RESOURCE_TAGS.site(TENANT),
+      revalidate: 3600,
+    });
+    expect(lastCall().init.next).toEqual({ tags: [`tenant:${TENANT}:site`], revalidate: 3600 });
+  });
+
+  it("acepta el tag de detalle de una publicacion", async () => {
+    const { apiFetch, lastCall } = setup(ok(null));
+    const listing = "11111111-2222-4333-8444-555555555555";
+    await apiFetch("/x", { tags: PUBLIC_RESOURCE_TAGS.listingDetail(listing) });
+    expect(lastCall().init.next).toEqual({ tags: [`listing:${listing}`] });
+  });
+
+  it.each([
+    [`tenant:${OTHER_TENANT}:site`],
+    [`tenant:${TENANT}:properties`],
+    ["tenant:x:site"],
+    ["cualquier-cosa"],
+  ])("rechaza el tag %s", async (tag) => {
+    const { apiFetch, fetchImpl } = setup(ok(null));
+    await expect(apiFetch("/x", { tags: [tag] })).rejects.toThrow("Tag de cache");
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+});
+
+describe("apiFetch: errores tipados", () => {
+  it("404 -> ApiNotFoundError con el code de la API", async () => {
+    const { apiFetch } = setup(json({ status: "fail", message: "x", code: "NOT_FOUND" }, 404));
+    const error = await apiFetch("/x").catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ApiNotFoundError);
+    expect(error).toMatchObject({ kind: "not_found", httpStatus: 404, code: "NOT_FOUND" });
+  });
+
+  it("410 -> ApiGoneError", async () => {
+    const { apiFetch } = setup(json({ status: "fail", message: "x", code: "LISTING_GONE" }, 410));
+    const error = await apiFetch("/x").catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ApiGoneError);
+    expect(error).toMatchObject({ kind: "gone", httpStatus: 410, code: "LISTING_GONE" });
+  });
+
+  it.each([401, 403])("%i -> ApiUnauthorizedError (error de configuracion)", async (status) => {
+    const { apiFetch } = setup(json({ status: "fail", message: "secreto" }, status));
+    const error = await apiFetch("/x").catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ApiUnauthorizedError);
+    expect((error as Error).message).not.toContain("secreto");
+  });
+
+  it.each([429, 500, 502, 503])("%i -> ApiUnavailableError", async (status) => {
+    const { apiFetch } = setup(json({ status: "error", message: "x" }, status));
+    await expect(apiFetch("/x")).rejects.toBeInstanceOf(ApiUnavailableError);
+  });
+
+  it("otro 4xx -> ApiError client_error", async () => {
+    const { apiFetch } = setup(
+      json({ status: "fail", message: "x", code: "VALIDATION_ERROR" }, 422),
+    );
+    const error = await apiFetch("/x").catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error).toMatchObject({
+      kind: "client_error",
+      httpStatus: 422,
+      code: "VALIDATION_ERROR",
     });
   });
 
-  it("serializa el body y lo incluye en lo firmado", async () => {
-    const { apiFetch, fetchImpl, sign } = setup(ok(null));
-    await apiFetch("/public/leads", { method: "POST", body: { a: 1 } });
-    const init = (fetchImpl.mock.calls[0] as unknown as [string, RequestInit])[1];
-    expect(init.body).toBe('{"a":1}');
-    expect(sign.mock.calls[0]?.[0]).toMatchObject({ method: "POST", body: '{"a":1}' });
+  it("error de red o timeout -> ApiUnavailableError sin detalles", async () => {
+    const { apiFetch } = setup(new Error(`ECONNREFUSED ${KEY}`));
+    const error = await apiFetch("/x").catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ApiUnavailableError);
+    expect((error as Error).message).not.toContain(KEY);
   });
 
-  it("rechaza tags que no son del tenant del servidor", async () => {
-    const { apiFetch, fetchImpl } = setup(ok(null));
-    await expect(apiFetch("/x", { tags: ["tenant:otro:properties"] })).rejects.toThrow("tags");
-    expect(fetchImpl).not.toHaveBeenCalled();
-    await expect(apiFetch("/x", { tags: [`tenant:${TENANT}:properties`] })).resolves.toBeNull();
-  });
-
-  it("convierte respuestas no-2xx y errores de red en ApiError sin datos sensibles", async () => {
-    const notFound = setup(new Response("{}", { status: 404 }));
-    await expect(notFound.apiFetch("/x")).rejects.toMatchObject({ httpStatus: 404 });
-    const network = setup(new Error(`fallo con ${KEY}`));
-    const err = await network.apiFetch("/x").catch((e: unknown) => e);
-    expect(err).toBeInstanceOf(ApiError);
-    expect((err as ApiError).message).not.toContain(KEY);
-  });
-
-  it("rutas sin barra inicial son un error de programacion", async () => {
-    const { apiFetch } = setup(ok(null));
-    await expect(apiFetch("sin-barra")).rejects.toThrow("empezar");
-  });
-});
-
-describe("firma HMAC (stub M0)", () => {
-  it("el stub falla cerrado: no se envia ningun request sin firma", async () => {
-    const { apiFetch, fetchImpl } = setup(ok(null), createStubSigner());
-    await expect(apiFetch("/x")).rejects.toThrow("no implementada");
-    expect(fetchImpl).not.toHaveBeenCalled();
-  });
-});
-
-describe("la clave HMAC no se expone", () => {
-  it("el cliente y el firmador son server-only y no leen SITE_API_KEY", () => {
-    for (const file of ["client.ts", "signer.ts"]) {
-      const src = readFileSync(new URL(`./${file}`, import.meta.url), "utf8");
-      expect(src).toContain('import "server-only"');
-      expect(src).not.toContain("SITE_API_KEY");
+  it("cuerpo que no es el sobre de exito -> ApiContractError", async () => {
+    for (const body of [{ nada: 1 }, { status: "fail", message: "x" }, "no-json"]) {
+      const { apiFetch } = setup(
+        typeof body === "string" ? new Response(body, { status: 200 }) : json(body),
+      );
+      await expect(apiFetch("/x")).rejects.toBeInstanceOf(ApiContractError);
     }
+  });
+
+  it("valida data contra el schema de shared", async () => {
+    const { apiFetch } = setup(ok({ version: "no-es-un-numero" }));
+    await expect(apiFetch("/public/site", { schema: PublicSiteDtoSchema })).rejects.toBeInstanceOf(
+      ApiContractError,
+    );
+  });
+
+  it("ningun error expone la clave, la firma ni la URL", async () => {
+    const { apiFetch } = setup(json({ status: "error", message: "x" }, 500));
+    const error = (await apiFetch("/public/site").catch((e: unknown) => e)) as Error;
+    for (const text of [error.message, JSON.stringify(error), String(error.stack)]) {
+      expect(text).not.toContain(KEY);
+      expect(text).not.toContain("x-sp-signature");
+      expect(text).not.toContain("api.example.com");
+    }
+  });
+});
+
+describe("X-Cache-Tags (M4-02)", () => {
+  const LISTING = "11111111-2222-4333-8444-555555555555";
+  const withTags = (status: number, tags: string, body: unknown) =>
+    new Response(JSON.stringify(body), { status, headers: { "x-cache-tags": tags } });
+
+  it("404 y 410 llevan los tags del tenant para que una reactivacion invalide la pagina", async () => {
+    const listings = `tenant:${TENANT}:listings`;
+    for (const [status, Cls] of [
+      [404, ApiNotFoundError],
+      [410, ApiGoneError],
+    ] as const) {
+      const { apiFetch } = setup(withTags(status, listings, { status: "fail", message: "x" }));
+      const error = await apiFetch("/x").catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(Cls);
+      expect((error as ApiError).cacheTags).toEqual([listings]);
+    }
+  });
+
+  it("descarta tags de otro tenant, invalidos y repetidos", async () => {
+    const raw = [
+      `tenant:${OTHER_TENANT}:listings`,
+      "basura",
+      `listing:${LISTING}`,
+      `listing:${LISTING}`,
+      `tenant:${TENANT}:site`,
+    ].join(", ");
+    const { apiFetch } = setup(withTags(404, raw, { status: "fail", message: "x" }));
+    const error = (await apiFetch("/x").catch((e: unknown) => e)) as ApiError;
+    expect(error.cacheTags).toEqual([`listing:${LISTING}`, `tenant:${TENANT}:site`]);
+  });
+
+  it("en 2xx se entregan por onCacheTags", async () => {
+    const { apiFetch } = setup(
+      withTags(200, `listing:${LISTING}`, { status: "success", data: null }),
+    );
+    const seen: string[][] = [];
+    await apiFetch("/x", { onCacheTags: (t) => seen.push(t) });
+    expect(seen).toEqual([[`listing:${LISTING}`]]);
+  });
+
+  it("sin header no hay tags", async () => {
+    const { apiFetch } = setup(json({ status: "fail", message: "x" }, 404));
+    expect(((await apiFetch("/x").catch((e: unknown) => e)) as ApiError).cacheTags).toEqual([]);
   });
 });

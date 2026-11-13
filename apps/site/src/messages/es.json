@@ -1,0 +1,25 @@
+{
+  "layout": {
+    "skipToContent": "Ir al contenido",
+    "mainNavigation": "Navegación principal",
+    "home": "Inicio",
+    "footer": {
+      "license": "Matrícula",
+      "contact": "Contacto",
+      "call": "Llamar",
+      "whatsapp": "WhatsApp"
+    }
+  },
+  "consent": {
+    "title": "Cookies",
+    "body": "Usamos cookies de terceros para medir las visitas y mejorar el sitio. Solo se activan si las aceptás. Podés cambiar tu elección cuando quieras.",
+    "accept": "Aceptar",
+    "reject": "Rechazar",
+    "preferences": "Preferencias de cookies"
+  },
+  "notFound": {
+    "title": "No encontramos esta página",
+    "body": "La dirección no existe o ya no está disponible.",
+    "backHome": "Volver al inicio"
+  }
+}

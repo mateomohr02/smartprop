@@ -1,11 +1,8 @@
 import type { MetadataRoute } from "next";
 import { getPublicEnv } from "@/config/env";
+import { buildRobots } from "@/config/robots-policy";
 
 export default function robots(): MetadataRoute.Robots {
   const env = getPublicEnv();
-  if (!env.isProduction) return { rules: { userAgent: "*", disallow: "/" } };
-  return {
-    rules: { userAgent: "*", allow: "/" },
-    sitemap: `${env.NEXT_PUBLIC_SITE_URL}/sitemap.xml`,
-  };
+  return buildRobots({ isProduction: env.isProduction, siteUrl: env.NEXT_PUBLIC_SITE_URL });
 }

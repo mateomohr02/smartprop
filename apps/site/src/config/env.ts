@@ -35,8 +35,19 @@ const ServerOnlyEnvSchema = z.object({
   SITE_API_KEY: z.string().min(32, "SITE_API_KEY debe tener al menos 32 caracteres"),
 });
 
+/**
+ * Solo para `POST /api/revalidate`: el secreto que usa el worker (distinto de `SITE_API_KEY`). Va aparte de
+ * `ServerOnlyEnvSchema` para que una variable ausente rompa la revalidacion (fail closed) y no el render.
+ */
+const RevalidateEnvSchema = z.object({
+  TENANT_ID: z.uuid(),
+  REVALIDATE_SECRET: z.string().min(32, "REVALIDATE_SECRET debe tener al menos 32 caracteres"),
+});
+
 export type PublicEnv = z.output<typeof PublicEnvSchema>;
 export type ServerEnv = PublicEnv & z.output<typeof ServerOnlyEnvSchema>;
+
+export type RevalidateEnv = z.output<typeof RevalidateEnvSchema>;
 
 type Source = Record<string, string | undefined>;
 
@@ -61,6 +72,12 @@ export function parseServerEnv(source: Source): ServerEnv {
   return { ...pub.data, ...priv.data };
 }
 
+export function parseRevalidateEnv(source: Source): RevalidateEnv {
+  const result = RevalidateEnvSchema.safeParse(source);
+  if (!result.success) throw new Error(`Entorno invalido: ${formatIssues(result.error)}`);
+  return result.data;
+}
+
 /** Entorno publico (layout, metadata, robots). No exige secretos, asi el build no los necesita. */
 export function getPublicEnv(): PublicEnv {
   return parsePublicEnv(process.env);
@@ -72,4 +89,9 @@ let cachedServerEnv: ServerEnv | undefined;
 export function getServerEnv(): ServerEnv {
   cachedServerEnv ??= parseServerEnv(process.env);
   return cachedServerEnv;
+}
+
+/** Entorno de la revalidacion, validado en cada llamada (el handler responde 500 generico si falta). */
+export function getRevalidateEnv(): RevalidateEnv {
+  return parseRevalidateEnv(process.env);
 }

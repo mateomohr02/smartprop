@@ -4,6 +4,8 @@ import { defineConfig } from "vitest/config";
 const src = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 
 export default defineConfig({
+  // tsconfig usa `jsx: preserve` (lo compila Next); en pruebas oxc compila el JSX de los componentes.
+  oxc: { jsx: { runtime: "automatic" } },
   resolve: {
     alias: {
       "@": src("./src"),
