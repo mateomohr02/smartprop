@@ -224,7 +224,7 @@ Prefijo `/api/v1`. Formato de respuesta único (skill de backend): `{ status, da
 | Recurso | Endpoints | Roles |
 |---|---|---|
 | Auth | `POST /auth/login`, `/auth/refresh`, `/auth/logout`, `/auth/invitations/accept`, `/auth/password/forgot`, `/auth/password/reset` | — |
-| Propiedades | `GET/POST /properties`, `GET/PUT /properties/:id`, `POST /properties/:id/duplicate`, `POST /properties/:id/media/sign` (firma de subida a Cloudinary), `PUT /properties/:id/media/order` | todos; `DELETE` owner/admin |
+| Propiedades | `GET/POST /properties`, `GET/PUT /properties/:id`, `POST /properties/:id/duplicate`, `POST /properties/:id/media/sign` (firma de subida a Cloudinary), `POST /properties/:id/media` (registrar el archivo subido), `PUT /properties/:id/media/:mediaId` (texto alternativo), `DELETE /properties/:id/media/:mediaId`, `PUT /properties/:id/media/order` | todos; `DELETE` owner/admin |
 | Publicaciones | `GET/POST /listings`, `PUT /listings/:id`, `POST /listings/:id/transition` `{to, reason?}` | todos; cerrar/eliminar owner/admin |
 | Blog | `GET/POST /posts`, `PUT /posts/:id`, `POST /posts/:id/transition` | todos |
 | CRM | `GET/POST /leads`, `GET/PUT /leads/:id`, `POST /leads/:id/activities`, `POST /leads/:id/transition`, `GET/POST /visits` | todos |
@@ -236,7 +236,7 @@ Prefijo `/api/v1`. Formato de respuesta único (skill de backend): `{ status, da
 
 ### Backoffice — superadmin (cookie + 2FA)
 
-`GET/POST /admin/tenants` · `PUT /admin/tenants/:id` · `GET/PATCH /admin/tenants/:id/site/draft` · `POST /admin/tenants/:id/site/publish` · `POST /admin/tenants/:id/site/rollback/:version` · `PUT /admin/tenants/:id/features` · `GET /admin/catalog/reviews` · `POST /admin/catalog/:id/approve|merge` · `GET /admin/outbox?status=failed` · `POST /admin/outbox/:id/retry` · `GET /admin/deploy-targets` · `GET /admin/audit` · `POST /admin/tenants/:id/export`
+`GET/POST /admin/tenants` · `PUT /admin/tenants/:id` · `GET/PATCH /admin/tenants/:id/site/draft` · `POST /admin/tenants/:id/site/publish` · `POST /admin/tenants/:id/site/rollback/:version` · `PUT /admin/tenants/:id/features` · `GET /admin/catalog/reviews` · `POST /admin/catalog/:id/approve|correct|merge` (409 `ALREADY_REVIEWED` si ya fue resuelto; 409 `MERGE_CONFLICT` si el destino no es válido o el nombre es ambiguo) · `GET /admin/outbox?status=failed` · `POST /admin/outbox/:id/retry` · `GET /admin/deploy-targets` · `GET /admin/audit` · `POST /admin/tenants/:id/export`
 
 ### Webhooks e internos
 

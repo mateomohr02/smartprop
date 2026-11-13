@@ -184,3 +184,11 @@ Contrato primero. Una migración por vez, en serie. Pantallas: P2 (lista de prop
 | M3-05 | Revalidación por outbox (L08): cada cambio de una publicación encola el job con los tags `tenant:<id>:*`, handler que llama al sitio con `REVALIDATE_SECRET` (interfaz real y falsa), reintentos y alerta; y reasignación por tenant de `Property.neighborhoodId` tras una fusión de barrios (registro de referencias de M2) | backend | M3-03 | FUN-06 (API/outbox), FUN-08 completo; ramas de L08 |
 | M3-06 | Panel P2 y P3: lista con filtros, alta y edición en pasos, ubicación del catálogo con búsqueda y "barrio nuevo", fotos ordenables, borrador, duplicar, publicar y transiciones | panel | M3-03, M3-04 | E2E; accesibilidad |
 | M3-07 | QA: E2E-02 y E2E-02b (hasta donde llega sin el sitio), E2E-08 completo, FUN-11 (medición con el prototipo), matriz, mutaciones | qa | M3-05, M3-06 | E2E-02/02b/08, L02, L08 |
+
+## Decisiones de contrato de M3 (2026-11-12, orquestador; se aprueban con el hito)
+- `Listing.priceAmount` es `bigint` en la base (ARS en centavos supera `int4`); el contrato admite hasta 1e12. En borrador puede ser nulo; para publicar debe ser > 0.
+- `Property.localityId` es opcional en borrador y obligatorio para publicar.
+- La validación geográfica del contrato es el rectángulo de Argentina (Brasil está diferido, D9 punto 6); la API la afina con el catálogo.
+- Endpoints de medios agregados a `arquitectura.md`: registrar, editar texto alternativo y borrar. `tour` queda fuera de M3 (no hay dónde guardar su URL).
+- El texto "cochera" de P3 es una comodidad del catálogo; "Visitas 30d" y "Leads" de P2 llegan con M5 y M6.
+- Pendiente de corregir en `decisiones.md` D1.4: menciona `PropertyTranslation`; vale `ListingTranslation` (`modelo-datos.md` y D12).
