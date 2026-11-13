@@ -27,6 +27,13 @@ export interface WorldTenant {
   readonly extras: Readonly<Record<string, WorldUser>>;
 }
 
+/** Superadmin con TOTP propio (sembrado como el principal, secreto aleatorio en cada corrida). */
+export interface WorldSuperadmin {
+  readonly id: string;
+  readonly email: string;
+  readonly totpSecretBase32: string;
+}
+
 export interface World {
   readonly db: { readonly appUri: string; readonly migratorUri: string };
   readonly secrets: {
@@ -37,14 +44,17 @@ export interface World {
   };
   /** Contrasena comun de los usuarios sembrados en esta corrida (aleatoria). */
   readonly password: string;
-  readonly superadmin: {
-    readonly id: string;
-    readonly email: string;
-    readonly totpSecretBase32: string;
-  };
+  readonly superadmin: WorldSuperadmin;
+  /**
+   * Superadmins dedicados a E2E-08 (uno por prueba): el 2FA es monotono (cada codigo sirve una vez) y las
+   * pruebas de catalogo corren en paralelo con las del superadmin principal, asi que NO comparten cuenta.
+   */
+  readonly catalogAdmins: Readonly<Record<string, WorldSuperadmin>>;
   readonly tenants: {
     readonly A: WorldTenant;
     readonly B: WorldTenant;
+    /** Tercer tenant activo (E2E-08: el caso "Centro" con tres inmobiliarias). */
+    readonly C: WorldTenant;
     /** Tenants en otros estados de suscripcion (rama H de L12 / A6 de L01). */
     readonly blocked: WorldTenant;
     readonly pastDue: WorldTenant;

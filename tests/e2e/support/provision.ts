@@ -9,7 +9,8 @@ import {
   type Cipher,
 } from "../../../apps/api/src/shared/crypto/index.js";
 import { startPostgres, type TestPostgres } from "../../../apps/api/test-utils/postgres.js";
-import type { SeedRole, World, WorldTenant, WorldUser } from "./world";
+import { seedGeo } from "../../../apps/api/test-utils/seed-geo.js";
+import type { SeedRole, World, WorldSuperadmin, WorldTenant, WorldUser } from "./world";
 
 /** Costo bajo SOLO para sembrar (cada login de la corrida verifica el hash); produccion usa 12. */
 const SEED_BCRYPT_COST = 4;
@@ -92,6 +93,55 @@ function otherTenant(slug: string, status: string): TenantSpec {
     domain: null,
     siteApiKey: null,
     users: [{ key: "owner", email: `owner.${slug}@example.com`, role: "owner" }],
+  };
+}
+
+/** Pruebas de E2E-08 (catalogo) que operan como superadmin: cada una con su propia cuenta (ver `World.catalogAdmins`). */
+export const CATALOG_ADMIN_KEYS = [
+  "alta",
+  "aprobar",
+  "centro",
+  "corregir",
+  "fusion",
+  "roles",
+] as const;
+
+/** Superadmin: la fila exige un secreto TOTP al insertarse; se reemplaza por el cifrado con AAD = su id. */
+async function insertSuperadmin(
+  db: Client,
+  cipher: Cipher,
+  input: { email: string; name: string },
+  passwordHash: string,
+): Promise<WorldSuperadmin> {
+  const totpSecret = randomBytes(20);
+  const { rows } = await db.query<{ id: string }>(
+    `INSERT INTO "User" ("tenantId","role","email","emailNorm","name","passwordHash","totpSecretEnc")
+     VALUES (NULL,'superadmin',$1,$1,$2,$3,'pendiente') RETURNING "id"`,
+    [input.email, input.name, passwordHash],
+  );
+  const id = rows[0]!.id;
+  const totpSecretBase32 = encodeBase32(totpSecret);
+  await db.query(`UPDATE "User" SET "totpSecretEnc" = $1 WHERE "id" = $2`, [
+    cipher.encrypt(totpSecretBase32, totpAad(id)),
+    id,
+  ]);
+  return { id, email: input.email, totpSecretBase32 };
+}
+
+/** Tenant activo con los tres roles estandar (para tenants sin fixture compartida en `test-seed`). */
+function standardTenant(slug: string): TenantSpec {
+  return {
+    id: randomUUID(),
+    slug,
+    status: "active",
+    timezone: "America/Argentina/Cordoba",
+    domain: null,
+    siteApiKey: null,
+    users: [
+      { key: "owner", email: `owner.${slug}@example.com`, role: "owner" },
+      { key: "admin", email: `admin.${slug}@example.com`, role: "admin" },
+      { key: "agent", email: `agent.${slug}@example.com`, role: "agent" },
+    ],
   };
 }
 
@@ -178,26 +228,33 @@ export async function provision(): Promise<Provisioned> {
         passwordHash,
       );
 
-      // Superadmin: la fila exige un secreto TOTP al insertarse; se reemplaza por el cifrado con AAD = su id.
-      const totpSecret = randomBytes(20);
-      const { rows } = await db.query<{ id: string }>(
-        `INSERT INTO "User" ("tenantId","role","email","emailNorm","name","passwordHash","totpSecretEnc")
-         VALUES (NULL,'superadmin',$1,$1,$2,$3,'pendiente') RETURNING "id"`,
-        [SUPERADMIN.email, SUPERADMIN.fullName, passwordHash],
+      const C = await insertTenant(db, cipher, standardTenant("sigma"), passwordHash);
+      const superadmin = await insertSuperadmin(
+        db,
+        cipher,
+        { email: SUPERADMIN.email, name: SUPERADMIN.fullName },
+        passwordHash,
       );
-      const superadminId = rows[0]!.id;
-      const totpSecretBase32 = encodeBase32(totpSecret);
-      await db.query(`UPDATE "User" SET "totpSecretEnc" = $1 WHERE "id" = $2`, [
-        cipher.encrypt(totpSecretBase32, totpAad(superadminId)),
-        superadminId,
-      ]);
+      const catalogAdmins: Record<string, WorldSuperadmin> = {};
+      for (const key of CATALOG_ADMIN_KEYS) {
+        catalogAdmins[key] = await insertSuperadmin(
+          db,
+          cipher,
+          { email: `catalogo.${key}@example.com`, name: `Catalogo ${key}` },
+          passwordHash,
+        );
+      }
+
+      // Catalogo de ubicaciones (snapshot versionado de Argentina) y catalogos planos, como `migrator`.
+      await seedGeo(postgres);
 
       const world: World = {
         db: { appUri: postgres.appUri, migratorUri: postgres.migratorUri },
         secrets,
         password,
-        superadmin: { id: superadminId, email: SUPERADMIN.email, totpSecretBase32 },
-        tenants: { A, B, blocked, pastDue, siteSuspended, canceled },
+        superadmin,
+        catalogAdmins,
+        tenants: { A, B, C, blocked, pastDue, siteSuspended, canceled },
       };
       return { world, postgres, stop: () => postgres.stop() };
     } finally {
