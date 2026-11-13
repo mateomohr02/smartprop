@@ -55,7 +55,7 @@
 | L05 | Preview/no producción descartado · bot · spam · exceso · duplicado · válido | E2E-07, MET-01, MET-02 | ⬜ |
 | L06 | Resumen OK → borra crudo vencido · falla → no borra | MET-06, MET-07 | ⬜ |
 | L07 | Borrador · vista previa · publicar · revalidación con reintento · rollback | E2E-05 | ⬜ |
-| L08 | Sitio responde · falla y reintenta · alerta tras N fallos | Integración del worker (`outbox.int`, `outbox-global.int`, `outbox-fairness.int`, `jobs.iso`), E2E-02 | 🟧 reintento con backoff, `failed` al agotar intentos, reserva vencida, `SKIP LOCKED` ✅ (con handlers de prueba); revalidación real y alerta al superadmin pendientes (M3/M9); E2E-02 pendiente |
+| L08 | Sitio responde · falla y reintenta · alerta tras N fallos | Integración del worker (`outbox.int`, `outbox-global.int`, `outbox-fairness.int`, `jobs.iso`), E2E-02 | 🟧 reintento con backoff, `failed` al agotar intentos, reserva vencida, `SKIP LOCKED` ✅ (con handlers de prueba); **M3-05**: handler real de `revalidate` (`revalidation.int`: tags `tenant:<id>:*`, secreto del tenant, sin dominio, sin secreto, backoff, `failed` + `admin_alert` al agotar, consolidación, idempotencia; `jobs.iso` con el handler real) ✅ contra el sitio FALSO; el sitio real (`/api/revalidate`) llega en M4; E2E-02 pendiente (M3-07) |
 | L09 | Con / sin llamada · pago rechazado · datos incompletos · paso fallido y re-ejecución · cliente no aprueba · smoke test fallido · `active` | E2E-12, FUN-12 | ⬜ |
 | L10 | CI falla · qué cambió (api / smartprop / site) · pilotos OK / falla → rollback · release | E2E-13 | ⬜ |
 | L11 | Todas las transiciones con reloj, incluida la recontratación antes de los 180 días y el purgado | E2E-06, integración con reloj | ⬜ |
@@ -132,8 +132,8 @@ Cada fila es una flecha con condición, un nodo de decisión o un desenlace de l
 | K: destino pendiente, de otra localidad, alias o inexistente; origen inexistente; consigo mismo; reintento | E2E «fusionar…»; `catalog-admin.int` | ✅ |
 | K: carrera `approve(P1)` ‖ `merge(P2 → T)` con el mismo nombre (exactamente un 200 y un 409 `MERGE_CONFLICT`; un solo destino aprobado) | `catalog-admin.int` «carrera approve…» (6 repeticiones alternando el orden); la mutación (d) la detecta 3 de 3 | ✅ |
 | Roles: owner/admin/agent de A, B y C → 403 en `admin/catalog/*`; sin token o inventado → 401; el token del superadmin no sirve en el panel; nada cambia | E2E «SEC-04…»; `catalog-admin.int`, `catalog-admin.iso` | ✅ |
-| Fallo y reintento del aviso (L08) | `outbox.int` con handlers de prueba; el handler real no existe | 🟧 mecanismo ✅ · ⬜ handler real (M5) |
-| E2E-08 completo: «…la publicación queda en el barrio correcto» | — | 🟧 **parcial hasta M3**: necesita `Property`/`Listing` y el job por tenant que reasigna bajo RLS; no se oculta con `test.fail` |
+| Fallo y reintento del aviso (L08) | `outbox.int`, `revalidation.int` (handler real de `revalidate`; el aviso `revalidation.failed` lo procesa el handler provisional de `admin_alert`) | ✅ revalidación · 🟧 email del aviso (M5) |
+| E2E-08 completo: «…la publicación queda en el barrio correcto» | `revalidation.int` (fusión real por HTTP → cron `catalog-reassign` por tenant → `Property.neighborhoodId` en el destino, B intacto, revalidación encolada, idempotencia, carreras fusionar↔editar) · `jobs.iso` (cron `catalog-reassign`) | ✅ por API (M3-05) · 🟧 el E2E de navegador con panel/sitio queda para M3-07 |
 
 ## 4. Seguridad (bloqueantes y recomendados)
 
@@ -193,7 +193,7 @@ Las 🔴 condicionan el lanzamiento; las de aislamiento (SEC-01, 02, 09, 10, 11,
 | Hueco | Estado | Motivo |
 |---|---|---|
 | Brasil (Santa Catarina, Rio Grande do Sul, Paraná; IBGE) | ⬜ diferido a un hito posterior por decisión del humano (2026-11-12, D9 ampliada, punto 6) | No bloquea M2: el modelo, el seed y la prueba del snapshot ya lo soportan; se regenera con `build-geo-snapshot.mjs` desde una red con acceso a IBGE |
-| «La publicación queda en el barrio correcto» (E2E-08) y la reasignación de referencias bajo RLS | 🟧 M3 | No existen `Property`/`Listing`; el registro de referencias solo admite tablas globales y las de tenant se reasignarán con un job por tenant |
+| «La publicación queda en el barrio correcto» (E2E-08) y la reasignación de referencias bajo RLS | ✅ API (M3-05) · 🟧 E2E de navegador en M3-07 | Cron `catalog-reassign` por tenant (`reassign-neighborhoods.ts`); la fusión no toca tablas de tenant |
 | Aviso al superadmin por email | ⬜ M5 (D21.1) | El handler real de `admin_alert` es provisional (solo log); el E2E verifica que el trabajo existe, no el envío. `worker.runOnce()` de las fixtures sigue sin implementar (M1-06) |
 | Pantallas P3 (barrio nuevo en el formulario) y B3 (revisión) | ⬜ M3 / M9 | La prueba es por API; el cotejo con el prototipo queda para cuando existan |
 | Cuota de pendientes por tenant (50) y límites de la ruta de alta | ✅ solo integración | El E2E eleva los límites de la API de prueba para hacer decenas de altas; los límites reales se prueban en `catalog.int` |
