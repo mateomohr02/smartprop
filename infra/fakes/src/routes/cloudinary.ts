@@ -6,9 +6,34 @@ import { TEST_KEYS } from "../services.js";
 import { signCloudinaryParams } from "../signing.js";
 import type { FakeState } from "../state.js";
 
-type ResourceType = "image" | "video";
+/** Tipo de recurso de la URL: `auto` deja que Cloudinary lo deduzca del archivo. */
+type UploadType = "image" | "video" | "raw" | "auto";
+type ResourceType = "image" | "video" | "raw";
+const isUploadType = (value: unknown): value is UploadType =>
+  value === "image" || value === "video" || value === "raw" || value === "auto";
 const isResourceType = (value: unknown): value is ResourceType =>
-  value === "image" || value === "video";
+  value === "image" || value === "video" || value === "raw";
+
+const IMAGE_FORMATS = new Set([
+  "jpg",
+  "jpeg",
+  "png",
+  "gif",
+  "webp",
+  "svg",
+  "bmp",
+  "tiff",
+  "ico",
+  "heic",
+]);
+const VIDEO_FORMATS = new Set(["mp4", "mov", "webm", "avi", "mkv", "mpeg"]);
+
+/** Tipo "natural" de un formato, como lo deduce Cloudinary: html, exe, pdf... son `raw`. */
+function naturalType(format: string): ResourceType {
+  if (IMAGE_FORMATS.has(format)) return "image";
+  if (VIDEO_FORMATS.has(format)) return "video";
+  return "raw";
+}
 
 /** Credenciales de la Admin API: HTTP Basic `api_key:api_secret` (como la API real). */
 function basicAuthOk(req: Request): boolean {
@@ -23,7 +48,13 @@ function basicAuthOk(req: Request): boolean {
 
 /**
  * Fake de Cloudinary.
- * - POST `/v1_1/:cloud/:resourceType/upload` (image|video): subida firmada. Acepta multipart, JSON o
+ * - POST `/v1_1/:cloud/:resourceType/upload` (image|video|raw|auto): subida firmada. La firma cubre TODOS los
+ *   parametros que llegan (menos file, cloud_name, resource_type, api_key y signature, como la real): cambiar
+ *   `folder`, `allowed_formats` o cualquier otro la invalida. `resource_type` va en la URL y NO se firma, asi que
+ *   la misma firma sirve en cualquier tipo: lo que la frena es `allowed_formats` (firmado) y que `image`/`video`
+ *   exigen un archivo de ese tipo. `raw` y `auto` aceptan cualquier formato permitido (por eso la cuenta real
+ *   debe deshabilitar la subida raw). El modo de carpetas (`fixed`/`dynamic`) se cambia en
+ *   `/__control/cloudinary/folder-mode`. Acepta multipart, JSON o
  *   urlencoded, y exige `api_key`, `timestamp` y `signature` validos (sha1 de los parametros +
  *   api_secret de prueba). Las subidas aceptadas y los rechazos se ven en `/__inspect/cloudinary`.
  * - GET `/v1_1/:cloud/resources/:resourceType/upload/<public_id>`: Admin API (detalle de un recurso).
@@ -71,8 +102,8 @@ export function cloudinaryRouter(state: FakeState): Router {
   };
 
   router.post("/v1_1/:cloud/:resourceType/upload", upload.any(), (req, res) => {
-    const resourceType = req.params["resourceType"];
-    if (!isResourceType(resourceType)) {
+    const uploadType = req.params["resourceType"];
+    if (!isUploadType(uploadType)) {
       reject(res, "Unsupported resource_type", 404);
       return;
     }
@@ -86,14 +117,31 @@ export function cloudinaryRouter(state: FakeState): Router {
       return;
     }
 
+    const defaultFormat = uploadType === "video" ? "mp4" : "jpg";
+    const format = (files[0]?.originalname.split(".").pop() ?? defaultFormat).toLowerCase();
+    const allowed = (fields["allowed_formats"] ?? "")
+      .split(",")
+      .map((item) => item.trim().toLowerCase())
+      .filter((item) => item !== "");
+    if (allowed.length > 0 && !allowed.includes(format)) {
+      reject(res, `Format ${format} not allowed`, 400);
+      return;
+    }
+    const natural = naturalType(format);
+    if (uploadType !== "auto" && uploadType !== "raw" && natural !== uploadType) {
+      reject(res, `Invalid ${uploadType} file`, 400);
+      return;
+    }
+    const resourceType: ResourceType = uploadType === "auto" ? natural : uploadType;
+
     const folder = fields["folder"] ?? "";
     // Sin `public_id`, Cloudinary genera uno aleatorio: el fake tambien (ids no predecibles).
     const publicId =
       fields["public_id"] ??
       createHash("sha1").update(state.nextId("pid")).digest("hex").slice(0, 20);
-    const fullId = folder ? `${folder}/${publicId}` : publicId;
-    const defaultFormat = resourceType === "video" ? "mp4" : "jpg";
-    const format = (files[0]?.originalname.split(".").pop() ?? defaultFormat).toLowerCase();
+    // Modo de carpetas fijas: `folder` se antepone al public_id. Modo dinamico: solo es la carpeta de ubicacion.
+    const dynamic = state.cloudinaryFolderMode === "dynamic";
+    const fullId = folder && !dynamic ? `${folder}/${publicId}` : publicId;
     state.cloudinaryUploads.push({
       public_id: fullId,
       bytes,
@@ -103,6 +151,7 @@ export function cloudinaryRouter(state: FakeState): Router {
     });
     res.status(200).json({
       public_id: fullId,
+      ...(dynamic && folder ? { asset_folder: folder } : {}),
       version: 1,
       format,
       bytes,

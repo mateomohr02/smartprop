@@ -55,12 +55,13 @@ export interface CloudinaryUpload {
   bytes: number;
   format: string;
   folder: string;
-  resource_type: "image" | "video";
+  /** Tipo de recurso REAL (el que Cloudinary deduce del archivo), no el de la URL (`auto` incluido). */
+  resource_type: "image" | "video" | "raw";
 }
 
 export interface CloudinaryDestroy {
   public_id: string;
-  resource_type: "image" | "video";
+  resource_type: "image" | "video" | "raw";
   /** `ok` si el recurso existia; `not found` si no (la API real responde 200 con ese texto). */
   result: "ok" | "not found";
 }
@@ -98,6 +99,11 @@ export class FakeState {
   cloudinaryUploads: CloudinaryUpload[] = [];
   cloudinaryRejected: { reason: string }[] = [];
   cloudinaryDestroyed: CloudinaryDestroy[] = [];
+  /**
+   * Modo de carpetas de la cuenta. `fixed`: `folder` se antepone al `public_id` (lo que SmartProp exige).
+   * `dynamic`: `folder` solo fija la carpeta de ubicacion (`asset_folder`) y el `public_id` NO lleva prefijo.
+   */
+  cloudinaryFolderMode: "fixed" | "dynamic" = "fixed";
   /** Consultas de la Admin API (`resources/...`) que llegaron con credenciales validas. */
   cloudinaryLookups: { public_id: string; resource_type: string; found: boolean }[] = [];
 
@@ -118,6 +124,7 @@ export class FakeState {
     this.cloudinaryUploads = [];
     this.cloudinaryRejected = [];
     this.cloudinaryDestroyed = [];
+    this.cloudinaryFolderMode = "fixed";
     this.cloudinaryLookups = [];
     this.emails = [];
     this.resendDomains.clear();
