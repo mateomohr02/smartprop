@@ -10,7 +10,7 @@ import { NeighborhoodAdminDtoSchema } from "./neighborhood.dto.js";
 export const CatalogReviewItemDtoSchema = z.object({
   neighborhood: NeighborhoodAdminDtoSchema,
   path: z.array(z.string()).min(1),
-  createdByTenant: z.object({ slug: TenantSlugSchema }),
+  createdByTenant: z.object({ slug: TenantSlugSchema }).nullable(),
   createdAt: z.iso.datetime({ offset: true }),
   similar: z.array(LocationSearchResultDtoSchema),
 });

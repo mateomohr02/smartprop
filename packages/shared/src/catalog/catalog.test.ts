@@ -354,6 +354,13 @@ describe("respuestas de revisión", () => {
     ).toBe(false);
   });
 
+  it("CatalogReviewItemDto: createdByTenant es nullable (un aprobado no guarda creador) pero no opcional", () => {
+    const approved = CatalogReviewItemDtoSchema.parse({ ...item, createdByTenant: null });
+    expect(approved.createdByTenant).toBeNull();
+    const { createdByTenant: _omitted, ...withoutCreator } = item;
+    expect(CatalogReviewItemDtoSchema.safeParse(withoutCreator).success).toBe(false);
+  });
+
   it("MergeCatalogItemsResponse: reassigned con enteros no negativos", () => {
     const ok = { targetId: ID_B, aliasId: ID_A, reassigned: { properties: 3, searches: 0 } };
     expect(MergeCatalogItemsResponseSchema.safeParse(ok).success).toBe(true);

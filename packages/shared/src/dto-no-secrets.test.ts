@@ -87,7 +87,9 @@ describe("DTOs de catálogo hacia el panel y el sitio", () => {
       expect(keys).not.toContain("createdByTenantId");
       expect(keys).not.toContain("tenantId");
     }
-    expect(Object.keys(CatalogReviewItemDtoSchema.shape.createdByTenant.shape)).toEqual(["slug"]);
+    expect(Object.keys(CatalogReviewItemDtoSchema.shape.createdByTenant.unwrap().shape)).toEqual([
+      "slug",
+    ]);
   });
 });
 
