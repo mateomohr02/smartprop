@@ -189,7 +189,12 @@ export function controlRouter(state: FakeState): Router {
     res.json({ emails: state.emails.filter((e) => !to || e.to.includes(to)) });
   });
   router.get("/__inspect/cloudinary", (_req, res) => {
-    res.json({ uploads: state.cloudinaryUploads, rejected: state.cloudinaryRejected });
+    res.json({
+      uploads: state.cloudinaryUploads,
+      rejected: state.cloudinaryRejected,
+      destroyed: state.cloudinaryDestroyed,
+      lookups: state.cloudinaryLookups,
+    });
   });
   router.get("/__inspect/mercadopago", (_req, res) => {
     res.json({
