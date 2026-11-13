@@ -9,14 +9,19 @@ function valueOf(rules: ReturnType<typeof securityHeaderRules>, source: string, 
 }
 
 describe("buildCsp", () => {
-  it("en produccion no permite eval ni origenes externos y prohibe ser embebida", () => {
+  it("en produccion no permite eval y solo abre Cloudinary como origen externo y prohibe ser embebida", () => {
     const csp = buildCsp(false);
     expect(csp).not.toContain("unsafe-eval");
     expect(csp).toContain("frame-ancestors 'none'");
     expect(csp).toContain("object-src 'none'");
     expect(csp).toContain("base-uri 'self'");
-    expect(csp).toContain("connect-src 'self'");
-    expect(csp).not.toMatch(/https?:/);
+    expect(csp).toContain("connect-src 'self' https://api.cloudinary.com");
+    expect(csp).toContain("img-src 'self' data: blob: https://res.cloudinary.com");
+    // Solo Cloudinary como tercero (subida directa y entrega de fotos): nada mas.
+    expect(csp.match(/https?:\/\/[^\s;]+/g)).toEqual([
+      "https://res.cloudinary.com",
+      "https://api.cloudinary.com",
+    ]);
     expect(csp).toContain("upgrade-insecure-requests");
   });
 

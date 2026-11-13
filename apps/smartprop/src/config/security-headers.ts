@@ -5,22 +5,27 @@
  * mantiene `'unsafe-inline'`. Quitarlo exige una CSP con nonce por request (proxy + render dinamico de todo
  * el sitio), lo que se pierde en el sitio comercial estatico; queda como mejora futura. `style-src` mantiene
  * `'unsafe-inline'` por los estilos en linea de Next. `'unsafe-eval'` solo existe en desarrollo (React Refresh).
- * El navegador no llama a la API ni a terceros: todo va por Server Actions (`connect-src 'self'`). Cada
- * pantalla que necesite un origen externo (teselas del mapa, fotos de Cloudinary) lo agrega aca.
+ * El navegador no llama a la API: todo va por Server Actions. El unico tercero es Cloudinary (P3: la foto
+ * se sube directo con la firma de la API y se muestra desde su CDN). Cada pantalla que necesite otro origen
+ * externo (teselas del mapa) lo agrega aca.
  */
 export interface HeaderRule {
   source: string;
   headers: { key: string; value: string }[];
 }
 
+/** Subida directa de fotos (firma de la API) y entrega de las fotos ya subidas: unicos origenes externos del panel. */
+export const CLOUDINARY_UPLOAD_ORIGIN = "https://api.cloudinary.com";
+export const CLOUDINARY_DELIVERY_ORIGIN = "https://res.cloudinary.com";
+
 export function buildCsp(isDev: boolean): string {
   const directives = [
     "default-src 'self'",
     `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,
     "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data: blob:",
+    `img-src 'self' data: blob: ${CLOUDINARY_DELIVERY_ORIGIN}`,
     "font-src 'self' data:",
-    `connect-src 'self'${isDev ? " ws: wss:" : ""}`,
+    `connect-src 'self' ${CLOUDINARY_UPLOAD_ORIGIN}${isDev ? " ws: wss:" : ""}`,
     "frame-ancestors 'none'",
     "base-uri 'self'",
     "form-action 'self'",

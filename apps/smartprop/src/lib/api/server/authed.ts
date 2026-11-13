@@ -45,10 +45,13 @@ function failure(response: ServerApiResponse): ApiError {
     typeof body.message === "string"
       ? body.message
       : "Ocurrio un error inesperado. Intenta de nuevo.";
+  const errors =
+    typeof body === "object" && body !== null && "errors" in body ? body.errors : undefined;
   return new ApiError(message, {
     kind: "http",
     statusCode: response.status,
     code: envelopeCode(response),
+    errors,
   });
 }
 

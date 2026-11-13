@@ -13,7 +13,7 @@ export interface NavItem {
 export const NAV: Record<Area, NavItem[]> = {
   panel: [
     { label: "Inicio", href: "/panel", screen: "P1" },
-    { label: "Propiedades", screen: "P2" },
+    { label: "Propiedades", href: "/panel/propiedades", screen: "P2" },
     { label: "Leads", screen: "P4" },
     { label: "Métricas", screen: "P6" },
     { label: "Blog", screen: "S5" },
