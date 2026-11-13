@@ -15,9 +15,9 @@ Thumbs.db
 !.env.example
 
 # Material de la consigna (pendiente de decision del humano; no se versiona por ahora)
-contexto/
-Entrega-SmartProp/
-media/
+/contexto/
+/Entrega-SmartProp/
+/media/
 
 # worktrees de agentes
 .claude/worktrees/
