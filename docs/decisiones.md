@@ -582,6 +582,8 @@ Contact   (persona; deduplicación por tenant + email o teléfono normalizado E.
 4. **Visibilidad de un barrio `pending_review`:** hasta que el superadmin lo apruebe, lo ven (y se sugiere en las búsquedas) **solo la inmobiliaria que lo creó y el superadmin**; las demás ven únicamente los aprobados. Se implementa con una política RLS por `createdByTenantId` (los catálogos siguen siendo tablas globales). Al aprobarse, pasa a ser visible para todas; al fusionarse, queda como alias del barrio destino.
 5. **Idioma de los nombres:** el nombre oficial de la fuente (sin traducir); la búsqueda es tolerante a acentos, mayúsculas y errores de tipeo (`unaccent` + `pg_trgm`).
 
+6. **Brasil queda fuera de M2 (decisión del alumno, 2026-11-12).** La API del IBGE no es alcanzable desde el entorno de desarrollo y el alumno resolvió cerrar M2 solo con Argentina. Santa Catarina, Rio Grande do Sul y Paraná se cargan en un hito posterior con `node scripts/snapshots/build-geo-snapshot.mjs` (el modelo, la equivalencia estado→provincia, microrregión→departamento, município→localidad, el seed y las pruebas ya lo soportan; la prueba del snapshot exige los tres estados en cuanto el archivo declara la fuente IBGE).
+
 **Motivo.** Cubrir la región donde se lanza el producto (incluido el sur de Brasil) con fuentes oficiales, y evitar que una inmobiliaria vea las zonas que otra está cargando (información comercial).
 
 ---

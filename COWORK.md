@@ -455,3 +455,11 @@
 | **Propuesta de IA** | Al cerrar M1 se pidió decidir seis puntos: política del contador 2FA, ventana de los límites, L12 (G1 y H1), invitación a un email existente en otro tenant y uso de `test.fail`. |
 | **Decisión humana** | M1 aprobado. (1) 2FA: se rechaza el reinicio del contador al bloquear; bloqueo progresivo 1 h y luego 24 h sin reiniciar, y aviso por email al superadmin en cada bloqueo (outbox sin tenant). (2) Rate limit con ventana deslizante (contador ponderado de dos ventanas) y `Retry-After` exacto. (3) L12 G1 (401 genérico) y H1 (pantalla de pago dentro de `/panel`) aprobados; se actualiza el diagrama y su imagen. (4) Invitación a un email existente en otro tenant: 409 al aceptar, mensaje claro al invitado y "pendiente" para quien invita. (5) `test.fail` solo con bug reportado (ID y fecha), nunca en aislamiento ni en SEC bloqueantes, y ningún hito se cierra con uno presente (chequeo en CI). |
 | **Cambio en el proyecto** | `decisiones.md` (D21), `diagramas.md` (L12), `estrategia-pruebas.md` §8, skill `smartprop-pruebas`. M2 arranca con el contrato primero. |
+
+### Entrada 12.5 — M2: Brasil fuera del hito
+
+| Campo | Registro |
+| ----- | -------- |
+| **Propuesta de IA** | Cargar Santa Catarina, Rio Grande do Sul y Paraná con la API de Localidades del IBGE. El script de snapshot quedó listo, pero IBGE no responde desde la red de desarrollo (Georef sí). Se ofrecieron tres salidas: regenerar el snapshot desde otra red, usar otra fuente, o cerrar M2 sin Brasil. |
+| **Decisión humana** | Brasil queda fuera de M2 y se carga en otro hito. El alumno delegó el resto del cierre en el orquestador y lo autorizó a pedir los permisos necesarios. |
+| **Cambio en el proyecto** | `decisiones.md` D9, punto 6; `estado.md`. |
