@@ -188,12 +188,23 @@ export function controlRouter(state: FakeState): Router {
     const to = str(req.query["to"]);
     res.json({ emails: state.emails.filter((e) => !to || e.to.includes(to)) });
   });
+  // Modo de carpetas de la cuenta de Cloudinary: { mode: "fixed" | "dynamic" }
+  router.post("/__control/cloudinary/folder-mode", (req, res) => {
+    const mode = str(obj(req.body)["mode"]);
+    if (mode !== "fixed" && mode !== "dynamic") {
+      res.status(400).json({ error: "mode must be fixed or dynamic" });
+      return;
+    }
+    state.cloudinaryFolderMode = mode;
+    res.json({ mode });
+  });
   router.get("/__inspect/cloudinary", (_req, res) => {
     res.json({
       uploads: state.cloudinaryUploads,
       rejected: state.cloudinaryRejected,
       destroyed: state.cloudinaryDestroyed,
       lookups: state.cloudinaryLookups,
+      folderMode: state.cloudinaryFolderMode,
     });
   });
   router.get("/__inspect/mercadopago", (_req, res) => {

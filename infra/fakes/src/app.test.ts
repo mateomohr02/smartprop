@@ -341,6 +341,114 @@ describe("cloudinary", () => {
     expect(inspect.body.uploads).toHaveLength(0);
   });
 
+  describe("restricciones firmadas, raw/auto y modo de carpetas (M3-04b)", () => {
+    const base = `/cloudinary/v1_1/${TEST_KEYS.cloudinaryCloudName}`;
+    /** Firma como la API de SmartProp: carpeta, timestamp y formatos permitidos. */
+    const signedParams = {
+      folder: "smartprop/t/properties/p",
+      timestamp: "1700000000",
+      allowed_formats: "jpg,png,webp",
+    };
+    const signature = signCloudinaryParams(signedParams, TEST_KEYS.cloudinaryApiSecret);
+    const upload = (
+      resourceType: string,
+      file: string,
+      overrides: Record<string, string> = {},
+      omit: string[] = [],
+    ) => {
+      const fields: Record<string, string> = {
+        ...signedParams,
+        api_key: TEST_KEYS.cloudinaryApiKey,
+        signature,
+        ...overrides,
+      };
+      for (const key of omit) delete fields[key];
+      const req = request(app).post(`${base}/${resourceType}/upload`);
+      for (const [k, v] of Object.entries(fields)) req.field(k, v);
+      return req.attach("file", Buffer.from("contenido"), file);
+    };
+
+    it("la firma con allowed_formats acepta un jpg en image", async () => {
+      const res = await upload("image", "casa.jpg");
+      expect(res.status).toBe(200);
+      expect(res.body.public_id).toMatch(/^smartprop\/t\/properties\/p\/[a-f0-9]{20}$/);
+    });
+
+    it("reusar la firma en /raw/upload o /auto/upload con un html, svg o exe falla (formato no permitido)", async () => {
+      for (const type of ["raw", "auto", "image"]) {
+        for (const file of ["pagina.html", "dibujo.svg", "programa.exe"]) {
+          const res = await upload(type, file);
+          expect(res.status, `${type} ${file}`).toBe(400);
+          expect(res.body.error.message).toMatch(/not allowed/);
+        }
+      }
+      const inspect = await request(app).get("/__inspect/cloudinary");
+      expect(inspect.body.uploads).toHaveLength(0);
+    });
+
+    it("un video mp4 no entra por la firma de imagenes (mp4 no esta en allowed_formats)", async () => {
+      expect((await upload("video", "tour.mp4")).status).toBe(400);
+      expect((await upload("auto", "tour.mp4")).status).toBe(400);
+    });
+
+    it("la firma de video (mp4) en /image/upload con un mp4: image exige un archivo de imagen", async () => {
+      const params = { ...signedParams, allowed_formats: "mp4" };
+      const res = await request(app)
+        .post(`${base}/image/upload`)
+        .field("folder", params.folder)
+        .field("timestamp", params.timestamp)
+        .field("allowed_formats", "mp4")
+        .field("api_key", TEST_KEYS.cloudinaryApiKey)
+        .field("signature", signCloudinaryParams(params, TEST_KEYS.cloudinaryApiSecret))
+        .attach("file", Buffer.from("v"), "tour.mp4");
+      expect(res.status).toBe(400);
+      expect(res.body.error.message).toMatch(/Invalid image file/);
+    });
+
+    it("raw y auto: un jpg permitido entra; en auto queda como image y en raw como raw", async () => {
+      const auto = await upload("auto", "casa.jpg");
+      expect(auto.status).toBe(200);
+      expect(auto.body.resource_type).toBe("image");
+      const raw = await upload("raw", "casa.jpg");
+      expect(raw.status).toBe(200);
+      expect(raw.body.resource_type).toBe("raw");
+    });
+
+    it("cambiar o quitar un parametro firmado invalida la firma (folder, timestamp, allowed_formats)", async () => {
+      for (const overrides of <Record<string, string>[]>[
+        { folder: "smartprop/otro/properties/p" },
+        { timestamp: "1700000001" },
+        { allowed_formats: "jpg,png,webp,html" },
+      ]) {
+        const res = await upload("image", "casa.jpg", overrides);
+        expect(res.status, JSON.stringify(overrides)).toBe(401);
+        expect(res.body.error.message).toBe("Invalid Signature");
+      }
+      expect((await upload("image", "casa.jpg", {}, ["allowed_formats"])).status).toBe(401);
+      expect((await upload("image", "casa.jpg", { public_id: "elegido" })).status).toBe(401);
+    });
+
+    it("modo de carpetas dinamico: el public_id NO lleva el prefijo (y el fake lo informa en asset_folder)", async () => {
+      expect(
+        (await request(app).post("/__control/cloudinary/folder-mode").send({ mode: "x" })).status,
+      ).toBe(400);
+      expect(
+        (await request(app).post("/__control/cloudinary/folder-mode").send({ mode: "dynamic" }))
+          .status,
+      ).toBe(200);
+      const res = await upload("image", "casa.jpg");
+      expect(res.status).toBe(200);
+      expect(res.body.public_id).toMatch(/^[a-f0-9]{20}$/);
+      expect(res.body.asset_folder).toBe(signedParams.folder);
+      const inspect = await request(app).get("/__inspect/cloudinary");
+      expect(inspect.body.folderMode).toBe("dynamic");
+      await request(app).post("/__control/cloudinary/folder-mode").send({ mode: "fixed" });
+      const fixed = await upload("image", "casa.jpg");
+      expect(fixed.body.public_id).toMatch(/^smartprop\/t\/properties\/p\//);
+      expect(fixed.body.asset_folder).toBeUndefined();
+    });
+  });
+
   describe("Admin API y destroy (M3-04)", () => {
     const basic = `Basic ${Buffer.from(
       `${TEST_KEYS.cloudinaryApiKey}:${TEST_KEYS.cloudinaryApiSecret}`,
