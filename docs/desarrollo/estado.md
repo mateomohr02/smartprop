@@ -198,3 +198,15 @@ Contrato primero. Una migración por vez, en serie. Pantallas: P2 (lista de prop
 - **Estado de M3 (2026-11-13):** en main M3-01..M3-04b y el endurecimiento de M3-03 (compuertas verdes: ci 0, integración 775, aislamiento 328, E2E 65). Rama `fix/m3-08-pool-ratelimit` (162026d, pool propio para el rate limit) lista, sin revisión de seguridad ni integración.
 - **Interrumpido por límite de uso (reanuda 07:50):** revisión de seguridad de M3-03h + M3-08 (agente `ad196bb5fec096728`), M3-09 contratos (`a82a480b9d51f8cce`), M3-05 revalidación (`a95db0338cca58940`). Reanudarlos con SendMessage.
 - **Siguiente:** M3-06 (panel P2/P3) tras M3-09; M3-07 (QA) al final. Pendiente además: `createErrorLogService` usa el pool principal.
+
+## Avance de M3 (2026-11-13)
+- **En main:** M3-01..M3-05, M3-08 (pool propio del rate limit), M3-09 (contratos). Compuertas sobre main: `pnpm run ci` 0, integración 823, aislamiento 330, E2E 65. Todas las piezas sensibles con revisión de seguridad aprobada.
+- **Falta de M3:** M3-06 (panel P2/P3, en curso) y M3-07 (QA: E2E-02/02b, E2E-08 completo, FUN-11, matriz, mutaciones).
+- **Deuda registrada (revisiones de M3):**
+  - IMPORTANTE antes de producción: el cliente de revalidación valida el host solo por sintaxis; falta resolver DNS y rechazar IP privada/loopback/link-local, fijar la IP resuelta y rechazar TLD `.internal/.local/.localhost` (SSRF ciego). Tarea para el hito de despliegue (M11) o antes de M4.
+  - Al implementar el alta de `Tenant.domain` (backoffice): unicidad y `isValidSiteHost`.
+  - Consolidación de jobs de revalidación: ventana de milisegundos entre `nextRunAt` y commit; confirmar que borrados/cierres pasan `listingId`.
+  - `DATA_ENCRYPTION_KEY` del worker: validar 32 bytes base64 en el schema; el despliegue del worker debe definirla.
+  - Pool: `ErrorLog` en el pool principal (tope de concurrencia), rol propio del pool del limitador, advertir si el presupuesto de conexiones supera `max_connections`, endurecer el control negativo de `pool-concurrency`.
+  - Lease vencido agotado no genera `admin_alert` (runner); regla de portada aún no unificada con `validatePublishable`; cambio de código 422 de precio vacío (`PUBLISH_VALIDATION_FAILED`, sin consumidores).
+  - Contrato con el sitio para M4: `POST https://<domain>/api/revalidate`, `Authorization: Bearer <secreto>`, `Idempotency-Key`, body `{tags}`.
