@@ -7,7 +7,7 @@
 |---|---|---|
 | M0 | ✅ cerrado | 2026-11-10 |
 | M1 | ✅ cerrado | 2026-11-12 |
-| M2 | 🔄 en curso | — |
+| M2 | ✅ cerrado a la espera de aprobación del humano | — |
 | M3 | ⬜ pendiente | — |
 | M4 | ⬜ pendiente | — |
 | M5 | ⬜ pendiente | — |
@@ -163,3 +163,12 @@ Contrato primero. Una migración por vez. Sin pantallas en M2 (P3 y B3 llegan en
 ## Decisión del humano sobre M2 (2026-11-12)
 - **Brasil queda fuera de M2** (IBGE inaccesible desde esta red): se carga en un hito posterior. Registrado en `decisiones.md` (D9, punto 6). Esto cierra el hueco que bloqueaba M2.
 - El resto del cierre de M2 lo resuelve el orquestador; el humano autorizó pedir los permisos que hagan falta. La aprobación explícita del hito sigue siendo del humano.
+
+## Cierre de M2 (2026-11-12)
+- **En main** (`73f6f31`): M2-01/01b (contratos de catálogo e `InvitationDto`), M2-02 (migración 013: catálogos globales con RLS; barrios pendientes visibles solo para su creador y el superadmin), M2-03 (snapshot de Argentina, seed idempotente, fakes), M2-04 (módulo `catalog`: búsqueda, alta de barrios, catálogos), M2-05 (backoffice: bandeja, aprobar, corregir, fusionar; migración 014), M2-06 (E2E-08 por API, carrera aprobar↔fusionar, matriz §3.2/§5.1, 5 mutaciones). Cada pieza sensible con revisión de seguridad aprobada.
+- **Compuertas:** `pnpm run ci` 0 (gitleaks sin hallazgos) · `check:test-fail` y `--release` en 0 (152 archivos, 0 `test.fail`) · integración 514 · aislamiento 294 · E2E 65 (build limpio; 3 corridas seguidas sin intermitencias según QA).
+- **Brasil:** fuera de M2 por decisión del humano (D9, punto 6); se carga en un hito posterior.
+- **Diferido a M3 y siguientes:** E2E-08 "la publicación queda en el barrio correcto" (necesita `Property`/`Listing`; 🟧 en la matriz); reasignación de referencias de tablas de tenant por el worker (registro de referencias solo admite tablas globales hasta entonces); pantallas P3 (M3) y B3 (M9); handler real de email para `admin_alert`/`superadmin_2fa_locked` (M5, D21.1); `worker.runOnce()` de las fixtures E2E.
+- **Deuda registrada (BAJA):** trigger de ambigüedad de nombres sin candado propio (todo escritor de aprobados debe tomar `lockLocality`); `lock_timeout` en el candado de localidad; confirmar que `down` de la 014 corre en transacción; tope global de pendientes (hoy 50 por tenant) y métrica; índices trigram en `Province`/`Department` antes de cargar Brasil; cuota de pendientes sin lock (puede pasarse por 1–2); la purga de un tenant debe borrar antes sus barrios pendientes; el alta de barrio sigue sin `expectOwnMarkers` en la suite de aislamiento (cerrado en M2-05: verificar); localidades homónimas de Georef (categoría solo en el snapshot); estabilizar la prueba de tiempo parejo de `forgot`; `POST /admin/catalog/:id/correct` y las respuestas 409 de catálogo por reflejar en `arquitectura.md`; README de auth todavía dice que el job de 2FA queda `pending`.
+- **Decisión de plataforma pendiente (menor):** E2E-08 corre en un proyecto Playwright `catalogo` después del proyecto principal (si falla el principal, no corre); y `pnpm test:e2e -- <archivo>` no filtra por turbo.
+- **Estado del hito:** cerrado a la espera de la aprobación del humano. Guion: `docs/desarrollo/demo-m2.md`.

@@ -463,3 +463,13 @@
 | **Propuesta de IA** | Cargar Santa Catarina, Rio Grande do Sul y Paraná con la API de Localidades del IBGE. El script de snapshot quedó listo, pero IBGE no responde desde la red de desarrollo (Georef sí). Se ofrecieron tres salidas: regenerar el snapshot desde otra red, usar otra fuente, o cerrar M2 sin Brasil. |
 | **Decisión humana** | Brasil queda fuera de M2 y se carga en otro hito. El alumno delegó el resto del cierre en el orquestador y lo autorizó a pedir los permisos necesarios. |
 | **Cambio en el proyecto** | `decisiones.md` D9, punto 6; `estado.md`. |
+
+### Entrada 12.6 — M2 Catálogos y ubicaciones (orquestador + subagentes)
+
+| Campo | Registro |
+| ----- | -------- |
+| **Propuesta de IA** | M2 en 6 tareas: contratos primero, migración de catálogos globales con RLS propia (los barrios pendientes solo los ve su creador), snapshot y seed de Georef, módulo `catalog`, backoffice (bandeja, aprobar, corregir, fusionar con alias) y cierre de QA con E2E-08 por API. Cada pieza sensible pasó por el security-reviewer; las correcciones volvieron al autor (slug del alias, hueco de nombres duplicados entre tenants resuelto con la migración 014, handlers provisionales, caracteres Unicode de formato en nombres). |
+| **Decisión humana** | Ampliación de D9: provincias del seed (Entre Ríos, Santa Fe, Córdoba, Misiones; también Santa Catarina, Rio Grande do Sul y Paraná vía IBGE) y barrios pendientes visibles solo para su creador y el superadmin. Después, **Brasil queda fuera de M2** y se carga en otro hito (D9, punto 6). Se autorizó al orquestador a resolver el resto del cierre. |
+| **Verificación** | En main: `pnpm run ci` con gitleaks, `check:test-fail --release` (0 `test.fail`), integración 514, aislamiento 294, E2E 65. Cinco mutaciones de la suite (política de lectura de pendientes, `createdByTenantId = NULL` al aprobar, bandeja que filtra el tenant, candado de localidad, resolución de alias) la hacen fallar. |
+| **Desvíos / ajustes** | La 014 se agregó por un defecto de diseño detectado al implementar la fusión (dos tenants proponen el mismo nombre). IBGE inaccesible desde la red de desarrollo: Brasil diferido. |
+| **Pendiente** | Aprobación del hito por el alumno. Deuda y diferidos en `docs/desarrollo/estado.md` ("Cierre de M2"). |
