@@ -11,8 +11,23 @@ export const ROUTES = {
   subscriptionBlocked: "/sesion/bloqueada",
   panelHome: "/panel",
   panelSubscription: "/panel/suscripcion",
+  properties: "/panel/propiedades",
+  propertyNew: "/panel/propiedades/nueva",
   adminHome: "/admin",
 } as const;
+
+/** Editor de un inmueble (P3). `listing` es el id de la publicacion o `nueva`; `step` es 1, 2 o 3. */
+export function propertyEditPath(
+  propertyId: string,
+  options: { listing?: string; step?: number; operation?: string } = {},
+): string {
+  const query = new URLSearchParams();
+  if (options.listing) query.set("publicacion", options.listing);
+  if (options.operation) query.set("operacion", options.operation);
+  if (options.step) query.set("paso", String(options.step));
+  const suffix = query.size > 0 ? `?${query.toString()}` : "";
+  return `${ROUTES.properties}/${propertyId}/editar${suffix}`;
+}
 
 export type Area = "panel" | "admin";
 
