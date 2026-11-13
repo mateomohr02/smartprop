@@ -52,6 +52,13 @@ export function apiEnv(): Record<string, string> {
     DATA_ENCRYPTION_KEY: secrets.encryption,
     RATE_LIMIT_HASH_SALT: secrets.rateLimitSalt,
     SMARTPROP_SERVER_SECRET: secrets.smartpropServer,
+    // E2E-08 hace decenas de altas y busquedas con las mismas cuentas en una corrida corta: los limites por
+    // defecto (10 altas/hora por usuario, 20 por tenant, 120 busquedas/min) se elevan SOLO para esta API de
+    // prueba. Los limites reales se prueban en `catalog.int` (integracion).
+    CATALOG_NEIGHBORHOOD_RATE_LIMIT_TENANT_PER_HOUR: "500",
+    CATALOG_NEIGHBORHOOD_RATE_LIMIT_USER_PER_HOUR: "500",
+    CATALOG_SEARCH_RATE_LIMIT_TENANT_PER_MINUTE: "5000",
+    CATALOG_SEARCH_RATE_LIMIT_USER_PER_MINUTE: "5000",
   };
 }
 

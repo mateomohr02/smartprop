@@ -2,7 +2,7 @@
 
 > Requisito → caso de uso → prueba. La mantienen el orquestador y el qa-engineer. Un hito no se cierra con huecos en su alcance.
 > Estado: ⬜ sin prueba · 🟨 prueba escrita, no verde · 🟧 parcial (parte verde, parte pendiente: el detalle dice cuál) · ✅ verde. Al iniciar el desarrollo todo está en ⬜.
-> Última actualización: M1-QA (2026-11-12), sobre `main` `a8a1aa5` + el E2E-04 real contra Postgres real (rama `feat/m1-qa-close`). Solo se marca ✅ lo que corrió verde en esa fecha (salida literal en el reporte de M1-QA). 🟥 = la prueba está escrita según el diseño y **falla por un bug de la app**: se deja como fallo esperado (`test.fail`, no se relaja) y está reportada; ver §3.1 y §5.
+> Última actualización: M2-06 (2026-11-12, rama `feat/m2-06-qa-close`: E2E-08 por API y ramas de L13, §3.2 y §5.1). Antes: M1-QA (2026-11-12), sobre `main` `a8a1aa5` + el E2E-04 real contra Postgres real (rama `feat/m1-qa-close`). Solo se marca ✅ lo que corrió verde en esa fecha (salida literal en el reporte de M1-QA). 🟥 = la prueba está escrita según el diseño y **falla por un bug de la app**: se deja como fallo esperado (`test.fail`, no se relaja) y está reportada; ver §3.1 y §5.
 
 ## 1. Requisitos funcionales
 
@@ -15,7 +15,7 @@
 | RF-05 | Segundo idioma con traducciones aprobadas | UC-01 | E2E-09, FUN-07 | M4 | ⬜ |
 | RF-06 | Blog con métricas por post | UC-03 | E2E-10 | M7 | ⬜ |
 | RF-07 | Alta de inmueble y publicación | UC-05 | E2E-02, 02b, FUN-11 | M3 | ⬜ |
-| RF-08 | Ubicación nueva en revisión | UC-05, UC-15 | E2E-08, FUN-08 | M2 | ⬜ |
+| RF-08 | Ubicación nueva en revisión | UC-05, UC-15 | E2E-08, FUN-08 | M2 | 🟧 (alta, uso inmediato, aviso, aprobar, corregir, fusionar con alias y aislamiento ✅ por API; falta «la publicación queda en el barrio correcto» y las pantallas P3/B3: M3/M9, ver §3.2) |
 | RF-09 | Lead con deduplicación, asignación y emails | UC-02 | E2E-01, 01b, FUN-01..04 | M5 | ⬜ |
 | RF-10 | Carga manual de consultas | UC-08 | E2E-03 | M5 | ⬜ |
 | RF-11 | Pipeline con motivo de pérdida y visitas | UC-07 | E2E-03 | M5 | ⬜ |
@@ -24,7 +24,7 @@
 | RF-14 | Usuarios: invitar y desactivar | UC-11 | E2E-04, SEC-05 | M1 | 🟧 (API ✅: `user.int`, `routes.iso`; E2E-04 ✅: invitar → aceptar con enlace de un uso → login con el rol invitado, desactivar con sesión viva (`recovery-invitation`, `api-l01`); falta la pantalla "Usuarios" del panel (no existe aún): la prueba es por API) |
 | RF-15 | Suscripción en ARS y ciclo por falta de pago | UC-12 | E2E-06, SEC-03, FUN-10 | M8 | ⬜ |
 | RF-16 | Alta de inmobiliaria y editor del sitio con versiones | UC-13, UC-14 | E2E-05, E2E-12 | M9 | ⬜ |
-| RF-17 | Revisión de ubicaciones, errores y envíos fallidos | UC-15 | E2E-08, unit de `ErrorLog` | M2, M9 | ⬜ |
+| RF-17 | Revisión de ubicaciones, errores y envíos fallidos | UC-15 | E2E-08, unit de `ErrorLog` | M2, M9 | 🟧 (revisión de ubicaciones por API ✅ en M2; `ErrorLog` ✅ unit; pantalla del backoffice y envíos fallidos: M9) |
 | RF-18 | Planes y precios en el sitio comercial | — | E2E-11 | M10 | ⬜ |
 | RF-19 | Secciones configurables dentro del plan | UC-14 | E2E-05 | M4, M9 | ⬜ |
 | RF-20 | Exportación de datos tras la baja | — | Integración de exportación | M8 | ⬜ |
@@ -60,7 +60,7 @@
 | L10 | CI falla · qué cambió (api / smartprop / site) · pilotos OK / falla → rollback · release | E2E-13 | ⬜ |
 | L11 | Todas las transiciones con reloj, incluida la recontratación antes de los 180 días y el purgado | E2E-06, integración con reloj | ⬜ |
 | L12 | Rate limit · credenciales inválidas · 2FA · usuario inactivo · tenant bloqueado / suspendido · OK | E2E-04, `ratelimit.int` | 🟧 todas las ramas ✅ en E2E (ver §3.1, una fila por rama; H2 y B1-UI cerradas); divergencia G1 (401 genérico vs 403 del diagrama) en Dudas |
-| L13 | Encontrada · nueva en revisión · aprobar · corregir · fusionar | E2E-08 | ⬜ |
+| L13 | Encontrada · nueva en revisión · aprobar · corregir · fusionar | E2E-08 (`e2e-08-catalogo-l13`), `catalog.int`, `catalog-admin.int`, `catalog-admin.iso` | 🟧 todas las ramas ✅ por API (ver §3.2, una fila por rama); falta la reasignación de publicaciones bajo RLS (M3) |
 
 ### 3.1 Ramas de L01 y L12: una prueba por rama (M1-QA)
 
@@ -113,13 +113,35 @@ Cada fila es una flecha con condición, un nodo de decisión o un desenlace de l
 | Guard de rutas por rol ("redirección por rol") | E2E `login` "rol equivocado en la URL" (sin sesión, agente → `/admin` → `/panel`; `next` interno, externo y de otra área), `superadmin` "superadmin → /panel redirige a /admin" | ✅ |
 | Cierre de sesión | E2E `login` "cierre de sesión" (cookies borradas, familia revocada, access y refresh mueren) y `superadmin` (logout + nuevo login) | ✅ |
 
+### 3.2 Ramas de L13: una prueba por rama (M2-06)
+
+"E2E" = `tests/e2e/specs/e2e-08-catalogo-l13.spec.ts` contra Postgres real (API con el rol `app`, RLS activo, geo de Argentina sembrado con `seedGeo`), tenants A, B y C y un superadmin con 2FA real por prueba. Es por **API**: las pantallas P3 (formulario de propiedad) y B3 (revisión del backoffice) no existen todavía. Corre en un proyecto de Playwright propio (`catalogo`, después del resto) porque B escribe y varias pruebas de E2E-04 comparan la huella de B. ✅ = corrió verde el 2026-11-12.
+
+| Rama de L13 | Prueba que la recorre | Estado |
+|---|---|---|
+| A → B búsqueda `unaccent` + `pg_trgm` (tildes, mayúsculas, tipeos, camino de cada resultado; el catálogo global es igual para B) | E2E «buscar existente»; `catalog.int` y `catalog.test` (unit de `buildLocationSearchSql`) | ✅ |
+| C «Sí» → D selecciona la existente (alta de un nombre existente: 200 con el mismo id, aprobado o propio, sin crear ni avisar) | E2E «crear nueva…idempotente» (otras mayúsculas) y «aprobar» (C propone un aprobado: 200, `isOwn: false`, un solo aviso); `catalog.int` | ✅ |
+| C «No» → E crear nueva en su localidad padre (201; localidad inexistente 422; nombre inválido 422; sin token 401; el `tenantId` del body se ignora) | E2E «crear nueva…»; `catalog.int` | ✅ |
+| E → F `pending_review` usable de inmediato por el tenant (lo ven su creador y otro usuario de su inmobiliaria) | E2E «crear nueva…» | ✅ |
+| F: invisible para los demás tenants (FUN-08, SEC-01): B y C no lo ven ni en la búsqueda ni en `similar`; B propone el mismo nombre (201, su propio pendiente, sin pista de A) | E2E «el pendiente de A es invisible…»; `catalog.int`, `catalog-locations.iso`, `catalog-admin.iso` | ✅ |
+| F → G `OutboxJob admin_alert` por alta (solo IDs; repetir el alta no duplica el aviso) | E2E «el aviso al superadmin…» (verificado en la base); `catalog.int`, `admin-alert.int` | ✅ el trabajo existe · ⬜ el envío real (§5.1: handler de email, M5/D21.1) |
+| G → H el superadmin ve el pendiente con el creador **solo como slug** (sin ids, emails ni `createdByTenantId`) | E2E «el aviso al superadmin…»; `catalog-admin.int` (bandeja) | ✅ |
+| H «Correcta» → I aprobar (aprobado y `createdByTenantId = NULL`; otro tenant lo ve sin pista del creador; el creador lo sigue viendo; aprobar de nuevo 409 `ALREADY_REVIEWED`; auditoría sin tenant) | E2E «aprobar…»; `catalog-admin.int`, `catalog-admin.iso` | ✅ |
+| H «Con errores» → J corregir nombre (sigue pendiente; conflicto con un aprobado 409 `MERGE_CONFLICT`; nombre inválido 422; un aprobado ya no se corrige 409; luego se aprueba) | E2E «corregir…»; `catalog-admin.int` | ✅ |
+| H «Duplicada» → K fusionar: alias y reasignación de referencias (A, B y C proponen «Centro»: se aprueba uno y se fusionan los otros sin 409; «centro» devuelve UN resultado; la búsqueda por el nombre viejo apunta al destino con `matchedAlias`) | E2E «caso Centro»; `catalog-admin.int` (incluida la reasignación en tablas globales de prueba y su rollback atómico) | ✅ alias y búsqueda · 🟧 reasignación de **publicaciones**: no hay `Property`/`Listing` hasta M3 (el registro de producción está vacío) |
+| K: destino pendiente, de otra localidad, alias o inexistente; origen inexistente; consigo mismo; reintento | E2E «fusionar…»; `catalog-admin.int` | ✅ |
+| K: carrera `approve(P1)` ‖ `merge(P2 → T)` con el mismo nombre (exactamente un 200 y un 409 `MERGE_CONFLICT`; un solo destino aprobado) | `catalog-admin.int` «carrera approve…» (6 repeticiones alternando el orden); la mutación (d) la detecta 3 de 3 | ✅ |
+| Roles: owner/admin/agent de A, B y C → 403 en `admin/catalog/*`; sin token o inventado → 401; el token del superadmin no sirve en el panel; nada cambia | E2E «SEC-04…»; `catalog-admin.int`, `catalog-admin.iso` | ✅ |
+| Fallo y reintento del aviso (L08) | `outbox.int` con handlers de prueba; el handler real no existe | 🟧 mecanismo ✅ · ⬜ handler real (M5) |
+| E2E-08 completo: «…la publicación queda en el barrio correcto» | — | 🟧 **parcial hasta M3**: necesita `Property`/`Listing` y el job por tenant que reasigna bajo RLS; no se oculta con `test.fail` |
+
 ## 4. Seguridad (bloqueantes y recomendados)
 
 Las 🔴 condicionan el lanzamiento; las de aislamiento (SEC-01, 02, 09, 10, 11, 12, 13, 14, 15) además bloquean el despliegue: `pnpm --filter @smartprop/api run test:isolation`. "Mecanismo ✅" = el motor y las comprobaciones existen, se probaron contra rutas sanas y rutas rotas a propósito, y corren solas sobre toda ruta o job que se registre; "real pendiente" = todavía no hay rutas o jobs de negocio que ejercitar.
 
 | ID | Prueba | Estado |
 |---|---|---|
-| SEC-01 | `routes.iso` (generado desde `listRoutes()`: por ruta, 404 con el mismo cuerpo que un ID inexistente, sin datos de B, B intacto, tenantId inyectado por header/query/body, token con `tid` ajeno, rol no permitido) sobre las rutas REALES `GET/POST /users`, `PUT /users/:id`, `POST /users/:id/deactivate` (casos `panel`) y `POST /tenant/transfer-ownership` (caso `custom`: el `userId` del body es un recurso; dos transferencias simultáneas dejan un solo titular y B intacto) · `engine.iso` (motor sano + 6 rutas rotas a propósito) · `auth.iso` · `user.int` · `middlewares.int` | ✅ (admin: sin rutas reales aún; el motor `kind: "admin"` está listo) |
+| SEC-01 | `routes.iso` (generado desde `listRoutes()`: por ruta, 404 con el mismo cuerpo que un ID inexistente, sin datos de B, B intacto, tenantId inyectado por header/query/body, token con `tid` ajeno, rol no permitido) sobre las rutas REALES `GET/POST /users`, `PUT /users/:id`, `POST /users/:id/deactivate` (casos `panel`) y `POST /tenant/transfer-ownership` (caso `custom`: el `userId` del body es un recurso; dos transferencias simultáneas dejan un solo titular y B intacto) · `engine.iso` (motor sano + 6 rutas rotas a propósito) · `auth.iso` · `user.int` · `middlewares.int` | ✅ (rutas de catálogo `GET/POST /catalog/*`: E2E-08 y `catalog.int`, B no ve ni recibe pistas de los pendientes de A y su alta no choca; admin: `admin/catalog/*` ✅ con sesión de superadmin real en `catalog-admin.iso` y E2E-08, 403 a todo rol de tenant) |
 | SEC-02 | `engine.iso` (por ruta `public`: sin firma, firma de A declarando B, firma de B declarando A, clave inventada, firma vencida, recurso de B con firma de A) · `validateSiteSignature.test` · `middlewares.int` | 🟧 motor ✅ y verificado con rutas públicas canario; la API aún no tiene rutas `public` reales (M4/M5): cuando se registren, `routes.iso` las exige y las recorre sola |
 | SEC-03 | Webhook de Mercado Pago con firma inválida / pago rechazado | ⬜ (M8) |
 | SEC-04 | `chain.test`, `middlewares.int`, `user.int` (agente: 403 al invitar y desactivar); `routes.iso` prueba que todo rol no permitido de cada ruta real recibe 403; E2E-04 `api-l01` (agente: 403 al listar, invitar, editar, desactivar y transferir, sin efecto en datos; admin: 403 al transferir) | ✅ para invitar y desactivar; eliminar publicación espera M3 |
@@ -152,6 +174,39 @@ Las 🔴 condicionan el lanzamiento; las de aislamiento (SEC-01, 02, 09, 10, 11,
 | SEG-cab | Cabeceras de seguridad de `/ingresar`, `/recuperar`, `/restablecer`, `/invitacion` (CSP, HSTS, X-Frame-Options, nosniff, Permissions-Policy, `no-store`, `Referrer-Policy`, `noindex`) y de la API; sin tokens en `localStorage`, `sessionStorage` ni `document.cookie`; cookies httpOnly + Secure + Lax | `e2e-04-login`, `e2e-04-superadmin`, `e2e-04-api-l01` | ✅ |
 | E2E-env | El entorno E2E usa Postgres real (Testcontainers: roles, migraciones, siembra de A, B y un superadmin con TOTP cifrado con AAD = userId), la API con el rol `app` y secretos aleatorios, y el mismo `SMARTPROP_SERVER_SECRET` en la API y en smartprop; sin Docker la compuerta **falla** con un mensaje claro | `tests/e2e/run-e2e.ts`, `support/provision.ts` | ✅ (verificado con `DOCKER_HOST` inválido: exit 1) |
 | Q-prototipo | P0 contra `docs/prototipo/index.html`: título, campos, `autocomplete`, textos de error y de bloqueo | `e2e-04-login` ("pantalla P0 contra el prototipo"), `e2e-04-superadmin` | ✅ (diferencias menores en el reporte) |
+
+## 5.1 Otras pruebas de M2 (trazadas a su requisito)
+
+| ID | Qué prueba | Archivos | Estado |
+|---|---|---|---|
+| FUN-08 (parte tenant) | Una ubicación nueva se usa de inmediato; es invisible para otros tenants (búsqueda, `similar`, alta del mismo nombre sin choque ni pista) | `catalog.int`, `catalog-locations.iso`, E2E-08 | ✅ |
+| FUN-08 (parte backoffice) | Llega a la bandeja con el creador solo como slug; aprobar deja `createdByTenantId = NULL`; fusionar deja alias y la búsqueda por el nombre viejo funciona; las referencias registradas se reasignan en la misma transacción | `catalog-admin.int`, `catalog-admin.iso`, E2E-08 | 🟧 ✅ salvo «las publicaciones pasan a la ubicación correcta» (M3) |
+| E2E-08 | Barrio nuevo → uso inmediato → aviso → aprobar / corregir / fusionar («Centro») → búsqueda por el nombre viejo, con A, B y C | `e2e-08-catalogo-l13` (9 pruebas) | 🟧 parcial hasta M3: falta la publicación en el barrio correcto y las pantallas P3/B3 |
+| SEC-01 (rutas de catálogo) | Ver la fila SEC-01 de §4: panel y admin | E2E-08, `catalog.int`, `catalog-admin.int`, `*.iso` | ✅ |
+| M2-02 · RLS de barrios | `approved_read`, `creator_read_pending`, `creator_insert_pending`, `superadmin_all`; el tenant no hace UPDATE ni DELETE; `system` no ve pendientes; sin contexto solo aprobados | `catalog-locations.iso`, `catalog.iso`, `rls.iso` | ✅ (la mutación (a) lo rompe: ver abajo) |
+| M2-02 · migración 013 | 8 tablas con RLS `FORCE`, `catalog_norm`, índices GIN trigram, CHECK, UNIQUE parciales, alias, sin `SECURITY DEFINER` nuevas, `down`/`up` | `catalog-migration.int`, `db-schema.int` | ✅ |
+| M2-05 · migración 014 | Un alias puede llamarse como su destino; ambigüedad de nombres rechazada (trigger); `down` restaura el único original | `catalog-migration.int` (014) | ✅ |
+| M2-03 · snapshot y seed | Conteos, jerarquía, slugs, homónimos, ñ/tildes e idempotencia del seed; el E2E siembra Argentina completa con `seedGeo` | `seed-geo.int`, `geo-snapshot.test`, E2E-08 (provisión) | ✅ Argentina |
+
+**Huecos explícitos de M2 (ninguno es un `test.fail`):**
+
+| Hueco | Estado | Motivo |
+|---|---|---|
+| Brasil (Santa Catarina, Rio Grande do Sul, Paraná; IBGE) | ⬜ diferido a un hito posterior por decisión del humano (2026-11-12, D9 ampliada, punto 6) | No bloquea M2: el modelo, el seed y la prueba del snapshot ya lo soportan; se regenera con `build-geo-snapshot.mjs` desde una red con acceso a IBGE |
+| «La publicación queda en el barrio correcto» (E2E-08) y la reasignación de referencias bajo RLS | 🟧 M3 | No existen `Property`/`Listing`; el registro de referencias solo admite tablas globales y las de tenant se reasignarán con un job por tenant |
+| Aviso al superadmin por email | ⬜ M5 (D21.1) | El handler real de `admin_alert` es provisional (solo log); el E2E verifica que el trabajo existe, no el envío. `worker.runOnce()` de las fixtures sigue sin implementar (M1-06) |
+| Pantallas P3 (barrio nuevo en el formulario) y B3 (revisión) | ⬜ M3 / M9 | La prueba es por API; el cotejo con el prototipo queda para cuando existan |
+| Cuota de pendientes por tenant (50) y límites de la ruta de alta | ✅ solo integración | El E2E eleva los límites de la API de prueba para hacer decenas de altas; los límites reales se prueban en `catalog.int` |
+
+**Mutaciones de la suite (M2-06; sobre código de producción, todas revertidas):**
+
+| # | Mutación | La suite falla |
+|---|---|---|
+| a | Quitar la condición de creador de `creator_read_pending` (013) | ✅ integración (7 pruebas, `catalog` y `catalog-admin`) y E2E-08 (4). `catalog-migration.int` NO la detecta (no mira políticas): la cubren `catalog-locations.iso`, los `.int` y el E2E |
+| b | Quitar `"createdByTenantId" = NULL` de `markApproved` | ✅ integración (4) y E2E-08 (3) |
+| c | La bandeja devuelve el `createdByTenantId` en vez del slug | ✅ integración (2) y E2E-08 (3) |
+| d | Quitar el candado de localidad de `loadPendingForReview` | ✅ solo la carrera nueva (3 de 3 corridas): ninguna prueba secuencial lo detecta, es su única guardia |
+| e | `buildLocationSearchSql` deja de resolver el alias al destino | ✅ unit (1), integración (5) y E2E-08 (2). Mostrar pendientes ajenos no se puede mutar en esa consulta: la visibilidad la decide RLS (mutación a) |
 
 ## 6. Cómo se mantiene la compuerta de aislamiento
 

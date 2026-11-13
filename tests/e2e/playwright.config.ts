@@ -6,6 +6,8 @@ import { apiEnv, HOST, PORTS, SITE_ENVS, smartpropEnv, URLS } from "./environmen
 const appDir = (name: string): string =>
   fileURLToPath(new URL(`../../apps/${name}`, import.meta.url));
 
+const CATALOG_SPECS = /e2e-08-.*\.spec\.ts$/;
+
 const nextStart = (port: number): string =>
   `pnpm exec next start --hostname ${HOST} --port ${port}`;
 
@@ -36,7 +38,17 @@ export default defineConfig({
   retries: 0,
   reporter: [["list"]],
   use: { trace: "retain-on-failure" },
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+  projects: [
+    { name: "chromium", use: { ...devices["Desktop Chrome"] }, testIgnore: CATALOG_SPECS },
+    // E2E-08 escribe en el tenant B (alta de barrios: barrios, auditoria y outbox de B) y varias pruebas de
+    // E2E-04 comparan la huella de B antes y despues. Para que no se pisen, corre DESPUES, a solas.
+    {
+      name: "catalogo",
+      use: { ...devices["Desktop Chrome"] },
+      testMatch: CATALOG_SPECS,
+      dependencies: ["chromium"],
+    },
+  ],
   webServer: [
     server({
       name: "api",
