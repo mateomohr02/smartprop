@@ -10,9 +10,11 @@ import * as auth from "@smartprop/shared/auth";
 import * as catalog from "@smartprop/shared/catalog";
 
 import * as inventory from "@smartprop/shared/inventory";
+import * as site from "@smartprop/shared/site";
 
 const checks = [
   ["@smartprop/shared/inventory", inventory.CreateListingSchema],
+  ["@smartprop/shared/site", site.TenantSiteSchema],
   ["@smartprop/shared", root.UserRoleSchema],
   ["@smartprop/shared/enums", enums.ErrorSourceSchema],
   ["@smartprop/shared/common", Object.values(common)[0]],

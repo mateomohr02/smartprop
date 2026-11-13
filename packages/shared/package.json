@@ -42,6 +42,10 @@
     "./inventory": {
       "types": "./dist/inventory/index.d.ts",
       "default": "./dist/inventory/index.js"
+    },
+    "./site": {
+      "types": "./dist/site/index.d.ts",
+      "default": "./dist/site/index.js"
     }
   },
   "scripts": {

@@ -17,6 +17,9 @@ import { z } from "zod";
  *   `INVALID_TRANSITION` para que el panel explique que hay que crear una publicación nueva.
  * Un agente que intenta cerrar o eliminar recibe 403 `FORBIDDEN` (D10); el recurso de otro tenant, 404.
  *
+ * Sitio público (M4-01): `LISTING_GONE` (410) responde una publicación cerrada (vendida o alquilada, D1.3); una
+ * pausada, borrador, sin traducción aprobada o de otro tenant responde 404 `NOT_FOUND` (no se distingue).
+ *
  * Regla de aislamiento: un recurso de otro tenant responde 404 `NOT_FOUND`, nunca 403 (D15 punto 3).
  * Por eso no existe un código "recurso de otro tenant".
  */
@@ -31,6 +34,7 @@ export const ERROR_CODES = [
   "PUBLISH_VALIDATION_FAILED",
   "INVALID_TRANSITION",
   "LISTING_CLOSED",
+  "LISTING_GONE",
   "SUBSCRIPTION_BLOCKED",
   "FEATURE_NOT_AVAILABLE",
   "ACCOUNT_DISABLED",

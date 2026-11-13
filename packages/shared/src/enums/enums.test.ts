@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   DB_ROLES,
   DbRoleSchema,
+  FEATURE_KEYS,
+  FeatureKeySchema,
   ERROR_CODES,
   ERROR_LOG_STATUSES,
   ERROR_SOURCES,
@@ -138,5 +140,21 @@ describe("enums de dominio", () => {
     const bad = ErrorLogStatusSchema.safeParse("closed");
     expect(bad.success).toBe(false);
     if (!bad.success) expect(bad.error.issues[0]?.message).toBe("El estado del error no es válido");
+  });
+});
+
+describe("enums del sitio público (M4-01)", () => {
+  it("FeatureKey: claves que el sitio necesita; `i18n` y `blog` válidas, una desconocida no", () => {
+    expect([...FEATURE_KEYS]).toEqual(["blog", "i18n", "metrics.segmented", "search.unmet.full"]);
+    expect(FeatureKeySchema.safeParse("i18n").success).toBe(true);
+    const bad = FeatureKeySchema.safeParse("ia.traduccion");
+    expect(bad.success).toBe(false);
+    if (!bad.success) expect(bad.error.issues[0]?.message).toBe("La funcionalidad no es válida");
+  });
+
+  it("ErrorCode: LISTING_GONE (410) es un código válido y no se confunde con NOT_FOUND", () => {
+    expect(ErrorCodeSchema.safeParse("LISTING_GONE").success).toBe(true);
+    expect(ErrorCodeSchema.safeParse("GONE").success).toBe(false);
+    expect(ERROR_CODES).toContain("NOT_FOUND");
   });
 });
