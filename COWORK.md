@@ -491,3 +491,10 @@
 | **Verificación** | En main: `pnpm run ci` 0, 0 `test.fail`, integración 823, aislamiento 337, E2E 104. Nueve mutaciones de la suite de aislamiento detectadas. |
 | **Desvíos / ajustes** | Dos pruebas de concurrencia dependían de la carga de la máquina y se estabilizaron sin relajar aserciones. El panel sigue el patrón de textos como constantes. |
 | **Pendiente** | Aprobación del hito por el alumno y decisión sobre `next-intl`. Deuda en `docs/desarrollo/estado.md`. |
+
+### Entrada 12.9 — M3 aprobado y decisión sobre next-intl
+
+| Campo | Registro |
+| ----- | -------- |
+| **Propuesta de IA** | Mantener el panel con textos como constantes en español y sumar `next-intl` en el sitio (M4), que sí necesita idiomas. |
+| **Decisión humana** | M3 aprobado; se acepta la recomendación sobre `next-intl`. Se inicia M4. |

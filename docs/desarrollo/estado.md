@@ -1,6 +1,6 @@
 # Estado del desarrollo
 
-**Hito en curso:** M3 (Inventario)   **Última actualización:** 2026-11-10
+**Hito en curso:** M4 (Sitio público)   **Última actualización:** 2026-11-10
 
 ## Hitos
 | Hito | Estado | Aprobado por el humano |
@@ -8,8 +8,8 @@
 | M0 | ✅ cerrado | 2026-11-10 |
 | M1 | ✅ cerrado | 2026-11-12 |
 | M2 | ✅ cerrado | 2026-11-12 |
-| M3 | ✅ cerrado a la espera de aprobación del humano | 2026-11-13 |
-| M4 | ⬜ pendiente | — |
+| M3 | ✅ cerrado | 2026-11-13 |
+| M4 | 🔄 en curso | — |
 | M5 | ⬜ pendiente | — |
 | M6 | ⬜ pendiente | — |
 | M7 | ⬜ pendiente | — |
@@ -219,3 +219,17 @@ Contrato primero. Una migración por vez, en serie. Pantallas: P2 (lista de prop
 - **Decisión del humano pendiente:** el panel no usa `next-intl` (CLAUDE.md lo lista en el stack): ¿se mantiene el patrón de constantes hasta M4 o se incorpora ahora?
 - **Deuda:** ver "Avance de M3"; además `LocationSearchResultDto` sin `localityId` en barrios (el front compara `path`); miniaturas `z.url()` sin restringir a https/Cloudinary; smoke contra Cloudinary real en ambiente aparte.
 - **Estado del hito:** cerrado a la espera de la aprobación del humano. Guion: `docs/desarrollo/demo-m3.md`.
+
+## Decisiones del humano (2026-11-13)
+- **M3 aprobado.** Se avanza a M4.
+- **next-intl:** el panel mantiene el patrón de textos como constantes en español; `next-intl` se incorpora en `apps/site` (M4), que sí necesita idiomas. Se evalúa para el panel junto con la internacionalización del panel, no antes.
+
+## Tareas del hito en curso (M4 · Sitio público)
+Contrato primero. Una migración por vez, en serie. Pantallas S1–S4 del prototipo (home, listado con filtros y mapa, detalle, legales). **Fuera de M4** (llegan después): formulario de contacto funcional y leads (M5; en S3 solo el contenedor y el fallback a WhatsApp si el diseño lo pide), beacon de métricas y `/api/e` (M6), blog S5 (M7), editor de `TenantSite` con borrador, vista previa y versiones (M9; en M4 el `TenantSite` se carga por seed/script). Sin traducción automática: solo se publica el idioma con traducción aprobada por una persona. Ningún sitio sale a producción sin dominio propio (el `noindex` fuera de producción se mantiene).
+| ID | Tarea | Rol | Depende de | Cierra con |
+|---|---|---|---|---|
+| M4-01 | Contratos: `TenantSite` y registro de secciones, tema (variables CSS, contraste AA), DTOs públicos (sitio, tarjeta, detalle, puntos de mapa, ubicaciones, datos de sitemap), filtros de listado en URL, reglas de idioma | contracts | M3 | Tests de schemas; DTOs sin campos prohibidos |
+| M4-02 | Modelo `TenantSite` (+ seed) con RLS y guard; rutas públicas de la API: `/public/site`, `/public/listings`, `/public/listings/map`, `/public/listings/:locale/:slug` (404 pausada, 410 cerrada), `/public/locations`, `/public/sitemap`; firma HMAC del sitio, tags de caché, ubicación aproximada salvo `showExactLocation`, solo idiomas con traducción aprobada | backend | M4-01 | SEC-01, SEC-02 con rutas `public` reales; FUN-05 (API), FUN-07 (API) |
+| M4-03 | Base del sitio: proxy firmado HMAC, tema por variables, registro de secciones, `app/[locale]/` con next-intl, `/api/revalidate` (contrato del worker), 301 a dominio canónico, `noindex` fuera de producción, consentimiento de cookies (RT-07), robots con política de bots de IA | site | M4-01 | Pruebas de proxy y de `revalidate`; FUN-06 parte sitio |
+| M4-04 | Páginas S1–S4: home, listado con filtros en la URL, mapa Leaflet con carga diferida, detalle con schema.org, legales, 404/410, sitemap; ISR con tags `tenant:<id>:*` | site | M4-02, M4-03 | E2E-01 (sin leads), E2E-09, FUN-05/06/07 parte sitio |
+| M4-05 | QA: E2E del sitio con dos tenants (aislamiento visible), 404/410, precio en < 1 min, i18n, Lighthouse y axe, `routes.iso` con rutas `public`, matriz, mutaciones | qa | M4-04 | E2E-01, E2E-09; NF-02, NF-03; SEC-02 |
