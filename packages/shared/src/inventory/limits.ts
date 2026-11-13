@@ -37,6 +37,12 @@ export const MAX_ROOM_TYPES = 30;
 export const MAX_ROOM_QUANTITY = 50;
 export const MAX_MEDIA_PER_PROPERTY = 60;
 
+/**
+ * Carpeta raíz de Cloudinary de SmartProp. Los medios de un inmueble viven en
+ * `smartprop/<tenantId>/properties/<propertyId>/<archivo>`; el prefijo se arma siempre desde la sesión.
+ */
+export const CLOUDINARY_ROOT_FOLDER = "smartprop";
+
 export const MAX_PAGE_SIZE = 100;
 export const DEFAULT_PAGE_SIZE = 20;
 

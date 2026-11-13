@@ -20,7 +20,20 @@ import {
   TranslationStatusSchema,
   ListingSlugSchema,
   slugifyTitle,
+  CLOUDINARY_ROOT_FOLDER,
+  CLOUDINARY_ID_REGEX,
 } from "../index.js";
+
+describe("CLOUDINARY_ROOT_FOLDER", () => {
+  it("es `smartprop` y un id armado con la convención cumple el formato del contrato", () => {
+    expect(CLOUDINARY_ROOT_FOLDER).toBe("smartprop");
+    const t = "3f2b8c1e-5d4a-4b6e-9a7c-1d2e3f4a5b6c";
+    const p = "4a3c9d2f-6e5b-4c7f-8b8d-2e3f4a5b6c7d";
+    expect(CLOUDINARY_ID_REGEX.test(`${CLOUDINARY_ROOT_FOLDER}/${t}/properties/${p}/foto_1`)).toBe(
+      true,
+    );
+  });
+});
 
 const ID = "3f2b8c1e-5d4a-4b6e-9a7c-1d2e3f4a5b6c";
 const ID2 = "4a3c9d2f-6e5b-4c7f-8b8d-2e3f4a5b6c7d";
