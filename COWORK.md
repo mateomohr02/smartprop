@@ -473,3 +473,11 @@
 | **Verificación** | En main: `pnpm run ci` con gitleaks, `check:test-fail --release` (0 `test.fail`), integración 514, aislamiento 294, E2E 65. Cinco mutaciones de la suite (política de lectura de pendientes, `createdByTenantId = NULL` al aprobar, bandeja que filtra el tenant, candado de localidad, resolución de alias) la hacen fallar. |
 | **Desvíos / ajustes** | La 014 se agregó por un defecto de diseño detectado al implementar la fusión (dos tenants proponen el mismo nombre). IBGE inaccesible desde la red de desarrollo: Brasil diferido. |
 | **Pendiente** | Aprobación del hito por el alumno. Deuda y diferidos en `docs/desarrollo/estado.md` ("Cierre de M2"). |
+
+### Entrada 12.7 — M3 Inventario (en curso)
+
+| Campo | Registro |
+| ----- | -------- |
+| **Propuesta de IA** | Cerrar a los agentes la acción de cerrar publicaciones (lectura estricta de D10), tras la revisión de seguridad que detectó la contradicción con UC-06. |
+| **Decisión humana** | Aceptada la recomendación: el agente pausa y reactiva, no cierra ni elimina (D22). |
+| **Pendiente** | Revisión de seguridad de M3-08 (pool del rate limit), M3-05, M3-06, M3-07 y aprobación del hito. |

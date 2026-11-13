@@ -111,7 +111,7 @@ Cada caso remite al diagrama de lógica que detalla su flujo principal, sus cami
 | UC-03 | Visitante | Ver una propiedad que ya no está | Abre un link viejo y ve el aviso de no disponible | Pausada → 404 | L02 |
 | UC-04 | Usuario del panel / superadmin | Iniciar sesión | Email y contraseña; superadmin con 2FA; redirección por rol | Credenciales inválidas; bloqueo temporal; tenant bloqueado → pantalla de pago | L12 |
 | UC-05 | Agente | Cargar una propiedad | Inmueble + publicación + fotos; guarda borrador y publica | Faltan datos obligatorios; ubicación inexistente → la crea en revisión | L02, L13 |
-| UC-06 | Agente / admin | Cambiar el estado de una publicación | Pausar, reactivar, marcar vendida o alquilada | Cerrar exige confirmación; una cerrada no se reabre; agente no puede eliminar | L02, L08 |
+| UC-06 | Agente / admin | Cambiar el estado de una publicación | Pausar y reactivar (agente y admin); marcar vendida o alquilada (solo owner y admin, D22) | Cerrar exige confirmación; una cerrada no se reabre; agente no puede cerrar ni eliminar | L02, L08 |
 | UC-07 | Agente | Gestionar un lead | Lo ve, lo contacta, agenda visita, negocia, lo gana o lo pierde con motivo | Lead duplicado → se suma a la línea de tiempo; reabrir un perdido | L04 |
 | UC-08 | Agente | Cargar una consulta manual | Registra nombre, teléfono, origen y publicación | — | L04 |
 | UC-09 | Dueño / admin / agente | Ver métricas | Panel general; segmentado según plan | Plan Base → secciones de Premium bloqueadas; sin datos → estado vacío | L06 |

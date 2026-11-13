@@ -887,3 +887,8 @@ Detalle en [`red-team.md`](red-team.md). Las 6 contradicciones (RT-01 a RT-06) y
 
 ## Decisiones abiertas — propuesta inicial de la IA (pendientes de discusión)
 
+## D22 — Quién puede pausar y cerrar una publicación · Cerrada (confirmada por el alumno el 2026-11-13)
+
+**Decisión.** El agente puede pausar y reactivar publicaciones, pero **no cerrarlas** (vendida, alquilada, archivada) ni eliminarlas: cerrar y eliminar son de owner y admin. Es la lectura estricta de D10 y es lo que implementa `checkTransition` en `packages/shared`.
+
+**Motivo.** Cerrar es irreversible ("una cerrada no se reabre"); pausar se deshace. UC-06 se alinea con esto.

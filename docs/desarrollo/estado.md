@@ -192,3 +192,9 @@ Contrato primero. Una migración por vez, en serie. Pantallas: P2 (lista de prop
 - Endpoints de medios agregados a `arquitectura.md`: registrar, editar texto alternativo y borrar. `tour` queda fuera de M3 (no hay dónde guardar su URL).
 - El texto "cochera" de P3 es una comodidad del catálogo; "Visitas 30d" y "Leads" de P2 llegan con M5 y M6.
 - Pendiente de corregir en `decisiones.md` D1.4: menciona `PropertyTranslation`; vale `ListingTranslation` (`modelo-datos.md` y D12).
+
+## Decisión del humano sobre M3 (2026-11-13)
+- **D22:** el agente pausa y reactiva; cerrar y eliminar son de owner/admin. UC-06 alineado.
+- **Estado de M3 (2026-11-13):** en main M3-01..M3-04b y el endurecimiento de M3-03 (compuertas verdes: ci 0, integración 775, aislamiento 328, E2E 65). Rama `fix/m3-08-pool-ratelimit` (162026d, pool propio para el rate limit) lista, sin revisión de seguridad ni integración.
+- **Interrumpido por límite de uso (reanuda 07:50):** revisión de seguridad de M3-03h + M3-08 (agente `ad196bb5fec096728`), M3-09 contratos (`a82a480b9d51f8cce`), M3-05 revalidación (`a95db0338cca58940`). Reanudarlos con SendMessage.
+- **Siguiente:** M3-06 (panel P2/P3) tras M3-09; M3-07 (QA) al final. Pendiente además: `createErrorLogService` usa el pool principal.
