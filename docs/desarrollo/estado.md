@@ -8,7 +8,7 @@
 | M0 | ✅ cerrado | 2026-11-10 |
 | M1 | ✅ cerrado | 2026-11-12 |
 | M2 | ✅ cerrado | 2026-11-12 |
-| M3 | 🔄 en curso | — |
+| M3 | ✅ cerrado a la espera de aprobación del humano | 2026-11-13 |
 | M4 | ⬜ pendiente | — |
 | M5 | ⬜ pendiente | — |
 | M6 | ⬜ pendiente | — |
@@ -210,3 +210,12 @@ Contrato primero. Una migración por vez, en serie. Pantallas: P2 (lista de prop
   - Pool: `ErrorLog` en el pool principal (tope de concurrencia), rol propio del pool del limitador, advertir si el presupuesto de conexiones supera `max_connections`, endurecer el control negativo de `pool-concurrency`.
   - Lease vencido agotado no genera `admin_alert` (runner); regla de portada aún no unificada con `validatePublishable`; cambio de código 422 de precio vacío (`PUBLISH_VALIDATION_FAILED`, sin consumidores).
   - Contrato con el sitio para M4: `POST https://<domain>/api/revalidate`, `Authorization: Bearer <secreto>`, `Idempotency-Key`, body `{tags}`.
+
+## Cierre de M3 (2026-11-13)
+- **En main** (`1125ef9`): M3-01..M3-09 (contratos, modelos y migraciones 015/016, API de inmuebles y publicaciones, medios y Cloudinary, revalidación por outbox, reasignación de barrios, barrido de huérfanos, panel P2/P3, QA). Cada pieza sensible con revisión de seguridad aprobada.
+- **Compuertas:** `pnpm run ci` 0 · `check:test-fail --release` 0 (205 archivos) · integración 823 (3 corridas seguidas en verde tras estabilizar dos pruebas dependientes de la carga) · aislamiento 337 · E2E 104.
+- **Pendiente de M3 (🟧):** FUN-05 y FUN-06 parte sitio y tramo sitio de E2-02 (M4); FUN-11 con usuarios piloto (cota KLM 1,6 min); alerta visible en backoffice y email (M5/M9).
+- **Diferencias P2/P3 con el prototipo:** asistente de 3 pasos, latitud/longitud sin mapa, sin autoguardado, sin columnas Visitas/Leads, textos distintos en algunos rótulos (declaradas en `e2e-02-prototipo-p2-p3`).
+- **Decisión del humano pendiente:** el panel no usa `next-intl` (CLAUDE.md lo lista en el stack): ¿se mantiene el patrón de constantes hasta M4 o se incorpora ahora?
+- **Deuda:** ver "Avance de M3"; además `LocationSearchResultDto` sin `localityId` en barrios (el front compara `path`); miniaturas `z.url()` sin restringir a https/Cloudinary; smoke contra Cloudinary real en ambiente aparte.
+- **Estado del hito:** cerrado a la espera de la aprobación del humano. Guion: `docs/desarrollo/demo-m3.md`.

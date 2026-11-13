@@ -481,3 +481,13 @@
 | **Propuesta de IA** | Cerrar a los agentes la acción de cerrar publicaciones (lectura estricta de D10), tras la revisión de seguridad que detectó la contradicción con UC-06. |
 | **Decisión humana** | Aceptada la recomendación: el agente pausa y reactiva, no cierra ni elimina (D22). |
 | **Pendiente** | Revisión de seguridad de M3-08 (pool del rate limit), M3-05, M3-06, M3-07 y aprobación del hito. |
+
+### Entrada 12.8 — M3 Inventario (orquestador + subagentes)
+
+| Campo | Registro |
+| ----- | -------- |
+| **Propuesta de IA** | M3 en 9 tareas: contratos, modelos con RLS, API de inmuebles y publicaciones, medios con Cloudinary tras interfaz, revalidación por outbox con reasignación de barrios, panel P2/P3 y QA. Cada pieza sensible pasó por el security-reviewer; las correcciones volvieron al autor (carrera al publicar, edición de publicadas, pool de conexiones contra el rate limit, idempotencia de revalidación). |
+| **Decisión humana** | D22: el agente pausa y reactiva, no cierra ni elimina (UC-06 alineado). |
+| **Verificación** | En main: `pnpm run ci` 0, 0 `test.fail`, integración 823, aislamiento 337, E2E 104. Nueve mutaciones de la suite de aislamiento detectadas. |
+| **Desvíos / ajustes** | Dos pruebas de concurrencia dependían de la carga de la máquina y se estabilizaron sin relajar aserciones. El panel sigue el patrón de textos como constantes. |
+| **Pendiente** | Aprobación del hito por el alumno y decisión sobre `next-intl`. Deuda en `docs/desarrollo/estado.md`. |
