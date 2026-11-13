@@ -1,14 +1,14 @@
 # Estado del desarrollo
 
-**Hito en curso:** M2 (Catálogos y ubicaciones)   **Última actualización:** 2026-11-10
+**Hito en curso:** M3 (Inventario)   **Última actualización:** 2026-11-10
 
 ## Hitos
 | Hito | Estado | Aprobado por el humano |
 |---|---|---|
 | M0 | ✅ cerrado | 2026-11-10 |
 | M1 | ✅ cerrado | 2026-11-12 |
-| M2 | ✅ cerrado a la espera de aprobación del humano | — |
-| M3 | ⬜ pendiente | — |
+| M2 | ✅ cerrado | 2026-11-12 |
+| M3 | 🔄 en curso | — |
 | M4 | ⬜ pendiente | — |
 | M5 | ⬜ pendiente | — |
 | M6 | ⬜ pendiente | — |
@@ -172,3 +172,15 @@ Contrato primero. Una migración por vez. Sin pantallas en M2 (P3 y B3 llegan en
 - **Deuda registrada (BAJA):** trigger de ambigüedad de nombres sin candado propio (todo escritor de aprobados debe tomar `lockLocality`); `lock_timeout` en el candado de localidad; confirmar que `down` de la 014 corre en transacción; tope global de pendientes (hoy 50 por tenant) y métrica; índices trigram en `Province`/`Department` antes de cargar Brasil; cuota de pendientes sin lock (puede pasarse por 1–2); la purga de un tenant debe borrar antes sus barrios pendientes; el alta de barrio sigue sin `expectOwnMarkers` en la suite de aislamiento (cerrado en M2-05: verificar); localidades homónimas de Georef (categoría solo en el snapshot); estabilizar la prueba de tiempo parejo de `forgot`; `POST /admin/catalog/:id/correct` y las respuestas 409 de catálogo por reflejar en `arquitectura.md`; README de auth todavía dice que el job de 2FA queda `pending`.
 - **Decisión de plataforma pendiente (menor):** E2E-08 corre en un proyecto Playwright `catalogo` después del proyecto principal (si falla el principal, no corre); y `pnpm test:e2e -- <archivo>` no filtra por turbo.
 - **Estado del hito:** cerrado a la espera de la aprobación del humano. Guion: `docs/desarrollo/demo-m2.md`.
+
+## Tareas del hito en curso (M3 · Inventario)
+Contrato primero. Una migración por vez, en serie. Pantallas: P2 (lista de propiedades) y P3 (alta y edición) del prototipo. **Fuera de M3** (llegan en M4): páginas públicas del sitio (listado, detalle, mapa, 404/410, sitemap) y el endpoint `/api/revalidate` del sitio; por eso FUN-05 (404/410) y FUN-06 (precio visible en el sitio en < 1 minuto) y el tramo "sitio" de E2-02 quedan 🟧 hasta M4. Sin traducción automática (toda IA está fuera del MVP-A): las traducciones las carga y aprueba una persona.
+| ID | Tarea | Rol | Depende de | Cierra con |
+|---|---|---|---|---|
+| M3-01 | Contratos: `Property`, `Listing`, traducciones, medios, historial, transiciones de L02, validación de publicación, firma de subida | contracts | M2 | Tests de schemas |
+| M3-02 | Modelos y migración 015 (tablas de tenant con RLS y guard: `Property`, `PropertyMedia`, `PropertyRoom`, `PropertyAmenity`, `Listing`, `ListingTranslation`, `ListingStatusHistory`) + suite de aislamiento | backend | M3-01 | Integración; SEC-10..13 |
+| M3-03 | Módulo `property` y `listing`: CRUD, duplicar, borrador, validación de publicación (matrícula del tenant, campos, portada con texto alternativo), transiciones de L02 con historial, "cerrada no se reabre", slugs por idioma, roles de D10, `AuditLog` | backend | M3-02 | FUN-05 (API), FUN-11; ramas de L02; SEC-01 |
+| M3-04 | Medios: interfaz `Cloudinary` (real y falsa), firma de subida restringida a la carpeta del tenant, registro, orden, borrado | backend | M3-02 | Integración; SEC |
+| M3-05 | Revalidación por outbox (L08): cada cambio de una publicación encola el job con los tags `tenant:<id>:*`, handler que llama al sitio con `REVALIDATE_SECRET` (interfaz real y falsa), reintentos y alerta; y reasignación por tenant de `Property.neighborhoodId` tras una fusión de barrios (registro de referencias de M2) | backend | M3-03 | FUN-06 (API/outbox), FUN-08 completo; ramas de L08 |
+| M3-06 | Panel P2 y P3: lista con filtros, alta y edición en pasos, ubicación del catálogo con búsqueda y "barrio nuevo", fotos ordenables, borrador, duplicar, publicar y transiciones | panel | M3-03, M3-04 | E2E; accesibilidad |
+| M3-07 | QA: E2E-02 y E2E-02b (hasta donde llega sin el sitio), E2E-08 completo, FUN-11 (medición con el prototipo), matriz, mutaciones | qa | M3-05, M3-06 | E2E-02/02b/08, L02, L08 |
