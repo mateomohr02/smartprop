@@ -1,0 +1,55 @@
+/**
+ * Límites del inventario. Se definen una sola vez para que API, panel y sitio validen lo mismo.
+ * Los montos son enteros en la unidad mínima de la moneda (centavos): nunca `float`.
+ */
+
+/**
+ * Tope de un monto. Cabe en un entero seguro de JS y en `bigint` de Postgres; NO en `int4`
+ * (2.147.483.647): un precio en pesos en centavos lo supera, por eso la columna debe ser `bigint`.
+ */
+export const MAX_AMOUNT = 1_000_000_000_000;
+
+/**
+ * Rectángulo que contiene a Argentina continental y Tierra del Fuego. Es una cota gruesa: también contiene
+ * partes de países vecinos (p. ej. Uruguay y Paraguay); ese refinamiento depende del catálogo de ubicaciones.
+ */
+export const ARGENTINA_BOUNDS = {
+  latMin: -55.1,
+  latMax: -21.7,
+  lngMin: -73.6,
+  lngMax: -53.6,
+} as const;
+
+export const ADDRESS_MIN = 3;
+export const ADDRESS_MAX = 200;
+
+/** Longitud máxima que admite el esquema (borrador) y mínima que se exige para publicar. */
+export const TITLE_MAX = 150;
+export const TITLE_MIN_TO_PUBLISH = 10;
+export const DESCRIPTION_MAX = 5000;
+export const DESCRIPTION_MIN_TO_PUBLISH = 50;
+
+export const ALT_TEXT_MAX = 200;
+export const SLUG_MAX = 120;
+
+export const MAX_AMENITIES = 60;
+export const MAX_ROOM_TYPES = 30;
+export const MAX_ROOM_QUANTITY = 50;
+export const MAX_MEDIA_PER_PROPERTY = 60;
+
+export const MAX_PAGE_SIZE = 100;
+export const DEFAULT_PAGE_SIZE = 20;
+
+/** Tamaño máximo de subida por tipo de medio, en bytes. */
+export const MEDIA_MAX_BYTES = {
+  image: 10 * 1024 * 1024,
+  floorplan: 10 * 1024 * 1024,
+  video: 100 * 1024 * 1024,
+} as const;
+
+/** Tipos MIME aceptados (D16: jpg/png/webp/mp4). */
+export const MEDIA_MIME_TYPES = {
+  image: ["image/jpeg", "image/png", "image/webp"],
+  floorplan: ["image/jpeg", "image/png", "image/webp"],
+  video: ["video/mp4"],
+} as const;

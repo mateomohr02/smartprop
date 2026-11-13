@@ -9,7 +9,10 @@ import * as users from "@smartprop/shared/users";
 import * as auth from "@smartprop/shared/auth";
 import * as catalog from "@smartprop/shared/catalog";
 
+import * as inventory from "@smartprop/shared/inventory";
+
 const checks = [
+  ["@smartprop/shared/inventory", inventory.CreateListingSchema],
   ["@smartprop/shared", root.UserRoleSchema],
   ["@smartprop/shared/enums", enums.ErrorSourceSchema],
   ["@smartprop/shared/common", Object.values(common)[0]],

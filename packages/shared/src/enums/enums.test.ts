@@ -19,6 +19,17 @@ import {
   USER_ROLES,
   UserRoleSchema,
   AssignableRoleSchema,
+  DEFAULT_LISTING_LOCALE,
+  LISTING_CLOSED_REASONS,
+  LISTING_LOCALES,
+  LISTING_OPERATIONS,
+  LISTING_STATUSES,
+  LISTING_TRANSITION_TARGETS,
+  ListingClosedReasonSchema,
+  ListingStatusSchema,
+  MEDIA_TYPES,
+  PRICE_CURRENCIES,
+  TRANSLATION_STATUSES,
 } from "./index.js";
 
 describe("enums de dominio", () => {
@@ -87,6 +98,30 @@ describe("enums de dominio", () => {
     }
     expect(ErrorCodeSchema.safeParse("OTHER_TENANT").success).toBe(false);
     expect(ERROR_CODES.some((c) => /TENANT/.test(c))).toBe(false);
+  });
+
+  it("enums del inventario: valores de L02 y del diccionario", () => {
+    expect([...LISTING_STATUSES]).toEqual(["draft", "published", "paused", "closed"]);
+    expect([...LISTING_CLOSED_REASONS]).toEqual(["sold", "rented"]);
+    expect([...LISTING_TRANSITION_TARGETS]).toEqual(["published", "paused", "closed"]);
+    expect([...LISTING_OPERATIONS]).toEqual(["sale", "rent", "temporary"]);
+    expect([...PRICE_CURRENCIES]).toEqual(["ARS", "USD", "EUR", "BRL"]);
+    expect([...MEDIA_TYPES]).toEqual(["image", "video", "floorplan", "tour"]);
+    expect([...LISTING_LOCALES]).toEqual(["es", "en", "pt"]);
+    expect(DEFAULT_LISTING_LOCALE).toBe("es");
+    expect([...TRANSLATION_STATUSES]).toEqual(["draft", "approved"]);
+    expect(ListingStatusSchema.safeParse("archived").success).toBe(false);
+    const bad = ListingClosedReasonSchema.safeParse("donated");
+    expect(bad.success).toBe(false);
+    if (!bad.success) {
+      expect(bad.error.issues[0]?.message).toBe("El motivo de cierre debe ser vendida o alquilada");
+    }
+  });
+
+  it("ErrorCode: códigos de inventario", () => {
+    for (const code of ["PUBLISH_VALIDATION_FAILED", "INVALID_TRANSITION", "LISTING_CLOSED"]) {
+      expect(ErrorCodeSchema.safeParse(code).success).toBe(true);
+    }
   });
 
   it("ErrorSource: api, site o panel", () => {
