@@ -15,9 +15,11 @@ import type { World, WorldUser } from "../support/world";
  * eliminar borrador, filtros, paginacion y los estados vacio, bloqueado y pago vencido.
  *
  * Lo que NO se prueba aca: el tramo "sitio" de E2E-02 (404/410, precio en < 1 min): llega con M4 (apps/site).
- * El arnes de E2E usa un Cloudinary falso EN MEMORIA dentro de la API, que el navegador no puede "poblar": la
- * subida (que Cloudinary responde por una ruta interceptada) termina en el 422 "No encontramos el archivo
- * subido". Las fotos que se necesitan para publicar se siembran en la base (como migrator).
+ * La subida de fotos de punta a punta (reenviada al Cloudinary falso por HTTP del servidor de fakes, con la
+ * firma, la carpeta y los formatos validados) esta en `e2e-02-fotos-cloudinary.spec.ts`; aca la subida se
+ * intercepta para ver exactamente lo que el navegador manda (el fake de HTTP la rechaza con "no encontramos el
+ * archivo" porque la ruta interceptada responde sin haber subido nada) y las fotos que se necesitan para publicar
+ * se siembran en la base.
  *
  * Serial: las pruebas comparten el tenant A (matricula, inmueble publicado) y se leen en orden.
  */

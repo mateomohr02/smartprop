@@ -1,4 +1,5 @@
 import { TENANT_A, TENANT_B, type TestTenant } from "@smartprop/test-seed";
+import { TEST_KEYS } from "../../infra/fakes/src/services.js";
 import { loadWorld } from "./support/world";
 
 /**
@@ -12,6 +13,8 @@ export const PORTS = {
   siteA: 4201,
   siteB: 4202,
   smartprop: 4300,
+  /** Servidor de fakes HTTP (infra/fakes): hoy solo se usa su Cloudinary. */
+  fakes: 4400,
 } as const;
 
 export const URLS = {
@@ -19,6 +22,7 @@ export const URLS = {
   siteA: `http://${HOST}:${PORTS.siteA}`,
   siteB: `http://${HOST}:${PORTS.siteB}`,
   smartprop: `http://${HOST}:${PORTS.smartprop}`,
+  fakes: `http://${HOST}:${PORTS.fakes}`,
   /** El basePath de apps/smartprop es /smartprop. */
   smartpropBase: `http://${HOST}:${PORTS.smartprop}/smartprop`,
 } as const;
@@ -52,6 +56,17 @@ export function apiEnv(): Record<string, string> {
     DATA_ENCRYPTION_KEY: secrets.encryption,
     RATE_LIMIT_HASH_SALT: secrets.rateLimitSalt,
     SMARTPROP_SERVER_SECRET: secrets.smartpropServer,
+    // Cloudinary: la API usa la implementacion REAL (`CloudinaryStorage`) contra el Cloudinary FALSO del servidor
+    // de fakes (por HTTP, con firma, carpeta y formatos validados). Ninguna llamada sale a internet. El navegador
+    // sube a `https://api.cloudinary.com` (URL fija del panel): las pruebas de fotos reenvian esa subida al
+    // fake (`support/cloudinary.ts`).
+    CLOUDINARY_CLOUD_NAME: TEST_KEYS.cloudinaryCloudName,
+    CLOUDINARY_API_KEY: TEST_KEYS.cloudinaryApiKey,
+    CLOUDINARY_API_SECRET: TEST_KEYS.cloudinaryApiSecret,
+    CLOUDINARY_API_BASE_URL: `${URLS.fakes}/cloudinary`,
+    // Las miniaturas del panel apuntan a un host que no resuelve (y la CSP del panel solo admite
+    // res.cloudinary.com): el navegador de la prueba nunca pide una imagen a internet.
+    CLOUDINARY_DELIVERY_BASE_URL: "https://res.cloudinary.fake",
     // E2E-08 hace decenas de altas y busquedas con las mismas cuentas en una corrida corta: los limites por
     // defecto (10 altas/hora por usuario, 20 por tenant, 120 busquedas/min) se elevan SOLO para esta API de
     // prueba. Los limites reales se prueban en `catalog.int` (integracion).
@@ -59,6 +74,13 @@ export function apiEnv(): Record<string, string> {
     CATALOG_NEIGHBORHOOD_RATE_LIMIT_USER_PER_HOUR: "500",
     CATALOG_SEARCH_RATE_LIMIT_TENANT_PER_MINUTE: "5000",
     CATALOG_SEARCH_RATE_LIMIT_USER_PER_MINUTE: "5000",
+    // Lo mismo para el inventario (L02/L08 hacen decenas de escrituras y fotos con las mismas cuentas, en
+    // paralelo): los limites reales se prueban en `inventory-hardening.int` y `media-hardening.int`.
+    INVENTORY_WRITE_RATE_LIMIT_TENANT_PER_MINUTE: "5000",
+    INVENTORY_WRITE_RATE_LIMIT_USER_PER_MINUTE: "3000",
+    MEDIA_RATE_LIMIT_TENANT_PER_HOUR: "5000",
+    MEDIA_RATE_LIMIT_USER_PER_HOUR: "3000",
+    MEDIA_GLOBAL_RATE_LIMIT_PER_HOUR: "20000",
   };
 }
 

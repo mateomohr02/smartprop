@@ -34,9 +34,11 @@ async function insertTenant(
   spec: TenantSpec,
   passwordHash: string,
 ): Promise<WorldTenant> {
+  // Los tenants con sitio (A y B) tienen el REVALIDATE_SECRET del sitio (L08); aleatorio en cada corrida.
+  const revalidateSecret = spec.siteApiKey ? randomBytes(24).toString("hex") : null;
   await db.query(
-    `INSERT INTO "Tenant" ("id","slug","timezone","status","domain","siteApiKeyEnc")
-     VALUES ($1,$2,$3,$4,$5,$6)`,
+    `INSERT INTO "Tenant" ("id","slug","timezone","status","domain","siteApiKeyEnc","revalidateSecretEnc")
+     VALUES ($1,$2,$3,$4,$5,$6,$7)`,
     [
       spec.id,
       spec.slug,
@@ -45,6 +47,7 @@ async function insertTenant(
       spec.domain,
       // Misma regla que `validateSiteSignature`: el AAD es el id del tenant.
       spec.siteApiKey ? cipher.encrypt(spec.siteApiKey, spec.id) : null,
+      revalidateSecret ? cipher.encrypt(revalidateSecret, spec.id) : null,
     ],
   );
   const created: Record<string, WorldUser> = {};
@@ -72,6 +75,8 @@ async function insertTenant(
     admin: admin ?? null,
     agent: agent ?? null,
     extras,
+    domain: spec.domain,
+    revalidateSecret,
   };
 }
 
@@ -104,6 +109,10 @@ export const CATALOG_ADMIN_KEYS = [
   "corregir",
   "fusion",
   "roles",
+  // M3-07 (inventario): cuentas propias del superadmin para L02 (403 en el panel) y L08 (alerta en el backoffice).
+  "inventario",
+  "revalidacion",
+  "barrio",
 ] as const;
 
 /** Superadmin: la fila exige un secreto TOTP al insertarse; se reemplaza por el cifrado con AAD = su id. */

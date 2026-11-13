@@ -35,6 +35,39 @@ function naturalType(format: string): ResourceType {
   return "raw";
 }
 
+const MIME_FORMATS: Readonly<Record<string, string>> = {
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "image/webp": "webp",
+  "image/gif": "gif",
+  "video/mp4": "mp4",
+};
+
+/**
+ * Formato de un archivo SIN extension en su nombre (el panel sube el `Blob` con el nombre fijo `upload`, como
+ * lo permite Cloudinary: deduce el tipo del CONTENIDO). Primero los bytes magicos (jpg, png, gif, webp, mp4) y,
+ * si no se reconocen, el `Content-Type` de la parte. `undefined` si no hay manera de saberlo.
+ */
+function sniffFormat(bytes: Buffer | undefined, mimetype: string | undefined): string | undefined {
+  if (bytes && bytes.length >= 12) {
+    if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return "jpg";
+    if (
+      bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
+    ) {
+      return "png";
+    }
+    if (bytes.subarray(0, 3).toString("latin1") === "GIF") return "gif";
+    if (
+      bytes.subarray(0, 4).toString("latin1") === "RIFF" &&
+      bytes.subarray(8, 12).toString("latin1") === "WEBP"
+    ) {
+      return "webp";
+    }
+    if (bytes.subarray(4, 8).toString("latin1") === "ftyp") return "mp4";
+  }
+  return mimetype ? MIME_FORMATS[mimetype.toLowerCase()] : undefined;
+}
+
 /** Credenciales de la Admin API: HTTP Basic `api_key:api_secret` (como la API real). */
 function basicAuthOk(req: Request): boolean {
   const header = req.header("authorization") ?? "";
@@ -118,7 +151,13 @@ export function cloudinaryRouter(state: FakeState): Router {
     }
 
     const defaultFormat = uploadType === "video" ? "mp4" : "jpg";
-    const format = (files[0]?.originalname.split(".").pop() ?? defaultFormat).toLowerCase();
+    const originalName = files[0]?.originalname ?? "";
+    // Con extension en el nombre se respeta (comportamiento historico del fake); sin ella se deduce del contenido.
+    const format = (
+      originalName.includes(".")
+        ? originalName.split(".").pop()
+        : (sniffFormat(files[0]?.buffer, files[0]?.mimetype) ?? defaultFormat)
+    )!.toLowerCase();
     const allowed = (fields["allowed_formats"] ?? "")
       .split(",")
       .map((item) => item.trim().toLowerCase())

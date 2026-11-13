@@ -25,6 +25,10 @@ export interface WorldTenant {
   readonly agent: WorldUser | null;
   /** Cuentas con un solo fin para no contaminar a las demas pruebas (que corren en paralelo). */
   readonly extras: Readonly<Record<string, WorldUser>>;
+  /** Dominio propio (host) del sitio del tenant, si tiene. */
+  readonly domain: string | null;
+  /** `REVALIDATE_SECRET` del sitio (L08), en claro SOLO aca: en la base esta cifrado. `null` si no tiene sitio. */
+  readonly revalidateSecret: string | null;
 }
 
 /** Superadmin con TOTP propio (sembrado como el principal, secreto aleatorio en cada corrida). */

@@ -1,0 +1,200 @@
+import {
+  RevalidateError,
+  type RevalidateRequest,
+  type SiteRevalidator,
+} from "../../../apps/api/src/integrations/revalidate/index.js";
+import { createDefaultCatalogReferenceRegistry } from "../../../apps/api/src/modules/catalog/catalog-references.js";
+import { initModels } from "../../../apps/api/src/db/models/index.js";
+import { createSequelize } from "../../../apps/api/src/db/sequelize.js";
+import type { Clock } from "../../../apps/api/src/shared/clock/index.js";
+import { createAesGcmCipher } from "../../../apps/api/src/shared/crypto/index.js";
+import {
+  createOutboxRunner,
+  HandlerRegistry,
+  type RunSummary,
+} from "../../../apps/api/src/shared/outbox/index.js";
+import {
+  reassignMergedNeighborhoods,
+  type ReassignSummary,
+} from "../../../apps/api/src/worker/jobs/reassign-neighborhoods.js";
+import { createRevalidateHandler } from "../../../apps/api/src/worker/handlers/revalidate.handler.js";
+import { registerProvisionalHandlers } from "../../../apps/api/src/worker/provisional-handlers.js";
+import { Client } from "pg";
+import type { World } from "./world";
+
+type Sequelize = ReturnType<typeof createSequelize>;
+
+/**
+ * Reloj de prueba del worker. Sigue a la hora real (la API, un proceso aparte, encola con `SystemClock`) y
+ * suma un desplazamiento que la prueba mueve con `advance`: asi los jobs recien encolados ya estan vencidos y
+ * los reintentos con espera creciente se alcanzan SIN esperar (ni un `sleep`).
+ */
+export class TestClock implements Clock {
+  private offsetMs = 0;
+
+  now(): Date {
+    return new Date(Date.now() + this.offsetMs);
+  }
+
+  advance(ms: number): void {
+    if (!Number.isFinite(ms) || ms < 0) throw new RangeError("TestClock.advance: ms invalido");
+    this.offsetMs += ms;
+  }
+}
+
+/** Mismos valores por defecto que `WORKER_*` de la configuracion real del worker. */
+export const WORKER_DEFAULTS = {
+  maxAttempts: 5,
+  leaseMs: 60_000,
+  backoffBaseMs: 30_000,
+  backoffMaxMs: 3_600_000,
+} as const;
+
+const SILENT = { info() {}, warn() {}, error() {} };
+
+/** Una llamada que el worker hizo al sitio (falso) de un tenant. */
+export interface SiteCall {
+  readonly host: string;
+  readonly secret: string;
+  readonly tags: readonly string[];
+  readonly idempotencyKey: string;
+}
+
+/**
+ * Sitio FALSO del tenant para el worker: registra cada llamada y falla a pedido POR PUBLICACION (los tags llevan
+ * `listing:<id>`). Asi la caida simulada de una prueba no afecta a los trabajos de otras pruebas que el mismo
+ * pase del worker procese (una pasada procesa todo lo pendiente del tenant).
+ */
+export class ControlledRevalidator implements SiteRevalidator {
+  readonly calls: SiteCall[] = [];
+  private readonly rules = new Map<string, { remaining: number | null }>();
+
+  /** Hace que el sitio falle `times` veces (o siempre) al revalidar la publicacion. */
+  failFor(listingId: string, times: number | "always"): void {
+    this.rules.set(`listing:${listingId}`, { remaining: times === "always" ? null : times });
+  }
+
+  clearFor(listingId: string): void {
+    this.rules.delete(`listing:${listingId}`);
+  }
+
+  callsForListing(listingId: string): SiteCall[] {
+    return this.calls.filter((call) => call.tags.includes(`listing:${listingId}`));
+  }
+
+  revalidate(request: RevalidateRequest): Promise<void> {
+    this.calls.push({
+      host: request.host,
+      secret: request.secret,
+      tags: [...request.tags],
+      idempotencyKey: request.idempotencyKey,
+    });
+    for (const tag of request.tags) {
+      const rule = this.rules.get(tag);
+      if (!rule) continue;
+      if (rule.remaining === null) return Promise.reject(new RevalidateError("unavailable", 503));
+      if (rule.remaining > 0) {
+        rule.remaining -= 1;
+        return Promise.reject(new RevalidateError("unavailable", 503));
+      }
+    }
+    return Promise.resolve();
+  }
+}
+
+/** Candado ENTRE PROCESOS (Postgres) para las pruebas que usan el worker: ver `lock`. */
+const WORKER_LOCK_KEY = 7_300_001;
+
+export interface RunOptions {
+  /** Tenants a procesar. OBLIGATORIO: una pasada sobre todos tocaria los jobs de las demas pruebas. */
+  tenantIds: readonly string[];
+}
+
+/**
+ * Worker controlable del E2E (docs/desarrollo/estrategia-pruebas.md §2): el MISMO codigo que el worker real
+ * (runner del outbox con `SKIP LOCKED`, handler `revalidate`, handler provisional de `admin_alert`, cron
+ * `catalog-reassign`) corrido "una pasada a pedido" en el proceso de la prueba, con el rol `app` (RLS activo),
+ * un reloj inyectado y un sitio FALSO en memoria (`FakeSiteRevalidator`: nunca se llama a un sitio real).
+ */
+export class WorkerHarness {
+  readonly clock = new TestClock();
+  readonly revalidator = new ControlledRevalidator();
+  private lockClient: Client | undefined;
+  private readonly runner: ReturnType<typeof createOutboxRunner>;
+  private readonly references = createDefaultCatalogReferenceRegistry();
+
+  private constructor(
+    private readonly sequelize: Sequelize,
+    private readonly world: World,
+  ) {
+    const registry = new HandlerRegistry();
+    registry.register(
+      "revalidate",
+      createRevalidateHandler({
+        sequelize,
+        revalidator: this.revalidator,
+        cipher: createAesGcmCipher([world.secrets.encryption]),
+        logger: SILENT,
+        maxAttempts: WORKER_DEFAULTS.maxAttempts,
+      }),
+    );
+    registerProvisionalHandlers(registry, SILENT);
+    this.runner = createOutboxRunner({
+      sequelize,
+      registry,
+      logger: SILENT,
+      config: { ...WORKER_DEFAULTS },
+      jitter: () => 0,
+    });
+  }
+
+  static create(world: World): WorkerHarness {
+    const sequelize = createSequelize(world.db.appUri, { poolMax: 3 });
+    initModels(sequelize);
+    return new WorkerHarness(sequelize, world);
+  }
+
+  /**
+   * Toma el uso exclusivo del worker entre TODOS los procesos de Playwright (`pg_advisory_lock`, bloquea hasta
+   * conseguirlo). Una pasada procesa todo lo pendiente de un tenant, tambien lo de otra prueba: dos archivos que
+   * usan el worker sobre el mismo tenant se robarian trabajos a mitad de la prueba. Cada archivo lo toma en
+   * `beforeAll` y lo suelta en `afterAll`.
+   */
+  async lock(): Promise<void> {
+    if (this.lockClient) return;
+    const client = new Client({ connectionString: this.world.db.migratorUri });
+    await client.connect();
+    await client.query("SELECT pg_advisory_lock($1)", [WORKER_LOCK_KEY]);
+    this.lockClient = client;
+  }
+
+  async unlock(): Promise<void> {
+    const client = this.lockClient;
+    this.lockClient = undefined;
+    if (client) await client.end(); // cerrar la sesion libera el candado
+  }
+
+  /** Una pasada del outbox (todas las rondas) limitada a los tenants indicados. */
+  runOnce(options: RunOptions): Promise<RunSummary> {
+    return this.runner.runOnce(this.clock, { tenantIds: options.tenantIds });
+  }
+
+  /** Una pasada del cron `catalog-reassign` (D9) para los tenants indicados. */
+  runCatalogReassign(options: RunOptions): Promise<ReassignSummary> {
+    return reassignMergedNeighborhoods(
+      { sequelize: this.sequelize, references: this.references.tenantReferences() },
+      this.clock,
+      { tenantIds: options.tenantIds },
+    );
+  }
+
+  /** Mueve el reloj del worker (backoff de los reintentos, plazos). */
+  advance(ms: number): void {
+    this.clock.advance(ms);
+  }
+
+  async close(): Promise<void> {
+    await this.unlock();
+    await this.sequelize.close();
+  }
+}

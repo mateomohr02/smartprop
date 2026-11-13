@@ -4,24 +4,15 @@ import { TENANT_A, TENANT_B, type TestTenant } from "@smartprop/test-seed";
 import { URLS } from "./environment";
 import { createApi, type Api } from "./support/api";
 import { TestDb } from "./support/db";
+import { WorkerHarness } from "./support/worker";
 import { loadWorld, type World } from "./support/world";
 
 /**
- * Worker controlable (docs/desarrollo/estrategia-pruebas.md §2: "runOnce a pedido").
- *
- * TODO(M1-06): el worker y el outbox todavia no existen. Cuando existan, `runOnce()` debe invocar
- * una pasada del worker (por el endpoint interno habilitado solo con NODE_ENV=test o levantando el
- * proceso con un flag) y esperar a que termine. No se simula aca: mientras no exista, falla.
- */
-export interface WorkerControl {
-  runOnce(): Promise<void>;
-}
-
-/**
- * Reloj de prueba.
- * TODO(M1-06): endpoint interno de la API (solo NODE_ENV=test) para mover el `Clock` inyectable.
- * Mientras no exista, las pruebas de M1 no esperan tiempo: el 2FA usa codigos calculados con el secreto
- * sembrado y los plazos (token vencido) se siembran ya vencidos en la base.
+ * Reloj de prueba: el del worker (`worker.clock`, `worker.advance(ms)`), inyectado en el runner del outbox y en los
+ * crons (ver `support/worker.ts`). La API (proceso aparte) usa el reloj del sistema; el worker de la prueba sigue
+ * a la hora real y suma el desplazamiento, asi que los reintentos y plazos se alcanzan sin esperar. Un endpoint
+ * para mover el reloj de la API (`NODE_ENV=test`) sigue pendiente (M1-06): las pruebas que lo necesitan (cortes
+ * de dia, plazos de suscripcion) llegan con M6/M8.
  */
 
 export interface SiteFixture {
@@ -37,7 +28,6 @@ interface Fixtures {
   apiUrl: string;
   /** Base del panel y backoffice (incluye el basePath /smartprop). */
   smartpropUrl: string;
-  worker: WorkerControl;
   /** API de servidor a servidor (sin jar de cookies). */
   api: Api;
   /**
@@ -49,6 +39,11 @@ interface Fixtures {
 }
 
 interface WorkerFixtures {
+  /**
+   * Worker controlable de ESTE worker de Playwright (`runOnce({ tenantIds })`, `runCatalogReassign`, reloj
+   * inyectado, sitio falso en memoria). Siempre se limita por tenant: ver `support/worker.ts`.
+   */
+  worker: WorkerHarness;
   world: World;
   db: TestDb;
 }
@@ -65,14 +60,14 @@ export const test = base.extend<Fixtures, WorkerFixtures>({
   siteB: [{ url: URLS.siteB, tenant: TENANT_B }, { option: true }],
   apiUrl: [URLS.api, { option: true }],
   smartpropUrl: [URLS.smartpropBase, { option: true }],
-  worker: async ({ apiUrl: _apiUrl }, use) => {
-    // TODO(M1-06): usar `_apiUrl` para pedirle a la API (NODE_ENV=test) una pasada del worker.
-    await use({
-      runOnce() {
-        return Promise.reject(new Error("Worker no implementado todavia (pendiente M1-06)"));
-      },
-    });
-  },
+  worker: [
+    async ({ world }, use) => {
+      const harness = WorkerHarness.create(world);
+      await use(harness);
+      await harness.close();
+    },
+    { scope: "worker" },
+  ],
   world: [
     // eslint-disable-next-line no-empty-pattern -- Playwright exige la desestructuracion
     async ({}, use) => {
@@ -102,3 +97,20 @@ export const test = base.extend<Fixtures, WorkerFixtures>({
 });
 
 export { expect };
+
+/**
+ * Uso exclusivo del worker durante TODO el archivo (llamar una vez, a nivel del archivo). Una pasada del worker
+ * procesa todo lo pendiente de un tenant, tambien lo que dejaron otras pruebas: si dos archivos que escriben
+ * trabajos en el outbox de A o B corren a la vez, una pasada se roba los trabajos del otro (y cambia la huella
+ * que el otro compara). El candado es de Postgres, entre procesos de Playwright; hay que usarlo junto con
+ * `test.describe.configure({ mode: "serial" })` para que el archivo corra en un solo proceso.
+ */
+export function exclusiveWorker(): void {
+  test.beforeAll(async ({ worker }) => {
+    test.setTimeout(600_000);
+    await worker.lock();
+  });
+  test.afterAll(async ({ worker }) => {
+    await worker.unlock();
+  });
+}

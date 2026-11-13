@@ -306,6 +306,38 @@ describe("cloudinary", () => {
     expect(inspect.body.uploads[0].folder).toBe("tenants/a");
   });
 
+  it("deduces the format of a nameless file from its bytes, then from its Content-Type (panel uploads a Blob named `upload`)", async () => {
+    const png = Buffer.concat([
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+      Buffer.alloc(8),
+    ]);
+    const withFormats = {
+      ...params,
+      allowed_formats: "jpg,png,webp",
+    };
+    const sign = (p: Record<string, string>) => ({
+      ...p,
+      api_key: TEST_KEYS.cloudinaryApiKey,
+      signature: signCloudinaryParams(p, TEST_KEYS.cloudinaryApiSecret),
+    });
+    const send = async (bytes: Buffer, contentType: string) => {
+      const req = request(app).post(url);
+      for (const [k, v] of Object.entries(sign(withFormats))) req.field(k, v);
+      return req.attach("file", bytes, { filename: "upload", contentType });
+    };
+    // Bytes magicos: PNG aunque el Content-Type mienta.
+    const byMagic = await send(png, "application/octet-stream");
+    expect(byMagic.status).toBe(200);
+    expect(byMagic.body.format).toBe("png");
+    // Sin bytes reconocibles: manda el Content-Type de la parte.
+    const byMime = await send(Buffer.from("no-magic-bytes-here"), "image/webp");
+    expect(byMime.status).toBe(200);
+    expect(byMime.body.format).toBe("webp");
+    // Un formato no permitido (gif) se rechaza por `allowed_formats`, que va firmado.
+    const gif = await send(Buffer.from("GIF89a-with-more-bytes"), "image/gif");
+    expect(gif.status).toBe(400);
+  });
+
   it("accepts a signed JSON upload with the file as a string", async () => {
     const res = await request(app)
       .post(url)

@@ -6,7 +6,10 @@ import { apiEnv, HOST, PORTS, SITE_ENVS, smartpropEnv, URLS } from "./environmen
 const appDir = (name: string): string =>
   fileURLToPath(new URL(`../../apps/${name}`, import.meta.url));
 
-const CATALOG_SPECS = /e2e-08-.*\.spec\.ts$/;
+// Especificaciones que ESCRIBEN en el tenant B (alta de barrios de E2E-08; inmuebles y publicaciones propios de
+// B para el cruce de L02/L08 y las fotos de M3-07). Corren despues del resto, porque varias pruebas de E2E-04
+// comparan la huella global de B antes y despues.
+const CATALOG_SPECS = /(e2e-08-|e2e-02-(l02|l08|fotos|fun11|prototipo))[^/\\]*\.spec\.ts$/;
 
 const nextStart = (port: number): string =>
   `pnpm exec next start --hostname ${HOST} --port ${port}`;
@@ -40,8 +43,9 @@ export default defineConfig({
   use: { trace: "retain-on-failure" },
   projects: [
     { name: "chromium", use: { ...devices["Desktop Chrome"] }, testIgnore: CATALOG_SPECS },
-    // E2E-08 escribe en el tenant B (alta de barrios: barrios, auditoria y outbox de B) y varias pruebas de
-    // E2E-04 comparan la huella de B antes y despues. Para que no se pisen, corre DESPUES, a solas.
+    // E2E-08 y las pruebas de inventario de M3-07 escriben en el tenant B (barrios, auditoria, outbox e
+    // inmuebles de B) y varias pruebas de E2E-04 comparan la huella de B antes y despues. Para que no se
+    // pisen, corren DESPUES, aparte.
     {
       name: "catalogo",
       use: { ...devices["Desktop Chrome"] },
@@ -50,6 +54,14 @@ export default defineConfig({
     },
   ],
   webServer: [
+    // Fakes de integraciones (Cloudinary falso por HTTP). Sin build: corre con tsx desde el codigo fuente.
+    server({
+      name: "fakes",
+      command: "pnpm exec tsx src/server.ts",
+      cwd: fileURLToPath(new URL("../../infra/fakes", import.meta.url)),
+      url: `${URLS.fakes}/health`,
+      env: { PORT: String(PORTS.fakes) },
+    }),
     server({
       name: "api",
       command: "node dist/server.js",
