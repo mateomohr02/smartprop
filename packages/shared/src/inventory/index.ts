@@ -46,6 +46,7 @@ export * from "./listing-transition.schema.js";
 export * from "./media.schema.js";
 export * from "./list-query.schema.js";
 export * from "./publishable.js";
+export * from "./publish-failure.schema.js";
 export * from "./paginated.dto.js";
 export * from "./media.dto.js";
 export * from "./listing.dto.js";
