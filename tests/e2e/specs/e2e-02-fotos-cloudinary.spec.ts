@@ -50,6 +50,11 @@ async function openStep3(
     `${smartpropUrl}/panel/propiedades/${ids.propertyId}/editar?publicacion=${ids.listingId}&paso=3`,
   );
   await expect(page.getByLabel(/Elegí archivos/)).toBeVisible();
+  // El selector de archivos se hidrata aparte: un archivo elegido antes de eso no dispara la subida.
+  await page.waitForFunction(() => {
+    const input = document.querySelector("#m-files");
+    return input !== null && Object.keys(input).some((key) => key.startsWith("__reactProps$"));
+  });
 }
 
 const png = (name: string) => ({ name, mimeType: "image/png", buffer: PNG_1X1 });
@@ -154,7 +159,8 @@ test.describe("E2E-02 · fotos de punta a punta (Cloudinary falso por HTTP)", ()
     await cover.getByRole("button", { name: "Guardar texto" }).click();
     await expect(cover.getByText("Guardamos el texto alternativo.")).toBeVisible();
     await page.getByRole("button", { name: "Publicar", exact: true }).click();
-    await expect(page.getByText("La publicación quedó publicada.")).toBeVisible();
+    // El aviso de exito es transitorio (la pagina se refresca al publicar): se espera el estado, que es lo que queda.
+    await expect(page.getByText("Publicada", { exact: true }).first()).toBeVisible();
     expect(
       (
         await db.one<{ status: string }>(`SELECT "status" FROM "Listing" WHERE "id" = $1`, [

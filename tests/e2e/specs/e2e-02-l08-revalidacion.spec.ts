@@ -398,6 +398,12 @@ test.describe("E2E-02 · L08 · revalidación por outbox", () => {
       page,
       `${smartpropUrl}/panel/propiedades/${draft.propertyId}/editar?publicacion=${draft.listingId}&paso=2`,
     );
+    // El formulario del paso 2 llega por partes: se espera a que ESE formulario este hidratado (un clic antes
+    // dispara el submit nativo y no la accion, y el cambio se pierde).
+    await page.waitForFunction(() => {
+      const form = document.querySelector('form[aria-label="Datos de la publicación"]');
+      return form !== null && Object.keys(form).some((key) => key.startsWith("__reactProps$"));
+    });
     await page.getByLabel("Precio", { exact: true }).fill("133.000");
     await page.getByRole("button", { name: "Guardar cambios" }).click();
     await expect

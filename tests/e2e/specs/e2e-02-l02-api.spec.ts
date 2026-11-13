@@ -188,6 +188,12 @@ test.describe("E2E-02 · L02 · estados de una publicación (API)", () => {
         token,
         data: { priceCurrency: "USD", priceVisible: false, ...data },
       });
+    // RN-06: ocultar el precio ("Consultar precio") NO exime de cargarlo: sin monto, sigue el error.
+    expect((await update({ priceAmount: null })).status).toBe(200);
+    expect(
+      await db.one(`SELECT "priceVisible" FROM "Listing" WHERE "id" = $1`, [draft.listingId]),
+    ).toEqual({ priceVisible: false });
+    expect(Object.keys(await fields())).toContain("listing.priceAmount");
     expect((await update({ priceAmount: 9_900_000 })).status).toBe(200);
     expect(Object.keys(await fields())).not.toContain("listing.priceAmount");
 

@@ -123,7 +123,8 @@ test.describe("FUN-11 · alta de una propiedad completa", () => {
     await click(cover.getByRole("button", { name: "Guardar texto" }));
     await expect(cover.getByText("Guardamos el texto alternativo.")).toBeVisible();
     await click(page.getByRole("button", { name: "Publicar", exact: true }));
-    await expect(page.getByText("La publicación quedó publicada.")).toBeVisible();
+    // El aviso de exito es transitorio (la pagina se refresca al publicar): se espera el estado, que es lo que queda.
+    await expect(page.getByText("Publicada", { exact: true }).first()).toBeVisible();
     const machineSeconds = (performance.now() - started) / 1000;
 
     // Quedo publicada, con todo lo cargado, en el tenant de A (y B sin cambios).
