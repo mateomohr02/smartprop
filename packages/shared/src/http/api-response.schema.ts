@@ -5,6 +5,8 @@ import { ErrorCodeSchema } from "../enums/error-code.enum.js";
 export const FieldErrorSchema = z.object({
   field: z.string(),
   message: z.string(),
+  /** Código estable por campo (opcional, expand de M3-01): p. ej. `PRICE_REQUIRED` en `PUBLISH_VALIDATION_FAILED`. */
+  code: z.string().optional(),
 });
 export type FieldError = z.infer<typeof FieldErrorSchema>;
 

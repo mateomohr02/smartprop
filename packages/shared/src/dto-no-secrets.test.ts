@@ -4,6 +4,15 @@ import {
   AmenityDtoSchema,
   CatalogReviewItemDtoSchema,
   CatalogReviewListDtoSchema,
+  ListingDtoSchema,
+  ListingListItemDtoSchema,
+  ListingStatusHistoryDtoSchema,
+  ListingTranslationDtoSchema,
+  MediaSignResponseDtoSchema,
+  PropertyDtoSchema,
+  PropertyListItemDtoSchema,
+  PropertyMediaDtoSchema,
+  paginatedSchema,
   CountryDtoSchema,
   CreateNeighborhoodResponseSchema,
   DepartmentDtoSchema,
@@ -90,6 +99,47 @@ describe("DTOs de catálogo hacia el panel y el sitio", () => {
     expect(Object.keys(CatalogReviewItemDtoSchema.shape.createdByTenant.unwrap().shape)).toEqual([
       "slug",
     ]);
+  });
+});
+
+/** Inventario (M3-01): nada de tenant, secretos de Cloudinary ni credenciales en ningún DTO de salida. */
+const INVENTORY_FORBIDDEN = [
+  ...FORBIDDEN_KEYS,
+  "tenantId",
+  "createdByTenantId",
+  "aliasOfId",
+  "apiSecret",
+  "api_secret",
+  "secret",
+  "cloudinaryApiSecret",
+  "cloudinaryUrl",
+  "email",
+  "role",
+  "deletedAt",
+];
+
+describe("DTOs de inventario no exponen campos prohibidos", () => {
+  it.each([
+    ["PropertyDto", PropertyDtoSchema],
+    ["PropertyListItemDto", PropertyListItemDtoSchema],
+    ["ListingDto", ListingDtoSchema],
+    ["ListingListItemDto", ListingListItemDtoSchema],
+    ["ListingTranslationDto", ListingTranslationDtoSchema],
+    ["ListingStatusHistoryDto", ListingStatusHistoryDtoSchema],
+    ["PropertyMediaDto", PropertyMediaDtoSchema],
+    ["MediaSignResponseDto", MediaSignResponseDtoSchema],
+    ["Paginated<PropertyListItemDto>", paginatedSchema(PropertyListItemDtoSchema)],
+    ["Paginated<ListingListItemDto>", paginatedSchema(ListingListItemDtoSchema)],
+  ] as const)("%s", (_name, schema) => {
+    const keys = collectKeys(schema);
+    expect(keys.length).toBeGreaterThan(0);
+    for (const forbidden of INVENTORY_FORBIDDEN) expect(keys).not.toContain(forbidden);
+  });
+
+  it("la firma de subida declara la clave pública y no el secreto", () => {
+    const keys = collectKeys(MediaSignResponseDtoSchema);
+    expect(keys).toContain("apiKey");
+    expect(keys).toContain("signature");
   });
 });
 

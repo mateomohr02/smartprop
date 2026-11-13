@@ -9,6 +9,14 @@ import { z } from "zod";
  * refresca la bandeja en vez de mostrar un error genérico. `MERGE_CONFLICT` (409): fusión inválida (destino
  * pendiente, alias de otro barrio o de otra localidad); el `message` explica el motivo.
  *
+ * Inventario (M3-01):
+ * - `PUBLISH_VALIDATION_FAILED` (422): publicar una publicación incompleta; el sobre lleva `errors`
+ *   (`{ field, message, code }` por cada dato faltante, de `validatePublishable`).
+ * - `INVALID_TRANSITION` (409): la transición no existe en L02 (p. ej. `draft`→`paused`, `published`→`published`).
+ * - `LISTING_CLOSED` (409): se intenta cualquier transición desde `closed` (D15 punto 2); se distingue de
+ *   `INVALID_TRANSITION` para que el panel explique que hay que crear una publicación nueva.
+ * Un agente que intenta cerrar o eliminar recibe 403 `FORBIDDEN` (D10); el recurso de otro tenant, 404.
+ *
  * Regla de aislamiento: un recurso de otro tenant responde 404 `NOT_FOUND`, nunca 403 (D15 punto 3).
  * Por eso no existe un código "recurso de otro tenant".
  */
@@ -20,6 +28,9 @@ export const ERROR_CODES = [
   "CONFLICT",
   "ALREADY_REVIEWED",
   "MERGE_CONFLICT",
+  "PUBLISH_VALIDATION_FAILED",
+  "INVALID_TRANSITION",
+  "LISTING_CLOSED",
   "SUBSCRIPTION_BLOCKED",
   "FEATURE_NOT_AVAILABLE",
   "ACCOUNT_DISABLED",
