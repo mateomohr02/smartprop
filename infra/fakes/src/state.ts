@@ -55,6 +55,14 @@ export interface CloudinaryUpload {
   bytes: number;
   format: string;
   folder: string;
+  resource_type: "image" | "video";
+}
+
+export interface CloudinaryDestroy {
+  public_id: string;
+  resource_type: "image" | "video";
+  /** `ok` si el recurso existia; `not found` si no (la API real responde 200 con ese texto). */
+  result: "ok" | "not found";
 }
 
 export interface SentEmail {
@@ -89,6 +97,9 @@ export class FakeState {
 
   cloudinaryUploads: CloudinaryUpload[] = [];
   cloudinaryRejected: { reason: string }[] = [];
+  cloudinaryDestroyed: CloudinaryDestroy[] = [];
+  /** Consultas de la Admin API (`resources/...`) que llegaron con credenciales validas. */
+  cloudinaryLookups: { public_id: string; resource_type: string; found: boolean }[] = [];
 
   emails: SentEmail[] = [];
   resendDomains = new Map<string, ResendDomain>();
@@ -106,6 +117,8 @@ export class FakeState {
     this.vercelDeployments.clear();
     this.cloudinaryUploads = [];
     this.cloudinaryRejected = [];
+    this.cloudinaryDestroyed = [];
+    this.cloudinaryLookups = [];
     this.emails = [];
     this.resendDomains.clear();
   }

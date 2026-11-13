@@ -340,6 +340,97 @@ describe("cloudinary", () => {
     expect(inspect.body.rejected).toHaveLength(5);
     expect(inspect.body.uploads).toHaveLength(0);
   });
+
+  describe("Admin API y destroy (M3-04)", () => {
+    const basic = `Basic ${Buffer.from(
+      `${TEST_KEYS.cloudinaryApiKey}:${TEST_KEYS.cloudinaryApiSecret}`,
+    ).toString("base64")}`;
+    const base = `/cloudinary/v1_1/${TEST_KEYS.cloudinaryCloudName}`;
+    const uploadOne = async (resourceType: "image" | "video", file: string) => {
+      const req = request(app).post(`${base}/${resourceType}/upload`);
+      for (const [k, v] of Object.entries(signed())) req.field(k, v);
+      const res = await req.attach("file", Buffer.from("bytes-de-prueba"), file);
+      expect(res.status).toBe(200);
+      return res.body as { public_id: string; resource_type: string };
+    };
+
+    it("sin public_id genera un id aleatorio dentro de la carpeta firmada", async () => {
+      const a = await uploadOne("image", "a.png");
+      const b = await uploadOne("image", "b.png");
+      expect(a.public_id).toMatch(/^tenants\/a\/[a-f0-9]{20}$/);
+      expect(a.public_id).not.toBe(b.public_id);
+    });
+
+    it("acepta subidas de video y devuelve el tipo de recurso", async () => {
+      const video = await uploadOne("video", "tour.mp4");
+      expect(video.resource_type).toBe("video");
+    });
+
+    it("GET resources: devuelve formato, bytes y tipo; 404 si no existe o es de otro tipo", async () => {
+      const up = await uploadOne("image", "casa.webp");
+      const ok = await request(app)
+        .get(`${base}/resources/image/upload/${up.public_id}`)
+        .set("Authorization", basic);
+      expect(ok.status).toBe(200);
+      expect(ok.body).toMatchObject({
+        public_id: up.public_id,
+        format: "webp",
+        bytes: 15,
+        resource_type: "image",
+        type: "upload",
+      });
+      const wrongType = await request(app)
+        .get(`${base}/resources/video/upload/${up.public_id}`)
+        .set("Authorization", basic);
+      expect(wrongType.status).toBe(404);
+      const missing = await request(app)
+        .get(`${base}/resources/image/upload/tenants/a/no-existe`)
+        .set("Authorization", basic);
+      expect(missing.status).toBe(404);
+      expect(missing.body.error.message).toMatch(/not found/i);
+    });
+
+    it("GET resources exige credenciales validas y la nube correcta", async () => {
+      const url = `${base}/resources/image/upload/tenants/a/x`;
+      expect((await request(app).get(url)).status).toBe(401);
+      expect((await request(app).get(url).set("Authorization", "Basic AAAA")).status).toBe(401);
+      expect(
+        (
+          await request(app)
+            .get("/cloudinary/v1_1/otra/resources/image/upload/x")
+            .set("Authorization", basic)
+        ).status,
+      ).toBe(404);
+    });
+
+    it("destroy firmado borra el recurso; repetirlo responde 'not found'; firma mala 401", async () => {
+      const up = await uploadOne("image", "casa.png");
+      const params = { public_id: up.public_id, timestamp: "1700000000", invalidate: "true" };
+      const body = {
+        ...params,
+        api_key: TEST_KEYS.cloudinaryApiKey,
+        signature: signCloudinaryParams(params, TEST_KEYS.cloudinaryApiSecret),
+      };
+      const first = await request(app).post(`${base}/image/destroy`).send(body);
+      expect(first.status).toBe(200);
+      expect(first.body).toEqual({ result: "ok" });
+      const again = await request(app).post(`${base}/image/destroy`).send(body);
+      expect(again.body).toEqual({ result: "not found" });
+      const bad = await request(app)
+        .post(`${base}/image/destroy`)
+        .send({ ...body, signature: "mala" });
+      expect(bad.status).toBe(401);
+      const inspect = await request(app).get("/__inspect/cloudinary");
+      expect(inspect.body.destroyed).toEqual([
+        { public_id: up.public_id, resource_type: "image", result: "ok" },
+        { public_id: up.public_id, resource_type: "image", result: "not found" },
+      ]);
+      const gone = await request(app)
+        .get(`${base}/resources/image/upload/${up.public_id}`)
+        .set("Authorization", basic);
+      expect(gone.status).toBe(404);
+    });
+  });
 });
 
 describe("resend", () => {
