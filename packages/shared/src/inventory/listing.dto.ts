@@ -80,3 +80,13 @@ export const ListingListItemDtoSchema = z.object({
   updatedAt: dateTime,
 });
 export type ListingListItemDto = z.infer<typeof ListingListItemDtoSchema>;
+
+/**
+ * `GET /listings/:id` (detalle de P3): la publicación con su historial de estados (de, a, motivo, usuario,
+ * fecha), de donde salen los días en el mercado. Extiende `ListingDto` con `history`, más reciente al final
+ * según el orden que entregue la API.
+ */
+export const ListingDetailDtoSchema = ListingDtoSchema.extend({
+  history: z.array(ListingStatusHistoryDtoSchema),
+});
+export type ListingDetailDto = z.infer<typeof ListingDetailDtoSchema>;
