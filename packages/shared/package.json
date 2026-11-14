@@ -46,6 +46,10 @@
     "./site": {
       "types": "./dist/site/index.d.ts",
       "default": "./dist/site/index.js"
+    },
+    "./leads": {
+      "types": "./dist/leads/index.d.ts",
+      "default": "./dist/leads/index.js"
     }
   },
   "scripts": {

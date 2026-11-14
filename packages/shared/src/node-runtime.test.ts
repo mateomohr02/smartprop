@@ -25,6 +25,7 @@ describe("consumo en Node puro", () => {
       "catalog",
       "inventory",
       "site",
+      "leads",
     ]) {
       expect(output).toContain(`ok @smartprop/shared/${sub}\n`);
     }

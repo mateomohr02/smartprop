@@ -19,3 +19,12 @@ export * from "./property-condition.enum.js";
 export * from "./media-type.enum.js";
 export * from "./listing-locale.enum.js";
 export * from "./feature-key.enum.js";
+export * from "./lead-status.enum.js";
+export * from "./lead-lost-reason.enum.js";
+export * from "./lead-source.enum.js";
+export * from "./lead-activity-type.enum.js";
+export * from "./visit-status.enum.js";
+// Atribución del lead (D3, D6): los usa `Lead` y las métricas (M6-01); una sola definición.
+export * from "./traffic-channel.enum.js";
+export * from "./traffic-platform.enum.js";
+export * from "./metric-page-type.enum.js";

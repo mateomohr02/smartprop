@@ -11,8 +11,10 @@ import * as catalog from "@smartprop/shared/catalog";
 
 import * as inventory from "@smartprop/shared/inventory";
 import * as site from "@smartprop/shared/site";
+import * as leads from "@smartprop/shared/leads";
 
 const checks = [
+  ["@smartprop/shared/leads", leads.PublicLeadRequestSchema],
   ["@smartprop/shared/inventory", inventory.CreateListingSchema],
   ["@smartprop/shared/site", site.TenantSiteSchema],
   ["@smartprop/shared", root.UserRoleSchema],
