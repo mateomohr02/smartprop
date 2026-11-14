@@ -9,7 +9,7 @@
 | M1 | ✅ cerrado | 2026-11-12 |
 | M2 | ✅ cerrado | 2026-11-12 |
 | M3 | ✅ cerrado | 2026-11-13 |
-| M4 | 🔄 en curso | — |
+| M4 | ✅ cerrado a la espera de aprobación del humano | 2026-11-14 |
 | M5 | ⬜ pendiente | — |
 | M6 | ⬜ pendiente | — |
 | M7 | ⬜ pendiente | — |
@@ -239,3 +239,13 @@ Contrato primero. Una migración por vez, en serie. Pantallas S1–S4 del protot
 - **Del orquestador (se aprueban con el hito):** precios en la URL en unidades enteras de moneda y en el API en unidad mínima (`toPublicListingsQuery`); slug de ubicación único por tenant entre sus ubicaciones activas, garantizado por el backend; legales dentro de `/public/site` (se separan si pesan); sin sección "contacto" ni emails de leads en `TenantSite` (M5); lista cerrada de fuentes: system, inter, montserrat, poppins, lora, playfair-display; `hreflang` `en` a secas; una publicación con `priceVisible=false` no participa del filtro ni del orden por precio.
 - **Inconsistencias de docs a corregir con la aprobación:** D8 (`properties` por `listings`), D1.4 (`PropertyTranslation` por `ListingTranslation`; rutas `/pt/imoveis/...`), D1.5 (carpeta `tenants/<slug>/` vs `smartprop/<tenantId>/`).
 - M4-01 integrado en main (`ce49be2`): contratos en `packages/shared/src/site/` (412 tests de shared, `ci` 0).
+
+## Cierre de M4 (2026-11-14)
+- **En main** (`c513054`): M4-01..M4-06 (contratos, API pública, base del sitio, páginas S1–S4, QA, corrección de LCP). Revisión de seguridad aprobada en cada pieza sensible, incluido el cambio de consentimiento de M4-06.
+- **Compuertas:** lint y typecheck OK · `pnpm run ci` 0 · `check:test-fail --release` 0 (276 archivos) · integración y aislamiento verdes · E2E 177 · Lighthouse mobile OK (home LCP 1.839 ms, detalle 1.832 ms, medianas; corridas altas de 2,4 s).
+- **Defecto BUG-M4-05-1 (LCP) corregido** en M4-06 (banner server-rendered, Zod y `next-intl` fuera del navegador, Radix y Leaflet diferidos).
+- **Pendiente 🟧:** E2E-01 completo (M5), E2E-07/beacon (M6), blog (M7), segundo idioma con plan real (M8), editor/vista previa (M9), INP en campo y despliegue real (M11).
+- **Decisiones para aprobar con el hito:** (1) decisiones de contrato de M4 y corrección de docs D8/D1.4/D1.5 (ver arriba); (2) ventana de hasta 5 s de la compuerta del 410; (3) el mapa sin agrupación de marcadores.
+- **Deuda menor (revisión M4-06):** acotar el selector del script temprano al banner; borrar cookies de terceros también en el script temprano; documentar dependencia de `'unsafe-inline'` (CSP) o prueba si se activa SRI; reforzar regex de imports de `shared` en cliente.
+- **Deuda previa vigente:** SSRF/DNS en el cliente de revalidación (antes de producción), límite por IP en el borde (M11), `/public/property-types`, `localityId` en `LocationSearchResultDto`, miniaturas `z.url()`, `Tenant.domain` validación (M9), guard NODE_ENV del seed, entropía de `PUBLIC_LOCATION_SECRET`.
+- **Estado del hito:** cerrado a la espera de la aprobación del humano. Guion: `docs/desarrollo/demo-m4.md`.

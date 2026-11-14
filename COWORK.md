@@ -498,3 +498,13 @@
 | ----- | -------- |
 | **Propuesta de IA** | Mantener el panel con textos como constantes en español y sumar `next-intl` en el sitio (M4), que sí necesita idiomas. |
 | **Decisión humana** | M3 aprobado; se acepta la recomendación sobre `next-intl`. Se inicia M4. |
+
+### Entrada 12.10 — M4 Sitio público (orquestador + subagentes)
+
+| Campo | Registro |
+|---|---|
+| **Propuesta de IA** | M4 en 6 tareas: contratos, API pública firmada, base del sitio, páginas S1–S4, QA y corrección de LCP. Cada pieza sensible pasó por el security-reviewer; las correcciones volvieron al autor (cachés y compuerta del 410, privacidad de la ubicación, consentimiento). |
+| **Decisión humana** | URL `/<operación>/<slug>` con `/<locale>/` para secundarios; el detalle no muestra al agente; filtro por ambientes y dormitorios. |
+| **Verificación** | En main: `ci` 0, 0 `test.fail`, E2E 177, Lighthouse mobile OK. Ocho mutaciones detectadas por la suite. |
+| **Desvíos / ajustes** | QA halló LCP > 2,5 s (BUG-M4-05-1); se corrigió en M4-06 sin cambiar diseño. Seis intermitencias de pruebas corregidas sin relajar aserciones. |
+| **Pendiente** | Aprobación del hito; decisiones listadas en `docs/desarrollo/estado.md`. |
