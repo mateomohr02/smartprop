@@ -59,6 +59,8 @@ export interface DraftOptions {
   geo?: { lat: number; lng: number };
   showExactLocation?: boolean;
   bedrooms?: number;
+  /** Agente asignado a la publicacion (el sitio publico NO debe mostrarlo). */
+  agentId?: string;
 }
 
 const uniq = (): string => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
@@ -97,6 +99,7 @@ export async function createDraft(
       ...(options.priceAmount === null ? {} : { priceAmount: options.priceAmount ?? 14_500_000 }),
       ...(options.priceVisible !== undefined ? { priceVisible: options.priceVisible } : {}),
       ...(options.isFeatured !== undefined ? { isFeatured: options.isFeatured } : {}),
+      ...(options.agentId ? { agentId: options.agentId } : {}),
       translations: [
         {
           locale: "es",

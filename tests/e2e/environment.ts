@@ -12,6 +12,10 @@ export const PORTS = {
   api: 4100,
   siteA: 4201,
   siteB: 4202,
+  /** Segunda API (M4-05): mismo `dist/server.js` con la fuente de features leida de un archivo. */
+  apiFeatures: 4101,
+  /** Sitio de Omega (F): modo produccion, habla con `apiFeatures`. */
+  siteF: 4203,
   smartprop: 4300,
   /** Servidor de fakes HTTP (infra/fakes): hoy solo se usa su Cloudinary. */
   fakes: 4400,
@@ -21,6 +25,8 @@ export const URLS = {
   api: `http://${HOST}:${PORTS.api}`,
   siteA: `http://${HOST}:${PORTS.siteA}`,
   siteB: `http://${HOST}:${PORTS.siteB}`,
+  apiFeatures: `http://${HOST}:${PORTS.apiFeatures}`,
+  siteF: `http://${HOST}:${PORTS.siteF}`,
   smartprop: `http://${HOST}:${PORTS.smartprop}`,
   fakes: `http://${HOST}:${PORTS.fakes}`,
   /** El basePath de apps/smartprop es /smartprop. */
@@ -34,21 +40,28 @@ function revalidateKeyFor(key: "A" | "B"): string {
   return secret;
 }
 
+/** Lo que comparten todas las instancias del sitio (fotos de Cloudinary falso, mapa de prueba, sin telemetria). */
+function commonSiteEnv(): Record<string, string> {
+  return {
+    NODE_ENV: "production",
+    // Fotos (Cloudinary falso: el navegador de la prueba intercepta `res.cloudinary.com`) y mapa (proveedor de
+    // teselas de prueba; la CSP se fija en el build, asi que el navegador no llega a pedirlas).
+    CLOUDINARY_CLOUD_NAME: TEST_KEYS.cloudinaryCloudName,
+    MAP_TILES_ORIGIN: "https://tiles.example.test",
+    NEXT_TELEMETRY_DISABLED: "1",
+  };
+}
+
 /** Variables de entorno del sitio de un tenant: cada instancia carga SU `TENANT_ID` y SU clave. */
 export function siteEnv(tenant: TestTenant): Record<string, string> {
   return {
-    NODE_ENV: "production",
+    ...commonSiteEnv(),
     API_URL: URLS.api,
     TENANT_ID: tenant.id,
     SITE_API_KEY: tenant.siteApiKey,
     // Secreto con el que el worker llama a POST /api/revalidate del sitio: el mismo que Tenant.revalidateSecretEnc.
     REVALIDATE_SECRET: revalidateKeyFor(tenant.key),
     NEXT_PUBLIC_SITE_URL: tenant.key === "A" ? URLS.siteA : URLS.siteB,
-    // Fotos (Cloudinary falso: el navegador de la prueba intercepta `res.cloudinary.com`) y mapa (proveedor de
-    // teselas de prueba; la CSP se fija en el build, asi que el navegador no llega a pedirlas).
-    CLOUDINARY_CLOUD_NAME: TEST_KEYS.cloudinaryCloudName,
-    MAP_TILES_ORIGIN: "https://tiles.example.test",
-    NEXT_TELEMETRY_DISABLED: "1",
   };
 }
 
@@ -97,6 +110,17 @@ export function apiEnv(): Record<string, string> {
   };
 }
 
+/**
+ * Segunda API: el mismo codigo y la misma base (rol `app`, RLS activo), pero la fuente de features sale del archivo
+ * que escriben las pruebas (`support/features.ts`). La instancia se arranca con el enlazador
+ * `support/features-loader`: ver su cabecera. Solo la usa el sitio de Omega.
+ */
+export function apiFeaturesEnv(): Record<string, string> {
+  const file = process.env.E2E_FEATURES_FILE;
+  if (!file) throw new Error("Falta E2E_FEATURES_FILE: ver tests/e2e/run-e2e.ts");
+  return { ...apiEnv(), PORT: String(PORTS.apiFeatures), E2E_FEATURES_FILE: file };
+}
+
 export function smartpropEnv(): Record<string, string> {
   return {
     NODE_ENV: "production",
@@ -107,4 +131,28 @@ export function smartpropEnv(): Record<string, string> {
   };
 }
 
-export const SITE_ENVS = { A: siteEnv(TENANT_A), B: siteEnv(TENANT_B) } as const;
+/**
+ * Sitio de Omega: el mismo build, pero en MODO PRODUCCION (`VERCEL_ENV=production`: sin noindex, 301 al dominio
+ * canonico, robots de produccion) y contra la API con features. Su origen canonico es su propia URL; un host
+ * distinto (`localhost`, un `*.vercel.app`) recibe el 301.
+ */
+function omegaSiteEnv(): Record<string, string> {
+  const omega = loadWorld().tenants.F;
+  if (!omega.siteApiKey || !omega.revalidateSecret)
+    throw new Error("Omega sin clave de sitio en el mundo");
+  return {
+    ...commonSiteEnv(),
+    API_URL: URLS.apiFeatures,
+    TENANT_ID: omega.id,
+    SITE_API_KEY: omega.siteApiKey,
+    REVALIDATE_SECRET: omega.revalidateSecret,
+    NEXT_PUBLIC_SITE_URL: URLS.siteF,
+    VERCEL_ENV: "production",
+  };
+}
+
+export const SITE_ENVS = {
+  A: siteEnv(TENANT_A),
+  B: siteEnv(TENANT_B),
+  F: omegaSiteEnv(),
+} as const;

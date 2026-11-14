@@ -7,7 +7,8 @@
   "scripts": {
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test:e2e": "tsx run-e2e.ts"
+    "test:e2e": "tsx run-e2e.ts",
+    "test:lighthouse": "tsx run-e2e.ts --config playwright.lighthouse.config.ts"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.0",
@@ -19,7 +20,9 @@
     "@smartprop/test-seed": "workspace:*",
     "@types/node": "^22.20.5",
     "@types/pg": "^8.23.1",
+    "chrome-launcher": "1.2.0",
     "eslint": "^9.39.5",
+    "lighthouse": "12.8.2",
     "pg": "^8.23.1",
     "tsx": "^4.20.5",
     "typescript": "~6.0.3"
