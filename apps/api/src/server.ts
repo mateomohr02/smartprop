@@ -31,6 +31,11 @@ function main(): void {
 
   const logger = pino({ level: env.LOG_LEVEL });
   const clock = new SystemClock();
+  if (!env.PUBLIC_LOCATION_SECRET) {
+    logger.warn(
+      "PUBLIC_LOCATION_SECRET sin configurar: se usa uno efimero de este proceso (solo desarrollo)",
+    );
+  }
   if (!secrets.cloudinary) {
     logger.warn(
       "Cloudinary sin configurar: se usa el almacen de medios falso en memoria (solo desarrollo)",
@@ -122,6 +127,17 @@ function main(): void {
       inventory: {
         writePerTenantPerMinute: env.INVENTORY_WRITE_RATE_LIMIT_TENANT_PER_MINUTE,
         writePerUserPerMinute: env.INVENTORY_WRITE_RATE_LIMIT_USER_PER_MINUTE,
+      },
+      publicSite: {
+        // Secreto PROPIO (PUBLIC_LOCATION_SECRET), no derivado de otra clave: fija la grilla de la ubicacion aproximada.
+        locationKey: secrets.publicLocationSecret,
+        config: {
+          ipPerMinute: env.PUBLIC_RATE_LIMIT_IP_PER_MINUTE,
+          tenantPerMinute: env.PUBLIC_RATE_LIMIT_TENANT_PER_MINUTE,
+          heavyIpPerMinute: env.PUBLIC_HEAVY_RATE_LIMIT_IP_PER_MINUTE,
+          heavyTenantPerMinute: env.PUBLIC_HEAVY_RATE_LIMIT_TENANT_PER_MINUTE,
+        },
+        // TODO(M8): sin `Subscription`/`TenantFeature` el sitio se sirve sin features (falla cerrado).
       },
       invitationTtlDays: env.INVITATION_TTL_DAYS,
       siteSignatureToleranceSeconds: env.SITE_SIGNATURE_TOLERANCE_SECONDS,
