@@ -35,7 +35,7 @@ describe("privacidad: sin cookies ni storage para analitica", () => {
   });
 
   it("document.cookie solo se toca en el almacen del consentimiento (cookie tecnica sp_consent)", () => {
-    // El script temprano (consent-early-script.ts) solo LEE la cookie sp_consent para ocultar el banner.
+    // El script temprano (consent-early-script.ts) lee y escribe SOLO la cookie tecnica sp_consent (banner operable antes de hidratar).
     expect(
       offenders(/document\.cookie/, [
         "modules/consent/lib/consent-store.ts",

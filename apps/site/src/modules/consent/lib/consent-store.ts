@@ -46,7 +46,7 @@ export function getServerConsentSnapshot(): ConsentState {
 const isSecure = (): boolean => window.location.protocol === "https:";
 
 /** Borra las cookies de GA4/GTM/Pixel de una aceptacion anterior (al rechazar o revocar). */
-function clearTrackerCookies(): void {
+export function clearTrackerCookies(): void {
   for (const deletion of trackerCookieDeletions(document.cookie, window.location.hostname)) {
     document.cookie = deletion;
   }

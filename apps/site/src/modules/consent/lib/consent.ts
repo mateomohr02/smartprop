@@ -21,6 +21,8 @@ export type ConsentState = ConsentChoice | "unset" | "pending";
 
 /** Atributo de `<html>` que marca que el visitante ya eligio: el CSS oculta el banner sin esperar a la hidratacion. */
 export const CONSENT_SET_ATTRIBUTE = "data-consent-set";
+/** Atributo de los botones Aceptar/Rechazar: el script del `<head>` los atiende aunque la pagina todavia no hidrato. */
+export const CONSENT_CHOICE_ATTRIBUTE = "data-consent-choice";
 
 /** Lee la eleccion de un `document.cookie`. Cualquier valor distinto de los dos validos es "sin elegir". */
 export function readConsent(cookieString: string): ConsentChoice | null {

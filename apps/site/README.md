@@ -74,7 +74,9 @@ lento. Reglas que lo sostienen (las dos primeras las verifica `privacy-and-bound
   (`gallery-lightbox.tsx`) y el mapa (`lazy-map.tsx`, que ademas espera a que la pagina termine de cargar).
 - **El banner de cookies viene en el HTML del servidor** (es ISR: igual para todos) para no depender de hidratar; si la cookie
   `sp_consent` ya tiene eleccion, un script de una linea en el `<head>` marca `<html data-consent-set>` y el CSS lo oculta antes
-  del primer dibujo. Sin JavaScript el banner se ve pero no se puede responder (no se carga ningun tercero: RT-07 se mantiene).
+  del primer dibujo. El mismo script atiende los botones Aceptar y Rechazar si se pulsan antes de que la pagina hidrate (guarda la
+  misma cookie `sp_consent`; al hidratar, el almacen la lee y carga o no los terceros). Sin JavaScript el banner se ve pero no se
+  puede responder (no se carga ningun tercero: RT-07 se mantiene).
 - `preconnect` a Cloudinary en el layout: la primera foto no paga la apertura de la conexion.
 - No se usa `experimental.inlineCss` (experimental en Next 16.4).
 

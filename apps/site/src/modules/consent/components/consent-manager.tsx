@@ -5,6 +5,7 @@ import type { Messages } from "@/i18n/messages";
 import { trackersToLoad, type Tracker } from "../lib/consent";
 import {
   getConsentSnapshot,
+  clearTrackerCookies,
   getServerConsentSnapshot,
   resetConsent,
   saveConsent,
@@ -43,6 +44,12 @@ export function ConsentManager({
     );
   }, [configured, consent]);
 
+  // Un rechazo pulsado antes de hidratar lo guarda el script del <head>: aca se borran las cookies de terceros de una
+  // aceptacion anterior (idempotente).
+  useEffect(() => {
+    if (consent === "rejected") clearTrackerCookies();
+  }, [consent]);
+
   if (consent !== "unset") return null;
 
   const button =
@@ -61,10 +68,20 @@ export function ConsentManager({
           <p className="mt-1">{labels.body}</p>
         </div>
         <div className="flex gap-2">
-          <button type="button" className={button} onClick={() => saveConsent("rejected")}>
+          <button
+            type="button"
+            data-consent-choice="rejected"
+            className={button}
+            onClick={() => saveConsent("rejected")}
+          >
             {labels.reject}
           </button>
-          <button type="button" className={button} onClick={() => saveConsent("accepted")}>
+          <button
+            type="button"
+            data-consent-choice="accepted"
+            className={button}
+            onClick={() => saveConsent("accepted")}
+          >
             {labels.accept}
           </button>
         </div>

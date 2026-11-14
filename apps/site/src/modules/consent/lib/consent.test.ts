@@ -72,33 +72,72 @@ describe("validatedTrackers (el servidor valida los ids con el schema de shared)
 });
 
 describe("script temprano del banner (el HTML trae el banner y el CSS lo oculta si ya hubo eleccion)", () => {
-  const run = (cookie: string): boolean => {
+  /** `document` y `location` falsos: guardan lo que el script escribe y dejan simular un clic. */
+  function load(cookie: string, protocol = "http:") {
     const attrs = new Set<string>();
-    new Function("document", CONSENT_EARLY_SCRIPT)({
-      cookie,
+    const writes: string[] = [];
+    let onClick: ((event: unknown) => void) | undefined;
+    const doc = {
+      get cookie() {
+        return cookie;
+      },
+      set cookie(value: string) {
+        writes.push(value);
+      },
       documentElement: { setAttribute: (name: string) => attrs.add(name) },
-    });
-    return attrs.has(CONSENT_SET_ATTRIBUTE);
-  };
+      addEventListener: (type: string, handler: (event: unknown) => void) => {
+        if (type === "click") onClick = handler;
+      },
+    };
+    new Function("document", "location", CONSENT_EARLY_SCRIPT)(doc, { protocol });
+    const click = (choice: string | null) =>
+      onClick?.({
+        target: {
+          closest: () => (choice === null ? null : { getAttribute: () => choice }),
+        },
+      });
+    return { attrs, writes, click };
+  }
+  const marks = (cookie: string): boolean => load(cookie).attrs.has(CONSENT_SET_ATTRIBUTE);
 
   it.each([[`${CONSENT_COOKIE}=accepted`], [`a=1; ${CONSENT_COOKIE}=rejected; b=2`]])(
     "con eleccion (%s) marca <html>",
     (cookie) => {
-      expect(run(cookie)).toBe(true);
+      expect(marks(cookie)).toBe(true);
     },
   );
 
   it.each([[""], ["a=1"], [`${CONSENT_COOKIE}=otro`], [`x${CONSENT_COOKIE}=accepted`]])(
     "sin eleccion valida (%j) no marca nada",
     (cookie) => {
-      expect(run(cookie)).toBe(false);
+      expect(marks(cookie)).toBe(false);
     },
   );
 
   it("coincide con readConsent: misma cookie, mismo criterio", () => {
     for (const cookie of ["", `${CONSENT_COOKIE}=accepted`, `${CONSENT_COOKIE}=zzz`]) {
-      expect(run(cookie)).toBe(readConsent(cookie) !== null);
+      expect(marks(cookie)).toBe(readConsent(cookie) !== null);
     }
+  });
+
+  it.each(["accepted", "rejected"] as const)(
+    "un clic en %s ANTES de hidratar guarda la misma cookie que el almacen y oculta el banner",
+    (choice) => {
+      for (const secure of [false, true]) {
+        const page = load("", secure ? "https:" : "http:");
+        page.click(choice);
+        expect(page.writes).toEqual([consentCookie(choice, secure)]);
+        expect(page.attrs.has(CONSENT_SET_ATTRIBUTE)).toBe(true);
+      }
+    },
+  );
+
+  it("un clic fuera de los botones, o con un valor ajeno, no guarda nada", () => {
+    const page = load("");
+    page.click(null);
+    page.click("maybe");
+    expect(page.writes).toEqual([]);
+    expect(page.attrs.size).toBe(0);
   });
 });
 
