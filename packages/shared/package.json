@@ -50,6 +50,10 @@
     "./leads": {
       "types": "./dist/leads/index.d.ts",
       "default": "./dist/leads/index.js"
+    },
+    "./metrics": {
+      "types": "./dist/metrics/index.d.ts",
+      "default": "./dist/metrics/index.js"
     }
   },
   "scripts": {

@@ -145,7 +145,13 @@ describe("enums de dominio", () => {
 
 describe("enums del sitio público (M4-01)", () => {
   it("FeatureKey: claves que el sitio necesita; `i18n` y `blog` válidas, una desconocida no", () => {
-    expect([...FEATURE_KEYS]).toEqual(["blog", "i18n", "metrics.segmented", "search.unmet.full"]);
+    expect([...FEATURE_KEYS]).toEqual([
+      "blog",
+      "i18n",
+      "metrics.segmented",
+      "metrics.funnel",
+      "search.unmet.full",
+    ]);
     expect(FeatureKeySchema.safeParse("i18n").success).toBe(true);
     const bad = FeatureKeySchema.safeParse("ia.traduccion");
     expect(bad.success).toBe(false);

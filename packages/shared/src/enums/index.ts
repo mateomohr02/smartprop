@@ -28,3 +28,6 @@ export * from "./visit-status.enum.js";
 export * from "./traffic-channel.enum.js";
 export * from "./traffic-platform.enum.js";
 export * from "./metric-page-type.enum.js";
+export * from "./metric-event-type.enum.js";
+export * from "./device-type.enum.js";
+export * from "./metric-rejection-reason.enum.js";
