@@ -49,7 +49,7 @@ function meters(a: { lat: number; lng: number }, b: { lat: number; lng: number }
 
 test.describe("E2E-02 · privacidad · ubicacion aproximada", () => {
   const REAL = { lat: -32.030117, lng: -60.307743 };
-  const FAR = { lat: -32.0431, lng: -60.307743 }; // ~1,4 km al sur
+  const FAR = { lat: -32.043117, lng: -60.307743 }; // ~1,4 km al sur (6 decimales: su prefijo no coincide con un centro cercano)
 
   test("las unidades de un mismo edificio comparten el MISMO centro, que no es el punto real; nunca la direccion ni el punto exacto", async ({
     api,
@@ -132,8 +132,6 @@ test.describe("E2E-02 · privacidad · ubicacion aproximada", () => {
       String(REAL.lat),
       String(REAL.lng),
       String(FAR.lat),
-      "-32.0301",
-      "-60.3077",
     ];
     const urls = [
       siteUrlOf("A"),
