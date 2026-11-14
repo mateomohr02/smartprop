@@ -7,3 +7,5 @@ export * from "./auth/index.js";
 export * from "./catalog/index.js";
 export * from "./inventory/index.js";
 export * from "./site/index.js";
+export * from "./leads/index.js";
+export * from "./metrics/index.js";

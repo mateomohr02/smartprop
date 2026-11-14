@@ -25,6 +25,8 @@ src/auth      Login, TOTP, sesión, refresh, invitación, reseteo de contraseña
 src/catalog   ubicaciones (D9), tipos/amenities/ambientes, búsqueda, alta de barrio y revisión del backoffice
 src/inventory inmuebles, publicaciones, traducciones, medios, transiciones y validación de publicación
 src/site      TenantSite, secciones, tema, idiomas, DTOs públicos del sitio, filtros del listado y revalidación
+src/metrics   beacon, canales, resumen diario, rangos, búsquedas, demanda insatisfecha, RT-12 y gating por plan
+src/leads     contacto, lead, actividades, visitas, consentimiento, formulario público, pipeline L04, DTOs del panel y emails por outbox
 ```
 
 ### Catálogos (`@smartprop/shared/catalog`)
@@ -56,6 +58,26 @@ src/site      TenantSite, secciones, tema, idiomas, DTOs públicos del sitio, fi
 - **Filtros del listado en la URL**: `parseListingFilters` (leniente, nunca lanza), `serializeListingFilters` / `canonicalListingQuery` (forma canónica, idempotente), `toPublicListingsQuery` y los schemas estrictos `PublicListingsQuerySchema`, `PublicMapQuerySchema`, `PublicLocationsQuerySchema`. Parámetros: `operacion, tipo, localidad, barrio, moneda, min, max, amb, dorm, orden, pagina`. En la URL los precios van en unidades enteras de la moneda; en la query de la API, en unidad mínima.
 - **Revalidación**: `cacheTags` / `parseCacheTag` (`tenant:<id>:site|listings|sitemap|locations`, `listing:<id>`), `PUBLIC_RESOURCE_TAGS` (tags de cada recurso del sitio), `buildRevalidationTags` (L08) y `buildSiteRevalidationTags` (L07), `RevalidateRequestBodySchema` (`POST <sitio>/api/revalidate`, `Authorization: Bearer`, `Idempotency-Key`), `parseBearerToken`, `RevalidateResponseSchema`.
 - El paquete no asume DOM ni Node (`lib: ES2023`): por eso el parseo de la URL no usa `URLSearchParams`.
+
+### CRM de leads (`@smartprop/shared/leads`, M5-01)
+
+- Enums en `src/enums` (reexportados por el subpath): `LeadStatus` (L04), `LeadTransitionTarget`, `LeadLostReason`, `LeadSource` / `ManualLeadSource`, `LeadActivityType` / `ManualActivityType` (solo `note` y `call` los crea un usuario), `VisitStatus`; y la atribución de D3 que comparte con métricas: `TrafficChannel`, `TrafficPlatform`, `MetricPageType`.
+- **Pipeline (L04, D6)**: `LEAD_TRANSITIONS`, `nextLeadStatusAfter`, `leadTransitionTargets`, `canTransitionLead` y `checkLeadTransition(from, to, role, lostReason?)` → `{ ok, next, lostReason, setsFirstResponse }` o el motivo `INVALID_TRANSITION | FORBIDDEN | VALIDATION_ERROR`. Perder exige motivo; `won` es terminal; `lost` solo reabre a `contacted`. `setsFirstResponse` es `true` en la primera salida de `new`. `isLeadOpen` / `LEAD_OPEN_STATUSES`.
+- **Formulario público** (`POST /public/leads`): `PublicLeadRequestSchema` (email o teléfono, consentimiento `true` + versión del texto, honeypot `website`, `turnstileToken`, atribución opcional; **sin `tenantId`**), `PublicLeadBotSignalsSchema` + `isHoneypotTripped` (la API los lee antes de validar), `PublicLeadResponseSchema` (idéntica en 201 y en el 200 simulado) y `PUBLIC_LEAD_HTTP_STATUS`. Estados del formulario: `ContactFormState` (`idle | sending | success | error{validation|unavailable} | rate_limited`) y `contactFormStateFromOutcome` / `contactFormStateOnSubmit`.
+- **Entrada del panel**: `CreateManualLeadSchema` (`POST /leads`), `UpdateLeadSchema` (`PUT /leads/:id`: asignación y publicación), `TransitionLeadSchema` (`POST /leads/:id/transition`), `CreateLeadActivitySchema`, `LeadListQuerySchema` (filtros de P4; "mis leads" = `assignee=me`), `CreateVisitSchema`, `UpdateVisitSchema` (propuesta), `VisitListQuerySchema`.
+- **DTOs del panel** (llevan datos personales: nunca al sitio ni al superadmin): `LeadListItemDto` / `LeadListDto` (P4, sin email ni teléfono), `LeadDetailDto` (P5, con `ContactDto`, `ConsentDto`, `LeadActivityDto[]` y `VisitDto[]`), `VisitDto` / `VisitListDto`. Sin `tenantId` ni `visitorDayHash`.
+- **Emails por outbox**: `LeadEmailPayloadSchema` (`{ template, leadId, activityId }`, solo IDs) y `leadEmailIdempotencyKey`. Plantillas `lead_new` y `lead_visitor_confirmation`.
+- **Comunes** (`src/common`): `RawPhoneSchema` (compacta; el E.164 con `libphonenumber` lo hace la API), `PhoneE164Schema`, `multilineText`, `blankToUndefined`, `paginationShape`, `TrafficSignalsSchema` (UTM, tipo de click id y solo el host del referrer).
+
+### Métricas (`@smartprop/shared/metrics`, M6-01)
+
+- Enums en `src/enums` (reexportados por el subpath): `MetricEventType` (12 de D3) y `BeaconEventType` (sin `search`, que viaja por `/public/searches`), `MetricPageType`, `TrafficChannel`, `TrafficPlatform`, `DeviceType`, `MetricRejectionReason` (+ `METRIC_REJECTION_LAYER`: la capa de D3 de cada motivo).
+- **Beacon** (`POST /public/events`, L05): `BeaconEventSchema` / `BeaconBatchSchema` (navegador → `/api/e`) e `IngestRequestSchema` (sitio → API, con `IngestContext`: user-agent, país y región). Todos **estrictos**: IP, cookies, ids de visitante, datos personales y `tenantId` no existen en el contrato (una clave extra invalida el evento). `PublicSearchEventSchema` (`POST /public/searches`): filtros normalizados + `resultCount`, sin texto libre.
+- **Clasificación** (D3): `classifyTraffic(signals, { ownHosts })` → `{ channel, platform, campaign }` (UTM → click id → referrer → `direct`), `classifyReferrerHost`. Generador de links (P7): `UtmLinkRequestSchema`, `buildUtmParams`, `appendUtmParams`, `UTM_PLACEMENTS`.
+- **Resumen y rangos**: `MetricSummaryRowSchema` (clave del cron), `METRIC_DIMENSIONS`, `MetricRejectionRowSchema`, `SearchSummaryRowSchema` (rangos de dormitorios y precio), `DayKey`, `toDayKey(instante, zona)` / `utcDayKey` (el corte de día de MET-05), `MetricsRangeQuerySchema`, `resolveMetricsPreset`.
+- **DTOs del panel** (agregados, sin datos personales): `MetricsOverviewDto` (P1/P6), `MetricsTrafficDto` (+ `MetricsTrafficQuerySchema`, `groupBy`), `MetricsListingFunnelDto`, `MetricsLeadsDto`, `UnmetDemandDto` (+ query), `MetricRejectionsDto`.
+- **Gating por plan** (D5): claves `metrics.segmented`, `metrics.funnel`, `search.unmet.full`; `METRICS_FEATURES`, `metricsAccess(features)` → `{ segmented, funnel, unmetFull }`; sin `search.unmet.full` el top es `UNMET_DEMAND_BASE_LIMIT` (5).
+- **RT-12**: `maskSmallCells(filas, groupBy)` quita las celdas con menos de `MIN_UNIQUE_VISITORS_PER_CELL` (3) visitantes únicos cuando la consulta cruza geografía con otra dimensión (`isGeoCrossed`) y devuelve cuántas quitó.
 
 ```ts
 import { LoginSchema, type UserRole } from "@smartprop/shared";

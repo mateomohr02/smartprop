@@ -1,0 +1,254 @@
+import { z } from "zod";
+import { paginationShape } from "../common/pagination.schema.js";
+import { LeadLostReasonSchema } from "../enums/lead-lost-reason.enum.js";
+import { LeadSourceSchema } from "../enums/lead-source.enum.js";
+import { ListingOperationSchema } from "../enums/listing-operation.enum.js";
+import { DayKeySchema } from "./day-key.js";
+import { MetricsAccessSchema } from "./gating.js";
+import { MetricsRangeDtoSchema, checkMetricsRange } from "./range.schema.js";
+import {
+  MetricDimensionSchema,
+  MetricRejectionRowSchema,
+  SearchBedroomsBucketSchema,
+  SearchPriceBucketSchema,
+} from "./summary.schema.js";
+
+/**
+ * DTOs de las métricas del panel (P1, P6). Son AGREGADOS: nunca llevan datos personales, ni el hash diario
+ * del visitante, ni `tenantId`. Los días son del calendario de `Tenant.timezone` (`range.timezone`). Los
+ * conteos son enteros. El panel calcula los porcentajes (por ejemplo la conversión = leads / páginas vistas).
+ */
+
+const count = z.number().int().min(0);
+
+/** Cantidad máxima de publicaciones de "más vistas". */
+export const MAX_TOP_LISTINGS = 10;
+
+// ---------------------------------------------------------------------------------------------------------
+// GET /metrics/overview (todos los planes)
+// ---------------------------------------------------------------------------------------------------------
+
+/** Un punto de la serie de visitas (un día, una semana o un mes según la granularidad). */
+export const MetricsSeriesPointSchema = z.object({
+  /** Primer día del período (el propio día, el lunes de la semana o el día 1 del mes). */
+  period: DayKeySchema,
+  pageViews: count,
+  /** Suma de visitantes únicos DIARIOS: no hay únicos mensuales reales (D3). */
+  uniqueVisitors: count,
+  leads: count,
+});
+export type MetricsSeriesPoint = z.infer<typeof MetricsSeriesPointSchema>;
+
+/**
+ * Intención de contacto: WhatsApp, formulario y llamada (D3). Son los conteos crudos por tipo de evento;
+ * el panel arma los porcentajes ("WhatsApp 58% · Formulario 27% · Llamada 15%").
+ */
+export const ContactIntentSchema = z.object({
+  whatsappClicks: count,
+  phoneClicks: count,
+  contactClicks: count,
+  leadSubmits: count,
+});
+export type ContactIntent = z.infer<typeof ContactIntentSchema>;
+
+export const TopListingSchema = z.object({
+  listingId: z.uuid(),
+  title: z.string().nullable(),
+  views: count,
+});
+
+export const MetricsOverviewDtoSchema = z.object({
+  range: MetricsRangeDtoSchema,
+  totals: z.object({
+    /** Eventos `page_view`: la "visita" que muestra el panel. */
+    pageViews: count,
+    uniqueVisitors: count,
+    /** Leads creados en el rango (de cualquier origen, incluida la carga manual). */
+    leads: count,
+  }),
+  series: z.array(MetricsSeriesPointSchema),
+  contactIntent: ContactIntentSchema,
+  blog: z.object({ postViews: count, postShares: count }),
+  topListings: z.array(TopListingSchema).max(MAX_TOP_LISTINGS),
+  /** Qué secciones de plan puede ver el tenant (el panel dibuja los bloqueos de Base sin probar y fallar). */
+  access: MetricsAccessSchema,
+});
+export type MetricsOverviewDto = z.infer<typeof MetricsOverviewDtoSchema>;
+
+// ---------------------------------------------------------------------------------------------------------
+// GET /metrics/traffic (metrics.segmented)
+// ---------------------------------------------------------------------------------------------------------
+
+export const MAX_TRAFFIC_GROUP_BY = 3;
+export const MAX_TRAFFIC_ROWS = 200;
+export const DEFAULT_TRAFFIC_ROWS = 50;
+
+const groupByList = z.preprocess(
+  (v) => (typeof v === "string" ? v.split(",").map((s) => s.trim()) : v),
+  z
+    .array(MetricDimensionSchema, "El agrupamiento no es válido")
+    .min(1, "Elegí al menos una dimensión")
+    .max(MAX_TRAFFIC_GROUP_BY, `Podés agrupar por hasta ${MAX_TRAFFIC_GROUP_BY} dimensiones`)
+    .refine((list) => new Set(list).size === list.length, "Hay dimensiones repetidas"),
+);
+
+/**
+ * `GET /metrics/traffic`: visitas agrupadas por 1 a 3 dimensiones del resumen (`groupBy=channel,platform`).
+ * Si cruza geografía con otra dimensión rige RT-12 (`maskSmallCells`).
+ */
+export const MetricsTrafficQuerySchema = z
+  .object({
+    from: DayKeySchema,
+    to: DayKeySchema,
+    groupBy: groupByList,
+    limit: z.coerce
+      .number("El límite debe ser un número")
+      .int("El límite debe ser un entero")
+      .min(1, "El límite mínimo es 1")
+      .max(MAX_TRAFFIC_ROWS, `El límite máximo es ${MAX_TRAFFIC_ROWS}`)
+      .default(DEFAULT_TRAFFIC_ROWS),
+  })
+  .superRefine(checkMetricsRange);
+export type MetricsTrafficQuery = z.infer<typeof MetricsTrafficQuerySchema>;
+
+/**
+ * Una fila de la tabla de origen del tráfico. `dimensions` trae el valor de cada dimensión pedida (`null` =
+ * "sin dato"). `leads` y `won` salen de los leads, que solo conocen canal, plataforma, campaña, tipo de página
+ * de entrada e idioma: para cualquier otra dimensión (geografía, dispositivo, sección) son `null`.
+ */
+export const MetricsTrafficRowSchema = z.object({
+  dimensions: z.partialRecord(MetricDimensionSchema, z.string().nullable()),
+  pageViews: count,
+  uniqueVisitors: count,
+  entries: count,
+  leads: count.nullable(),
+  won: count.nullable(),
+});
+export type MetricsTrafficRow = z.infer<typeof MetricsTrafficRowSchema>;
+
+export const MetricsTrafficDtoSchema = z.object({
+  range: MetricsRangeDtoSchema,
+  groupBy: z.array(MetricDimensionSchema),
+  rows: z.array(MetricsTrafficRowSchema),
+  /**
+   * RT-12: cantidad de celdas que se quitaron por tener menos de 3 visitantes únicos. Es `0` si la consulta
+   * no cruza geografía. No se informa cuáles fueron (revelaría la combinación).
+   */
+  hiddenCells: count,
+});
+export type MetricsTrafficDto = z.infer<typeof MetricsTrafficDtoSchema>;
+
+// ---------------------------------------------------------------------------------------------------------
+// GET /metrics/listings/:id/funnel (metrics.funnel)
+// ---------------------------------------------------------------------------------------------------------
+
+/** Tipos de evento que cuentan como "interacción" en el embudo de una propiedad (propuesta, ver el informe). */
+export const FUNNEL_INTERACTION_EVENTS = [
+  "whatsapp_click",
+  "phone_click",
+  "contact_click",
+  "property_share",
+] as const;
+
+/**
+ * Embudo de una publicación (P6): vistas → interacciones → leads → visitas → ganados, más los días
+ * publicada (`daysOnMarket` de `ListingStatusHistory`, `null` si nunca se publicó). `visitsScheduled` cuenta
+ * las visitas agendadas y `visitsCompleted` las realizadas.
+ */
+export const MetricsListingFunnelDtoSchema = z.object({
+  range: MetricsRangeDtoSchema,
+  listingId: z.uuid(),
+  views: count,
+  interactions: z.object({
+    whatsappClicks: count,
+    phoneClicks: count,
+    contactClicks: count,
+    shares: count,
+    total: count,
+  }),
+  leads: count,
+  visitsScheduled: count,
+  visitsCompleted: count,
+  won: count,
+  daysOnMarket: count.nullable(),
+});
+export type MetricsListingFunnelDto = z.infer<typeof MetricsListingFunnelDtoSchema>;
+
+// ---------------------------------------------------------------------------------------------------------
+// GET /metrics/leads
+// ---------------------------------------------------------------------------------------------------------
+
+/**
+ * Rendimiento de los leads en el rango. `firstResponse` y `lostReasons` son de `metrics.funnel`: sin la
+ * feature llegan en `null`. `firstResponse` es `lead.createdAt → Lead.firstResponseAt` en segundos; los leads
+ * sin primera respuesta no entran en la muestra.
+ */
+export const MetricsLeadsDtoSchema = z.object({
+  range: MetricsRangeDtoSchema,
+  totals: z.object({ received: count, open: count, won: count, lost: count }),
+  bySource: z.array(z.object({ source: LeadSourceSchema, count })),
+  firstResponse: z
+    .object({
+      sampleSize: count,
+      averageSeconds: count.nullable(),
+      medianSeconds: count.nullable(),
+    })
+    .nullable(),
+  lostReasons: z.array(z.object({ reason: LeadLostReasonSchema, count })).nullable(),
+  access: MetricsAccessSchema,
+});
+export type MetricsLeadsDto = z.infer<typeof MetricsLeadsDtoSchema>;
+
+// ---------------------------------------------------------------------------------------------------------
+// GET /metrics/searches/unmet (todos los planes; el detalle completo es search.unmet.full)
+// ---------------------------------------------------------------------------------------------------------
+
+/** `GET /metrics/searches/unmet`: "lo que buscan y no tenés". Sin `search.unmet.full` solo se devuelve el top. */
+export const UnmetDemandQuerySchema = z
+  .object({
+    from: DayKeySchema,
+    to: DayKeySchema,
+    page: paginationShape.page,
+    pageSize: paginationShape.pageSize,
+  })
+  .superRefine(checkMetricsRange);
+export type UnmetDemandQuery = z.infer<typeof UnmetDemandQuerySchema>;
+
+const namedRef = z.object({ id: z.uuid(), name: z.string() });
+
+/** Una combinación buscada con 0 resultados (P1 top 5, P6 detalle). Ordenadas por `zeroResults` descendente. */
+export const UnmetDemandItemSchema = z.object({
+  operation: ListingOperationSchema.nullable(),
+  propertyType: namedRef.nullable(),
+  /** Localidad o, si la búsqueda la fijó, el barrio. */
+  location: namedRef.extend({ kind: z.enum(["locality", "neighborhood"]) }).nullable(),
+  bedrooms: SearchBedroomsBucketSchema,
+  price: SearchPriceBucketSchema.nullable(),
+  searches: count,
+  zeroResults: count,
+});
+export type UnmetDemandItem = z.infer<typeof UnmetDemandItemSchema>;
+
+export const UnmetDemandDtoSchema = z.object({
+  range: MetricsRangeDtoSchema,
+  items: z.array(UnmetDemandItemSchema),
+  /** Total de combinaciones con búsquedas sin resultados en el rango. */
+  total: count,
+  page: z.number().int().min(1),
+  pageSize: z.number().int().min(1),
+  /** `true` si el plan solo ve el top (`limit` combinaciones, sin páginas): el panel ofrece el detalle de Premium. */
+  isLimited: z.boolean(),
+  limit: z.number().int().min(1).nullable(),
+});
+export type UnmetDemandDto = z.infer<typeof UnmetDemandDtoSchema>;
+
+/**
+ * Eventos descartados por motivo y por día (`MetricRejection`), para calibrar los filtros anti-bots (D3).
+ * Datos técnicos, sin nada del visitante.
+ */
+export const MetricRejectionsDtoSchema = z.object({
+  from: DayKeySchema,
+  to: DayKeySchema,
+  rows: z.array(MetricRejectionRowSchema),
+});
+export type MetricRejectionsDto = z.infer<typeof MetricRejectionsDtoSchema>;

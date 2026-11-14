@@ -5,12 +5,23 @@ import { z } from "zod";
  * verifica con `requireFeature(clave)`; el sitio y el editor de `TenantSite` la usan para decidir qué
  * secciones e idiomas están disponibles.
  *
- * Alcance de M4-01: solo las claves que el sitio público necesita. Las demás (métricas, búsquedas, gestión,
- * IA...) las suma el contrato de planes de M8 con *expand*: agregar una clave nunca rompe a los consumidores.
+ * Alcance: las claves que el sitio público (M4-01) y el panel de métricas (M6-01) necesitan. Las demás
+ * (gestión, IA...) las suma el contrato de planes de M8 con *expand*: agregar una clave nunca rompe a los
+ * consumidores.
  *  - `blog`: sección "Del blog" y rutas de blog (D1.2: los posts entran al sitemap solo con la feature activa).
  *  - `i18n`: segundo idioma del sitio (D1.4).
- *  - `metrics.segmented`, `search.unmet.full`: las nombra D5 como ejemplo; las usa el panel (M6).
+ *  - `metrics.segmented`: métricas segmentadas (canal, plataforma, campaña, geografía, secciones, página de
+ *    entrada), fila de D5 "Métricas segmentadas". Premium en adelante.
+ *  - `metrics.funnel` (M6-01): embudo por propiedad, tiempo de primera respuesta, días en el mercado y motivos
+ *    de pérdida, fila de D5 con esas cuatro funcionalidades juntas. Premium en adelante.
+ *  - `search.unmet.full`: detalle completo de "lo que buscan y no tenés"; sin ella, top 5 (D5).
  */
-export const FEATURE_KEYS = ["blog", "i18n", "metrics.segmented", "search.unmet.full"] as const;
+export const FEATURE_KEYS = [
+  "blog",
+  "i18n",
+  "metrics.segmented",
+  "metrics.funnel",
+  "search.unmet.full",
+] as const;
 export const FeatureKeySchema = z.enum(FEATURE_KEYS, "La funcionalidad no es válida");
 export type FeatureKey = z.infer<typeof FeatureKeySchema>;
