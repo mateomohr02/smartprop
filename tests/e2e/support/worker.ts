@@ -19,7 +19,8 @@ import {
   type ReassignSummary,
 } from "../../../apps/api/src/worker/jobs/reassign-neighborhoods.js";
 import { createRevalidateHandler } from "../../../apps/api/src/worker/handlers/revalidate.handler.js";
-import { registerProvisionalHandlers } from "../../../apps/api/src/worker/provisional-handlers.js";
+import { FakeEmailSender } from "../../../apps/api/src/integrations/email/index.js";
+import { registerEmailHandlers } from "../../../apps/api/src/worker/handlers/index.js";
 import { Client } from "pg";
 import type { World } from "./world";
 
@@ -148,6 +149,8 @@ export interface RunOptions {
 export class WorkerHarness {
   readonly clock = new TestClock();
   readonly revalidator = new ControlledRevalidator();
+  /** Proveedor de email FALSO del worker de la prueba: los emails que el outbox "envio". */
+  readonly emails = new FakeEmailSender();
   private lockClient: Client | undefined;
   private readonly runner: ReturnType<typeof createOutboxRunner>;
   private readonly references = createDefaultCatalogReferenceRegistry();
@@ -167,7 +170,17 @@ export class WorkerHarness {
         maxAttempts: WORKER_DEFAULTS.maxAttempts,
       }),
     );
-    registerProvisionalHandlers(registry, SILENT);
+    // M5-03: handlers reales de `email` y `admin_alert` con el envio FALSO en memoria (`worker.emails`). Ninguno sale a
+    // internet; E2E-01 (M5-06) puede sustituirlo por el Resend real contra el servidor de fakes y Mailpit.
+    registerEmailHandlers(registry, {
+      sequelize,
+      sender: this.emails,
+      logger: SILENT,
+      maxAttempts: WORKER_DEFAULTS.maxAttempts,
+      fallbackFromAddress: "avisos@smartprop.example.com",
+      confirmationPerTenantPerHour: 60,
+      adminAlertRecipients: ["alertas@smartprop.example.com"],
+    });
     this.runner = createOutboxRunner({
       sequelize,
       registry,

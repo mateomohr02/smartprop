@@ -108,6 +108,8 @@ export class FakeState {
   cloudinaryLookups: { public_id: string; resource_type: string; found: boolean }[] = [];
 
   emails: SentEmail[] = [];
+  /** `Idempotency-Key` de Resend -> id y huella del primer envio (misma clave y mismo cuerpo = mismo id, sin reenviar). */
+  emailIdempotency = new Map<string, { id: string; fingerprint: string }>();
   resendDomains = new Map<string, ResendDomain>();
 
   reset(): void {
@@ -127,6 +129,7 @@ export class FakeState {
     this.cloudinaryFolderMode = "fixed";
     this.cloudinaryLookups = [];
     this.emails = [];
+    this.emailIdempotency.clear();
     this.resendDomains.clear();
   }
 
