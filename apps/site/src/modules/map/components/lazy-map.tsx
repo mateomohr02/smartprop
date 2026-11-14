@@ -1,6 +1,6 @@
 "use client";
 
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { LeafletMapProps } from "./leaflet-map";
 
 function MapPlaceholder({ label }: { label: string }) {
@@ -13,6 +13,9 @@ function MapPlaceholder({ label }: { label: string }) {
     </div>
   );
 }
+
+/** `useSyncExternalStore` sin cambios: solo distingue el render del servidor del del navegador. */
+const subscribeNever = () => () => {};
 
 /** Leaflet y su CSS son un chunk aparte: no entran al JS inicial de la pagina (Core Web Vitals). */
 const LeafletMap = lazy(() => import("./leaflet-map"));
@@ -29,14 +32,16 @@ export function LazyMap({
 }: LeafletMapProps & { eager?: boolean; className?: string }) {
   const host = useRef<HTMLDivElement>(null);
   // Leaflet usa `window`: nunca se monta en el servidor (ni siquiera con `eager`), solo despues de hidratar.
-  const [ready, setReady] = useState(false);
+  const hydrated = useSyncExternalStore(
+    subscribeNever,
+    () => true,
+    () => false,
+  );
+  const [visible, setReady] = useState(false);
+  const ready = visible || (eager && hydrated);
 
   useEffect(() => {
     if (ready) return;
-    if (eager) {
-      setReady(true);
-      return;
-    }
     const element = host.current;
     if (!element || typeof IntersectionObserver === "undefined") {
       setReady(true);
@@ -75,7 +80,7 @@ export function LazyMap({
       }
       observer?.disconnect();
     };
-  }, [ready, eager]);
+  }, [ready]);
 
   return (
     <div ref={host} className={className}>
