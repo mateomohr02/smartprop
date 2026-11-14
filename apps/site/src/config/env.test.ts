@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parsePublicEnv, parseServerEnv } from "./env";
+import { parseMediaEnv, parsePublicEnv, parseServerEnv } from "./env";
 
 const KEY = "k".repeat(40);
 const valid = {
@@ -63,5 +63,59 @@ describe("parsePublicEnv", () => {
   it("el entorno publico no contiene la clave HMAC", () => {
     const env = parsePublicEnv(valid);
     expect(JSON.stringify(env)).not.toContain(KEY);
+  });
+});
+
+describe("parseMediaEnv (fotos y mapa, lectura en runtime)", () => {
+  it("sin variables: no hay cuenta ni mapa (falla cerrado, sin romper el render)", () => {
+    expect(parseMediaEnv({})).toEqual({ cloudinaryCloudName: undefined, map: null });
+  });
+
+  it("arma la plantilla de teselas con el origen y la ruta por defecto", () => {
+    const env = parseMediaEnv({
+      CLOUDINARY_CLOUD_NAME: "mi-cuenta",
+      MAP_TILES_ORIGIN: "https://tiles.example.com/",
+    });
+    expect(env.cloudinaryCloudName).toBe("mi-cuenta");
+    expect(env.map).toEqual({
+      tileUrl: "https://tiles.example.com/{z}/{x}/{y}.png",
+      attribution: "© OpenStreetMap",
+    });
+  });
+
+  it("ruta y atribucion configurables", () => {
+    const env = parseMediaEnv({
+      MAP_TILES_ORIGIN: "https://tiles.example.com",
+      MAP_TILES_PATH: "/styles/v1/{z}/{x}/{y}@2x.png?key=pk",
+      MAP_TILES_ATTRIBUTION: "© Proveedor",
+    });
+    expect(env.map).toEqual({
+      tileUrl: "https://tiles.example.com/styles/v1/{z}/{x}/{y}@2x.png?key=pk",
+      attribution: "© Proveedor",
+    });
+  });
+
+  it.each([
+    ["http (no https)", { MAP_TILES_ORIGIN: "http://tiles.example.com" }],
+    ["con credenciales", { MAP_TILES_ORIGIN: "https://u:p@tiles.example.com" }],
+    ["no es una URL", { MAP_TILES_ORIGIN: "tiles" }],
+    [
+      "ruta sin {z}/{x}/{y}",
+      { MAP_TILES_ORIGIN: "https://t.example.com", MAP_TILES_PATH: "/tile.png" },
+    ],
+    [
+      "ruta sin barra inicial",
+      { MAP_TILES_ORIGIN: "https://t.example.com", MAP_TILES_PATH: "{z}/{x}/{y}" },
+    ],
+    [
+      "ruta con marcado",
+      { MAP_TILES_ORIGIN: "https://t.example.com", MAP_TILES_PATH: '/{z}/{x}/{y}.png"onload=x' },
+    ],
+  ])("%s: el mapa queda desactivado", (_name, source) => {
+    expect(parseMediaEnv(source).map).toBeNull();
+  });
+
+  it("un cloud name invalido se ignora", () => {
+    expect(parseMediaEnv({ CLOUDINARY_CLOUD_NAME: "a/b" }).cloudinaryCloudName).toBeUndefined();
   });
 });

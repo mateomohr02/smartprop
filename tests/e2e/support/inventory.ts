@@ -51,6 +51,14 @@ export interface DraftOptions {
   localityId?: string | null;
   neighborhoodId?: string | null;
   address?: string;
+  /** Slug del tipo de inmueble del catalogo (por defecto `casa`). */
+  propertyTypeSlug?: string;
+  priceVisible?: boolean;
+  isFeatured?: boolean;
+  /** Coordenadas del pin (Argentina). Sin `showExactLocation` el sitio las muestra como circulo aproximado. */
+  geo?: { lat: number; lng: number };
+  showExactLocation?: boolean;
+  bedrooms?: number;
 }
 
 const uniq = (): string => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
@@ -65,12 +73,17 @@ export async function createDraft(
   const property = await api.post("/api/v1/properties", {
     token,
     data: {
-      propertyTypeId: await propertyTypeId(api, token),
+      propertyTypeId: await propertyTypeId(api, token, options.propertyTypeSlug),
       localityId:
         options.localityId === undefined ? await crespoId(api, token) : options.localityId,
       ...(options.neighborhoodId ? { neighborhoodId: options.neighborhoodId } : {}),
       address: options.address ?? "San Martín 120",
       coveredM2: 80,
+      ...(options.geo ? { geo: options.geo } : {}),
+      ...(options.showExactLocation !== undefined
+        ? { showExactLocation: options.showExactLocation }
+        : {}),
+      ...(options.bedrooms !== undefined ? { bedrooms: options.bedrooms } : {}),
     },
   });
   expect(property.status, JSON.stringify(property.body)).toBe(201);
@@ -82,6 +95,8 @@ export async function createDraft(
       operation: options.operation ?? "sale",
       priceCurrency: "USD",
       ...(options.priceAmount === null ? {} : { priceAmount: options.priceAmount ?? 14_500_000 }),
+      ...(options.priceVisible !== undefined ? { priceVisible: options.priceVisible } : {}),
+      ...(options.isFeatured !== undefined ? { isFeatured: options.isFeatured } : {}),
       translations: [
         {
           locale: "es",

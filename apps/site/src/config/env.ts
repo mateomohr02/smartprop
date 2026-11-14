@@ -45,6 +45,60 @@ const RevalidateEnvSchema = z.object({
 });
 
 export type PublicEnv = z.output<typeof PublicEnvSchema>;
+
+/** Ruta de teselas: empieza con `/`, lleva `{z}`, `{x}` y `{y}` y ningun espacio ni caracter de marcado. */
+function isTilePath(path: string): boolean {
+  return (
+    path.startsWith("/") &&
+    !/[\s<>"'`\\]/.test(path) &&
+    ["{z}", "{x}", "{y}"].every((placeholder) => path.includes(placeholder))
+  );
+}
+
+export interface MapConfig {
+  /** Plantilla de teselas lista para Leaflet (`https://host/{z}/{x}/{y}.png`). */
+  tileUrl: string;
+  /** Atribucion del proveedor (texto plano: el sitio la dibuja, Leaflet no interpreta HTML). */
+  attribution: string;
+}
+
+export interface MediaConfig {
+  /** Nombre publico de la cuenta de Cloudinary; sin el, las fotos no se dibujan. */
+  cloudinaryCloudName: string | undefined;
+  /** `null` si no hay proveedor de teselas configurado: el sitio no muestra el mapa. */
+  map: MapConfig | null;
+}
+
+/**
+ * Configuracion de medios y mapa, de lectura en runtime (valores PUBLICOS: nombre de cuenta y origen de teselas).
+ * Falla cerrado sin romper el render: un valor invalido se trata como no configurado.
+ *  - `CLOUDINARY_CLOUD_NAME`: nombre de la cuenta.
+ *  - `MAP_TILES_ORIGIN` (`https://host`, el mismo que usa la CSP), `MAP_TILES_PATH` (por defecto
+ *    `/{z}/{x}/{y}.png`) y `MAP_TILES_ATTRIBUTION` (por defecto la de OpenStreetMap).
+ */
+export function parseMediaEnv(source: Source): MediaConfig {
+  const cloud = source.CLOUDINARY_CLOUD_NAME?.trim();
+  const cloudinaryCloudName =
+    cloud && /^[a-z0-9][a-z0-9_-]{0,63}$/i.test(cloud) ? cloud : undefined;
+
+  let map: MapConfig | null = null;
+  const rawOrigin = source.MAP_TILES_ORIGIN?.trim();
+  if (rawOrigin) {
+    try {
+      const url = new URL(rawOrigin);
+      const path = source.MAP_TILES_PATH?.trim() || "/{z}/{x}/{y}.png";
+      if (url.protocol === "https:" && !url.username && !url.password && isTilePath(path)) {
+        map = {
+          tileUrl: `${url.origin}${path}`,
+          attribution: (source.MAP_TILES_ATTRIBUTION?.trim() || "© OpenStreetMap").slice(0, 200),
+        };
+      }
+    } catch {
+      map = null;
+    }
+  }
+  return { cloudinaryCloudName, map };
+}
 export type ServerEnv = PublicEnv & z.output<typeof ServerOnlyEnvSchema>;
 
 export type RevalidateEnv = z.output<typeof RevalidateEnvSchema>;
@@ -89,6 +143,10 @@ let cachedServerEnv: ServerEnv | undefined;
 export function getServerEnv(): ServerEnv {
   cachedServerEnv ??= parseServerEnv(process.env);
   return cachedServerEnv;
+}
+
+export function getMediaConfig(): MediaConfig {
+  return parseMediaEnv(process.env);
 }
 
 /** Entorno de la revalidacion, validado en cada llamada (el handler responde 500 generico si falta). */

@@ -1,5 +1,10 @@
 import type { Metadata } from "next";
+import { JsonLd } from "@/components/json-ld";
+import { getPublicEnv } from "@/config/env";
+import { localizedPath } from "@/i18n/routing";
+import { mediaBaseUrl } from "@/lib/images/media-url";
 import { buildPageAlternates } from "@/lib/seo/hreflang";
+import { buildOrganizationJsonLd } from "@/lib/seo/json-ld";
 import { loadRouteSite } from "@/lib/site/route-site";
 import { SectionRenderer } from "@/sections/registry";
 
@@ -16,15 +21,24 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const { canonical, languages } = buildPageAlternates(pathByLocale, locale, site.locales);
   return {
     title: { absolute: site.brand.name },
+    openGraph: { title: site.brand.name, url: canonical, type: "website" },
     alternates: { canonical, ...(Object.keys(languages).length > 0 ? { languages } : {}) },
   };
 }
 
 /**
- * Home: dibuja las secciones visibles del tenant, en orden, con el registro de secciones. El diseno final de
- * S1 (imagenes, buscador, destacadas) llega en M4-04.
+ * Home (S1): dibuja las secciones visibles del tenant, en orden, con el registro de secciones (hero con buscador,
+ * destacadas, servicios, quienes somos). Incluye los datos estructurados `Organization` de la inmobiliaria.
  */
 export default async function HomePage({ params }: PageProps) {
   const { site, locale, defaultLocale } = await loadRouteSite(params);
-  return <SectionRenderer sections={site.sections} locale={locale} defaultLocale={defaultLocale} />;
+  const siteUrl = `${getPublicEnv().NEXT_PUBLIC_SITE_URL}${localizedPath("/", locale, defaultLocale)}`;
+  const logo = site.brand.logo?.light;
+  const logoUrl = logo ? mediaBaseUrl(logo.cloudinaryId) : null;
+  return (
+    <>
+      <JsonLd data={buildOrganizationJsonLd(site, siteUrl, logoUrl)} />
+      <SectionRenderer sections={site.sections} locale={locale} defaultLocale={defaultLocale} />
+    </>
+  );
 }

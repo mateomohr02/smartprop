@@ -1,20 +1,35 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
+import type { PublicListingDetailDto } from "@smartprop/shared/site";
+import { toCard } from "../src/test-utils/listing-dto";
 
 /**
  * API falsa para la prueba de humo del sitio. Verifica la firma HMAC `SP-HMAC-V1` con su PROPIA implementacion
  * (escrita desde la especificacion del protocolo, no importada del sitio), el tiempo y que el nonce no se repita,
- * y sirve `GET /api/v1/public/site`. Cuenta los pedidos para comprobar que ISR evita volver a llamar a la API.
+ * y sirve las rutas publicas (`/public/site`, `/listings`, `/listings/map`, `/listings/:locale/:slug`, `/locations`,
+ * `/sitemap`). Cuenta los pedidos para comprobar que ISR evita volver a llamar a la API y guarda las queries que
+ * recibio (para comprobar, por ejemplo, que los precios viajan en la unidad minima).
  */
 export interface FakeApi {
   url: string;
   /** Pedidos autenticados por ruta (sin query). */
   hits: Map<string, number>;
+  /** Queries (texto) de cada pedido autenticado por ruta. */
+  queries: Map<string, string[]>;
   /** Pedidos rechazados por firma, tiempo o nonce. */
   rejected: { count: number };
   setSite(dto: unknown): void;
+  /** Publicaciones por estado: `published` figuran en listado, mapa y sitemap; `gone` responde 410; el resto, 404. */
+  setListings(listings: FakeListing[]): void;
+  /** Si es verdadero, TODAS las rutas de listado responden 503 (API caida). */
+  setListingsDown(down: boolean): void;
   close(): Promise<void>;
+}
+
+export interface FakeListing {
+  detail: PublicListingDetailDto;
+  status: "published" | "paused" | "closed";
 }
 
 const TOLERANCE_SECONDS = 60;
@@ -25,7 +40,10 @@ export async function startFakeApi(options: {
   site: unknown;
 }): Promise<FakeApi> {
   let site = options.site;
+  let listings: FakeListing[] = [];
+  let listingsDown = false;
   const hits = new Map<string, number>();
+  const queries = new Map<string, string[]>();
   const rejected = { count: 0 };
   const seenNonces = new Set<string>();
 
@@ -62,14 +80,25 @@ export async function startFakeApi(options: {
     return true;
   }
 
+  /** Publicaciones `published` en el idioma pedido (solo las que tienen una alternativa en ese idioma). */
+  const visible = (locale: string) =>
+    listings
+      .filter(
+        (l) => l.status === "published" && l.detail.alternates.some((a) => a.locale === locale),
+      )
+      .map((l) => {
+        const own = l.detail.alternates.find((a) => a.locale === locale)!;
+        return { ...l.detail, locale: own.locale, slug: own.slug };
+      });
+
   const server: Server = createServer((req, res) => {
     const chunks: Buffer[] = [];
     req.on("data", (c: Buffer) => chunks.push(c));
     req.on("end", () => {
       const body = Buffer.concat(chunks).toString("utf8");
       const url = req.url ?? "/";
-      const send = (status: number, payload: unknown) => {
-        res.writeHead(status, { "content-type": "application/json" });
+      const send = (status: number, payload: unknown, headers: Record<string, string> = {}) => {
+        res.writeHead(status, { "content-type": "application/json", ...headers });
         res.end(JSON.stringify(payload));
       };
       if (!authenticated(req.method ?? "GET", url, req.headers, body)) {
@@ -77,10 +106,131 @@ export async function startFakeApi(options: {
         send(401, { status: "fail", message: "No autorizado", code: "UNAUTHORIZED" });
         return;
       }
-      const path = url.split("?")[0] ?? url;
+      const [path = url, query = ""] = url.split("?");
       hits.set(path, (hits.get(path) ?? 0) + 1);
-      if (path === "/api/v1/public/site") send(200, { status: "success", data: site });
-      else send(404, { status: "fail", message: "No encontrado", code: "NOT_FOUND" });
+      queries.set(path, [...(queries.get(path) ?? []), query]);
+      const params = new URLSearchParams(query);
+      const tagHeader = (kind: string) => ({
+        "x-cache-tags": `tenant:${options.tenantId}:${kind}`,
+      });
+      const ok = (data: unknown, kind: string) =>
+        send(200, { status: "success", data }, tagHeader(kind));
+
+      if (path === "/api/v1/public/site") return ok(site, "site");
+
+      const isListingRoute =
+        path.startsWith("/api/v1/public/listings") || path === "/api/v1/public/locations";
+      if (isListingRoute && listingsDown) {
+        return send(503, { status: "fail", message: "No disponible", code: "UNAVAILABLE" });
+      }
+
+      if (path === "/api/v1/public/listings") {
+        const locale = params.get("locale") ?? "es";
+        let items = visible(locale);
+        if (params.get("featured") === "true") items = items.filter((l) => l.isFeatured);
+        const operation = params.get("operation");
+        if (operation) items = items.filter((l) => l.operation === operation);
+        const type = params.get("propertyType");
+        if (type) items = items.filter((l) => l.propertyType.slug === type);
+        const pageSize = Number(params.get("pageSize") ?? 12);
+        const page = Number(params.get("page") ?? 1);
+        const total = items.length;
+        return ok(
+          {
+            items: items.slice((page - 1) * pageSize, page * pageSize).map(toCard),
+            page,
+            pageSize,
+            total,
+            totalPages: Math.ceil(total / pageSize),
+          },
+          "listings",
+        );
+      }
+
+      if (path === "/api/v1/public/listings/map") {
+        const points = visible(params.get("locale") ?? "es").flatMap((l) =>
+          l.location.geo
+            ? [
+                {
+                  id: l.id,
+                  operation: l.operation,
+                  locale: l.locale,
+                  slug: l.slug,
+                  title: l.title,
+                  price: l.price,
+                  thumbnail: null,
+                  geo:
+                    l.location.precision === "approximate"
+                      ? { precision: "approximate", ...l.location.geo, radiusMeters: 300 }
+                      : { precision: "exact", ...l.location.geo },
+                },
+              ]
+            : [],
+        );
+        return ok({ points, truncated: false }, "listings");
+      }
+
+      if (path === "/api/v1/public/locations") {
+        const byLocality = new Map<string, { name: string; slug: string; count: number }>();
+        for (const l of visible(params.get("locale") ?? "es")) {
+          const ref = l.location.locality;
+          if (!ref) continue;
+          const entry = byLocality.get(ref.slug) ?? { ...ref, count: 0 };
+          entry.count += 1;
+          byLocality.set(ref.slug, entry);
+        }
+        return ok(
+          {
+            localities: [...byLocality.values()].map((l) => ({
+              ...l,
+              provinceName: "Entre Ríos",
+              neighborhoods: [],
+            })),
+          },
+          "locations",
+        );
+      }
+
+      if (path === "/api/v1/public/sitemap") {
+        const published = listings.filter((l) => l.status === "published");
+        return ok(
+          {
+            locales: (site as { locales: unknown }).locales,
+            siteUpdatedAt: "2026-11-01T00:00:00.000Z",
+            listings: published.map((l) => ({
+              operation: l.detail.operation,
+              updatedAt: l.detail.updatedAt,
+              alternates: l.detail.alternates,
+            })),
+          },
+          "sitemap",
+        );
+      }
+
+      const detail = /^\/api\/v1\/public\/listings\/([a-z]{2})\/([a-z0-9-]+)$/.exec(path);
+      if (detail) {
+        const [, locale, slug] = detail;
+        const found = listings.find((l) =>
+          l.detail.alternates.some((a) => a.locale === locale && a.slug === slug),
+        );
+        if (found?.status === "published") {
+          return ok({ ...found.detail, locale, slug }, "listings");
+        }
+        if (found?.status === "closed") {
+          return send(
+            410,
+            { status: "fail", message: "No disponible", code: "LISTING_GONE" },
+            tagHeader("listings"),
+          );
+        }
+        return send(
+          404,
+          { status: "fail", message: "No encontrado", code: "NOT_FOUND" },
+          tagHeader("listings"),
+        );
+      }
+
+      send(404, { status: "fail", message: "No encontrado", code: "NOT_FOUND" });
     });
   });
 
@@ -89,9 +239,16 @@ export async function startFakeApi(options: {
   return {
     url: `http://127.0.0.1:${String(port)}`,
     hits,
+    queries,
     rejected,
     setSite(dto) {
       site = dto;
+    },
+    setListings(next) {
+      listings = next;
+    },
+    setListingsDown(down) {
+      listingsDown = down;
     },
     close: () => new Promise<void>((resolve) => server.close(() => resolve())),
   };

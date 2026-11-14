@@ -3,7 +3,7 @@
 Plantilla del sitio de cada inmobiliaria (Next.js, un proyecto de Vercel por tenant, mismo codigo). Lo que cambia entre
 inmobiliarias es dato (`PublicSiteDto` de `packages/shared`), no codigo.
 
-## Como esta armado (M4-03)
+## Como esta armado (M4-03 y M4-04)
 
 | Tema                   | Donde                                             | Notas                                                                                                                                                |
 | ---------------------- | ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -11,9 +11,45 @@ inmobiliarias es dato (`PublicSiteDto` de `packages/shared`), no codigo.
 | ISR bajo demanda       | `src/lib/api/public.ts`, `src/app/api/revalidate` | El build no consulta la API. Las paginas se generan en el primer pedido (`generateStaticParams` vacio) y se invalidan por tag.                       |
 | Idiomas                | `src/i18n/*`, `src/app/[locale]`                  | Principal sin prefijo, secundarios con `/<locale>/`. El principal es dato: `next.config.ts` reescribe lo no prefijado a `/_default/...` (ver abajo). |
 | Tema                   | `src/lib/theme/*`, `src/app/globals.css`          | `themeToCssVariables` inyectado en `:root`; Tailwind lee las variables. Fuentes: lista cerrada con `next/font` (sin precarga, ver `fonts.ts`).       |
-| Secciones              | `src/sections/*`                                  | Un componente por tipo de `SECTION_REGISTRY` (el tipo mapeado obliga a tenerlo). `featured_listings` y `blog_latest` quedan para M4-04 y M7.         |
+| Secciones              | `src/sections/*`                                  | Un componente por tipo de `SECTION_REGISTRY` (el tipo mapeado obliga a tenerlo). `featured_listings` es real (M4-04); `blog_latest` queda para M7.   |
+| Paginas (M4-04)        | `src/app/[locale]/*`, `src/modules/*`             | Home, listado (S2), detalle (S3), legales y aviso 410 (S4). Rutas, filtros, mapa, galeria y SEO: ver "Paginas y rutas" mas abajo.                    |
 | Consentimiento (RT-07) | `src/modules/consent/*`                           | Solo existe si el tenant activa GA4/Pixel/GTM. Nada de terceros carga antes de aceptar. Cookie tecnica `sp_consent`. Sin storage.                    |
 | 301, noindex, robots   | `src/proxy.ts`, `src/config/*`                    | 301 al dominio canonico solo en produccion; `X-Robots-Tag` y `Disallow: /` fuera de produccion; politica de bots de IA de D1.2; CSP y cabeceras.     |
+
+## Paginas y rutas (M4-04)
+
+| URL (idioma principal / secundario)                  | Pagina                                 | Render                                                                                    |
+| ---------------------------------------------------- | -------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `/` y `/pt`                                          | Home (S1): secciones del registro      | ISR bajo demanda, tags `tenant:<id>:site` y `:listings`                                   |
+| `/propiedades` y `/pt/imoveis`                       | Listado + mapa (S2), filtros en la URL | Por pedido (lee `searchParams`); los datos salen de `cachedApiCall` con la query canonica |
+| `/<operacion>/<slug>` y `/pt/<operacion>/<slug>`     | Detalle (S3)                           | ISR bajo demanda, tag `tenant:<id>:listings`; 404 y 410 son resultados cacheados          |
+| `/terminos`, `/privacidad`, `/cookies` (y su idioma) | Legales (texto plano de `TenantSite`)  | Por pedido                                                                                |
+| `/no-disponible`                                     | Aviso de propiedad no disponible (S4)  | Lo usa el 410; no se indexa                                                               |
+| `/sitemap.xml`                                       | Sitemap con `hreflang`                 | Dinamico (el build no consulta la API); cache por tag `:sitemap`                          |
+
+- **Tabla de rutas** (`src/lib/routes/site-routes.ts`): el segmento de listado, de operacion y de los legales se traduce por
+  idioma (`venta`/`venda`/`sale`...). Todo valor de la URL se valida con Zod ANTES de armar una ruta de la API; un segmento
+  desconocido o un slug mal formado es 404 **sin llamar a la API**.
+- **Filtros**: `parseListingFilters`/`serializeListingFilters` de `packages/shared`. El 301 a la URL canonica (valores por
+  defecto, vacios del formulario, mayusculas, repetidos) lo da el `proxy` (`listing-query-redirect.ts`); los parametros que no
+  son filtros (`utm_*`, `vista`) se conservan. Con filtros o en la vista de mapa (`?vista=mapa`) la pagina no se indexa.
+  Los precios viajan en unidades enteras en la URL y en la unidad minima a la API (`toPublicListingsQuery`).
+- **Mapa**: Leaflet en un chunk aparte (`next/dynamic`, `ssr: false`) que recien se descarga al entrar al viewport (o al elegir la
+  vista de mapa). Una ubicacion `approximate` se dibuja SOLO como circulo del radio de la API (el centro ya viene desplazado);
+  el pin existe solo con `showExactLocation`. Sin `MAP_TILES_ORIGIN` el sitio no ofrece mapa.
+- **Fotos**: `next/image` con un loader propio (`src/lib/images`) que solo acepta URLs de `res.cloudinary.com`; el servidor arma
+  la URL base con `CLOUDINARY_CLOUD_NAME` (lectura en runtime). Las imagenes llevan `fill` dentro de un contenedor con proporcion
+  fija: sin salto de layout. Solo la primera foto del detalle y la portada del hero se precargan.
+- **410** (D1.3): Next no deja que una pagina elija su codigo HTTP (solo 404; con streaming ya enviado es 200). Lo da el `proxy`
+  (`gone-gate.ts`): para rutas con forma de detalle consulta el detalle por la API firmada, con una cache local corta (5 s para
+  "no cerrada", 1 h para "cerrada": no se reabre) y pide a `NEXT_PUBLIC_SITE_URL` la pagina del aviso para devolverla con 410.
+  Falla abierto (si no puede decidir, responde la pagina). El origen de esa subpeticion sale del entorno, nunca del `Host`.
+- **JSON-LD** (`RealEstateListing` + `Offer` en el detalle, `Organization` en la home): lo arma `serializeJsonLd`, que escapa `<`, `>`
+  y `&`. Sin precio visible no hay `Offer`; con ubicacion aproximada no hay direccion ni coordenadas.
+- **Contacto**: es el de la inmobiliaria (`TenantSite.contact`); el sitio no muestra al agente. El formulario funcional es de M5:
+  `data-slot="inquiry-form"` es su contenedor.
+- **Idiomas**: `next-intl` para la interfaz (`src/messages/{es,pt,en}.json`); el contenido del tenant sale de `TenantSite` y de las
+  traducciones de la API (una publicacion sin traduccion aprobada no existe en ese idioma: lo garantiza la API).
 
 ## Por que `/_default`
 
@@ -52,6 +88,7 @@ prueba de humo: 8 URLs desconocidas nuevas produjeron 16 llamadas a la API antes
 
 ## Variables de entorno
 
-Ver `.env.example`. `SITE_API_KEY` y `REVALIDATE_SECRET` solo en servidor, nunca `NEXT_PUBLIC_`. `MAP_TILES_ORIGIN` (opcional)
-agrega el origen de las teselas del mapa a `img-src` de la CSP. Las cabeceras de `next.config.ts` se fijan en el **build**
+Ver `.env.example`. `SITE_API_KEY` y `REVALIDATE_SECRET` solo en servidor, nunca `NEXT_PUBLIC_`. `CLOUDINARY_CLOUD_NAME` (nombre publico de la
+cuenta; sin el no se dibujan fotos) y `MAP_TILES_ORIGIN` (+ `MAP_TILES_PATH`, `MAP_TILES_ATTRIBUTION`; sin el no hay mapa) se leen en
+runtime; ademas `MAP_TILES_ORIGIN` agrega el origen de las teselas a `img-src` de la CSP, y eso se fija en el **build**. Las cabeceras de `next.config.ts` se fijan en el **build**
 (`VERCEL_ENV` debe estar disponible al compilar, como en Vercel).

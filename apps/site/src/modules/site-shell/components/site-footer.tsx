@@ -1,9 +1,11 @@
 import type { Locale, PublicSiteDto } from "@smartprop/shared/site";
 import { resolveLocalizedText } from "@smartprop/shared/site";
+import Link from "next/link";
 import type { ReactNode } from "react";
 import { getTranslations } from "next-intl/server";
+import { legalPath, type LegalKind } from "@/lib/routes/site-routes";
 
-/** Pie base: razon social y matricula del corredor (Tenant), contacto y, si el tenant usa tracking, las preferencias de cookies. Los enlaces legales los suma M4-04. */
+/** Pie: razon social y matricula del corredor (Tenant), contacto, enlaces legales y, si el tenant usa tracking, las preferencias de cookies. */
 export async function SiteFooter({
   site,
   locale,
@@ -17,9 +19,16 @@ export async function SiteFooter({
   const t = await getTranslations({ locale, namespace: "layout.footer" });
   const { contact, broker } = site;
   const hours = resolveLocalizedText(contact.hours, locale, site.locales.default);
+  const def = site.locales.default;
+  const legalLinks: Array<{ doc: LegalKind; label: string }> = [
+    { doc: "terms", label: t("terms") },
+    { doc: "privacy", label: t("privacy") },
+    ...(site.legal.cookies ? [{ doc: "cookies" as const, label: t("cookies") }] : []),
+  ];
+  const tl = await getTranslations({ locale, namespace: "layout" });
   return (
     <footer className="bg-surface text-foreground px-4 py-8 text-sm">
-      <div className="mx-auto flex max-w-5xl flex-col gap-4 sm:flex-row sm:justify-between">
+      <div className="mx-auto flex max-w-6xl flex-col gap-4 sm:flex-row sm:justify-between">
         <div>
           <p className="font-semibold">{broker.legalName ?? site.brand.name}</p>
           {broker.licenseNumber ? (
@@ -57,7 +66,21 @@ export async function SiteFooter({
           </ul>
         </address>
       </div>
-      {cookiePreferences ? <div className="mx-auto mt-4 max-w-5xl">{cookiePreferences}</div> : null}
+      <nav aria-label={tl("legalNav")} className="mx-auto mt-4 max-w-6xl">
+        <ul className="flex flex-wrap gap-x-4">
+          {legalLinks.map((link) => (
+            <li key={link.doc}>
+              <Link
+                href={legalPath(link.doc, locale, def)}
+                className="inline-flex min-h-11 items-center underline"
+              >
+                {link.label}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </nav>
+      {cookiePreferences ? <div className="mx-auto mt-4 max-w-6xl">{cookiePreferences}</div> : null}
     </footer>
   );
 }

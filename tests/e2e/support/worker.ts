@@ -1,3 +1,4 @@
+import { IDEMPOTENCY_KEY_HEADER, REVALIDATE_AUTH_SCHEME, REVALIDATE_PATH } from "@smartprop/shared";
 import {
   RevalidateError,
   type RevalidateRequest,
@@ -68,6 +69,21 @@ export interface SiteCall {
 export class ControlledRevalidator implements SiteRevalidator {
   readonly calls: SiteCall[] = [];
   private readonly rules = new Map<string, { remaining: number | null }>();
+  private routes = new Map<string, string>();
+
+  /**
+   * Reenvia las llamadas al sitio REAL: `host` (el `Tenant.domain` que usa el worker) -> URL base de la instancia de
+   * `apps/site` de ese tenant en la corrida. Hace lo mismo que `HttpSiteRevalidator` (POST `/api/revalidate` con el
+   * Bearer del tenant y la `Idempotency-Key` del trabajo), pero por HTTP plano al sitio local: el cliente real exige
+   * https y un dominio publico. Sin rutas, el sitio es FALSO (solo se registra la llamada).
+   */
+  forwardTo(routes: Readonly<Record<string, string>>): void {
+    this.routes = new Map(Object.entries(routes));
+  }
+
+  clearForwarding(): void {
+    this.routes = new Map();
+  }
 
   /** Hace que el sitio falle `times` veces (o siempre) al revalidar la publicacion. */
   failFor(listingId: string, times: number | "always"): void {
@@ -82,7 +98,7 @@ export class ControlledRevalidator implements SiteRevalidator {
     return this.calls.filter((call) => call.tags.includes(`listing:${listingId}`));
   }
 
-  revalidate(request: RevalidateRequest): Promise<void> {
+  async revalidate(request: RevalidateRequest): Promise<void> {
     this.calls.push({
       host: request.host,
       secret: request.secret,
@@ -92,13 +108,26 @@ export class ControlledRevalidator implements SiteRevalidator {
     for (const tag of request.tags) {
       const rule = this.rules.get(tag);
       if (!rule) continue;
-      if (rule.remaining === null) return Promise.reject(new RevalidateError("unavailable", 503));
+      if (rule.remaining === null) throw new RevalidateError("unavailable", 503);
       if (rule.remaining > 0) {
         rule.remaining -= 1;
-        return Promise.reject(new RevalidateError("unavailable", 503));
+        throw new RevalidateError("unavailable", 503);
       }
     }
-    return Promise.resolve();
+    const base = this.routes.get(request.host);
+    if (!base) return;
+    const response = await fetch(`${base}${REVALIDATE_PATH}`, {
+      method: "POST",
+      redirect: "error",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `${REVALIDATE_AUTH_SCHEME} ${request.secret}`,
+        [IDEMPOTENCY_KEY_HEADER]: request.idempotencyKey,
+      },
+      body: JSON.stringify({ tags: request.tags }),
+    });
+    await response.body?.cancel();
+    if (!response.ok) throw new RevalidateError("unavailable", response.status);
   }
 }
 

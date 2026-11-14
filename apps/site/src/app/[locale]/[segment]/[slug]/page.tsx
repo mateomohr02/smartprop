@@ -1,0 +1,254 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound, permanentRedirect } from "next/navigation";
+import { getTranslations } from "next-intl/server";
+import { JsonLd } from "@/components/json-ld";
+import { getMediaConfig, getPublicEnv } from "@/config/env";
+import { getListingDetail } from "@/lib/api/public-listings";
+import { formatExpenses, formatPublicPrice } from "@/lib/format/price";
+import { cloudinaryOgImage } from "@/lib/images/cloudinary";
+import { mediaBaseUrl } from "@/lib/images/media-url";
+import { detailPath, detailRoute, listingsPath, parseDetailParams } from "@/lib/routes/site-routes";
+import { buildPageAlternates } from "@/lib/seo/hreflang";
+import { buildListingJsonLd, plainSummary } from "@/lib/seo/json-ld";
+import { NOINDEX, openGraphLocale } from "@/lib/seo/page-metadata";
+import { loadRouteSite } from "@/lib/site/route-site";
+import { LazyMap } from "@/modules/map/components/lazy-map";
+import { ContactPanel } from "@/modules/property/components/contact-panel";
+import { GoneNotice } from "@/modules/property/components/gone-notice";
+import { PropertyFacts } from "@/modules/property/components/property-facts";
+import { PropertyGallery, type GalleryImage } from "@/modules/property/components/property-gallery";
+import { splitParagraphs } from "@/modules/legal/components/legal-page";
+import { detailMapPoint, locationLabel } from "@/modules/property/lib/view";
+
+export function generateStaticParams(): Array<{ locale: string; segment: string; slug: string }> {
+  return [];
+}
+
+type PageProps = { params: Promise<{ locale: string; segment: string; slug: string }> };
+
+/** Valida los parametros contra la tabla de rutas ANTES de cualquier llamada a la API (404 sin consultar). */
+async function resolve(params: PageProps["params"]) {
+  const route = await loadRouteSite(params);
+  const raw = await params;
+  const parsed = parseDetailParams({ operation: raw.segment, slug: raw.slug }, route.locale);
+  if (!parsed) notFound();
+  return { ...route, parsed };
+}
+
+export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
+  const { site, locale, parsed } = await resolve(params);
+  const lookup = await getListingDetail(locale, parsed.slug);
+  if (lookup.kind !== "ok") return { robots: NOINDEX };
+  const { listing } = lookup;
+
+  const { canonical, languages } = buildPageAlternates(
+    Object.fromEntries(
+      listing.alternates.map((a) => [a.locale, detailRoute(listing.operation, a.slug, a.locale)]),
+    ),
+    locale,
+    site.locales,
+  );
+  const cover = listing.media.find((m) => m.type !== "video");
+  const base = cover ? mediaBaseUrl(cover.cloudinaryId) : null;
+  const description = plainSummary(listing.description);
+  const title = listing.title;
+  return {
+    title,
+    description,
+    alternates: { canonical, ...(Object.keys(languages).length > 0 ? { languages } : {}) },
+    openGraph: {
+      title,
+      description,
+      type: "website",
+      url: canonical,
+      locale: openGraphLocale(locale),
+      ...(base
+        ? {
+            images: [
+              { url: cloudinaryOgImage(base), width: 1200, height: 630, alt: cover?.alt ?? title },
+            ],
+          }
+        : {}),
+    },
+    twitter: { card: base ? "summary_large_image" : "summary", title, description },
+  };
+}
+
+/**
+ * Detalle de una publicacion (S3). `/<operacion>/<slug>` en el idioma principal y `/<locale>/<operacion>/<slug>` en
+ * los secundarios. Datos por `getListingDetail` (cache con tag de listado; 404/410 son resultados, no excepciones):
+ *  - inexistente, pausada, sin traduccion publica o parametros invalidos: 404;
+ *  - cerrada: el `proxy` responde 410 con el aviso (S4); si la pagina llega a renderizarse igual muestra el mismo
+ *    aviso sin indexar (ventana de unos segundos entre el cierre y la revalidacion);
+ *  - una operacion distinta de la de la URL redirige (308) a la URL correcta.
+ * Sin datos del agente: el contacto es el de la inmobiliaria.
+ */
+export default async function ListingDetailPage({ params }: PageProps) {
+  const { site, locale, defaultLocale, parsed } = await resolve(params);
+  const lookup = await getListingDetail(locale, parsed.slug);
+  if (lookup.kind === "not_found") notFound();
+  if (lookup.kind === "gone") return <GoneNotice />;
+  const { listing } = lookup;
+  if (listing.operation !== parsed.operation) {
+    permanentRedirect(detailPath(listing.operation, listing.slug, locale, defaultLocale));
+  }
+
+  const [t, to, tp] = await Promise.all([
+    getTranslations({ locale, namespace: "property" }),
+    getTranslations({ locale, namespace: "operation" }),
+    getTranslations({ locale, namespace: "card" }),
+  ]);
+  const env = getPublicEnv();
+  const pagePath = detailPath(listing.operation, listing.slug, locale, defaultLocale);
+  const pageUrl = `${env.NEXT_PUBLIC_SITE_URL}${pagePath}`;
+
+  const images: GalleryImage[] = [];
+  const imageUrls: string[] = [];
+  for (const media of listing.media) {
+    if (media.type === "video") continue;
+    const base = mediaBaseUrl(media.cloudinaryId);
+    if (!base) continue;
+    images.push({ src: base, alt: media.alt });
+    imageUrls.push(cloudinaryOgImage(base));
+  }
+
+  const priceText = formatPublicPrice(listing.price, locale);
+  const where = locationLabel(listing.location);
+  const address = listing.location.precision === "exact" ? listing.location.address : null;
+  const mapConfig = getMediaConfig().map;
+  const mapPoint = detailMapPoint(listing, priceText ?? tp("consultPrice"), defaultLocale);
+  const otherLanguages = listing.alternates.filter((a) => a.locale !== locale);
+
+  return (
+    <article className="mx-auto max-w-6xl px-4 py-6">
+      <JsonLd data={buildListingJsonLd({ listing, url: pageUrl, images: imageUrls.slice(0, 6) })} />
+      <Link
+        href={listingsPath(locale, defaultLocale)}
+        className="text-primary inline-flex min-h-11 items-center font-semibold underline"
+      >
+        {t("back")}
+      </Link>
+
+      <div className="mt-4 grid gap-8 lg:grid-cols-[2fr_1fr]">
+        <div className="min-w-0 space-y-8">
+          <PropertyGallery images={images} />
+
+          <header>
+            <p className="bg-secondary text-on-secondary inline-block rounded-sm px-2 py-1 text-sm font-semibold">
+              {to(listing.operation)}
+            </p>
+            <h1 className="mt-2 text-3xl font-bold text-balance">{listing.title}</h1>
+            <p className="text-primary mt-2 text-3xl font-bold">{priceText ?? t("consultPrice")}</p>
+            {listing.expensesAmountArs !== null ? (
+              <p className="mt-1">
+                {t("expenses", { amount: formatExpenses(listing.expensesAmountArs, locale) })}
+              </p>
+            ) : null}
+            {where || address ? (
+              <p className="mt-2">
+                <span className="sr-only">{t("locationLabel")}: </span>
+                {[address, where].filter(Boolean).join(" · ")}
+              </p>
+            ) : null}
+          </header>
+
+          <PropertyFacts listing={listing} />
+
+          <section aria-labelledby="description-title">
+            <h2 id="description-title" className="text-xl font-semibold">
+              {t("description")}
+            </h2>
+            <div className="mt-3 space-y-3">
+              {splitParagraphs(listing.description).map((paragraph, index) => (
+                <p key={index} className="whitespace-pre-line">
+                  {paragraph}
+                </p>
+              ))}
+            </div>
+          </section>
+
+          {listing.amenities.length > 0 ? (
+            <section aria-labelledby="amenities-title">
+              <h2 id="amenities-title" className="text-xl font-semibold">
+                {t("amenities")}
+              </h2>
+              <ul className="mt-3 flex flex-wrap gap-2">
+                {listing.amenities.map((amenity) => (
+                  <li
+                    key={amenity.slug}
+                    className="bg-surface text-foreground rounded-full px-3 py-1 text-sm"
+                  >
+                    {amenity.name}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+
+          {listing.roomDetails.length > 0 ? (
+            <section aria-labelledby="rooms-title">
+              <h2 id="rooms-title" className="text-xl font-semibold">
+                {t("roomDetails")}
+              </h2>
+              <ul className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
+                {listing.roomDetails.map((room) => (
+                  <li key={room.slug}>
+                    {room.quantity} × {room.name}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+
+          {mapConfig && mapPoint ? (
+            <section aria-labelledby="map-title">
+              <h2 id="map-title" className="text-xl font-semibold">
+                {t("mapTitle")}
+              </h2>
+              {mapPoint.precision === "approximate" ? (
+                <p className="mt-1 text-sm">{t("mapApproximate")}</p>
+              ) : null}
+              <LazyMap
+                single
+                className="mt-3 h-72 w-full overflow-hidden rounded-md"
+                tileUrl={mapConfig.tileUrl}
+                attribution={mapConfig.attribution}
+                points={[mapPoint]}
+              />
+            </section>
+          ) : null}
+
+          {otherLanguages.length > 0 ? (
+            <nav aria-label={t("availableIn")}>
+              <p className="font-semibold">{t("availableIn")}</p>
+              <ul className="mt-1 flex flex-wrap gap-4">
+                {otherLanguages.map((alternate) => (
+                  <li key={alternate.locale}>
+                    <Link
+                      href={detailPath(
+                        listing.operation,
+                        alternate.slug,
+                        alternate.locale,
+                        defaultLocale,
+                      )}
+                      lang={alternate.locale}
+                      hrefLang={alternate.locale}
+                      className="text-primary inline-flex min-h-11 items-center underline"
+                    >
+                      {t(`languages.${alternate.locale}`)}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </nav>
+          ) : null}
+        </div>
+
+        <div className="lg:sticky lg:top-4 lg:self-start">
+          <ContactPanel contact={site.contact} listingTitle={listing.title} pageUrl={pageUrl} />
+        </div>
+      </div>
+    </article>
+  );
+}

@@ -13,5 +13,5 @@ export default defineConfig({
       "server-only": src("./src/test-utils/server-only-stub.ts"),
     },
   },
-  test: { include: ["src/**/*.test.ts", "*.test.ts"], environment: "node" },
+  test: { include: ["src/**/*.test.{ts,tsx}", "*.test.ts"], environment: "node" },
 });

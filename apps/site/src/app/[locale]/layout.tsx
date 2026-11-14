@@ -41,20 +41,15 @@ export default async function LocaleLayout({ children, params }: LayoutProps) {
   const messages = await loadMessages(locale);
   const consentRequired = requiresCookieConsent(site.tracking);
 
-  const shell = (
-    <>
-      <SiteHeader site={site} locale={locale} />
-      <main id="contenido" tabIndex={-1} className="flex-1 outline-none">
-        {children}
-      </main>
-      <SiteFooter
-        site={site}
-        locale={locale}
-        {...(consentRequired ? { cookiePreferences: <CookiePreferencesButton /> } : {})}
-      />
-      {consentRequired ? <ConsentManager tracking={site.tracking} /> : null}
-    </>
-  );
+  // Solo los textos que usan los componentes de cliente (consentimiento, galeria, mapa, filtros, menu, error).
+  const clientMessages = {
+    consent: messages.consent,
+    gallery: messages.gallery,
+    map: messages.map,
+    search: messages.search,
+    layout: messages.layout,
+    error: messages.error,
+  };
 
   return (
     <html lang={LOCALE_HREFLANG[locale]} className={themeFontClassName(site.theme)}>
@@ -69,13 +64,18 @@ export default async function LocaleLayout({ children, params }: LayoutProps) {
         >
           {messages.layout.skipToContent}
         </a>
-        {consentRequired ? (
-          <NextIntlClientProvider locale={locale} messages={{ consent: messages.consent }}>
-            {shell}
-          </NextIntlClientProvider>
-        ) : (
-          shell
-        )}
+        <NextIntlClientProvider locale={locale} messages={clientMessages}>
+          <SiteHeader site={site} locale={locale} />
+          <main id="contenido" tabIndex={-1} className="flex-1 outline-none">
+            {children}
+          </main>
+          <SiteFooter
+            site={site}
+            locale={locale}
+            {...(consentRequired ? { cookiePreferences: <CookiePreferencesButton /> } : {})}
+          />
+          {consentRequired ? <ConsentManager tracking={site.tracking} /> : null}
+        </NextIntlClientProvider>
       </body>
     </html>
   );

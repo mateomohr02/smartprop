@@ -1,0 +1,156 @@
+import "server-only";
+import {
+  PUBLIC_RESOURCE_TAGS,
+  PublicListingDetailDtoSchema,
+  PublicListingParamsSchema,
+  PublicListingsPageDtoSchema,
+  PublicLocationsQuerySchema,
+  PublicLocationsDtoSchema,
+  PublicMapDtoSchema,
+  SitemapDtoSchema,
+  toPublicListingsQuery,
+  type ListingFilters,
+  type Locale,
+  type PublicListingDetailDto,
+  type PublicListingsPageDto,
+  type PublicRef,
+  type PublicLocationsDto,
+  type PublicMapDto,
+  type SitemapDto,
+} from "@smartprop/shared/site";
+import { MAX_PAGE_SIZE } from "@smartprop/shared/inventory";
+import { cache } from "react";
+import { getServerEnv } from "@/config/env";
+import { apiFetch } from "./client";
+import { ApiGoneError, ApiNotFoundError } from "./errors";
+import { cachedApiCall } from "./public";
+
+/**
+ * Lecturas publicas de M4-04 (listado, mapa, ubicaciones, detalle, sitemap). TODAS pasan por `cachedApiCall`
+ * (`unstable_cache`, ver `public.ts`) y no por un `fetch` etiquetado: cada request firmado lleva nonce y firma
+ * distintos y el Data Cache de `fetch` nunca acertaria. La clave de cada lectura es el recurso + su query CANONICA
+ * (ya validada con los schemas de `packages/shared`), nunca texto crudo de la URL del visitante.
+ *
+ * El `tenantId` sale del entorno del servidor (`TENANT_ID`); ninguna funcion lo recibe por parametro.
+ */
+
+function tenantId(): string {
+  return getServerEnv().TENANT_ID;
+}
+
+/** Clave estable de un objeto plano: pares ordenados (la cache no depende del orden de las claves). */
+function queryKey(query: Record<string, string>): string {
+  return Object.keys(query)
+    .sort()
+    .map((key) => `${key}=${query[key]}`)
+    .join("&");
+}
+
+/** Pagina del listado para unos filtros YA normalizados. `featured` es el listado de "Destacadas" del home. */
+export function getListingsPage(
+  filters: ListingFilters,
+  locale: Locale,
+  options: { pageSize?: number; featured?: boolean } = {},
+): Promise<PublicListingsPageDto> {
+  const query = toPublicListingsQuery(filters, { locale, ...options });
+  return cachedApiCall(
+    ["public-listings", tenantId(), queryKey(query)],
+    PUBLIC_RESOURCE_TAGS.listings(tenantId()),
+    () => apiFetch("/public/listings", { query, schema: PublicListingsPageDtoSchema }),
+  )();
+}
+
+/** Puntos del mapa para los mismos filtros (sin orden ni paginacion: la API devuelve hasta `MAP_POINTS_MAX`). */
+export function getMapPoints(filters: ListingFilters, locale: Locale): Promise<PublicMapDto> {
+  const full = toPublicListingsQuery(filters, { locale });
+  const { sort: _sort, page: _page, pageSize: _pageSize, ...query } = full;
+  return cachedApiCall(
+    ["public-map", tenantId(), queryKey(query)],
+    PUBLIC_RESOURCE_TAGS.map(tenantId()),
+    () => apiFetch("/public/listings/map", { query, schema: PublicMapDtoSchema }),
+  )();
+}
+
+/** Ubicaciones con publicaciones activas (filtro "Ubicacion"), opcionalmente de una operacion. */
+export function getLocations(
+  locale: Locale,
+  operation?: ListingFilters["operation"],
+): Promise<PublicLocationsDto> {
+  const parsed = PublicLocationsQuerySchema.parse({ locale, ...(operation ? { operation } : {}) });
+  const query: Record<string, string> = { locale: parsed.locale ?? locale };
+  if (parsed.operation) query.operation = parsed.operation;
+  return cachedApiCall(
+    ["public-locations", tenantId(), queryKey(query)],
+    PUBLIC_RESOURCE_TAGS.locations(tenantId()),
+    () => apiFetch("/public/locations", { query, schema: PublicLocationsDtoSchema }),
+  )();
+}
+
+export type ListingLookup =
+  { kind: "ok"; listing: PublicListingDetailDto } | { kind: "not_found" } | { kind: "gone" };
+
+/**
+ * Detalle de una publicacion. 404 y 410 son RESULTADOS (se guardan en la cache igual que un 200): un slug valido
+ * pero inexistente, que un bot puede repetir sin fin, no vuelve a llamar a la API hasta que se invalide el tag.
+ * Se etiqueta con `tenant:<id>:listings` (lo mismo que cubre 404/410: una reactivacion o un cierre invalidan la
+ * pagina). Los tags dinamicos de `X-Cache-Tags` (`listing:<id>`) no se pueden sumar a una lectura de `unstable_cache`
+ * despues de responder; el worker siempre envia `tenant:<id>:listings` junto con `listing:<id>` (L08).
+ *
+ * `locale` y `slug` se validan con el schema de la API ANTES de armar la ruta (un valor invalido es `not_found`
+ * sin llamar). Cualquier otro error (red, 5xx, contrato roto) se propaga: no se cachea y la pagina muestra el error.
+ */
+export const getListingDetail = cache(
+  async (locale: Locale, slug: string): Promise<ListingLookup> => {
+    const params = PublicListingParamsSchema.safeParse({ locale, slug });
+    if (!params.success) return { kind: "not_found" };
+    const { locale: safeLocale, slug: safeSlug } = params.data;
+    return cachedApiCall<ListingLookup>(
+      ["public-listing", tenantId(), safeLocale, safeSlug],
+      PUBLIC_RESOURCE_TAGS.listings(tenantId()),
+      async () => {
+        try {
+          const listing = await apiFetch(
+            `/public/listings/${encodeURIComponent(safeLocale)}/${encodeURIComponent(safeSlug)}`,
+            { schema: PublicListingDetailDtoSchema },
+          );
+          return { kind: "ok", listing };
+        } catch (error) {
+          if (error instanceof ApiNotFoundError) return { kind: "not_found" };
+          if (error instanceof ApiGoneError) return { kind: "gone" };
+          throw error;
+        }
+      },
+    )();
+  },
+);
+
+/** Datos del sitemap (solo publicadas con traduccion publica). */
+export function getSitemap(): Promise<SitemapDto> {
+  return cachedApiCall(
+    ["public-sitemap", tenantId()],
+    PUBLIC_RESOURCE_TAGS.sitemap(tenantId()),
+    () => apiFetch("/public/sitemap", { schema: SitemapDtoSchema }),
+  )();
+}
+
+/**
+ * Tipos de inmueble con publicaciones activas (opciones del filtro "Tipo").
+ *
+ * INTERINO: el contrato publico todavia no tiene `GET /public/property-types` (como `/public/locations`). Mientras
+ * tanto se sacan de la primera pagina (hasta 100) del listado de esa operacion, que cubre a una inmobiliaria chica;
+ * con mas de 100 publicaciones activas el filtro podria no ofrecer un tipo poco frecuente (la URL con `tipo=` sigue
+ * funcionando). Reportado como pregunta de contrato: al existir el endpoint solo cambia esta funcion.
+ */
+export async function getPropertyTypeOptions(
+  locale: Locale,
+  operation?: ListingFilters["operation"],
+): Promise<PublicRef[]> {
+  const page = await getListingsPage(
+    { sort: "recent", page: 1, ...(operation ? { operation } : {}) },
+    locale,
+    { pageSize: MAX_PAGE_SIZE },
+  );
+  const bySlug = new Map<string, PublicRef>();
+  for (const item of page.items) bySlug.set(item.propertyType.slug, item.propertyType);
+  return [...bySlug.values()].sort((a, b) => a.name.localeCompare(b.name, "es"));
+}

@@ -8,8 +8,11 @@ import {
   totpAad,
   type Cipher,
 } from "../../../apps/api/src/shared/crypto/index.js";
+import { createSequelize } from "../../../apps/api/src/db/sequelize.js";
+import { seedTenantSite } from "../../../apps/api/src/db/seeds/seed-site.js";
 import { startPostgres, type TestPostgres } from "../../../apps/api/test-utils/postgres.js";
 import { seedGeo } from "../../../apps/api/test-utils/seed-geo.js";
+import { siteConfigFor } from "./site-config";
 import type { SeedRole, World, WorldSuperadmin, WorldTenant, WorldUser } from "./world";
 
 /** Costo bajo SOLO para sembrar (cada login de la corrida verifica el hash); produccion usa 12. */
@@ -256,6 +259,15 @@ export async function provision(): Promise<Provisioned> {
 
       // Catalogo de ubicaciones (snapshot versionado de Argentina) y catalogos planos, como `migrator`.
       await seedGeo(postgres);
+
+      // Configuracion publicada del sitio de A y B (el mismo codigo que `db:seed:site`): sitios DISTINTOS.
+      const sitesDb = createSequelize(postgres.migratorUri, { poolMax: 1 });
+      try {
+        await seedTenantSite(sitesDb, { tenantSlug: TENANT_A.slug, config: siteConfigFor("A") });
+        await seedTenantSite(sitesDb, { tenantSlug: TENANT_B.slug, config: siteConfigFor("B") });
+      } finally {
+        await sitesDb.close();
+      }
 
       const world: World = {
         db: { appUri: postgres.appUri, migratorUri: postgres.migratorUri },

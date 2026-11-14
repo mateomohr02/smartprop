@@ -1,0 +1,192 @@
+import { describe, expect, it } from "vitest";
+import { renderIntl } from "@/test-utils/render-intl";
+import { ListingsEmpty } from "./listings-empty";
+import { Pagination } from "./pagination";
+import { SearchForm } from "./search-form";
+
+const base = { sort: "recent", page: 1 } as const;
+const types = [
+  { name: "Casa", slug: "casa" },
+  { name: "Terreno", slug: "terreno" },
+];
+const options = [{ value: "crespo", label: "Crespo (12)" }];
+
+const form = (
+  filters: Parameters<typeof SearchForm>[0]["filters"],
+  variant: "hero" | "filters" = "filters",
+  view?: "map",
+) =>
+  renderIntl(
+    <SearchForm
+      variant={variant}
+      filters={filters}
+      locale="es"
+      defaultLocale="es"
+      locationOptions={options}
+      types={types}
+      {...(view ? { view } : {})}
+    />,
+  );
+
+describe("SearchForm: un <form method=get> hacia el listado (filtros en la URL)", () => {
+  it("apunta al listado del idioma y usa los nombres de parametro de shared", () => {
+    const html = form(base);
+    expect(html).toContain('method="get"');
+    expect(html).toContain('action="/propiedades"');
+    for (const name of [
+      "operacion",
+      "tipo",
+      "moneda",
+      "min",
+      "max",
+      "dorm",
+      "amb",
+      "orden",
+      "localidad",
+      "barrio",
+    ]) {
+      expect(html).toContain(`name="${name}"`);
+    }
+    expect(html).toContain('role="search"');
+  });
+
+  it("todo control tiene su etiqueta", () => {
+    const html = form(base);
+    for (const id of [
+      "f-operacion",
+      "f-tipo",
+      "f-moneda",
+      "f-min",
+      "f-max",
+      "f-dorm",
+      "f-amb",
+      "f-orden",
+    ]) {
+      expect(html).toContain(`for="${id}"`);
+      expect(html).toContain(`id="${id}"`);
+    }
+  });
+
+  it("los precios son unidades enteras (lo que escribe el visitante), no centavos", () => {
+    const html = form({ ...base, currency: "USD", priceMin: 145000, priceMax: 200000 });
+    expect(html).toContain('value="145000"');
+    expect(html).toContain('value="200000"');
+    expect(html).not.toContain("14500000");
+  });
+
+  it("muestra el filtro que corresponde al tipo: casa -> dormitorios; terreno -> ninguno; departamento -> los dos", () => {
+    const casa = form({ ...base, propertyType: "casa" });
+    expect(casa).toContain('name="dorm"');
+    expect(casa).not.toContain('name="amb"');
+    const terreno = form({ ...base, propertyType: "terreno" });
+    expect(terreno).not.toContain('name="dorm"');
+    expect(terreno).not.toContain('name="amb"');
+    const depto = form({ ...base, propertyType: "departamento" });
+    expect(depto).toContain('name="dorm"');
+    expect(depto).toContain('name="amb"');
+  });
+
+  it("conserva el estado de la URL en los controles", () => {
+    const html = form({
+      ...base,
+      operation: "rent",
+      propertyType: "casa",
+      bedrooms: 3,
+      currency: "ARS",
+    });
+    expect(html).toMatch(/<option value="alquiler" selected/);
+    expect(html).toMatch(/<option value="casa" selected/);
+    expect(html).toMatch(/<option value="3" selected/);
+    expect(html).toMatch(/<option value="ars" selected/);
+  });
+
+  it("el orden por precio solo se ofrece con una moneda elegida", () => {
+    expect(form(base)).not.toContain("precio-asc");
+    expect(form({ ...base, currency: "USD" })).toContain("precio-asc");
+  });
+
+  it("la vista de mapa se conserva al aplicar filtros", () => {
+    expect(form(base, "filters", "map")).toContain('name="vista" value="mapa"');
+    expect(form(base)).not.toContain('name="vista"');
+  });
+
+  it("el buscador del hero (S1) es la version corta: operacion, tipo, ubicacion y dormitorios", () => {
+    const html = form(base, "hero");
+    for (const name of ["operacion", "tipo", "localidad", "dorm"])
+      expect(html).toContain(`name="${name}"`);
+    for (const name of ["moneda", "min", "max", "amb", "orden"])
+      expect(html).not.toContain(`name="${name}"`);
+  });
+
+  it("los textos salen del idioma pedido", () => {
+    const html = renderIntl(
+      <SearchForm
+        variant="filters"
+        filters={base}
+        locale="pt"
+        defaultLocale="es"
+        locationOptions={[]}
+        types={[]}
+      />,
+      "pt",
+    );
+    expect(html).toContain('action="/pt/imoveis"');
+    expect(html).toContain("Operação");
+    expect(html).toContain("Aplicar");
+  });
+});
+
+describe("Pagination", () => {
+  const render = (page: number, totalPages: number, view: "list" | "map" = "list") =>
+    renderIntl(
+      <Pagination
+        filters={{ ...base, operation: "sale", page }}
+        page={page}
+        totalPages={totalPages}
+        locale="es"
+        defaultLocale="es"
+        view={view}
+      />,
+    );
+
+  it("una sola pagina: no dibuja nada", () => {
+    expect(render(1, 1)).toBe("");
+    expect(render(1, 0)).toBe("");
+  });
+
+  it("enlaces reales con la URL canonica de los filtros", () => {
+    const html = render(2, 3);
+    expect(html).toContain('href="/propiedades?operacion=venta"'); // pagina 1: sin `pagina`
+    expect(html).toContain('href="/propiedades?operacion=venta&amp;pagina=3"');
+    expect(html).toContain("Página 2 de 3");
+    expect(html).toContain('rel="prev"');
+    expect(html).toContain('rel="next"');
+  });
+
+  it("la primera pagina no tiene 'anterior' y la ultima no tiene 'siguiente'", () => {
+    expect(render(1, 3)).not.toContain('rel="prev"');
+    expect(render(3, 3)).not.toContain('rel="next"');
+  });
+});
+
+describe("ListingsEmpty (S2 sin resultados)", () => {
+  it("ofrece ver todas las propiedades y, si hay, consultar por WhatsApp", () => {
+    const html = renderIntl(
+      <ListingsEmpty
+        contact={{ whatsapp: "+5493434123456", social: {} }}
+        locale="es"
+        defaultLocale="es"
+      />,
+    );
+    expect(html).toContain("No encontramos propiedades con estos filtros");
+    expect(html).toContain('href="/propiedades"');
+    expect(html).toContain("https://wa.me/5493434123456");
+    expect(html).toContain('role="status"');
+  });
+
+  it("sin WhatsApp no hay boton de WhatsApp", () => {
+    expect(
+      renderIntl(<ListingsEmpty contact={{ social: {} }} locale="es" defaultLocale="es" />),
+    ).not.toContain("wa.me");
+  });
+});

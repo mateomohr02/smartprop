@@ -3,11 +3,20 @@
     "skipToContent": "Ir al contenido",
     "mainNavigation": "Navegación principal",
     "home": "Inicio",
+    "listings": "Propiedades",
+    "openMenu": "Abrir menú",
+    "closeMenu": "Cerrar menú",
+    "menuTitle": "Menú",
+    "languageNav": "Idioma",
+    "legalNav": "Información legal",
     "footer": {
       "license": "Matrícula",
       "contact": "Contacto",
       "call": "Llamar",
-      "whatsapp": "WhatsApp"
+      "whatsapp": "WhatsApp",
+      "terms": "Términos y condiciones",
+      "privacy": "Política de privacidad",
+      "cookies": "Política de cookies"
     }
   },
   "consent": {
@@ -21,5 +30,145 @@
     "title": "No encontramos esta página",
     "body": "La dirección no existe o ya no está disponible.",
     "backHome": "Volver al inicio"
+  },
+  "gone": {
+    "title": "Esta propiedad ya no está disponible"
+  },
+  "error": {
+    "title": "No pudimos cargar esta página",
+    "body": "Revisá tu conexión e intentá de nuevo.",
+    "retry": "Reintentar"
+  },
+  "operation": {
+    "sale": "Venta",
+    "rent": "Alquiler",
+    "temporary": "Alquiler temporario"
+  },
+  "sort": {
+    "recent": "Más recientes",
+    "price_asc": "Menor precio",
+    "price_desc": "Mayor precio"
+  },
+  "search": {
+    "label": "Buscar propiedades",
+    "filters": "Filtros",
+    "operation": "Operación",
+    "anyOperation": "Todas",
+    "type": "Tipo",
+    "anyType": "Todos",
+    "location": "Ubicación",
+    "anyLocation": "Toda la zona",
+    "locationHint": "Solo ubicaciones con propiedades activas",
+    "bedrooms": "Dormitorios",
+    "rooms": "Ambientes",
+    "anyCount": "Cualquiera",
+    "countPlus": "{count}+",
+    "price": "Precio",
+    "currency": "Moneda",
+    "currencyHint": "Sin conversión entre monedas",
+    "anyCurrency": "Todas",
+    "priceMin": "Precio mínimo",
+    "priceMax": "Precio máximo",
+    "min": "Mín.",
+    "max": "Máx.",
+    "sort": "Ordenar por",
+    "submit": "Buscar",
+    "apply": "Aplicar",
+    "clear": "Limpiar filtros"
+  },
+  "listings": {
+    "title": "Propiedades",
+    "count": "{count, plural, =0 {Sin propiedades} one {# propiedad} other {# propiedades}}",
+    "viewLabel": "Vista",
+    "viewList": "Lista",
+    "viewMap": "Mapa",
+    "viewAll": "Ver todas las propiedades",
+    "empty": {
+      "title": "No encontramos propiedades con estos filtros",
+      "hint": "Probá ampliar la zona o el precio.",
+      "clear": "Ver todas las propiedades",
+      "whatsapp": "Consultar por WhatsApp"
+    },
+    "pagination": {
+      "label": "Paginación",
+      "prev": "Anterior",
+      "next": "Siguiente",
+      "page": "Página {page} de {pages}"
+    },
+    "mapTruncated": "Mostramos las primeras {count} propiedades en el mapa. Ajustá los filtros para ver otras.",
+    "mapEmpty": "Ninguna de estas propiedades tiene ubicación en el mapa.",
+    "mapUnavailable": "El mapa no está disponible por el momento.",
+    "loading": "Cargando propiedades…"
+  },
+  "card": {
+    "consultPrice": "Consultar precio",
+    "featured": "Destacada",
+    "coveredM2": "{value} m² cub.",
+    "totalM2": "{value} m² tot.",
+    "bedrooms": "{count} dorm.",
+    "rooms": "{count} amb.",
+    "bathrooms": "{count, plural, one {# baño} other {# baños}}"
+  },
+  "property": {
+    "back": "Volver a las propiedades",
+    "consultPrice": "Consultar precio",
+    "expenses": "Expensas: {amount}",
+    "locationLabel": "Ubicación",
+    "facts": "Características",
+    "coveredM2": "Superficie cubierta",
+    "totalM2": "Superficie total",
+    "bedrooms": "Dormitorios",
+    "rooms": "Ambientes",
+    "bathrooms": "Baños",
+    "age": "Antigüedad",
+    "ageValue": "{count, plural, =0 {A estrenar} one {# año} other {# años}}",
+    "condition": "Estado",
+    "conditions": {
+      "new": "A estrenar",
+      "under_construction": "En construcción",
+      "excellent": "Excelente",
+      "good": "Bueno",
+      "to_renovate": "A reciclar"
+    },
+    "description": "Descripción",
+    "amenities": "Comodidades",
+    "roomDetails": "Ambientes",
+    "mapTitle": "Ubicación en el mapa",
+    "mapApproximate": "Ubicación aproximada. La dirección exacta se informa al consultar.",
+    "availableIn": "También disponible en",
+    "languages": {
+      "es": "Español",
+      "pt": "Português",
+      "en": "English"
+    }
+  },
+  "gallery": {
+    "label": "Fotos de la propiedad",
+    "open": "Ampliar la foto {index} de {total}",
+    "dialogTitle": "Fotos de la propiedad",
+    "close": "Cerrar",
+    "prev": "Foto anterior",
+    "next": "Foto siguiente",
+    "counter": "Foto {index} de {total}",
+    "none": "Esta propiedad todavía no tiene fotos."
+  },
+  "contact": {
+    "title": "Consultar por esta propiedad",
+    "intro": "Escribinos o llamanos y te respondemos a la brevedad.",
+    "whatsapp": "WhatsApp",
+    "call": "Llamar",
+    "whatsappMessage": "Hola, me interesa esta propiedad: {title} {url}",
+    "fallback": "Contactanos para consultar por esta propiedad."
+  },
+  "map": {
+    "label": "Mapa de propiedades",
+    "loading": "Cargando mapa…",
+    "zoomIn": "Acercar",
+    "zoomOut": "Alejar",
+    "approximateArea": "Zona aproximada",
+    "viewProperty": "Ver propiedad"
+  },
+  "legal": {
+    "version": "Versión {version}"
   }
 }

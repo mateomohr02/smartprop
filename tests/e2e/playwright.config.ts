@@ -9,7 +9,7 @@ const appDir = (name: string): string =>
 // Especificaciones que ESCRIBEN en el tenant B (alta de barrios de E2E-08; inmuebles y publicaciones propios de
 // B para el cruce de L02/L08 y las fotos de M3-07). Corren despues del resto, porque varias pruebas de E2E-04
 // comparan la huella global de B antes y despues.
-const CATALOG_SPECS = /(e2e-08-|e2e-02-(l02|l08|fotos|fun11|prototipo))[^/\\]*\.spec\.ts$/;
+const CATALOG_SPECS = /(e2e-08-|e2e-02-(l02|l08|fotos|fun11|prototipo|sitio))[^/\\]*\.spec\.ts$/;
 
 const nextStart = (port: number): string =>
   `pnpm exec next start --hostname ${HOST} --port ${port}`;
@@ -79,10 +79,11 @@ export default defineConfig({
     }),
     server({
       name: "site-b",
-      command: nextStart(PORTS.siteB),
+      // Cache de ISR propia: copia del build en `.next-b` (ver support/clone-build.mjs).
+      command: `node ../../tests/e2e/support/clone-build.mjs .next .next-b && ${nextStart(PORTS.siteB)}`,
       cwd: appDir("site"),
       url: `${URLS.siteB}/robots.txt`,
-      env: SITE_ENVS.B,
+      env: { ...SITE_ENVS.B, NEXT_DIST_DIR: ".next-b" },
     }),
     server({
       name: "smartprop",

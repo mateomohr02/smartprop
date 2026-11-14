@@ -44,6 +44,10 @@ export function siteEnv(tenant: TestTenant): Record<string, string> {
     // Secreto con el que el worker llama a POST /api/revalidate del sitio: el mismo que Tenant.revalidateSecretEnc.
     REVALIDATE_SECRET: revalidateKeyFor(tenant.key),
     NEXT_PUBLIC_SITE_URL: tenant.key === "A" ? URLS.siteA : URLS.siteB,
+    // Fotos (Cloudinary falso: el navegador de la prueba intercepta `res.cloudinary.com`) y mapa (proveedor de
+    // teselas de prueba; la CSP se fija en el build, asi que el navegador no llega a pedirlas).
+    CLOUDINARY_CLOUD_NAME: TEST_KEYS.cloudinaryCloudName,
+    MAP_TILES_ORIGIN: "https://tiles.example.test",
     NEXT_TELEMETRY_DISABLED: "1",
   };
 }

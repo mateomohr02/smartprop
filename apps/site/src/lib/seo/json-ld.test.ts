@@ -1,0 +1,119 @@
+import { describe, expect, it } from "vitest";
+import { makeListingDetail } from "@/test-utils/listing-dto";
+import { makePublicSite } from "@/test-utils/site-dto";
+import {
+  buildListingJsonLd,
+  buildOrganizationJsonLd,
+  minorToDecimal,
+  plainSummary,
+  serializeJsonLd,
+} from "./json-ld";
+
+describe("serializeJsonLd: no se puede salir de la etiqueta <script>", () => {
+  it("escapa <, > y & (un </script> en un titulo no cierra la etiqueta)", () => {
+    const text = serializeJsonLd({ name: "</script><script>alert(1)</script> & <!-- x -->" });
+    expect(text).not.toContain("<");
+    expect(text).not.toContain(">");
+    expect(text).not.toContain("&");
+    expect(text).toContain("\\u003c/script\\u003e");
+  });
+
+  it("sigue siendo JSON valido y recupera el texto original", () => {
+    const original = { name: "a </script> b & c", n: 1 };
+    expect(JSON.parse(serializeJsonLd(original))).toEqual(original);
+  });
+});
+
+describe("minorToDecimal / plainSummary", () => {
+  it("convierte la unidad minima sin float", () => {
+    expect(minorToDecimal(14_500_000)).toBe("145000");
+    expect(minorToDecimal(123_450_005)).toBe("1234500.05");
+  });
+
+  it("resume en una palabra completa y con puntos suspensivos", () => {
+    expect(plainSummary("  corto \n texto ")).toBe("corto texto");
+    const long = `${"palabra ".repeat(40)}final`;
+    const summary = plainSummary(long, 60);
+    expect(summary.length).toBeLessThanOrEqual(61);
+    expect(summary.endsWith("…")).toBe(true);
+  });
+});
+
+describe("RealEstateListing", () => {
+  const url = "https://inmo.example/venta/casa";
+
+  it("con precio visible incluye el Offer con monto y moneda", () => {
+    const ld = buildListingJsonLd({
+      listing: makeListingDetail(),
+      url,
+      images: ["https://x/1.jpg"],
+    }) as Record<string, unknown>;
+    expect(ld["@type"]).toBe("RealEstateListing");
+    expect(ld.offers).toMatchObject({
+      "@type": "Offer",
+      price: "145000",
+      priceCurrency: "USD",
+      availability: "https://schema.org/InStock",
+    });
+    expect(ld.image).toEqual(["https://x/1.jpg"]);
+    expect(ld.inLanguage).toBe("es-AR");
+  });
+
+  it("con precio oculto NO hay Offer: ni monto ni moneda", () => {
+    const ld = buildListingJsonLd({
+      listing: makeListingDetail({ price: { visible: false } }),
+      url,
+      images: [],
+    });
+    expect(JSON.stringify(ld)).not.toContain("Offer");
+    expect(JSON.stringify(ld)).not.toContain("USD");
+  });
+
+  it("ubicacion aproximada: ni direccion ni coordenadas", () => {
+    const text = JSON.stringify(
+      buildListingJsonLd({ listing: makeListingDetail(), url, images: [] }),
+    );
+    expect(text).not.toContain("streetAddress");
+    expect(text).not.toContain("GeoCoordinates");
+    expect(text).not.toContain("-32.0301");
+    expect(text).toContain("Crespo");
+  });
+
+  it("ubicacion exacta: direccion y coordenadas", () => {
+    const listing = makeListingDetail({
+      location: {
+        precision: "exact",
+        locality: { name: "Crespo", slug: "crespo" },
+        neighborhood: null,
+        address: "San Martín 120",
+        geo: { lat: -32.0301, lng: -60.3077 },
+      },
+    });
+    const text = JSON.stringify(buildListingJsonLd({ listing, url, images: [] }));
+    expect(text).toContain("San Martín 120");
+    expect(text).toContain("GeoCoordinates");
+  });
+});
+
+describe("Organization", () => {
+  it("usa los datos de contacto del sitio (sin agente)", () => {
+    const site = makePublicSite({
+      contact: {
+        phone: "+5493434123456",
+        address: "Calle 1",
+        social: { instagram: "https://instagram.com/inmo" },
+      },
+    });
+    const ld = buildOrganizationJsonLd(
+      site,
+      "https://inmo.example/",
+      "https://res.cloudinary.com/d/image/upload/a/logo",
+    ) as Record<string, unknown>;
+    expect(ld["@type"]).toBe("Organization");
+    expect(ld.name).toBe("Ejemplo S.R.L.");
+    expect(ld.alternateName).toBe("Inmobiliaria Ejemplo");
+    expect(ld.telephone).toBe("+5493434123456");
+    expect(ld.sameAs).toEqual(["https://instagram.com/inmo"]);
+    expect(ld.logo).toContain("logo");
+  });
+});

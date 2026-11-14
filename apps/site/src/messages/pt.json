@@ -3,11 +3,20 @@
     "skipToContent": "Ir para o conteúdo",
     "mainNavigation": "Navegação principal",
     "home": "Início",
+    "listings": "Imóveis",
+    "openMenu": "Abrir menu",
+    "closeMenu": "Fechar menu",
+    "menuTitle": "Menu",
+    "languageNav": "Idioma",
+    "legalNav": "Informações legais",
     "footer": {
       "license": "Registro",
       "contact": "Contato",
       "call": "Ligar",
-      "whatsapp": "WhatsApp"
+      "whatsapp": "WhatsApp",
+      "terms": "Termos e condições",
+      "privacy": "Política de privacidade",
+      "cookies": "Política de cookies"
     }
   },
   "consent": {
@@ -21,5 +30,145 @@
     "title": "Não encontramos esta página",
     "body": "O endereço não existe ou já não está disponível.",
     "backHome": "Voltar ao início"
+  },
+  "gone": {
+    "title": "Este imóvel não está mais disponível"
+  },
+  "error": {
+    "title": "Não conseguimos carregar esta página",
+    "body": "Verifique sua conexão e tente novamente.",
+    "retry": "Tentar novamente"
+  },
+  "operation": {
+    "sale": "Venda",
+    "rent": "Aluguel",
+    "temporary": "Aluguel por temporada"
+  },
+  "sort": {
+    "recent": "Mais recentes",
+    "price_asc": "Menor preço",
+    "price_desc": "Maior preço"
+  },
+  "search": {
+    "label": "Buscar imóveis",
+    "filters": "Filtros",
+    "operation": "Operação",
+    "anyOperation": "Todas",
+    "type": "Tipo",
+    "anyType": "Todos",
+    "location": "Localização",
+    "anyLocation": "Toda a região",
+    "locationHint": "Somente locais com imóveis ativos",
+    "bedrooms": "Quartos",
+    "rooms": "Ambientes",
+    "anyCount": "Qualquer",
+    "countPlus": "{count}+",
+    "price": "Preço",
+    "currency": "Moeda",
+    "currencyHint": "Sem conversão entre moedas",
+    "anyCurrency": "Todas",
+    "priceMin": "Preço mínimo",
+    "priceMax": "Preço máximo",
+    "min": "Mín.",
+    "max": "Máx.",
+    "sort": "Ordenar por",
+    "submit": "Buscar",
+    "apply": "Aplicar",
+    "clear": "Limpar filtros"
+  },
+  "listings": {
+    "title": "Imóveis",
+    "count": "{count, plural, =0 {Nenhum imóvel} one {# imóvel} other {# imóveis}}",
+    "viewLabel": "Visualização",
+    "viewList": "Lista",
+    "viewMap": "Mapa",
+    "viewAll": "Ver todos os imóveis",
+    "empty": {
+      "title": "Não encontramos imóveis com esses filtros",
+      "hint": "Tente ampliar a região ou o preço.",
+      "clear": "Ver todos os imóveis",
+      "whatsapp": "Consultar pelo WhatsApp"
+    },
+    "pagination": {
+      "label": "Paginação",
+      "prev": "Anterior",
+      "next": "Próxima",
+      "page": "Página {page} de {pages}"
+    },
+    "mapTruncated": "Mostramos os primeiros {count} imóveis no mapa. Ajuste os filtros para ver outros.",
+    "mapEmpty": "Nenhum destes imóveis tem localização no mapa.",
+    "mapUnavailable": "O mapa não está disponível no momento.",
+    "loading": "Carregando imóveis…"
+  },
+  "card": {
+    "consultPrice": "Consultar preço",
+    "featured": "Destaque",
+    "coveredM2": "{value} m² cob.",
+    "totalM2": "{value} m² tot.",
+    "bedrooms": "{count} quartos",
+    "rooms": "{count} amb.",
+    "bathrooms": "{count, plural, one {# banheiro} other {# banheiros}}"
+  },
+  "property": {
+    "back": "Voltar aos imóveis",
+    "consultPrice": "Consultar preço",
+    "expenses": "Condomínio e taxas: {amount}",
+    "locationLabel": "Localização",
+    "facts": "Características",
+    "coveredM2": "Área construída",
+    "totalM2": "Área total",
+    "bedrooms": "Quartos",
+    "rooms": "Ambientes",
+    "bathrooms": "Banheiros",
+    "age": "Idade",
+    "ageValue": "{count, plural, =0 {Novo} one {# ano} other {# anos}}",
+    "condition": "Estado",
+    "conditions": {
+      "new": "Novo",
+      "under_construction": "Em construção",
+      "excellent": "Excelente",
+      "good": "Bom",
+      "to_renovate": "A reformar"
+    },
+    "description": "Descrição",
+    "amenities": "Comodidades",
+    "roomDetails": "Ambientes",
+    "mapTitle": "Localização no mapa",
+    "mapApproximate": "Localização aproximada. O endereço exato é informado ao consultar.",
+    "availableIn": "Também disponível em",
+    "languages": {
+      "es": "Español",
+      "pt": "Português",
+      "en": "English"
+    }
+  },
+  "gallery": {
+    "label": "Fotos do imóvel",
+    "open": "Ampliar a foto {index} de {total}",
+    "dialogTitle": "Fotos do imóvel",
+    "close": "Fechar",
+    "prev": "Foto anterior",
+    "next": "Próxima foto",
+    "counter": "Foto {index} de {total}",
+    "none": "Este imóvel ainda não tem fotos."
+  },
+  "contact": {
+    "title": "Consultar sobre este imóvel",
+    "intro": "Escreva ou ligue para nós e responderemos o mais breve possível.",
+    "whatsapp": "WhatsApp",
+    "call": "Ligar",
+    "whatsappMessage": "Olá, tenho interesse neste imóvel: {title} {url}",
+    "fallback": "Entre em contato conosco para consultar sobre este imóvel."
+  },
+  "map": {
+    "label": "Mapa de imóveis",
+    "loading": "Carregando mapa…",
+    "zoomIn": "Aproximar",
+    "zoomOut": "Afastar",
+    "approximateArea": "Área aproximada",
+    "viewProperty": "Ver imóvel"
+  },
+  "legal": {
+    "version": "Versão {version}"
   }
 }

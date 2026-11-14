@@ -3,16 +3,25 @@
     "skipToContent": "Skip to content",
     "mainNavigation": "Main navigation",
     "home": "Home",
+    "listings": "Properties",
+    "openMenu": "Open menu",
+    "closeMenu": "Close menu",
+    "menuTitle": "Menu",
+    "languageNav": "Language",
+    "legalNav": "Legal information",
     "footer": {
       "license": "License",
       "contact": "Contact",
       "call": "Call",
-      "whatsapp": "WhatsApp"
+      "whatsapp": "WhatsApp",
+      "terms": "Terms and conditions",
+      "privacy": "Privacy policy",
+      "cookies": "Cookie policy"
     }
   },
   "consent": {
     "title": "Cookies",
-    "body": "We use third-party cookies to measure visits and improve the site. They only run if you accept. You can change your choice at any time.",
+    "body": "We use third-party cookies to measure visits and improve the site. They are only enabled if you accept. You can change your choice at any time.",
     "accept": "Accept",
     "reject": "Reject",
     "preferences": "Cookie preferences"
@@ -21,5 +30,145 @@
     "title": "We could not find this page",
     "body": "The address does not exist or is no longer available.",
     "backHome": "Back to home"
+  },
+  "gone": {
+    "title": "This property is no longer available"
+  },
+  "error": {
+    "title": "We could not load this page",
+    "body": "Check your connection and try again.",
+    "retry": "Try again"
+  },
+  "operation": {
+    "sale": "Sale",
+    "rent": "Rent",
+    "temporary": "Short-term rental"
+  },
+  "sort": {
+    "recent": "Most recent",
+    "price_asc": "Lowest price",
+    "price_desc": "Highest price"
+  },
+  "search": {
+    "label": "Search properties",
+    "filters": "Filters",
+    "operation": "Operation",
+    "anyOperation": "All",
+    "type": "Type",
+    "anyType": "All",
+    "location": "Location",
+    "anyLocation": "Whole area",
+    "locationHint": "Only locations with active properties",
+    "bedrooms": "Bedrooms",
+    "rooms": "Rooms",
+    "anyCount": "Any",
+    "countPlus": "{count}+",
+    "price": "Price",
+    "currency": "Currency",
+    "currencyHint": "No conversion between currencies",
+    "anyCurrency": "All",
+    "priceMin": "Minimum price",
+    "priceMax": "Maximum price",
+    "min": "Min.",
+    "max": "Max.",
+    "sort": "Sort by",
+    "submit": "Search",
+    "apply": "Apply",
+    "clear": "Clear filters"
+  },
+  "listings": {
+    "title": "Properties",
+    "count": "{count, plural, =0 {No properties} one {# property} other {# properties}}",
+    "viewLabel": "View",
+    "viewList": "List",
+    "viewMap": "Map",
+    "viewAll": "See all properties",
+    "empty": {
+      "title": "We found no properties with these filters",
+      "hint": "Try widening the area or the price.",
+      "clear": "See all properties",
+      "whatsapp": "Ask on WhatsApp"
+    },
+    "pagination": {
+      "label": "Pagination",
+      "prev": "Previous",
+      "next": "Next",
+      "page": "Page {page} of {pages}"
+    },
+    "mapTruncated": "Showing the first {count} properties on the map. Adjust the filters to see others.",
+    "mapEmpty": "None of these properties has a location on the map.",
+    "mapUnavailable": "The map is not available right now.",
+    "loading": "Loading properties…"
+  },
+  "card": {
+    "consultPrice": "Ask for price",
+    "featured": "Featured",
+    "coveredM2": "{value} m² covered",
+    "totalM2": "{value} m² total",
+    "bedrooms": "{count} bed.",
+    "rooms": "{count} rooms",
+    "bathrooms": "{count, plural, one {# bathroom} other {# bathrooms}}"
+  },
+  "property": {
+    "back": "Back to properties",
+    "consultPrice": "Ask for price",
+    "expenses": "Monthly fees: {amount}",
+    "locationLabel": "Location",
+    "facts": "Features",
+    "coveredM2": "Covered area",
+    "totalM2": "Total area",
+    "bedrooms": "Bedrooms",
+    "rooms": "Rooms",
+    "bathrooms": "Bathrooms",
+    "age": "Age",
+    "ageValue": "{count, plural, =0 {Brand new} one {# year} other {# years}}",
+    "condition": "Condition",
+    "conditions": {
+      "new": "Brand new",
+      "under_construction": "Under construction",
+      "excellent": "Excellent",
+      "good": "Good",
+      "to_renovate": "Needs renovation"
+    },
+    "description": "Description",
+    "amenities": "Amenities",
+    "roomDetails": "Rooms",
+    "mapTitle": "Location on the map",
+    "mapApproximate": "Approximate location. The exact address is given when you inquire.",
+    "availableIn": "Also available in",
+    "languages": {
+      "es": "Español",
+      "pt": "Português",
+      "en": "English"
+    }
+  },
+  "gallery": {
+    "label": "Property photos",
+    "open": "Enlarge photo {index} of {total}",
+    "dialogTitle": "Property photos",
+    "close": "Close",
+    "prev": "Previous photo",
+    "next": "Next photo",
+    "counter": "Photo {index} of {total}",
+    "none": "This property has no photos yet."
+  },
+  "contact": {
+    "title": "Inquire about this property",
+    "intro": "Message or call us and we will get back to you shortly.",
+    "whatsapp": "WhatsApp",
+    "call": "Call",
+    "whatsappMessage": "Hello, I am interested in this property: {title} {url}",
+    "fallback": "Contact us to inquire about this property."
+  },
+  "map": {
+    "label": "Properties map",
+    "loading": "Loading map…",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "approximateArea": "Approximate area",
+    "viewProperty": "View property"
+  },
+  "legal": {
+    "version": "Version {version}"
   }
 }

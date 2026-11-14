@@ -53,8 +53,17 @@ describe("privacidad: sin cookies ni storage para analitica", () => {
 });
 
 describe("proxy firmado: unico lugar que llama a la API", () => {
-  it("fetch solo en el cliente de la API", () => {
-    expect(offenders(/\bfetch\(/, ["lib/api/client.ts"])).toEqual([]);
+  it("fetch solo en el cliente de la API (y la subpeticion al propio sitio del proxy)", () => {
+    expect(offenders(/\bfetch\(/, ["lib/api/client.ts", "proxy.ts"])).toEqual([]);
+  });
+
+  it("el unico fetch del proxy va al origen del propio sitio tomado del ENTORNO, nunca del Host del visitante (sin SSRF)", () => {
+    const proxy = code(files.find((f) => f.path === "proxy.ts")!.text);
+    expect(proxy.match(/\bfetch\(/g)).toHaveLength(1);
+    expect(proxy).toContain("const origin = getPublicEnv().NEXT_PUBLIC_SITE_URL;");
+    expect(proxy).toContain("fetch(`${origin}${noticePath}`");
+    // `noticePath` sale de `goneNoticePath` (tabla cerrada), no de la URL pedida.
+    expect(proxy).not.toMatch(/fetch\([^)]*(request\.url|nextUrl|headers\.get)/);
   });
 
   it("solo el firmador y el entorno leen SITE_API_KEY / REVALIDATE_SECRET", () => {
@@ -89,6 +98,29 @@ describe("el navegador no decide el tenant", () => {
         "lib/revalidate/",
       ]),
     ).toEqual([]);
+  });
+});
+
+describe("lecturas de datos y HTML (M4-04)", () => {
+  it("apiFetch solo lo llaman la capa de lecturas cacheadas (lib/api) y el proxy: ninguna pagina ni componente", () => {
+    expect(offenders(/\bapiFetch\(/, ["lib/api/", "proxy.ts"])).toEqual([]);
+  });
+
+  it("ningun fetch lleva `next: { tags }`: el Data Cache de fetch no acierta con firmas distintas", () => {
+    expect(offenders(/next:\s*\{\s*tags/, ["lib/api/client.ts"])).toEqual([]);
+  });
+
+  it("HTML crudo solo en el JSON-LD (escapado) y en el <style> del tema; nunca con texto del tenant", () => {
+    expect(
+      offenders(/dangerouslySetInnerHTML/, ["components/json-ld.tsx", "app/[locale]/layout.tsx"]),
+    ).toEqual([]);
+  });
+
+  it("los componentes de cliente no importan la capa de la API ni el entorno del servidor", () => {
+    const clients = files.filter((f) => /^\s*["']use client["']/.test(f.text));
+    for (const file of clients) {
+      expect(file.text, file.path).not.toMatch(/@\/lib\/api|@\/config\/env/);
+    }
   });
 });
 
