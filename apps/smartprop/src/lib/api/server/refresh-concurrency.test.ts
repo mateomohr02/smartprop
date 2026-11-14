@@ -131,10 +131,18 @@ function createFakeApi() {
   return { state, handler };
 }
 
-beforeAll(() => {
+// Causa raiz de la falla "bajo carga": la PRIMERA importacion dinamica de `proxy` y `authed` transforma todo su grafo de
+// modulos, y con `pnpm test` corriendo todos los workspaces a la vez eso tarda mas que el tope de 5 s por defecto
+// ("Test timed out in 5000ms"). Los topes son de tiempo, no aserciones: se amplian y el grafo se calienta una vez en
+// `beforeAll`, asi cada prueba solo vuelve a evaluar modulos ya transformados.
+vi.setConfig({ testTimeout: 30_000, hookTimeout: 60_000 });
+
+beforeAll(async () => {
   process.env.NEXT_PUBLIC_API_URL = "https://api.example.test/api/v1";
   process.env.NEXT_PUBLIC_APP_URL = "https://example.test/smartprop";
   process.env.SMARTPROP_SERVER_SECRET = "p".repeat(40);
+  await import("../../../proxy");
+  await import("./authed");
 });
 
 beforeEach(() => {

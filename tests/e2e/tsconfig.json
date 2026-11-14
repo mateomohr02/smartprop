@@ -10,5 +10,5 @@
     "skipLibCheck": true,
     "lib": ["ES2023", "DOM"]
   },
-  "include": ["*.ts", "specs", "helpers", "support"]
+  "include": ["*.ts", "specs", "helpers", "support", "lighthouse"]
 }

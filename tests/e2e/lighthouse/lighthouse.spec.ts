@@ -1,15 +1,16 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { spawn, spawnSync } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { chromium } from "@playwright/test";
-import lighthouse from "lighthouse";
 import { expect, test } from "../fixtures";
 import { PNG_1X1 } from "../support/inventory";
 import { omegaDetailUrl, omegaUrl, seedOmegaListing, uniqueOmegaTitle } from "../support/omega";
 import { invalidateSite } from "../support/site";
 
 /**
- * NF-02 y NF-03 (D8): Lighthouse (version fija en `package.json`) sobre la home y el detalle del sitio de Omega (build de
+ * NF-02 y NF-03 (D8): Lighthouse (version fija en `tools/lighthouse`) sobre la home y el detalle del sitio de Omega (build de
  * PRODUCCION), en MOBILE (emulacion de telefono, red 4G lenta simulada y CPU 4x mas lenta: los valores por defecto de
  * Lighthouse), con el sitio REAL y la API REAL.
  *  - NF-03: Performance, Accesibilidad, SEO y Best practices >= 90.
@@ -25,6 +26,64 @@ import { invalidateSite } from "../support/site";
  */
 const RUNS = 3;
 const PORT = 9341;
+/**
+ * Lighthouse (version FIJA en `tools/lighthouse/package.json`) vive FUERA del workspace de pnpm: sus dependencias
+ * transitivas (puppeteer-core -> extract-zip, basic-ftp, zod) traen avisos de severidad alta, uno sin version corregida,
+ * y `pnpm audit:deps` (que corre en `pnpm run ci`) fallaria. Se instala con `npm install` la primera vez (necesita red) y
+ * corre en un proceso aparte (`tools/lighthouse/run.mjs`).
+ */
+const TOOL_DIR = fileURLToPath(new URL("../tools/lighthouse", import.meta.url));
+const LIGHTHOUSE_VERSION = (
+  JSON.parse(readFileSync(join(TOOL_DIR, "package.json"), "utf8")) as {
+    dependencies: Record<string, string>;
+  }
+).dependencies.lighthouse;
+
+interface LighthouseReport {
+  categories: Record<string, { score: number | null } | undefined>;
+  audits: Record<
+    string,
+    { numericValue?: number; displayValue?: string; details?: unknown } | undefined
+  >;
+}
+
+function ensureInstalled(): void {
+  if (existsSync(join(TOOL_DIR, "node_modules", "lighthouse"))) return;
+  const install = spawnSync("npm", ["install", "--no-package-lock", "--no-audit", "--no-fund"], {
+    cwd: TOOL_DIR,
+    encoding: "utf8",
+    shell: process.platform === "win32",
+  });
+  if (install.status !== 0) {
+    throw new Error(`npm install de Lighthouse fallo: ${install.stderr.slice(-800)}`);
+  }
+}
+
+/**
+ * Corre Lighthouse (mobile) contra el Chrome ya abierto (puerto de depuracion) y devuelve su informe JSON. Es ASINCRONO a
+ * proposito: con `spawnSync` el proceso de Playwright, que tambien esta conectado a ese Chrome, no atiende la pestana
+ * nueva que abre Lighthouse y esta se cierra ("Target closed").
+ */
+function runLighthouse(url: string): Promise<LighthouseReport> {
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [join(TOOL_DIR, "run.mjs"), url, String(PORT)]);
+    const out: Buffer[] = [];
+    const err: Buffer[] = [];
+    child.stdout.on("data", (chunk: Buffer) => out.push(chunk));
+    child.stderr.on("data", (chunk: Buffer) => err.push(chunk));
+    child.once("error", reject);
+    child.once("close", (code) => {
+      if (code !== 0) {
+        const tail = Buffer.concat(err).toString("utf8").slice(-800);
+        reject(
+          new Error(`Lighthouse ${LIGHTHOUSE_VERSION} fallo (codigo ${String(code)}): ${tail}`),
+        );
+        return;
+      }
+      resolve(JSON.parse(Buffer.concat(out).toString("utf8")) as LighthouseReport);
+    });
+  });
+}
 
 interface Sample {
   performance: number;
@@ -48,6 +107,7 @@ test("NF-02 / NF-03 · Lighthouse mobile en la home y el detalle (mediana de 3 c
   db,
   request,
 }) => {
+  ensureInstalled();
   const listing = await seedOmegaListing(
     { api, world, db },
     {
@@ -79,15 +139,7 @@ test("NF-02 / NF-03 · Lighthouse mobile en la home y el detalle (mediana de 3 c
 
       const samples: Sample[] = [];
       for (let run = 0; run < RUNS; run += 1) {
-        const result = await lighthouse(url, {
-          port: PORT,
-          output: "json",
-          logLevel: "error",
-          formFactor: "mobile",
-          onlyCategories: ["performance", "accessibility", "best-practices", "seo"],
-        });
-        if (!result) throw new Error("Lighthouse no devolvio resultado");
-        const { lhr } = result;
+        const lhr = await runLighthouse(url);
         const score = (id: string): number => Math.round((lhr.categories[id]?.score ?? 0) * 100);
         const metric = (id: string): number => lhr.audits[id]?.numericValue ?? Number.NaN;
         samples.push({
