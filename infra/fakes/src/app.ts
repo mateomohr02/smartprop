@@ -4,7 +4,7 @@ import { cloudinaryRouter } from "./routes/cloudinary.js";
 import { georefRouter } from "./routes/georef.js";
 import { ibgeRouter } from "./routes/ibge.js";
 import { mercadoPagoRouter } from "./routes/mercadopago.js";
-import { resendRouter } from "./routes/resend.js";
+import { resendRouter, type MailpitRelay } from "./routes/resend.js";
 import { vercelRouter } from "./routes/vercel.js";
 import type { ServiceName } from "./services.js";
 import { FakeState } from "./state.js";
@@ -33,7 +33,15 @@ function chaos(state: FakeState, service: ServiceName): RequestHandler {
   };
 }
 
-export function createApp(state: FakeState = new FakeState()): Express {
+export interface AppOptions {
+  /**
+   * Mailpit al que el fake de Resend reenvia cada email aceptado (`POST <url>/api/v1/send`), para que E2E-01 lea los
+   * correos desde Mailpit. Sin esto, los emails solo quedan en `/__inspect/resend/emails`.
+   */
+  mailpit?: MailpitRelay;
+}
+
+export function createApp(state: FakeState = new FakeState(), options: AppOptions = {}): Express {
   const app = express();
   app.disable("x-powered-by");
   app.use(express.json());
@@ -46,7 +54,7 @@ export function createApp(state: FakeState = new FakeState()): Express {
   app.use("/mercadopago", chaos(state, "mercadopago"), mercadoPagoRouter(state));
   app.use("/vercel", chaos(state, "vercel"), vercelRouter(state));
   app.use("/cloudinary", chaos(state, "cloudinary"), cloudinaryRouter(state));
-  app.use("/resend", chaos(state, "resend"), resendRouter(state));
+  app.use("/resend", chaos(state, "resend"), resendRouter(state, options.mailpit));
   app.use("/georef", chaos(state, "georef"), georefRouter());
   app.use("/ibge", chaos(state, "ibge"), ibgeRouter());
 

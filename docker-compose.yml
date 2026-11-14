@@ -37,6 +37,9 @@ services:
     build:
       context: .
       dockerfile: infra/fakes/Dockerfile
+    # El fake de Resend reenvia cada email a Mailpit (E2E-01 los lee de ahi).
+    environment:
+      MAILPIT_URL: http://mailpit:8025
     ports:
       - "127.0.0.1:${FAKES_PORT:-4010}:4010"
     healthcheck:
