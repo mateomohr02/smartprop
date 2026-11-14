@@ -52,7 +52,7 @@ const banner = (page: Page) => page.getByRole("region", { name: "Cookies" });
 async function ready(page: Page, url: string): Promise<void> {
   await stubExternalImages(page);
   await page.goto(url);
-  // El banner es de cliente: espera a la hidratacion (no a un tiempo).
+  // El banner viene en el HTML del servidor (no espera a hidratar: ver la prueba "antes de hidratar").
   await expect(banner(page)).toBeVisible();
 }
 
@@ -160,6 +160,36 @@ test.describe("RF-21 · consentimiento de cookies con GA4, Pixel y GTM (Omega)",
     await banner(page).getByRole("button", { name: "Rechazar" }).click();
     expect(await cookieNames(context)).toEqual(["sp_consent=rejected"]);
   });
+
+  for (const [choice, label] of [
+    ["accepted", "Aceptar"],
+    ["rejected", "Rechazar"],
+  ] as const) {
+    test(`el banner viene en el HTML y ${label} responde ANTES de hidratar (sin JavaScript de la pagina): guarda la eleccion, se oculta y no se vuelve a preguntar`, async ({
+      page,
+      context,
+    }) => {
+      const thirdParty = await trackThirdParty(page);
+      await stubExternalImages(page);
+      // Sin los scripts de Next la pagina no hidrata nunca: solo corre el script en linea del <head>.
+      await page.route("**/_next/static/**/*.js", (route) => route.abort());
+      await page.goto(omegaUrl());
+      await expect(banner(page)).toBeVisible();
+      expect(await cookieNames(context)).toEqual([]);
+      await banner(page).getByRole("button", { name: label }).click();
+      expect(await cookieNames(context)).toEqual([`sp_consent=${choice}`]);
+      await expect(banner(page)).toBeHidden();
+      expect(thirdParty, "sin hidratar no se carga nada de terceros").toEqual([]);
+
+      // Con la pagina normal, la eleccion guardada se respeta: no hay banner y solo carga terceros si acepto.
+      await page.unroute("**/_next/static/**/*.js");
+      await page.goto(omegaUrl());
+      await expect(page.getByRole("contentinfo")).toBeVisible();
+      await expect(banner(page)).toBeHidden();
+      if (choice === "accepted") await expect.poll(() => thirdParty.length).toBeGreaterThan(0);
+      else expect(thirdParty).toEqual([]);
+    });
+  }
 });
 
 test.describe("RF-21 · sin tracking no hay banner, ni cookies, ni storage, ni terceros (A y B)", () => {
