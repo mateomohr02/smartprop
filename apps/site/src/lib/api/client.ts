@@ -69,6 +69,33 @@ function buildQuery(query: ApiRequestOptions["query"]): string {
   return text ? `?${text}` : "";
 }
 
+/**
+ * Ruta valida: solo caracteres de `encodeURIComponent`, y cada segmento, YA decodificado, no puede ser `.` ni `..`
+ * ni contener `/`, `\` o caracteres de control (`%2e%2e`, `%2f`, `%5c`): un proxy intermedio podria normalizarlos y
+ * salir de `/api/v1/public`.
+ */
+function hasForbiddenChar(text: string): boolean {
+  for (const ch of text) {
+    const code = ch.codePointAt(0) ?? 0;
+    if (ch === "/" || ch === "\\" || code < 0x20 || code === 0x7f) return true;
+  }
+  return false;
+}
+
+export function isSafeApiPath(path: string): boolean {
+  if (!SAFE_PATH.test(path) || path.startsWith("//")) return false;
+  for (const segment of path.split("/").slice(1)) {
+    let decoded: string;
+    try {
+      decoded = decodeURIComponent(segment);
+    } catch {
+      return false;
+    }
+    if (decoded === "." || decoded === ".." || hasForbiddenChar(decoded)) return false;
+  }
+  return true;
+}
+
 function assertTags(tags: readonly string[] | undefined, tenantId: string): void {
   for (const tag of tags ?? []) {
     const parsed = parseCacheTag(tag);
@@ -78,12 +105,35 @@ function assertTags(tags: readonly string[] | undefined, tenantId: string): void
   }
 }
 
-async function readJson(res: Response): Promise<unknown> {
+/**
+ * Lee el cuerpo como JSON con un tope REAL de bytes: se consume el stream de a trozos y se cancela al pasarlo
+ * (un `Content-Length` ausente o falso, o una respuesta chunked, no evita el tope). `undefined` si no es JSON o
+ * se excede.
+ */
+export async function readJson(res: Response, maxBytes = MAX_RESPONSE_BYTES): Promise<unknown> {
   const declared = Number(res.headers.get("content-length") ?? 0);
-  if (declared > MAX_RESPONSE_BYTES) return undefined;
+  if (declared > maxBytes || !res.body) return undefined;
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
   try {
-    const text = await res.text();
-    return text.length > MAX_RESPONSE_BYTES ? undefined : (JSON.parse(text) as unknown);
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel();
+        return undefined;
+      }
+      chunks.push(value);
+    }
+    const bytes = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    return JSON.parse(new TextDecoder().decode(bytes)) as unknown;
   } catch {
     return undefined;
   }
@@ -126,7 +176,7 @@ export function createApiClient(deps: ApiClientDeps) {
     path: string,
     options: ApiRequestOptions<S> = {},
   ): Promise<Output<S>> {
-    if (!SAFE_PATH.test(path) || path.startsWith("//") || path.split("/").includes("..")) {
+    if (!isSafeApiPath(path)) {
       throw new Error("Ruta de la API invalida");
     }
     assertTags(options.tags, deps.tenantId);

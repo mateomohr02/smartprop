@@ -22,6 +22,28 @@ ella. Toda ruta sin prefijo se reescribe (en `rewrites().beforeFiles`, no en el 
 `/_default/...`; el layout resuelve ese segmento al idioma principal. `/_default/...` pedido a mano es 404. Los canonicos
 y `hreflang` se arman siempre con `localizedPath` (el principal no lleva prefijo).
 
+## Cache: por que `unstable_cache` y no el Data Cache de `fetch`
+
+Cada request firmado lleva `x-sp-nonce`, `x-sp-timestamp` y `x-sp-signature` distintos, y Next incluye los headers en la
+clave del Data Cache: un `fetch` etiquetado nunca acierta. Una pagina ya cacheada (ISR) no vuelve a llamar a la API, pero
+cada URL **nueva** (en especial las desconocidas, que un bot genera sin fin) hacia una llamada firmada. Medido con la
+prueba de humo: 8 URLs desconocidas nuevas produjeron 16 llamadas a la API antes del arreglo y 0 despues.
+
+`cachedApiCall` (`src/lib/api/public.ts`) guarda el **resultado** con `unstable_cache` (clave propia, tags
+`PUBLIC_RESOURCE_TAGS`, red de seguridad de 1 h). Toda lectura de datos publicos del sitio, incluidas las de M4-04
+(listado, detalle, mapa), debe pasar por ahi y no por un `fetch` etiquetado. Para el detalle, pasar tambien
+`PUBLIC_RESOURCE_TAGS.listings` (cubre 404/410: una reactivacion invalida la pagina cacheada); los tags de
+`X-Cache-Tags` llegan en `ApiError.cacheTags` y por `onCacheTags`.
+
+## `POST /api/revalidate`
+
+- Sin `Authorization: Bearer` es 401 siempre; con Bearer y sin `REVALIDATE_SECRET` configurado, 500 generico.
+- `Idempotency-Key` es la `idempotencyKey` del `OutboxJob` que dispara la revalidacion (por ejemplo
+  `t1:revalidate:listing.updated:<id>`), **no** un hash de tags. El sitio recuerda 15 min (en memoria de cada instancia)
+  la clave junto con el conjunto de tags: la misma clave con los mismos tags responde 200 sin volver a invalidar; la
+  misma clave con otros tags si invalida. Del lado del worker, `revalidate.test.ts` (header = `request.idempotencyKey`)
+  y `revalidation.int.test.ts` (el handler pasa `job.idempotencyKey`) ya cubren que viaja esa clave.
+
 ## Comandos
 
 - `pnpm --filter @smartprop/site test` — unitarias (Vitest).

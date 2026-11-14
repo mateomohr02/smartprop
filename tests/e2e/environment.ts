@@ -27,6 +27,13 @@ export const URLS = {
   smartpropBase: `http://${HOST}:${PORTS.smartprop}/smartprop`,
 } as const;
 
+function revalidateKeyFor(key: "A" | "B"): string {
+  const secret = loadWorld().tenants[key].revalidateSecret;
+  if (!secret)
+    throw new Error(`El tenant ${key} no tiene REVALIDATE_SECRET en el mundo de la corrida`);
+  return secret;
+}
+
 /** Variables de entorno del sitio de un tenant: cada instancia carga SU `TENANT_ID` y SU clave. */
 export function siteEnv(tenant: TestTenant): Record<string, string> {
   return {
@@ -34,6 +41,8 @@ export function siteEnv(tenant: TestTenant): Record<string, string> {
     API_URL: URLS.api,
     TENANT_ID: tenant.id,
     SITE_API_KEY: tenant.siteApiKey,
+    // Secreto con el que el worker llama a POST /api/revalidate del sitio: el mismo que Tenant.revalidateSecretEnc.
+    REVALIDATE_SECRET: revalidateKeyFor(tenant.key),
     NEXT_PUBLIC_SITE_URL: tenant.key === "A" ? URLS.siteA : URLS.siteB,
     NEXT_TELEMETRY_DISABLED: "1",
   };

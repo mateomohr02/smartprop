@@ -176,7 +176,7 @@ describe("sitio compilado (humo)", () => {
       expect(html).toContain('<main id="contenido"');
       // Sin precarga de las 5 fuentes del catalogo (ver lib/theme/fonts.ts).
       expect(html).not.toContain('as="font"');
-      expect(siteHits(api)).toBeGreaterThanOrEqual(1);
+      // (Sin asertar la cantidad de llamadas: una cache de ISR de una corrida anterior en .next puede servir la home.)
       expect(api.rejected.count).toBe(0);
     });
 
@@ -254,6 +254,44 @@ describe("sitio compilado (humo)", () => {
       expect(res.status).toBe(404);
       expect(html).toContain("No encontramos esta página");
       expect(html).toContain("--color-primary:#1D4ED8");
+    });
+  });
+
+  describe("una llamada firmada a la API por request? (ISR / Data Cache)", () => {
+    // Los headers x-sp-nonce/timestamp/signature cambian en cada fetch y Next los incluye en la clave del Data
+    // Cache (el fetch nunca acierta): la config se cachea con unstable_cache y las paginas con ISR (lib/api/public.ts).
+    it.each([
+      ["home", "/"],
+      ["idioma secundario", "/pt"],
+      ["ruta desconocida", "/no-existe/ruta-uno"],
+      ["ruta desconocida profunda", "/a/b/c/d"],
+      ["segmento interno", "/_default/cualquiera"],
+      ["idioma no habilitado", "/en"],
+    ])(
+      "%s: el segundo y siguientes pedidos al mismo recurso no llaman a la API",
+      async (_n, path) => {
+        await fetch(`${site.url}${path}`);
+        const before = siteHits(api);
+        for (let i = 0; i < 5; i++) await fetch(`${site.url}${path}`);
+        expect(siteHits(api)).toBe(before);
+      },
+    );
+
+    it("URLs desconocidas NUEVAS (infinitas para un bot) no llaman a la API: la config esta en unstable_cache", async () => {
+      await fetch(`${site.url}/`); // la config ya esta cacheada
+      const before = siteHits(api);
+      const unique = String(Date.now());
+      for (let i = 0; i < 8; i++) {
+        const res = await fetch(`${site.url}/ruta-${unique}-${String(i)}/x`);
+        expect(res.status).toBe(404);
+      }
+      expect(siteHits(api)).toBe(before);
+    });
+
+    it("la home en un idioma que aun no se pidio tampoco llama a la API", async () => {
+      const before = siteHits(api);
+      await fetch(`${site.url}/pt`);
+      expect(siteHits(api)).toBe(before);
     });
   });
 

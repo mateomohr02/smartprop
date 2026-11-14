@@ -12,7 +12,7 @@ import {
 /**
  * `POST /api/revalidate` (L07, L08): el worker pide invalidar tags de cache. Contrato en
  * `packages/shared/src/site/revalidate.ts`. Orden, y por que:
- *  1. Entorno: sin `REVALIDATE_SECRET` el sitio no acepta nada (500 generico, falla cerrado).
+ *  1. Sin Bearer: 401 siempre. Con Bearer y sin `REVALIDATE_SECRET` configurado: 500 generico (falla cerrado).
  *  2. Autenticacion con `Authorization: Bearer <REVALIDATE_SECRET>`, comparacion en tiempo constante, ANTES de
  *     leer el cuerpo o tocar la cache. El 401 no dice por que.
  *  3. Cuerpo y `Idempotency-Key` validados con los schemas de `shared` (400).
@@ -97,23 +97,45 @@ export class IdempotencyStore {
   }
 }
 
+/** Lee el cuerpo con tope REAL de bytes (stream, no `Content-Length`): `null` si se excede. Solo corre ya autenticado. */
 async function readBody(request: Request): Promise<string | null> {
-  const declared = Number(request.headers.get("content-length") ?? 0);
-  if (declared > MAX_BODY_BYTES) return null;
-  const text = await request.text();
-  return new TextEncoder().encode(text).length > MAX_BODY_BYTES ? null : text;
+  if (Number(request.headers.get("content-length") ?? 0) > MAX_BODY_BYTES) return null;
+  if (!request.body) return "";
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > MAX_BODY_BYTES) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder().decode(bytes);
 }
 
 export async function handleRevalidate(request: Request, deps: RevalidateDeps): Promise<Response> {
+  // Sin Bearer (o mal formado) es 401 SIEMPRE, este o no configurado el entorno: un anonimo no distingue un sitio
+  // mal configurado de uno bien configurado. El 500 solo lo ve quien trae un Bearer.
+  const token = parseBearerToken(request.headers.get("authorization"));
+  if (token === null) return unauthorized();
+
   let env: ReturnType<RevalidateDeps["getEnv"]>;
   try {
     env = deps.getEnv();
   } catch {
     return respond({ status: "error", message: "Error interno" }, 500);
   }
-
-  const token = parseBearerToken(request.headers.get("authorization"));
-  if (token === null || !secretsMatch(token, env.REVALIDATE_SECRET)) return unauthorized();
+  if (!secretsMatch(token, env.REVALIDATE_SECRET)) return unauthorized();
 
   const key = IdempotencyKeySchema.safeParse(
     request.headers.get(IDEMPOTENCY_KEY_HEADER) ?? undefined,

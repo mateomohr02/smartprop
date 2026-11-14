@@ -4,6 +4,7 @@ import {
   PublicSiteDtoSchema,
   type PublicSiteDto,
 } from "@smartprop/shared/site";
+import { unstable_cache } from "next/cache";
 import { cache } from "react";
 import { getServerEnv } from "@/config/env";
 import { apiFetch } from "./client";
@@ -15,15 +16,39 @@ import { apiFetch } from "./client";
 export const ISR_SAFETY_REVALIDATE_SECONDS = 3600;
 
 /**
- * Configuracion publicada del sitio (`GET /public/site`, tag `tenant:<id>:site`). Envuelta en `cache` de React:
- * layout, metadata y pagina de un mismo render comparten una sola llamada (los requests firmados llevan un
- * nonce distinto, asi que el dedupe de `fetch` no los une).
+ * Por que NO se usa el Data Cache de `fetch`: cada request firmado lleva `x-sp-nonce`, `x-sp-timestamp` y
+ * `x-sp-signature` distintos y Next incluye los headers en la clave del cache, asi que un `fetch` etiquetado nunca
+ * acierta. Resultado medido: una pagina cacheada (ISR) no vuelve a llamar a la API, pero CADA URL distinta (en
+ * especial las desconocidas, que un bot puede generar sin fin) hacia una llamada firmada a la API.
+ *
+ * `unstable_cache` guarda el RESULTADO (no la respuesta HTTP) con una clave propia que no depende de la firma:
+ * una sola llamada a la API sirve a todas las paginas hasta que un tag la invalide (`revalidateTag`) o venza la
+ * red de seguridad. Los tags se propagan a las paginas que lo usan, asi que `/api/revalidate` sigue regenerandolas.
+ * El `fetch` de adentro no lleva tags ni revalidate: el que cachea es `unstable_cache`.
+ */
+export function cachedApiCall<T>(
+  keyParts: readonly string[],
+  tags: readonly string[],
+  load: () => Promise<T>,
+): () => Promise<T> {
+  return unstable_cache(load, [...keyParts], {
+    tags: [...tags],
+    revalidate: ISR_SAFETY_REVALIDATE_SECONDS,
+  });
+}
+
+let siteLoader: (() => Promise<PublicSiteDto>) | undefined;
+
+/**
+ * Configuracion publicada del sitio (`GET /public/site`, tag `tenant:<id>:site`). Envuelta ademas en `cache` de
+ * React: layout, metadata y pagina de un mismo render comparten una sola lectura.
  */
 export const getPublicSite = cache(async (): Promise<PublicSiteDto> => {
   const { TENANT_ID } = getServerEnv();
-  return apiFetch("/public/site", {
-    schema: PublicSiteDtoSchema,
-    tags: PUBLIC_RESOURCE_TAGS.site(TENANT_ID),
-    revalidate: ISR_SAFETY_REVALIDATE_SECONDS,
-  });
+  siteLoader ??= cachedApiCall(
+    ["public-site", TENANT_ID],
+    PUBLIC_RESOURCE_TAGS.site(TENANT_ID),
+    () => apiFetch("/public/site", { schema: PublicSiteDtoSchema }),
+  );
+  return siteLoader();
 });

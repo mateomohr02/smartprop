@@ -1,3 +1,4 @@
+import type { APIRequestContext } from "@playwright/test";
 import { TENANT_A, TENANT_B } from "@smartprop/test-seed";
 import { SITE_ENVS } from "../environment";
 import { expect, test } from "../fixtures";
@@ -45,16 +46,90 @@ export function registerSiteHello(key: "A" | "B"): void {
       }
     });
 
-    test("POST /api/revalidate sin secreto responde 401 o 500 (nunca 200) y no revalida", async ({
-      request,
-      siteA,
-      siteB,
-    }) => {
-      const res = await request.post(`${siteFixture({ siteA, siteB }).url}/api/revalidate`, {
-        data: { tags: [`tenant:${mine.id}:site`] },
+    test.describe("POST /api/revalidate (contrato del worker, L08)", () => {
+      const url = (f: { siteA: { url: string }; siteB: { url: string } }) =>
+        `${siteFixture(f).url}/api/revalidate`;
+      const secret = () => {
+        const value = SITE_ENVS[key].REVALIDATE_SECRET;
+        if (!value) throw new Error("El sitio de la corrida no recibio REVALIDATE_SECRET");
+        return value;
+      };
+      const post = (
+        request: APIRequestContext,
+        target: string,
+        tags: string[],
+        authorization?: string,
+      ) =>
+        request.post(target, {
+          headers: {
+            ...(authorization ? { authorization } : {}),
+            "idempotency-key": `site-hello-${key}-${String(Math.random()).slice(2)}`,
+          },
+          data: { tags },
+        });
+
+      test("sin Bearer responde exactamente 401", async ({ request, siteA, siteB }) => {
+        const res = await post(request, url({ siteA, siteB }), [`tenant:${mine.id}:site`]);
+        expect(res.status()).toBe(401);
       });
-      // 401 si el sitio tiene REVALIDATE_SECRET; 500 generico si el entorno de la corrida no lo define todavia.
-      expect([401, 500]).toContain(res.status());
+
+      test("con un Bearer incorrecto responde exactamente 401", async ({
+        request,
+        siteA,
+        siteB,
+      }) => {
+        const res = await post(
+          request,
+          url({ siteA, siteB }),
+          [`tenant:${mine.id}:site`],
+          `Bearer ${secret().slice(0, -1)}x`,
+        );
+        expect(res.status()).toBe(401);
+      });
+
+      test("con el Bearer correcto y un tag de OTRO tenant responde exactamente 400", async ({
+        request,
+        siteA,
+        siteB,
+      }) => {
+        const res = await post(
+          request,
+          url({ siteA, siteB }),
+          [`tenant:${other.id}:listings`],
+          `Bearer ${secret()}`,
+        );
+        expect(res.status()).toBe(400);
+      });
+
+      test("con el Bearer correcto y un tag propio responde exactamente 200", async ({
+        request,
+        siteA,
+        siteB,
+      }) => {
+        const res = await post(
+          request,
+          url({ siteA, siteB }),
+          [`tenant:${mine.id}:listings`],
+          `Bearer ${secret()}`,
+        );
+        expect(res.status()).toBe(200);
+        expect(await res.json()).toEqual({ status: "success", data: { revalidated: 1 } });
+      });
+
+      test("el secreto del OTRO tenant no sirve (cada sitio tiene el suyo)", async ({
+        request,
+        siteA,
+        siteB,
+      }) => {
+        const otherSecret = SITE_ENVS[key === "A" ? "B" : "A"].REVALIDATE_SECRET;
+        const res = await post(
+          request,
+          url({ siteA, siteB }),
+          [`tenant:${mine.id}:listings`],
+          `Bearer ${otherSecret ?? ""}`,
+        );
+        expect(res.status()).toBe(401);
+      });
     });
   });
 }

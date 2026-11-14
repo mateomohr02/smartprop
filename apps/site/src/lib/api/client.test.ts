@@ -120,8 +120,8 @@ describe("apiFetch: firma y destino", () => {
 
   it("acepta un segmento codificado con encodeURIComponent", async () => {
     const { apiFetch, lastCall } = setup(ok(null));
-    await apiFetch(`/public/listings/es/${encodeURIComponent("casa/ñandú ?#")}`);
-    expect(lastCall().url).toContain("/public/listings/es/casa%2F%C3%B1and%C3%BA%20%3F%23");
+    await apiFetch(`/public/listings/es/${encodeURIComponent("casa ñandú ?#")}`);
+    expect(lastCall().url).toContain("/public/listings/es/casa%20%C3%B1and%C3%BA%20%3F%23");
   });
 
   it("no sigue redirecciones y usa timeout", async () => {

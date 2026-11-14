@@ -110,6 +110,37 @@ describe("autenticacion", () => {
     expect(revalidateTag).not.toHaveBeenCalled();
   });
 
+  it("sin Bearer es 401 aunque falte la configuracion (un anonimo no ve el 500)", async () => {
+    const { deps, revalidateTag } = setup(new Error("falta REVALIDATE_SECRET"));
+    for (const authorization of [null, "Basic x", "Bearer "]) {
+      const res = await handleRevalidate(
+        post([cacheTags.tenant(TENANT, "site")], { authorization }),
+        deps,
+      );
+      expect(res.status).toBe(401);
+    }
+    expect(revalidateTag).not.toHaveBeenCalled();
+  });
+
+  it("corta un cuerpo que excede el tope aunque no declare Content-Length (stream)", async () => {
+    const { deps, revalidateTag } = setup();
+    const chunk = new TextEncoder().encode("x".repeat(8_000));
+    const body = new ReadableStream({
+      pull(controller) {
+        controller.enqueue(chunk);
+      },
+    });
+    const request = new Request("https://sitio.example/api/revalidate", {
+      method: "POST",
+      headers: { authorization: `Bearer ${SECRET}`, "idempotency-key": "k1" },
+      body,
+      duplex: "half",
+    } as RequestInit);
+    const res = await handleRevalidate(request, deps);
+    expect(res.status).toBe(400);
+    expect(revalidateTag).not.toHaveBeenCalled();
+  });
+
   it("secretsMatch compara por contenido, no por largo ni por prefijo", () => {
     expect(secretsMatch(SECRET, SECRET)).toBe(true);
     expect(secretsMatch(SECRET.slice(0, -1), SECRET)).toBe(false);
