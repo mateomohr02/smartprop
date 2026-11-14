@@ -1,6 +1,6 @@
 # Estado del desarrollo
 
-**Hito en curso:** M4 (Sitio público)   **Última actualización:** 2026-11-10
+**Hito en curso:** M5 (CRM de leads) y M6 (Métricas)   **Última actualización:** 2026-11-10
 
 ## Hitos
 | Hito | Estado | Aprobado por el humano |
@@ -9,9 +9,9 @@
 | M1 | ✅ cerrado | 2026-11-12 |
 | M2 | ✅ cerrado | 2026-11-12 |
 | M3 | ✅ cerrado | 2026-11-13 |
-| M4 | ✅ cerrado a la espera de aprobación del humano | 2026-11-14 |
-| M5 | ⬜ pendiente | — |
-| M6 | ⬜ pendiente | — |
+| M4 | ✅ cerrado | 2026-11-14 |
+| M5 | 🔄 en curso | — |
+| M6 | 🔄 en curso | — |
 | M7 | ⬜ pendiente | — |
 | M8 | ⬜ pendiente | — |
 | M9 | ⬜ pendiente | — |
@@ -249,3 +249,24 @@ Contrato primero. Una migración por vez, en serie. Pantallas S1–S4 del protot
 - **Deuda menor (revisión M4-06):** acotar el selector del script temprano al banner; borrar cookies de terceros también en el script temprano; documentar dependencia de `'unsafe-inline'` (CSP) o prueba si se activa SRI; reforzar regex de imports de `shared` en cliente.
 - **Deuda previa vigente:** SSRF/DNS en el cliente de revalidación (antes de producción), límite por IP en el borde (M11), `/public/property-types`, `localityId` en `LocationSearchResultDto`, miniaturas `z.url()`, `Tenant.domain` validación (M9), guard NODE_ENV del seed, entropía de `PUBLIC_LOCATION_SECRET`.
 - **Estado del hito:** cerrado a la espera de la aprobación del humano. Guion: `docs/desarrollo/demo-m4.md`.
+
+## Decisiones del humano (2026-11-14)
+- **M4 aprobado** (con sus decisiones de contrato, la ventana de 5 s del 410 y el mapa sin agrupación). Se corrigieron en `docs/decisiones.md` D1.4/D1.5/D8 (`ListingTranslation`, `smartprop/<tenantId>/`, tag `listings`).
+- **Se avanza con M5 (CRM de leads, E2E-01) y M6 (Métricas).** Orden: contratos de ambos primero; luego backend de M5 y M6 en paralelo (módulos y migraciones separadas, una migración por vez); site y panel en serie porque comparten layout, proxy y navegación.
+
+## Tareas del hito en curso (M5 · CRM de leads y M6 · Métricas)
+Contrato primero (M5-01 y M6-01, un solo agente de contratos, dos commits). Migraciones en serie por número reservado: M5 = 018–019, M6 = 020–021 (independientes entre sí). Backend de M5 y M6 en paralelo en worktrees; site y panel en serie (comparten layout, proxy y navegación). Fuera de M5/M6: blog (M7), planes y `TenantFeature` reales (M8; el gating por plan se prueba con la fuente de features inyectada), editor de `TenantSite` (M9), IA, portales, alertas a visitantes.
+| ID | Tarea | Rol | Depende de | Cierra con |
+|---|---|---|---|---|
+| M5-01 | Contratos de leads: contacto, lead, actividades, visitas, pipeline L04 y motivo de pérdida, formulario público (5 estados), DTOs del panel, payloads de emails | contracts | M4 | Tests de schemas; DTOs sin PII fuera del panel |
+| M6-01 | Contratos de métricas: eventos del beacon, canales, `MetricRejection`, DTOs de resumen y rangos, gating por plan, RT-12 | contracts | M4 | Tests de schemas |
+| M5-02 | Modelos y migraciones (RLS, guard), endpoint público de contacto (honeypot, Turnstile fake, rate limit), deduplicación, pipeline L04 (`firstResponseAt`, motivo de pérdida), actividades, visitas, carga manual | backend | M5-01 | FUN-01..04; SEC-01/02/09–15 con rutas y modelos nuevos |
+| M5-03 | Emails por outbox con dominio del tenant y respaldo (L03), handlers `admin_alert` y `superadmin_2fa_locked` (D21.1), fake de Resend a Mailpit | backend | M5-02 | SEC-06 (mensajes); ramas de L03 |
+| M6-02 | Ingesta `/api/e` con las 6 capas anti-bots (L05), `MetricRejection`, particiones diarias UTC | backend | M6-01 | MET-01..03 |
+| M6-03 | Resumen nocturno por zona horaria e idempotente (L06), búsquedas y demanda insatisfecha, RT-12 (< 3 visitantes), clasificación de canal, gating por plan, endpoints del panel | backend | M6-02 | MET-04..07 |
+| M5-04 | Formulario de contacto de S3 con 5 estados y fallback a WhatsApp | site | M5-02 | E2E-01 parte sitio |
+| M6-04 | Beacon y proxy `/api/e` sin cookies ni storage | site | M6-02, M5-04 | MET parte sitio |
+| M5-05 | Panel P4, P5 y carga manual; columna Leads de P2 | panel | M5-02, M5-03 | E2E-01, E2E-03 parte panel |
+| M6-05 | Panel P1, P6 (gating por plan), P7; columna Visitas 30d de P2 | panel | M6-03, M5-05 | E2E-07 parte panel |
+| M5-06 | QA: E2E-01 completo (consulta → lead → emails), E2E-03, ramas de L03/L04, matriz, mutaciones | qa | M5-02..05 | E2E-01, E2E-03 |
+| M6-06 | QA: E2E-07, ramas de L05/L06, Lighthouse sin regresión, matriz, mutaciones | qa | M6-03..05 | E2E-07; MET-01..07 |

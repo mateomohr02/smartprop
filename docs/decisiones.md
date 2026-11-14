@@ -109,10 +109,10 @@
 ## D1.4 — Multi-idioma · Cerrada
 
 - **Feature `i18n`** (add-on / plan superior) para inmobiliarias en zonas limítrofes o turísticas.
-- Rutas: idioma default sin prefijo; secundario con prefijo y slugs traducidos (`/pt/imoveis/...`).
+- Rutas: idioma default sin prefijo; secundario con prefijo y slug traducido (`/pt/<operación>/<slug>`; la operación no se traduce).
 - UI de la plantilla: archivos de mensajes (`es`, `en`, `pt`).
 - Contenido del tenant (secciones, legales): campos por locale en `TenantSite`.
-- Propiedades: `PropertyTranslation (propertyId, locale, title, description, slug)`.
+- Publicaciones: `ListingTranslation (listingId, locale, title, description, slug)`.
 - Traducción: **manual en el MVP** (la IA quedó fuera del MVP en D5). El borrador automático con IA queda para el plan Full. *(Corregido en la revisión del Día 9, RT-01.)*
 - **Regla:** una propiedad aparece en el idioma secundario solo con traducción aprobada; si no, no figura en ese listado ni sitemap.
 - Sitemap con `alternates` / `hreflang` (`es-AR`, `pt-BR`, `x-default`).
@@ -140,7 +140,7 @@
 
 **Paso a paso:**
 1. **Comercial:** contrato (incluye cláusula de IP) · pago de setup y alta de suscripción (Mercado Pago).
-2. **Aprovisionamiento (script `onboard <slug>`):** crea `Tenant` (`provisioning`) + `TenantSite` validado con Zod · sube assets a Cloudinary (`tenants/<slug>/`) · crea al dueño e invita por email · crea proyecto Vercel con env vars (`REVALIDATE_SECRET` y `SITE_API_KEY` generados y guardados cifrados) · **registra el dominio de email del tenant y crea sus registros DKIM/SPF/DMARC en Cloudflare** (fusionando un SPF existente) · despliegue de **vista previa protegida** (URL de preview de Vercel con protección por contraseña y `noindex`), solo para que el cliente revise. **No hay despliegue de producción sin el dominio propio del cliente.**
+2. **Aprovisionamiento (script `onboard <slug>`):** crea `Tenant` (`provisioning`) + `TenantSite` validado con Zod · sube assets a Cloudinary (`smartprop/<tenantId>/`) · crea al dueño e invita por email · crea proyecto Vercel con env vars (`REVALIDATE_SECRET` y `SITE_API_KEY` generados y guardados cifrados) · **registra el dominio de email del tenant y crea sus registros DKIM/SPF/DMARC en Cloudflare** (fusionando un SPF existente) · despliegue de **vista previa protegida** (URL de preview de Vercel con protección por contraseña y `noindex`), solo para que el cliente revise. **No hay despliegue de producción sin el dominio propio del cliente.**
 3. **Revisión:** el cliente aprueba sobre la vista previa protegida; los ajustes son de configuración (sin redeploy).
 4. **Producción:** dominio en Vercel + DNS + SSL + redirect canónico · Search Console · smoke test automático (home 200, sitemap con dominio real, robots de prod, 301 desde vercel.app, lead de prueba recibido, **email de prueba enviado desde el dominio de la inmobiliaria**) · `Tenant` → `active`.
 
@@ -366,7 +366,7 @@ DTO de respuesta (packages/shared) → [view mapper opcional en el módulo] → 
 
 **Estado.** Sin Redux. React Hook Form para formularios, Server Components para datos, Context liviano para la sesión. Filtros del sitio en la URL (`searchParams`): indexables y compartibles.
 
-**Caché del sitio.** Fetch etiquetados por tenant (`tenant:<id>:properties`, etc.) para que la revalidación de D1 invalide solo lo que cambió. El panel es dinámico (sin ISR).
+**Caché del sitio.** Fetch etiquetados por tenant (`tenant:<id>:listings`, etc.) para que la revalidación de D1 invalide solo lo que cambió. El panel es dinámico (sin ISR).
 
 ### Stack de `apps/site` (prioridad: SEO + atractivo + rendimiento)
 | Capa | Elección |
@@ -424,7 +424,7 @@ DTO de respuesta (packages/shared) → [view mapper opcional en el módulo] → 
 
 **Incluido (cerrado).**
 - Sitio: home con secciones configurables, listado con filtros, detalle, **vista de mapa**, páginas institucionales y legales, 410, SEO técnico, tracking, formulario de lead con consentimiento.
-- **i18n completo** (rutas con locale, `PropertyTranslation`, contenido por idioma), aunque al principio no se use. La traducción **automática con IA queda fuera** (IA fuera del MVP): la traducción es manual.
+- **i18n completo** (rutas con locale, `ListingTranslation`, contenido por idioma), aunque al principio no se use. La traducción **automática con IA queda fuera** (IA fuera del MVP): la traducción es manual.
 - **Blog:** la inmobiliaria publica contenido para SEO; métricas por post de **visualizaciones, interacciones y compartidos**. Si el cliente no lo quiere, lo desactiva (D1.1).
 - Panel: propiedades, CRM de leads con aviso por email, métricas (D3), generador de UTM, usuarios.
 - Backoffice: tenants, editor de `TenantSite`, features, auditoría, 2FA, script `onboard`.
