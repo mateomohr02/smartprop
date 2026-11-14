@@ -23,6 +23,8 @@ import { invalidateSite } from "../support/site";
  * no la latencia de un despliegue real. Los numeros de un despliegue en Vercel con dominio propio se confirman en M11.
  *
  * `LIGHTHOUSE_DIAG=1` imprime el desglose del LCP, el CSS que bloquea el render y el peso de JavaScript (diagnostico).
+ * `LIGHTHOUSE_DIAG2=1` imprime por corrida el LCP observado y la linea de tiempo de cada peticion (para ver que cae antes
+ * del corte del LCP simulado); `LIGHTHOUSE_RUNS=n` cambia el numero de corridas (3 por defecto) para medir la dispersion.
  */
 const RUNS = Number(process.env.LIGHTHOUSE_RUNS ?? 3);
 const PORT = 9341;
@@ -152,6 +154,32 @@ test("NF-02 / NF-03 · Lighthouse mobile en la home y el detalle (mediana de 3 c
           tbt: metric("total-blocking-time"),
           fcp: metric("first-contentful-paint"),
         });
+        if (process.env.LIGHTHOUSE_DIAG2) {
+          const m = (
+            lhr.audits["metrics"]?.details as { items?: Record<string, number>[] } | undefined
+          )?.items?.[0];
+          const reqs = (
+            lhr.audits["network-requests"]?.details as
+              | {
+                  items?: {
+                    url: string;
+                    resourceType?: string;
+                    networkRequestTime: number;
+                    networkEndTime: number;
+                  }[];
+                }
+              | undefined
+          )?.items;
+          console.log(
+            `DIAG2 ${name} run${String(run)} lcpSim ${Math.round(metric("largest-contentful-paint"))} obsLCP ${String(m?.observedLargestContentfulPaint)} ` +
+              JSON.stringify(
+                (reqs ?? []).map(
+                  (r) =>
+                    `${r.resourceType ?? "?"}:${r.url.slice(-14)}@${String(Math.round(r.networkRequestTime))}-${String(Math.round(r.networkEndTime))}`,
+                ),
+              ),
+          );
+        }
         if (process.env.LIGHTHOUSE_DIAG && run === 0) {
           const lcpItems = (
             lhr.audits["largest-contentful-paint-element"]?.details as
