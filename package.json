@@ -19,6 +19,7 @@
     "test:isolation": "node scripts/run-gate.mjs isolation",
     "test:e2e": "node scripts/run-gate.mjs e2e",
     "test:load": "node scripts/run-gate.mjs load",
+    "test:lighthouse": "turbo run test:lighthouse",
     "format": "prettier --write . --log-level warn",
     "format:check": "prettier --check .",
     "secrets": "node scripts/secrets-scan.mjs",

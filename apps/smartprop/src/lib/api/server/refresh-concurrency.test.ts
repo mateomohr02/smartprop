@@ -68,6 +68,12 @@ function createFakeApi() {
     clearedByApi: 0,
     dropNextResponse: false,
     generation: 0,
+    /**
+     * Si esta definido, la PRIMERA renovacion exitosa rota el token (como la API real) pero retiene su respuesta
+     * hasta que se invoque. Permite fijar el orden de llegada a la API sin esperas por tiempo: el ganador es
+     * siempre el que llega primero, y el perdedor llega mientras la respuesta del ganador sigue en vuelo.
+     */
+    holdFirstResponse: null as Promise<void> | null,
   };
   const fresh = () => jwt({ role: "owner", aud: "panel", exp: inMinutes(10) });
 
@@ -88,6 +94,11 @@ function createFakeApi() {
       if (state.dropNextResponse) {
         state.dropNextResponse = false;
         throw new TypeError("timeout despues de rotar");
+      }
+      if (state.holdFirstResponse) {
+        const gate = state.holdFirstResponse;
+        state.holdFirstResponse = null;
+        await gate;
       }
       const response = new Response(JSON.stringify({ status: "success", data: { session } }), {
         status: 200,
@@ -120,10 +131,18 @@ function createFakeApi() {
   return { state, handler };
 }
 
-beforeAll(() => {
+// Causa raiz de la falla "bajo carga": la PRIMERA importacion dinamica de `proxy` y `authed` transforma todo su grafo de
+// modulos, y con `pnpm test` corriendo todos los workspaces a la vez eso tarda mas que el tope de 5 s por defecto
+// ("Test timed out in 5000ms"). Los topes son de tiempo, no aserciones: se amplian y el grafo se calienta una vez en
+// `beforeAll`, asi cada prueba solo vuelve a evaluar modulos ya transformados.
+vi.setConfig({ testTimeout: 30_000, hookTimeout: 60_000 });
+
+beforeAll(async () => {
   process.env.NEXT_PUBLIC_API_URL = "https://api.example.test/api/v1";
   process.env.NEXT_PUBLIC_APP_URL = "https://example.test/smartprop";
   process.env.SMARTPROP_SERVER_SECRET = "p".repeat(40);
+  await import("../../../proxy");
+  await import("./authed");
 });
 
 beforeEach(() => {
@@ -146,16 +165,6 @@ function proxyRequest(refresh: string) {
   });
 }
 
-async function actionCall(): Promise<string> {
-  const { authedRequest } = await import("./authed");
-  try {
-    await authedRequest("/properties", { schema: z.unknown(), context: "action" });
-  } catch (error) {
-    return error instanceof Error ? error.message : String(error);
-  }
-  return "no-redirect";
-}
-
 describe("dos refresh simultaneos desde proxy y action", () => {
   it("instancias SEPARADAS: el perdedor (carrera) no cierra la sesion ni borra cookies", async () => {
     const api = createFakeApi();
@@ -164,11 +173,29 @@ describe("dos refresh simultaneos desde proxy y action", () => {
     jarState.cookies.set("sp_refresh", refresh);
     jarState.cookies.set("sp_access", jwt({ role: "owner", aud: "panel", exp: inMinutes(-5) }));
 
-    // Instancia 1: proxy. Instancia 2 (otra copia de los modulos): server action.
+    // Instancia 1: proxy. Instancia 2 (otra copia de los modulos): server action. Ambas copias se importan ANTES
+    // de la carrera: el tiempo de carga de los modulos (que depende de la maquina) no decide quien llega primero.
     const { proxy } = await import("../../../proxy");
-    const proxyPromise = proxy(proxyRequest(refresh));
     vi.resetModules();
-    const actionPromise = actionCall();
+    const { authedRequest } = await import("./authed");
+    const action = async (): Promise<string> => {
+      try {
+        await authedRequest("/properties", { schema: z.unknown(), context: "action" });
+      } catch (error) {
+        return error instanceof Error ? error.message : String(error);
+      }
+      return "no-redirect";
+    };
+
+    // Orden fijado por condiciones: el proxy llega primero y rota el token; su respuesta queda retenida hasta que la
+    // action llega con el token ya rotado (carrera real: las dos estan en vuelo a la vez).
+    let release!: () => void;
+    api.state.holdFirstResponse = new Promise<void>((resolve) => (release = resolve));
+    const proxyPromise = proxy(proxyRequest(refresh));
+    await vi.waitFor(() => expect(api.state.refreshCalls).toBe(1));
+    const actionPromise = action();
+    await vi.waitFor(() => expect(api.state.refreshCalls).toBe(2));
+    release();
 
     const [proxyResponse, actionOutcome] = await Promise.all([proxyPromise, actionPromise]);
 

@@ -12,6 +12,7 @@ import { createSequelize } from "../../../apps/api/src/db/sequelize.js";
 import { seedTenantSite } from "../../../apps/api/src/db/seeds/seed-site.js";
 import { startPostgres, type TestPostgres } from "../../../apps/api/test-utils/postgres.js";
 import { seedGeo } from "../../../apps/api/test-utils/seed-geo.js";
+import { omegaSiteConfig, OMEGA } from "./omega-config";
 import { siteConfigFor } from "./site-config";
 import type { SeedRole, World, WorldSuperadmin, WorldTenant, WorldUser } from "./world";
 
@@ -241,6 +242,23 @@ export async function provision(): Promise<Provisioned> {
       );
 
       const C = await insertTenant(db, cipher, standardTenant("sigma"), passwordHash);
+      // Omega (F): sitio propio en modo produccion, con su clave de sitio aleatoria en cada corrida.
+      const omegaKey = rand(24);
+      const omegaSpec = standardTenant(OMEGA.slug);
+      const F = {
+        ...(await insertTenant(
+          db,
+          cipher,
+          {
+            ...omegaSpec,
+            domain: OMEGA.domain,
+            siteApiKey: omegaKey,
+            users: omegaSpec.users,
+          },
+          passwordHash,
+        )),
+        siteApiKey: omegaKey,
+      };
       const superadmin = await insertSuperadmin(
         db,
         cipher,
@@ -265,6 +283,7 @@ export async function provision(): Promise<Provisioned> {
       try {
         await seedTenantSite(sitesDb, { tenantSlug: TENANT_A.slug, config: siteConfigFor("A") });
         await seedTenantSite(sitesDb, { tenantSlug: TENANT_B.slug, config: siteConfigFor("B") });
+        await seedTenantSite(sitesDb, { tenantSlug: OMEGA.slug, config: omegaSiteConfig() });
       } finally {
         await sitesDb.close();
       }
@@ -275,7 +294,7 @@ export async function provision(): Promise<Provisioned> {
         password,
         superadmin,
         catalogAdmins,
-        tenants: { A, B, C, blocked, pastDue, siteSuspended, canceled },
+        tenants: { A, B, C, F, blocked, pastDue, siteSuspended, canceled },
       };
       return { world, postgres, stop: () => postgres.stop() };
     } finally {

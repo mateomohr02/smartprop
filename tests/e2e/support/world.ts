@@ -29,6 +29,8 @@ export interface WorldTenant {
   readonly domain: string | null;
   /** `REVALIDATE_SECRET` del sitio (L08), en claro SOLO aca: en la base esta cifrado. `null` si no tiene sitio. */
   readonly revalidateSecret: string | null;
+  /** Clave HMAC del sitio (aleatoria en la corrida) de los tenants que no la traen de `test-seed` (F). */
+  readonly siteApiKey?: string | null;
 }
 
 /** Superadmin con TOTP propio (sembrado como el principal, secreto aleatorio en cada corrida). */
@@ -59,6 +61,8 @@ export interface World {
     readonly B: WorldTenant;
     /** Tercer tenant activo (E2E-08: el caso "Centro" con tres inmobiliarias). */
     readonly C: WorldTenant;
+    /** Omega (M4-05): sitio en modo produccion con idioma secundario, tracking y features (ver `support/omega.ts`). */
+    readonly F: WorldTenant;
     /** Tenants en otros estados de suscripcion (rama H de L12 / A6 de L01). */
     readonly blocked: WorldTenant;
     readonly pastDue: WorldTenant;

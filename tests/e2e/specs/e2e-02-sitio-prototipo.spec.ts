@@ -1,0 +1,207 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { transition } from "../support/inventory";
+import { loginAs } from "../support/catalog";
+import { expect, test } from "../fixtures";
+import {
+  bodyText,
+  detailUrl,
+  invalidateSite,
+  seedListing,
+  siteUrlOf,
+  stubExternalImages,
+  uniqueTitle,
+} from "../support/site";
+
+/**
+ * Cotejo del sitio REAL con el prototipo (`docs/prototipo/index.html`, S1 a S4; estrategia §7, punto 5). El prototipo es la
+ * fuente: cada texto clave se lee de el en la prueba (si el prototipo cambia, la prueba lo nota) y se exige que el sitio
+ * lo muestre. Las DIFERENCIAS DECLARADAS (lo que el prototipo muestra y el sitio todavia no, o dice distinto) estan
+ * listadas con su motivo y la prueba falla si cambian: no se "arreglan" cambiando el prototipo, se reportan.
+ */
+const PROTOTYPE = readFileSync(
+  fileURLToPath(new URL("../../../docs/prototipo/index.html", import.meta.url)),
+  "utf8",
+);
+
+/** Texto visible de una pantalla del prototipo (`<section id="sN">`). */
+function screenText(id: string): string {
+  const start = PROTOTYPE.indexOf(`<section class="screen" id="${id}"`);
+  const end = PROTOTYPE.indexOf("</section>", start);
+  return PROTOTYPE.slice(start, end)
+    .replace(/<[^>]*>/g, " ")
+    .replace(/\s+/g, " ");
+}
+
+const s1 = screenText("s1");
+const s2 = screenText("s2");
+const s3 = screenText("s3");
+const s4 = screenText("s4");
+
+test.describe("Cotejo con el prototipo · S1 a S4", () => {
+  test("S1 home: textos clave del prototipo en el sitio; diferencias declaradas", async ({
+    api,
+    world,
+    db,
+    request,
+    page,
+  }) => {
+    const featured = uniqueTitle("Casa destacada cotejo");
+    await seedListing({ api, world, db }, "A", { title: featured, isFeatured: true });
+    await invalidateSite(request, world, "A");
+    await stubExternalImages(page);
+    await page.goto(siteUrlOf("A"));
+    await expect(page.getByRole("heading", { name: featured })).toBeVisible();
+    const text = await bodyText(page);
+    // Textos que estan en el prototipo y en el sitio.
+    for (const key of [
+      "Venta",
+      "Alquiler",
+      "Buscar",
+      "Destacadas",
+      "Servicios",
+      "Términos",
+      "Privacidad",
+    ]) {
+      expect(s1, `${key} esta en el prototipo S1`).toContain(key);
+      // (sin distinguir mayusculas: el pie dice 'Política de privacidad')
+      expect(text.toLowerCase(), `${key} en el sitio`).toContain(key.toLowerCase());
+    }
+    // Diferencias declaradas (prototipo -> sitio):
+    // Menu principal: el prototipo trae Propiedades, Blog, Servicios, Nosotros y Contacto; el sitio solo "Inicio" y
+    // "Propiedades" (el blog es de M7; Servicios/Nosotros son secciones de la home, no paginas; el contacto es el pie).
+    const menu = page.getByRole("navigation", { name: "Navegación principal" });
+    for (const item of ["Blog", "Servicios", "Nosotros", "Contacto"]) {
+      expect(s1, `el prototipo muestra ${item}`).toContain(item);
+      await expect(
+        menu.getByRole("link", { name: item }),
+        `diferencia declarada: sin '${item}' en el menu`,
+      ).toHaveCount(0);
+    }
+    await expect(menu.getByRole("link", { name: "Propiedades" })).toBeVisible();
+    // Textos que el prototipo muestra y el sitio no (todavia):
+    const differences: [string, string][] = [
+      [
+        "Corredor matriculado",
+        "el sitio dice 'Matrícula' (el prototipo agrega el colegio y el numero de ejemplo)",
+      ],
+      ["Acceso inmobiliarias", "el enlace al panel (D2) todavia no existe en el pie del sitio"],
+      ["Del blog", "la seccion 'Del blog' es de M7"],
+    ];
+    for (const [word, reason] of differences) {
+      expect(s1, `el prototipo muestra ${word}`).toContain(word);
+      expect(text, `diferencia declarada (${reason})`).not.toContain(word);
+    }
+    // Redaccion distinta: el prototipo dice "Temporario" y el sitio "Alquiler temporario".
+    expect(s1).toContain("Temporario");
+    await expect(
+      page.getByLabel("Operación").locator("option", { hasText: /temporario/i }),
+    ).toHaveCount(1);
+  });
+
+  test("S2 listado: filtros, lista/mapa, sin resultados; diferencias declaradas", async ({
+    api,
+    world,
+    db,
+    request,
+    page,
+  }) => {
+    const title = uniqueTitle("Casa cotejo");
+    await seedListing({ api, world, db }, "A", { title });
+    await invalidateSite(request, world, "A");
+    await stubExternalImages(page);
+    await page.goto(`${siteUrlOf("A")}/propiedades`);
+    await expect(page.getByRole("link", { name: title })).toBeVisible();
+    const text = await bodyText(page);
+    for (const key of [
+      "Operación",
+      "Precio",
+      "Aplicar",
+      "Lista",
+      "Mapa",
+      "Consultar por WhatsApp",
+    ]) {
+      expect(s2, `${key} esta en el prototipo S2`).toContain(key);
+    }
+    for (const key of ["Operación", "Precio", "Aplicar", "Lista", "Mapa"]) {
+      expect(text, `${key} en el sitio`).toContain(key);
+    }
+    // Sin resultados: el aviso, el enlace a todas y el WhatsApp de la inmobiliaria.
+    await page.goto(`${siteUrlOf("A")}/propiedades?tipo=oficina`);
+    await expect(page.getByText("No encontramos propiedades con estos filtros")).toBeVisible();
+    const empty = await bodyText(page);
+    expect(s2).toContain("No encontramos");
+    expect(empty).toContain("No encontramos propiedades con estos filtros");
+    expect(empty).toContain("Consultar por WhatsApp");
+    // Diferencias declaradas:
+    expect(s2).toContain("Cargar más");
+    expect(text, "paginacion con enlaces reales en vez de 'Cargar más'").not.toContain(
+      "Cargar más",
+    );
+    expect(s2).toContain("Avisame cuando haya algo así");
+    expect(
+      empty,
+      "'Avisame...' es de la fase 2 (alertas para visitantes: fuera del MVP-A)",
+    ).not.toContain("Avisame");
+    expect(s2).toContain("Marcadores agrupados");
+  });
+
+  test("S3 detalle: titulo, precio, WhatsApp y llamada; el formulario del prototipo es de M5", async ({
+    api,
+    world,
+    db,
+    request,
+    page,
+  }) => {
+    const listing = await seedListing({ api, world, db }, "A", {
+      title: uniqueTitle("Casa detalle cotejo"),
+    });
+    await invalidateSite(request, world, "A");
+    await stubExternalImages(page);
+    await page.goto(detailUrl("A", listing));
+    const text = await bodyText(page);
+    for (const key of ["WhatsApp", "Llamar", "Descripción"]) {
+      expect(s3, `${key} esta en el prototipo S3`).toContain(key);
+    }
+    for (const key of ["WhatsApp", "Llamar"]) expect(text, `${key} en el sitio`).toContain(key);
+    // Diferencias declaradas (M5: formulario y leads):
+    for (const word of [
+      "Enviar consulta",
+      "Protegido por Turnstile",
+      "Acepto que la inmobiliaria",
+    ]) {
+      expect(s3, `el prototipo muestra ${word}`).toContain(word);
+      expect(
+        text,
+        `${word}: el formulario funcional es de M5 (el sitio deja su contenedor)`,
+      ).not.toContain(word);
+    }
+    await expect(page.locator('[data-slot="inquiry-form"]')).toHaveCount(1);
+  });
+
+  test("S4 propiedad no disponible (410): solo el aviso; el texto del sitio difiere del prototipo", async ({
+    api,
+    world,
+    db,
+    request,
+    page,
+  }) => {
+    const sold = await seedListing({ api, world, db }, "A", {
+      title: uniqueTitle("Casa vendida cotejo"),
+    });
+    const owner = await loginAs(api, world, world.tenants.A.owner);
+    expect(
+      (await transition(api, owner, sold.listingId, { to: "closed", reason: "sold" })).status,
+    ).toBe(200);
+    await invalidateSite(request, world, "A");
+    await stubExternalImages(page);
+    const response = await page.goto(detailUrl("A", sold));
+    expect(response?.status()).toBe(410);
+    const text = await bodyText(page);
+    expect(s4).toContain("Propiedad no disponible");
+    expect(text).toContain("Esta propiedad ya no está disponible");
+    expect(text, "diferencia declarada de redaccion").not.toContain("Propiedad no disponible");
+    // Sin la propiedad ni "similares": solo el aviso y el camino de vuelta.
+    expect(text).not.toContain("Casa vendida cotejo");
+  });
+});

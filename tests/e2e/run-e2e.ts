@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import requireDocker from "../../apps/api/test-utils/require-docker";
+import { FEATURES_FILE_ENV, writeFeatures } from "./support/features";
 import { provision, type Provisioned } from "./support/provision";
 import { WORLD_FILE_ENV } from "./support/world";
 
@@ -39,12 +40,16 @@ async function main(): Promise<number> {
     const worldFile = join(dir, "world.json");
     writeFileSync(worldFile, JSON.stringify(provisioned.world), { mode: 0o600 });
 
+    // Features de la segunda API (solo Omega): empieza con el segundo idioma; las pruebas la cambian.
+    const featuresFile = join(dir, "features.json");
+    writeFeatures(featuresFile, provisioned.world.tenants.F.id, ["i18n"]);
+
     const extra = process.argv.slice(2).filter((arg) => arg !== "--");
     return await new Promise<number>((resolve, reject) => {
       const child = spawn("pnpm", ["exec", "playwright", "test", ...extra], {
         stdio: "inherit",
         shell: process.platform === "win32",
-        env: { ...process.env, [WORLD_FILE_ENV]: worldFile },
+        env: { ...process.env, [WORLD_FILE_ENV]: worldFile, [FEATURES_FILE_ENV]: featuresFile },
       });
       child.once("error", reject);
       child.once("exit", (code) => resolve(code ?? 1));

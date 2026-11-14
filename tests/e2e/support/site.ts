@@ -21,8 +21,11 @@ import type { World } from "./world";
  * bloqueo de lo que el navegador de la prueba no debe pedir a internet (fotos de Cloudinary, teselas del mapa).
  */
 export type TenantKey = "A" | "B";
+/** Sitios de la corrida: A y B (API real, sin features) y Omega (F: produccion, con features; ver `support/omega.ts`). */
+export type SiteKey = TenantKey | "F";
 
-export const siteUrlOf = (key: TenantKey): string => (key === "A" ? URLS.siteA : URLS.siteB);
+export const siteUrlOf = (key: SiteKey): string =>
+  key === "A" ? URLS.siteA : key === "B" ? URLS.siteB : URLS.siteF;
 
 /** Tags de lo que cambia al publicar o editar una publicacion (mismos que `buildRevalidationTags`). */
 const tagsFor = (tenantId: string) => [
@@ -39,7 +42,7 @@ const tagsFor = (tenantId: string) => [
 export async function invalidateSite(
   request: APIRequestContext,
   world: World,
-  key: TenantKey,
+  key: SiteKey,
 ): Promise<void> {
   const tenant = world.tenants[key];
   const response = await request.post(`${siteUrlOf(key)}/api/revalidate`, {
@@ -105,4 +108,83 @@ export const uniqueTitle = (label: string): string =>
 /** El texto visible de la pagina (sin etiquetas): para asertar lo que ve una persona, no el marcado. */
 export async function bodyText(page: Page): Promise<string> {
   return (await page.locator("body").innerText()).replace(/\s+/g, " ");
+}
+
+/**
+ * Huella de lo que el SITIO de un tenant lee: inmuebles, publicaciones, traducciones, su configuracion y sus
+ * trabajos de revalidacion. Dos huellas iguales = nada de lo que el sitio sirve cambio. Es mas estrecha que
+ * `TestDb.fingerprint` (que incluye usuarios y auditoria, que una prueba de login puede mover en paralelo).
+ */
+export async function siteDataFingerprint(db: TestDb, tenantId: string): Promise<string> {
+  const parts: unknown[] = [];
+  for (const table of [
+    "Property",
+    "Listing",
+    "ListingTranslation",
+    "PropertyMedia",
+    "TenantSite",
+    "OutboxJob",
+  ]) {
+    parts.push(
+      await db.rows(
+        `SELECT coalesce(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text), '[]'::jsonb) AS rows
+         FROM "${table}" t WHERE t."tenantId" = $1`,
+        [tenantId],
+      ),
+    );
+  }
+  return JSON.stringify(parts);
+}
+
+/**
+ * Huella de la configuracion publicada de un tenant (`TenantSite`): ninguna prueba que no sea de edicion la escribe, asi
+ * que sirve para comprobar "B no cambio" aun cuando otras pruebas escriben inventario de B en paralelo.
+ */
+export async function siteConfigFingerprint(db: TestDb, tenantId: string): Promise<string> {
+  return JSON.stringify(
+    await db.rows(`SELECT to_jsonb(t) AS row FROM "TenantSite" t WHERE t."tenantId" = $1`, [
+      tenantId,
+    ]),
+  );
+}
+
+/** Alternativas `hreflang` declaradas en el `<head>` de la pagina actual (`es-AR`, `pt-BR`, `x-default`). */
+export async function hreflangLinks(page: Page): Promise<Record<string, string>> {
+  return page.evaluate(() => {
+    const out: Record<string, string> = {};
+    for (const link of document.querySelectorAll('link[rel="alternate"][hreflang]')) {
+      out[link.getAttribute("hreflang") ?? ""] = link.getAttribute("href") ?? "";
+    }
+    return out;
+  });
+}
+
+/** URLs (`<loc>`) de un sitemap en texto, y las alternativas `hreflang` de cada una. */
+export function parseSitemap(xml: string): Map<string, Record<string, string>> {
+  const out = new Map<string, Record<string, string>>();
+  for (const block of xml.split("<url>").slice(1)) {
+    const loc = /<loc>([^<]+)<\/loc>/.exec(block)?.[1];
+    if (!loc) continue;
+    const alternates: Record<string, string> = {};
+    for (const m of block.matchAll(/<xhtml:link[^>]*hreflang="([^"]+)"[^>]*href="([^"]+)"/g)) {
+      alternates[m[1]!] = m[2]!;
+    }
+    for (const m of block.matchAll(/<xhtml:link[^>]*href="([^"]+)"[^>]*hreflang="([^"]+)"/g)) {
+      alternates[m[2]!] = m[1]!;
+    }
+    out.set(loc, alternates);
+  }
+  return out;
+}
+
+/**
+ * HTML de una pagina 404 en forma comparable: sin los `<script>` (el flujo RSC de Next reparte sus chunks en un orden que
+ * no es determinista) y con el slug pedido normalizado. Dos 404 con la misma forma comparable son indistinguibles
+ * para quien los pide (mismo texto, mismos estilos, misma estructura).
+ */
+export function comparableNotFound(html: string, requestedSlug: string): string {
+  return html
+    .replace(/<script\b[\s\S]*?<\/script>/g, "")
+    .split(requestedSlug)
+    .join("X");
 }

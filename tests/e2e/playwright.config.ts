@@ -1,6 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { defineConfig, devices } from "@playwright/test";
-import { apiEnv, HOST, PORTS, SITE_ENVS, smartpropEnv, URLS } from "./environment";
+import { apiEnv, apiFeaturesEnv, HOST, PORTS, SITE_ENVS, smartpropEnv, URLS } from "./environment";
 
 /** Carpeta de una app del monorepo (relativa a este archivo: tests/e2e -> ../../apps/<app>). */
 const appDir = (name: string): string =>
@@ -9,7 +9,13 @@ const appDir = (name: string): string =>
 // Especificaciones que ESCRIBEN en el tenant B (alta de barrios de E2E-08; inmuebles y publicaciones propios de
 // B para el cruce de L02/L08 y las fotos de M3-07). Corren despues del resto, porque varias pruebas de E2E-04
 // comparan la huella global de B antes y despues.
-const CATALOG_SPECS = /(e2e-08-|e2e-02-(l02|l08|fotos|fun11|prototipo|sitio))[^/\\]*\.spec\.ts$/;
+const CATALOG_SPECS =
+  /(e2e-08-|e2e-02-(l02|l08|fotos|prototipo|sitio)|e2e-09-i18n-features)[^/\\]*\.spec\.ts$/;
+
+// FUN-11 compara la huella GLOBAL de B (usuarios, invitaciones, auditoria y outbox) antes y despues de su recorrido:
+// cualquier escritura de otra prueba en B durante esos segundos la rompe (intermitencia de M4-05: las pruebas del sitio
+// siembran publicaciones en B). Corre sola, al final.
+const ALONE_SPECS = /e2e-02-fun11[^/\\]*\.spec\.ts$/;
 
 const nextStart = (port: number): string =>
   `pnpm exec next start --hostname ${HOST} --port ${port}`;
@@ -25,7 +31,7 @@ const server = (opts: {
 }) => ({
   ...opts,
   reuseExistingServer: false,
-  timeout: 120_000,
+  timeout: 240_000,
   gracefulShutdown: { signal: "SIGTERM" as const, timeout: 5_000 },
   stdout: "pipe" as const,
   stderr: "pipe" as const,
@@ -42,7 +48,11 @@ export default defineConfig({
   reporter: [["list"]],
   use: { trace: "retain-on-failure" },
   projects: [
-    { name: "chromium", use: { ...devices["Desktop Chrome"] }, testIgnore: CATALOG_SPECS },
+    {
+      name: "chromium",
+      use: { ...devices["Desktop Chrome"] },
+      testIgnore: [CATALOG_SPECS, ALONE_SPECS],
+    },
     // E2E-08 y las pruebas de inventario de M3-07 escriben en el tenant B (barrios, auditoria, outbox e
     // inmuebles de B) y varias pruebas de E2E-04 comparan la huella de B antes y despues. Para que no se
     // pisen, corren DESPUES, aparte.
@@ -51,6 +61,12 @@ export default defineConfig({
       use: { ...devices["Desktop Chrome"] },
       testMatch: CATALOG_SPECS,
       dependencies: ["chromium"],
+    },
+    {
+      name: "aislado",
+      use: { ...devices["Desktop Chrome"] },
+      testMatch: ALONE_SPECS,
+      dependencies: ["catalogo"],
     },
   ],
   webServer: [
@@ -69,13 +85,25 @@ export default defineConfig({
       url: `${URLS.api}/health`,
       env: apiEnv(),
     }),
+    // Segunda API (M4-05): mismo `dist/server.js`, pero con la fuente de features leida de un archivo (el punto
+    // donde M8 conectara `TenantFeature`). Solo la usa el sitio de Omega: ver `support/features-loader`.
+    server({
+      name: "api-features",
+      command: "node --import ../../tests/e2e/support/features-loader/register.mjs dist/server.js",
+      cwd: appDir("api"),
+      url: `${URLS.apiFeatures}/health`,
+      env: apiFeaturesEnv(),
+    }),
     server({
       name: "site-a",
-      command: nextStart(PORTS.siteA),
+      // Cada instancia (A, B y F) corre desde SU copia del build (`.next-a`, `.next-b`, `.next-f`) y `.next` queda
+      // virgen: un `next start` escribe en disco las paginas de ISR que genera, y la copia de otra instancia las
+      // heredaria (el sitio de B serviria la home de A de una corrida anterior).
+      command: `node ../../tests/e2e/support/clone-build.mjs .next .next-a && ${nextStart(PORTS.siteA)}`,
       cwd: appDir("site"),
       // `/robots.txt` no consulta la API: el sitio esta "arriba" aunque la API aun no tenga su configuracion.
       url: `${URLS.siteA}/robots.txt`,
-      env: SITE_ENVS.A,
+      env: { ...SITE_ENVS.A, NEXT_DIST_DIR: ".next-a" },
     }),
     server({
       name: "site-b",
@@ -84,6 +112,17 @@ export default defineConfig({
       cwd: appDir("site"),
       url: `${URLS.siteB}/robots.txt`,
       env: { ...SITE_ENVS.B, NEXT_DIST_DIR: ".next-b" },
+    }),
+    server({
+      name: "site-f",
+      // BUILD DE PRODUCCION propio (`VERCEL_ENV=production` al compilar, como en Vercel): `robots.txt`, las cabeceras
+      // (sin `X-Robots-Tag`) y el origen canonico se fijan en el build, asi que no alcanza con la variable en runtime.
+      // Sale en su propia carpeta (`.next-f`): es tambien su cache de ISR.
+      // `next build` reescribe `next-env.d.ts` con esa carpeta: se restaura (ver `support/restore-next-env.mjs`).
+      command: `pnpm exec next build && node ../../tests/e2e/support/restore-next-env.mjs next-env.d.ts .next-f && ${nextStart(PORTS.siteF)}`,
+      cwd: appDir("site"),
+      url: `${URLS.siteF}/robots.txt`,
+      env: { ...SITE_ENVS.F, NEXT_DIST_DIR: ".next-f" },
     }),
     server({
       name: "smartprop",

@@ -27,6 +27,7 @@
     "test:isolation": { "dependsOn": ["^build"], "outputs": [], "cache": false },
     "test:e2e": { "dependsOn": ["^build"], "outputs": [], "cache": false },
     "test:load": { "outputs": [], "cache": false },
+    "test:lighthouse": { "dependsOn": ["^build"], "outputs": [], "cache": false },
     "format": { "cache": false },
     "dev": { "cache": false, "persistent": true }
   }

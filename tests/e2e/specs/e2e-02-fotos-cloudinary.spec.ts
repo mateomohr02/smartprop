@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import { exclusiveWorker, expect, test } from "../fixtures";
 import { envelope, type Api } from "../support/api";
-import { inspectFake, routeToFake } from "../support/cloudinary";
+import { inspectFake, routeToFake, type Inspect } from "../support/cloudinary";
 import { hasHorizontalOverflow, seriousViolations } from "../support/axe";
 import { expectFail, loginAs } from "../support/catalog";
 import type { TestDb } from "../support/db";
@@ -300,8 +300,12 @@ test.describe("E2E-02 · fotos de punta a punta (Cloudinary falso por HTTP)", ()
     }
     const after = await inspectFake();
     expect(after.rejected.length - before.rejected.length).toBe(attempts.length);
-    // Ninguno de los intentos dejo un archivo en Cloudinary.
-    expect(after.uploads.length).toBe(before.uploads.length);
+    // Ninguno de los intentos dejo un archivo en Cloudinary: ni en la carpeta de este inmueble ni con el id publico que
+    // el cliente quiso elegir. Se mira SOLO eso: el fake es compartido y otras pruebas (que corren en paralelo, con sus
+    // propias fotos validas) suben archivos en sus carpetas (intermitencia de M4-05: contar todas las subidas fallaba).
+    const mine = (inspect: Inspect) =>
+      inspect.uploads.filter((u) => u.folder === folder || u.public_id.includes("robada"));
+    expect(mine(after).length).toBe(mine(before).length);
 
     // Y la firma legitima sigue funcionando (el fake no rechaza por rechazar).
     const ok = await uploadToFake(signed, { bytes: PNG_1X1, type: "image/png" });
