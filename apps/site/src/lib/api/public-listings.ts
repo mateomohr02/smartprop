@@ -106,8 +106,8 @@ export type ListingLookup =
   { kind: "ok"; listing: PublicListingDetailDto } | { kind: "not_found" } | { kind: "gone" };
 
 /**
- * Detalle de una publicacion. El 410 es un RESULTADO y se guarda en la cache igual que un 200 (hasta que se
- * invalide el tag); el 404 NO se guarda en la cache persistente (ver `NEGATIVE_TTL_MS`: 5 s, porque esa memoria no la invalida `/api/revalidate`).
+ * Detalle de una publicacion. El 404 y el 410 son RESULTADOS y se guardan en la cache igual que un 200 (hasta que se
+ * invalide el tag o venza `DETAIL_REVALIDATE_SECONDS`, 60 s, para acotar las URLs inventadas).
  * Se etiqueta con `tenant:<id>:listings` (lo mismo que cubre 404/410: una reactivacion o un cierre invalidan la
  * pagina). Los tags dinamicos de `X-Cache-Tags` (`listing:<id>`) no se pueden sumar a una lectura de `unstable_cache`
  * despues de responder; el worker siempre envia `tenant:<id>:listings` junto con `listing:<id>` (L08).

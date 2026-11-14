@@ -100,7 +100,7 @@ const SKIP_FILE = new RegExp(
   [
     "^pnpm-lock\\.yaml$",
     "^(?:node_modules|\\.turbo)/",
-    "^(?:apps|packages|infra|tests)/[^/]+/(?:node_modules|\\.next|\\.turbo|dist|coverage)/",
+    "^(?:apps|packages|infra|tests)/[^/]+/(?:node_modules|\\.next|\\.next-b|\\.turbo|dist|coverage)/",
     "^\\.claude/worktrees/",
     "^infra/fakes/src/services\\.ts$",
     "^tests/shared/src/index\\.ts$",

@@ -96,9 +96,9 @@ test("E2E-02 · FUN-06 · un cambio de precio se ve en el sitio tras el worker (
     expect(JSON.stringify(call.tags)).not.toContain(B.id);
   }
   expect(await (await request.get(detailUrl("B", b))).text()).toBe(bHtmlBefore);
-  for (const call of worker.revalidator.calls.filter((c) => c.host === B.domain)) {
-    expect(JSON.stringify(call.tags)).not.toContain(A.id);
-  }
+  // El worker solo corre sobre A en este spec: B no recibe ninguna llamada (el aislamiento de tags lo
+  // verifican las llamadas de A, que nunca llevan el id de B).
+  expect(worker.revalidator.calls.filter((c) => c.host === B.domain)).toHaveLength(0);
 });
 
 test("E2E-02 · FUN-05 · L02: pausada → 404 y fuera del sitemap; reactivada → 200; cerrada → 410 con solo el aviso", async ({
