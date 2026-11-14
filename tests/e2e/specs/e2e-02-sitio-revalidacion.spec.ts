@@ -96,9 +96,11 @@ test("E2E-02 · FUN-06 · un cambio de precio se ve en el sitio tras el worker (
     expect(JSON.stringify(call.tags)).not.toContain(B.id);
   }
   expect(await (await request.get(detailUrl("B", b))).text()).toBe(bHtmlBefore);
-  // El worker solo corre sobre A en este spec: B no recibe ninguna llamada (el aislamiento de tags lo
-  // verifican las llamadas de A, que nunca llevan el id de B).
-  expect(worker.revalidator.calls.filter((c) => c.host === B.domain)).toHaveLength(0);
+  // El worker solo corre sobre A en este spec: B no recibe ninguna llamada por la publicacion de B de ESTA prueba (el
+  // aislamiento de tags lo verifican las llamadas de A, que nunca llevan el id de B). Se filtra por la publicacion y no por
+  // el host: el arnes del worker (`worker.revalidator`) vive lo que el proceso de Playwright, y un archivo anterior que
+  // corrio el worker sobre B dejaria sus llamadas aca (intermitencia de M4-05: el reparto de archivos entre procesos cambio).
+  expect(worker.revalidator.callsForListing(b.listingId)).toHaveLength(0);
 });
 
 test("E2E-02 · FUN-05 · L02: pausada → 404 y fuera del sitemap; reactivada → 200; cerrada → 410 con solo el aviso", async ({

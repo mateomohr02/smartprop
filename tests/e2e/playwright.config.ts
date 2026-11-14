@@ -10,7 +10,12 @@ const appDir = (name: string): string =>
 // B para el cruce de L02/L08 y las fotos de M3-07). Corren despues del resto, porque varias pruebas de E2E-04
 // comparan la huella global de B antes y despues.
 const CATALOG_SPECS =
-  /(e2e-08-|e2e-02-(l02|l08|fotos|fun11|prototipo|sitio)|e2e-09-i18n-features)[^/\\]*\.spec\.ts$/;
+  /(e2e-08-|e2e-02-(l02|l08|fotos|prototipo|sitio)|e2e-09-i18n-features)[^/\\]*\.spec\.ts$/;
+
+// FUN-11 compara la huella GLOBAL de B (usuarios, invitaciones, auditoria y outbox) antes y despues de su recorrido:
+// cualquier escritura de otra prueba en B durante esos segundos la rompe (intermitencia de M4-05: las pruebas del sitio
+// siembran publicaciones en B). Corre sola, al final.
+const ALONE_SPECS = /e2e-02-fun11[^/\\]*\.spec\.ts$/;
 
 const nextStart = (port: number): string =>
   `pnpm exec next start --hostname ${HOST} --port ${port}`;
@@ -43,7 +48,11 @@ export default defineConfig({
   reporter: [["list"]],
   use: { trace: "retain-on-failure" },
   projects: [
-    { name: "chromium", use: { ...devices["Desktop Chrome"] }, testIgnore: CATALOG_SPECS },
+    {
+      name: "chromium",
+      use: { ...devices["Desktop Chrome"] },
+      testIgnore: [CATALOG_SPECS, ALONE_SPECS],
+    },
     // E2E-08 y las pruebas de inventario de M3-07 escriben en el tenant B (barrios, auditoria, outbox e
     // inmuebles de B) y varias pruebas de E2E-04 comparan la huella de B antes y despues. Para que no se
     // pisen, corren DESPUES, aparte.
@@ -52,6 +61,12 @@ export default defineConfig({
       use: { ...devices["Desktop Chrome"] },
       testMatch: CATALOG_SPECS,
       dependencies: ["chromium"],
+    },
+    {
+      name: "aislado",
+      use: { ...devices["Desktop Chrome"] },
+      testMatch: ALONE_SPECS,
+      dependencies: ["catalogo"],
     },
   ],
   webServer: [
@@ -103,7 +118,8 @@ export default defineConfig({
       // BUILD DE PRODUCCION propio (`VERCEL_ENV=production` al compilar, como en Vercel): `robots.txt`, las cabeceras
       // (sin `X-Robots-Tag`) y el origen canonico se fijan en el build, asi que no alcanza con la variable en runtime.
       // Sale en su propia carpeta (`.next-f`): es tambien su cache de ISR.
-      command: `pnpm exec next build && ${nextStart(PORTS.siteF)}`,
+      // `next build` reescribe `next-env.d.ts` con esa carpeta: se restaura (ver `support/restore-next-env.mjs`).
+      command: `pnpm exec next build && node ../../tests/e2e/support/restore-next-env.mjs next-env.d.ts .next-f && ${nextStart(PORTS.siteF)}`,
       cwd: appDir("site"),
       url: `${URLS.siteF}/robots.txt`,
       env: { ...SITE_ENVS.F, NEXT_DIST_DIR: ".next-f" },
