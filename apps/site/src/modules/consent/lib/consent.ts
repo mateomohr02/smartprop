@@ -1,8 +1,8 @@
-import {
-  SiteTrackingSchema,
-  requiresCookieConsent,
-  type SiteTracking,
-} from "@smartprop/shared/site";
+/*
+ * Este modulo lo importa el banner (componente de cliente): NO importa `@smartprop/shared` en tiempo de ejecucion.
+ * El barril de shared arrastra Zod (~40 KiB gzip) al JavaScript inicial de todas las paginas del tenant con
+ * banner y ese peso retrasa el LCP. La validacion de los ids vive en `trackers-config.ts` (solo servidor).
+ */
 
 /**
  * Consentimiento de cookies (RT-07, D3). Solo existe si el tenant activa GA4, Meta Pixel o GTM
@@ -19,7 +19,10 @@ export type ConsentChoice = "accepted" | "rejected";
 /** `pending`: todavia no se leyo la cookie (servidor / primer render); `unset`: el visitante no eligio. */
 export type ConsentState = ConsentChoice | "unset" | "pending";
 
-export { requiresCookieConsent };
+/** Atributo de `<html>` que marca que el visitante ya eligio: el CSS oculta el banner sin esperar a la hidratacion. */
+export const CONSENT_SET_ATTRIBUTE = "data-consent-set";
+/** Atributo de los botones Aceptar/Rechazar: el script del `<head>` los atiende aunque la pagina todavia no hidrato. */
+export const CONSENT_CHOICE_ATTRIBUTE = "data-consent-choice";
 
 /** Lee la eleccion de un `document.cookie`. Cualquier valor distinto de los dos validos es "sin elegir". */
 export function readConsent(cookieString: string): ConsentChoice | null {
@@ -46,22 +49,11 @@ export type Tracker =
   { kind: "ga4"; id: string } | { kind: "meta_pixel"; id: string } | { kind: "gtm"; id: string };
 
 /**
- * Scripts de terceros que corresponde cargar: NINGUNO salvo que el visitante haya aceptado. Los ids se vuelven a
- * validar con el schema de `shared` (van a una URL), y lo invalido se descarta.
+ * Scripts de terceros que corresponde cargar: NINGUNO salvo que el visitante haya aceptado. `configured` son los
+ * ids que el servidor ya valido con el schema de `shared` (`validatedTrackers`, van a una URL).
  */
-export function trackersToLoad(
-  tracking: SiteTracking | undefined,
-  choice: ConsentState,
-): Tracker[] {
-  if (choice !== "accepted") return [];
-  const parsed = SiteTrackingSchema.safeParse(tracking ?? {});
-  if (!parsed.success) return [];
-  const trackers: Tracker[] = [];
-  if (parsed.data.gtmContainerId) trackers.push({ kind: "gtm", id: parsed.data.gtmContainerId });
-  if (parsed.data.ga4MeasurementId)
-    trackers.push({ kind: "ga4", id: parsed.data.ga4MeasurementId });
-  if (parsed.data.metaPixelId) trackers.push({ kind: "meta_pixel", id: parsed.data.metaPixelId });
-  return trackers;
+export function trackersToLoad(configured: readonly Tracker[], choice: ConsentState): Tracker[] {
+  return choice === "accepted" ? [...configured] : [];
 }
 
 /** Cookies que dejan GA4/GTM y Meta Pixel una vez aceptados (`_ga`, `_ga_<id>`, `_gid`, `_gat*`, `_gcl_*`, `_fbp`, `_fbc`). */

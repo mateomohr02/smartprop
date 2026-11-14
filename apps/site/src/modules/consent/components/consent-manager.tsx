@@ -1,11 +1,11 @@
 "use client";
 
-import type { SiteTracking } from "@smartprop/shared/site";
-import { useTranslations } from "next-intl";
 import { useEffect, useSyncExternalStore } from "react";
-import { trackersToLoad } from "../lib/consent";
+import type { Messages } from "@/i18n/messages";
+import { trackersToLoad, type Tracker } from "../lib/consent";
 import {
   getConsentSnapshot,
+  clearTrackerCookies,
   getServerConsentSnapshot,
   resetConsent,
   saveConsent,
@@ -21,20 +21,34 @@ function useConsent() {
  * Banner de cookies (RT-07) y cargador de GA4/GTM/Pixel. El layout lo monta SOLO si el tenant activa alguno
  * (`requiresCookieConsent`); sin eso este componente no existe en la pagina. Antes de aceptar no se carga
  * ningun script de terceros. Aceptar y rechazar tienen el mismo peso visual.
+ *
+ * El banner viene en el HTML del servidor (no depende de hidratar: de ahi sale el LCP); el CSS lo oculta si la
+ * cookie ya tiene una eleccion (ver `CONSENT_EARLY_SCRIPT`). `trackers` son los ids ya validados en el servidor.
  */
-export function ConsentManager({ tracking }: { tracking: SiteTracking }) {
-  const t = useTranslations("consent");
+export function ConsentManager({
+  trackers: configured,
+  labels,
+}: {
+  trackers: readonly Tracker[];
+  labels: Messages["consent"];
+}) {
   const consent = useConsent();
 
   useEffect(() => {
-    const trackers = trackersToLoad(tracking, consent);
+    const trackers = trackersToLoad(configured, consent);
     if (trackers.length === 0) return;
     loadTrackers(
       trackers,
       document as unknown as TrackerDocument,
       window as unknown as TrackerWindow,
     );
-  }, [tracking, consent]);
+  }, [configured, consent]);
+
+  // Un rechazo pulsado antes de hidratar lo guarda el script del <head>: aca se borran las cookies de terceros de una
+  // aceptacion anterior (idempotente).
+  useEffect(() => {
+    if (consent === "rejected") clearTrackerCookies();
+  }, [consent]);
 
   if (consent !== "unset") return null;
 
@@ -43,21 +57,32 @@ export function ConsentManager({ tracking }: { tracking: SiteTracking }) {
   return (
     <section
       aria-labelledby="consent-title"
+      data-consent-banner=""
       className="bg-surface text-foreground border-foreground/20 fixed inset-x-0 bottom-0 z-50 border-t p-4 shadow-lg"
     >
       <div className="mx-auto flex max-w-5xl flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="text-sm">
           <h2 id="consent-title" className="font-semibold">
-            {t("title")}
+            {labels.title}
           </h2>
-          <p className="mt-1">{t("body")}</p>
+          <p className="mt-1">{labels.body}</p>
         </div>
         <div className="flex gap-2">
-          <button type="button" className={button} onClick={() => saveConsent("rejected")}>
-            {t("reject")}
+          <button
+            type="button"
+            data-consent-choice="rejected"
+            className={button}
+            onClick={() => saveConsent("rejected")}
+          >
+            {labels.reject}
           </button>
-          <button type="button" className={button} onClick={() => saveConsent("accepted")}>
-            {t("accept")}
+          <button
+            type="button"
+            data-consent-choice="accepted"
+            className={button}
+            onClick={() => saveConsent("accepted")}
+          >
+            {labels.accept}
           </button>
         </div>
       </div>
@@ -66,11 +91,10 @@ export function ConsentManager({ tracking }: { tracking: SiteTracking }) {
 }
 
 /** Enlace del pie para cambiar la eleccion. Solo se renderiza si el tenant usa tracking de terceros. */
-export function CookiePreferencesButton() {
-  const t = useTranslations("consent");
+export function CookiePreferencesButton({ label }: { label: string }) {
   return (
     <button type="button" className="underline" onClick={resetConsent}>
-      {t("preferences")}
+      {label}
     </button>
   );
 }

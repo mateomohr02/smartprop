@@ -2,6 +2,7 @@ import { parseListingFilters, type Locale, type PublicSiteDto } from "@smartprop
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { getMediaConfig } from "@/config/env";
+import { loadMessages } from "@/i18n/messages";
 import {
   getListingsPage,
   getLocations,
@@ -57,6 +58,7 @@ export async function ListingsContent({
     showMap ? getMapPoints(filters, locale) : Promise.resolve(null),
   ]);
   const tc = await getTranslations({ locale, namespace: "card" });
+  const ui = await loadMessages(locale);
 
   const viewLink = (target: ListingView) =>
     listingsHref(filters, locale, def, target === "map" ? { [VIEW_PARAM]: "mapa" } : {});
@@ -68,7 +70,7 @@ export async function ListingsContent({
   return (
     <div className="mx-auto grid max-w-6xl gap-6 px-4 py-8 md:grid-cols-[18rem_1fr]">
       <aside aria-label={t("title")}>
-        <FiltersDisclosure>
+        <FiltersDisclosure label={ui.search.filters}>
           <SearchForm
             variant="filters"
             filters={filters}
@@ -119,6 +121,7 @@ export async function ListingsContent({
               ) : (
                 <LazyMap
                   eager
+                  labels={ui.map}
                   className="h-[28rem] w-full overflow-hidden rounded-md"
                   tileUrl={mapConfig.tileUrl}
                   attribution={mapConfig.attribution}

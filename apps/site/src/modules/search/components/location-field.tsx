@@ -1,6 +1,5 @@
 "use client";
 
-import { useTranslations } from "next-intl";
 import { useId, useState } from "react";
 import type { LocationOption } from "../lib/filter-ui";
 
@@ -13,20 +12,21 @@ export function LocationField({
   options,
   value,
   selectClassName,
+  labels,
 }: {
   options: readonly LocationOption[];
   /** `localidad` o `localidad/barrio` de la URL actual, o `""`. */
   value: string;
   selectClassName: string;
+  labels: { location: string; anyLocation: string; locationHint: string };
 }) {
-  const t = useTranslations("search");
   const id = useId();
   const [current, setCurrent] = useState(value);
   const [locality = "", neighborhood = ""] = current.split("/");
   return (
     <div>
       <label htmlFor={id} className="mb-1 block text-sm font-semibold">
-        {t("location")}
+        {labels.location}
       </label>
       <select
         id={id}
@@ -35,7 +35,7 @@ export function LocationField({
         aria-describedby={`${id}-hint`}
         className={selectClassName}
       >
-        <option value="">{t("anyLocation")}</option>
+        <option value="">{labels.anyLocation}</option>
         {options.map((option) => (
           <option key={option.value} value={option.value}>
             {option.label}
@@ -45,7 +45,7 @@ export function LocationField({
       <input type="hidden" name="localidad" value={locality} />
       <input type="hidden" name="barrio" value={neighborhood} />
       <p id={`${id}-hint`} className="mt-1 text-xs">
-        {t("locationHint")}
+        {labels.locationHint}
       </p>
     </div>
   );

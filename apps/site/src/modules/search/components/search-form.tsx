@@ -125,6 +125,11 @@ export function SearchForm({
         options={locationOptions}
         value={locationValue(filters)}
         selectClassName={CONTROL}
+        labels={{
+          location: t("location"),
+          anyLocation: t("anyLocation"),
+          locationHint: t("locationHint"),
+        }}
       />
 
       {full ? (
