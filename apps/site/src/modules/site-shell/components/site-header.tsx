@@ -92,7 +92,17 @@ export async function SiteHeader({ site, locale }: { site: PublicSiteDto; locale
             </ul>
           </nav>
         ) : null}
-        <MobileMenu items={nav} languages={languages} />
+        <MobileMenu
+          items={nav}
+          languages={languages}
+          labels={{
+            openMenu: t("openMenu"),
+            closeMenu: t("closeMenu"),
+            menuTitle: t("menuTitle"),
+            mainNavigation: t("mainNavigation"),
+            languageNav: t("languageNav"),
+          }}
+        />
       </div>
     </header>
   );

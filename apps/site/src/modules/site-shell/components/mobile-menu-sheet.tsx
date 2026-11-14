@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { useTranslations } from "next-intl";
 import {
   Dialog,
   DialogClose,
@@ -9,7 +8,7 @@ import {
   DialogDescription,
   DialogTitle,
 } from "@/components/ui/dialog";
-import type { MenuLink } from "./mobile-menu";
+import type { MenuLabels, MenuLink } from "./mobile-menu";
 
 /**
  * El Sheet del menu movil (Dialog de Radix: foco atrapado, Escape y retorno del foco). Vive en su propio archivo
@@ -22,14 +21,15 @@ export default function MobileMenuSheet({
   open,
   onOpenChange,
   onCloseFocus,
+  labels: t,
 }: {
   items: readonly MenuLink[];
   languages: readonly MenuLink[];
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onCloseFocus: () => void;
+  labels: MenuLabels;
 }) {
-  const t = useTranslations("layout");
   const close = () => onOpenChange(false);
   const link = "flex min-h-11 items-center text-lg";
   return (
@@ -42,13 +42,13 @@ export default function MobileMenuSheet({
         }}
       >
         <div className="flex items-center justify-between">
-          <DialogTitle className="text-lg font-semibold">{t("menuTitle")}</DialogTitle>
+          <DialogTitle className="text-lg font-semibold">{t.menuTitle}</DialogTitle>
           <DialogClose className="border-foreground/40 min-h-11 rounded-md border px-3">
-            {t("closeMenu")}
+            {t.closeMenu}
           </DialogClose>
         </div>
-        <DialogDescription className="sr-only">{t("mainNavigation")}</DialogDescription>
-        <nav aria-label={t("mainNavigation")}>
+        <DialogDescription className="sr-only">{t.mainNavigation}</DialogDescription>
+        <nav aria-label={t.mainNavigation}>
           <ul>
             {items.map((item) => (
               <li key={item.href}>
@@ -60,7 +60,7 @@ export default function MobileMenuSheet({
           </ul>
         </nav>
         {languages.length > 0 ? (
-          <nav aria-label={t("languageNav")} className="border-foreground/20 border-t pt-2">
+          <nav aria-label={t.languageNav} className="border-foreground/20 border-t pt-2">
             <ul>
               {languages.map((language) => (
                 <li key={language.href}>

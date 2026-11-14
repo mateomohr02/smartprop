@@ -2,8 +2,8 @@
 
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
-import { useTranslations } from "next-intl";
 import { useEffect, useRef } from "react";
+import type { Messages } from "@/i18n/messages";
 import type { MapPoint } from "@/modules/property/lib/view";
 
 /**
@@ -13,6 +13,11 @@ import type { MapPoint } from "@/modules/property/lib/view";
  * (el centro ya viene desplazado); nunca como pin ni con una coordenada exacta. Un pin (`exact`) solo aparece con
  * `showExactLocation`. Todo texto de popups se arma con `textContent` (los titulos son contenido del tenant).
  */
+export type MapLabels = Pick<
+  Messages["map"],
+  "label" | "loading" | "zoomIn" | "zoomOut" | "viewProperty"
+>;
+
 export interface LeafletMapProps {
   points: readonly MapPoint[];
   /** Plantilla de teselas (`MAP_TILES_ORIGIN` + ruta). */
@@ -21,6 +26,8 @@ export interface LeafletMapProps {
   attribution: string;
   /** `true` = un solo punto (detalle): se centra y se hace zoom a el. */
   single?: boolean;
+  /** Textos ya traducidos (el navegador no carga `next-intl`). */
+  labels: MapLabels;
 }
 
 function popupContent(point: MapPoint, viewLabel: string): HTMLElement {
@@ -43,8 +50,9 @@ export default function LeafletMap({
   tileUrl,
   attribution,
   single = false,
+  labels,
 }: LeafletMapProps) {
-  const t = useTranslations("map");
+  const { zoomIn, zoomOut, viewProperty } = labels;
   const container = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -55,7 +63,7 @@ export default function LeafletMap({
       attributionControl: false,
       scrollWheelZoom: false,
     });
-    L.control.zoom({ zoomInTitle: t("zoomIn"), zoomOutTitle: t("zoomOut") }).addTo(map);
+    L.control.zoom({ zoomInTitle: zoomIn, zoomOutTitle: zoomOut }).addTo(map);
     L.tileLayer(tileUrl, { maxZoom: 19 }).addTo(map);
 
     const bounds = L.latLngBounds([]);
@@ -66,7 +74,7 @@ export default function LeafletMap({
           radius: point.radiusMeters,
           className: "sp-map-circle",
         }).addTo(map);
-        circle.bindPopup(popupContent(point, t("viewProperty")));
+        circle.bindPopup(popupContent(point, viewProperty));
         bounds.extend(center.toBounds(point.radiusMeters * 2));
       } else {
         const marker = L.marker(center, {
@@ -75,7 +83,7 @@ export default function LeafletMap({
           alt: point.title,
           keyboard: true,
         }).addTo(map);
-        marker.bindPopup(popupContent(point, t("viewProperty")));
+        marker.bindPopup(popupContent(point, viewProperty));
         bounds.extend(center);
       }
     }
@@ -87,11 +95,11 @@ export default function LeafletMap({
     return () => {
       map.remove();
     };
-  }, [points, tileUrl, single, t]);
+  }, [points, tileUrl, single, zoomIn, zoomOut, viewProperty]);
 
   return (
     <div className="relative h-full w-full">
-      <div ref={container} className="h-full w-full" role="region" aria-label={t("label")} />
+      <div ref={container} className="h-full w-full" role="region" aria-label={labels.label} />
       <p className="bg-background/90 text-foreground pointer-events-none absolute right-0 bottom-0 z-[500] px-2 py-0.5 text-xs">
         {attribution}
       </p>

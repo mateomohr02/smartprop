@@ -1,8 +1,14 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useTranslations } from "next-intl";
 import { useRef, useState } from "react";
+import type { Messages } from "@/i18n/messages";
+
+/** Textos del menu ya traducidos: el navegador no carga `next-intl`. */
+export type MenuLabels = Pick<
+  Messages["layout"],
+  "openMenu" | "closeMenu" | "menuTitle" | "mainNavigation" | "languageNav"
+>;
 
 export interface MenuLink {
   href: string;
@@ -24,11 +30,12 @@ const MobileMenuSheet = dynamic(() => import("./mobile-menu-sheet"), { ssr: fals
 export function MobileMenu({
   items,
   languages,
+  labels,
 }: {
   items: readonly MenuLink[];
   languages: readonly MenuLink[];
+  labels: MenuLabels;
 }) {
-  const t = useTranslations("layout");
   const [open, setOpen] = useState(false);
   const [opened, setOpened] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -45,7 +52,7 @@ export function MobileMenu({
         }}
         className="border-foreground/40 inline-flex min-h-11 items-center rounded-md border px-3 md:hidden"
       >
-        {t("openMenu")}
+        {labels.openMenu}
       </button>
       {opened ? (
         <MobileMenuSheet
@@ -54,6 +61,7 @@ export function MobileMenu({
           open={open}
           onOpenChange={setOpen}
           onCloseFocus={() => trigger.current?.focus()}
+          labels={labels}
         />
       ) : null}
     </>

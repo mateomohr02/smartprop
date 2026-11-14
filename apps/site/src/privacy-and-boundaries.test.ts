@@ -152,6 +152,15 @@ describe("peso del JavaScript del navegador (NF-02, BUG-M4-05-1)", () => {
     }
   });
 
+  it("el navegador no carga next-intl (~14 KiB gzip): los componentes de cliente reciben los textos como props", () => {
+    const clients = files.filter((f) => /^\s*["']use client["']/.test(f.text));
+    for (const file of clients) {
+      expect(file.text, file.path).not.toMatch(/from\s+["']next-intl/);
+    }
+    const layout = files.find((f) => f.path === "app/[locale]/layout.tsx")!.text;
+    expect(layout).not.toContain("NextIntlClientProvider");
+  });
+
   it("Radix (Dialog) y Leaflet no entran al JavaScript inicial: se cargan al usarlos", () => {
     const eager = (name: string) =>
       files.find((f) => f.path === name)!.text.includes("@/components/ui/dialog");

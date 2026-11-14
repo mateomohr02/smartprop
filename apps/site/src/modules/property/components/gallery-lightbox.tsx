@@ -1,7 +1,6 @@
 "use client";
 
 import Image from "next/image";
-import { useTranslations } from "next-intl";
 import {
   Dialog,
   DialogClose,
@@ -9,6 +8,8 @@ import {
   DialogDescription,
   DialogTitle,
 } from "@/components/ui/dialog";
+import type { Messages } from "@/i18n/messages";
+import { fillMessage } from "@/i18n/fill-message";
 import type { GalleryImage } from "./property-gallery";
 
 /**
@@ -23,6 +24,7 @@ export default function GalleryLightbox({
   onOpenChange,
   onStep,
   onCloseFocus,
+  labels,
 }: {
   images: readonly GalleryImage[];
   index: number;
@@ -30,10 +32,11 @@ export default function GalleryLightbox({
   onOpenChange: (open: boolean) => void;
   onStep: (delta: number) => void;
   onCloseFocus: () => void;
+  labels: Messages["gallery"];
 }) {
-  const t = useTranslations("gallery");
   const total = images.length;
   const current = images[index] ?? images[0]!;
+  const counter = fillMessage(labels.counter, { index: index + 1, total });
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
@@ -48,15 +51,13 @@ export default function GalleryLightbox({
         }}
       >
         <div className="flex items-center justify-between gap-4">
-          <DialogTitle className="text-base font-semibold">{t("dialogTitle")}</DialogTitle>
-          <DialogDescription className="sr-only">
-            {t("counter", { index: index + 1, total })}
-          </DialogDescription>
+          <DialogTitle className="text-base font-semibold">{labels.dialogTitle}</DialogTitle>
+          <DialogDescription className="sr-only">{counter}</DialogDescription>
           <p aria-hidden="true" className="ml-auto text-sm">
-            {t("counter", { index: index + 1, total })}
+            {counter}
           </p>
           <DialogClose className="min-h-11 min-w-11 rounded-md border border-white px-3">
-            {t("close")}
+            {labels.close}
           </DialogClose>
         </div>
         <div className="relative my-4 min-h-0 flex-1">
@@ -76,14 +77,14 @@ export default function GalleryLightbox({
               onClick={() => onStep(-1)}
               className="min-h-11 rounded-md border border-white px-4"
             >
-              {t("prev")}
+              {labels.prev}
             </button>
             <button
               type="button"
               onClick={() => onStep(1)}
               className="min-h-11 rounded-md border border-white px-4"
             >
-              {t("next")}
+              {labels.next}
             </button>
           </div>
         ) : null}

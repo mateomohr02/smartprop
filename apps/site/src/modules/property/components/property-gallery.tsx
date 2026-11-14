@@ -1,9 +1,10 @@
 "use client";
 
 import Image from "next/image";
-import { useTranslations } from "next-intl";
 import { useRef, useState } from "react";
 import dynamic from "next/dynamic";
+import { fillMessage } from "@/i18n/fill-message";
+import type { Messages } from "@/i18n/messages";
 
 export interface GalleryImage {
   /** URL base de Cloudinary (la entrega arma el ancho con el loader de `next/image`). */
@@ -21,8 +22,13 @@ const GalleryLightbox = dynamic(() => import("./gallery-lightbox"), { ssr: false
  * (Radix: foco atrapado, Escape, retorno del foco) para ampliar con anterior/siguiente y flechas del teclado.
  * Cada foto tiene espacio reservado (`aspect-*`): sin salto de layout. El texto alternativo viene por idioma (D16).
  */
-export function PropertyGallery({ images }: { images: readonly GalleryImage[] }) {
-  const t = useTranslations("gallery");
+export function PropertyGallery({
+  images,
+  labels,
+}: {
+  images: readonly GalleryImage[];
+  labels: Messages["gallery"];
+}) {
   const [open, setOpen] = useState(false);
   const [opened, setOpened] = useState(false);
   const [index, setIndex] = useState(0);
@@ -33,7 +39,7 @@ export function PropertyGallery({ images }: { images: readonly GalleryImage[] })
   if (total === 0) {
     return (
       <div className="bg-surface text-foreground flex aspect-[4/3] items-center justify-center rounded-md p-4 text-center">
-        {t("none")}
+        {labels.none}
       </div>
     );
   }
@@ -49,11 +55,11 @@ export function PropertyGallery({ images }: { images: readonly GalleryImage[] })
   const hidden = total - 1 - THUMBNAILS;
 
   return (
-    <section aria-label={t("label")}>
+    <section aria-label={labels.label}>
       <button
         type="button"
         onClick={(event) => show(0, event.currentTarget)}
-        aria-label={t("open", { index: 1, total })}
+        aria-label={fillMessage(labels.open, { index: 1, total })}
         className="bg-surface relative block aspect-[4/3] w-full overflow-hidden rounded-md"
       >
         <Image
@@ -75,7 +81,7 @@ export function PropertyGallery({ images }: { images: readonly GalleryImage[] })
                 <button
                   type="button"
                   onClick={(event) => show(imageIndex, event.currentTarget)}
-                  aria-label={t("open", { index: imageIndex + 1, total })}
+                  aria-label={fillMessage(labels.open, { index: imageIndex + 1, total })}
                   className="bg-surface relative block aspect-square w-full overflow-hidden rounded-sm"
                 >
                   <Image
@@ -109,6 +115,7 @@ export function PropertyGallery({ images }: { images: readonly GalleryImage[] })
           onOpenChange={setOpen}
           onStep={step}
           onCloseFocus={() => openerRef.current?.focus()}
+          labels={labels}
         />
       ) : null}
     </section>

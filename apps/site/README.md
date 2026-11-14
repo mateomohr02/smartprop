@@ -67,6 +67,9 @@ lento. Reglas que lo sostienen (las dos primeras las verifica `privacy-and-bound
 
 - **El navegador no importa valores de `@smartprop/shared`** (solo tipos): el barril arrastra Zod (~40 KiB gzip). Lo que necesita
   un schema se valida en el servidor y llega como dato (p. ej. `validatedTrackers` → `ConsentManager`).
+- **El navegador no carga `next-intl`** (~14 KiB gzip): no hay `NextIntlClientProvider`. Los Server Components traducen
+  (`useTranslations` / `getTranslations`) y pasan los textos a los componentes de cliente como props (`labels`); los marcadores
+  `{x}` se rellenan con `fillMessage`. La pagina de error (`error.tsx`, sin props) lee sus textos de `ErrorLabelsProvider`.
 - **Radix (Dialog) y Leaflet se descargan al usarlos**: el menu movil (`mobile-menu-sheet.tsx`), la galeria ampliada
   (`gallery-lightbox.tsx`) y el mapa (`lazy-map.tsx`, que ademas espera a que la pagina termine de cargar).
 - **El banner de cookies viene en el HTML del servidor** (es ISR: igual para todos) para no depender de hidratar; si la cookie

@@ -1,8 +1,8 @@
 import { LOCALE_HREFLANG, requiresCookieConsent } from "@smartprop/shared/site";
 import type { Metadata } from "next";
-import { NextIntlClientProvider } from "next-intl";
 import type { ReactNode } from "react";
 import { preconnect } from "react-dom";
+import { ErrorLabelsProvider } from "@/components/error-labels";
 import { getMediaConfig, getPublicEnv } from "@/config/env";
 import { loadMessages } from "@/i18n/messages";
 import { buildThemeCss } from "@/lib/theme/theme-css";
@@ -46,16 +46,6 @@ export default async function LocaleLayout({ children, params }: LayoutProps) {
   // Las fotos salen de Cloudinary (otro origen): abrir la conexion mientras llega el HTML, no al pedir la primera foto.
   if (getMediaConfig().cloudinaryCloudName) preconnect("https://res.cloudinary.com");
 
-  // Solo los textos que usan los componentes de cliente (consentimiento, galeria, mapa, filtros, menu, error).
-  const clientMessages = {
-    consent: messages.consent,
-    gallery: messages.gallery,
-    map: messages.map,
-    search: messages.search,
-    layout: messages.layout,
-    error: messages.error,
-  };
-
   return (
     <html lang={LOCALE_HREFLANG[locale]} className={themeFontClassName(site.theme)}>
       <head>
@@ -73,7 +63,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps) {
         >
           {messages.layout.skipToContent}
         </a>
-        <NextIntlClientProvider locale={locale} messages={clientMessages}>
+        <ErrorLabelsProvider labels={messages.error}>
           <SiteHeader site={site} locale={locale} />
           <main id="contenido" tabIndex={-1} className="flex-1 outline-none">
             {children}
@@ -81,10 +71,18 @@ export default async function LocaleLayout({ children, params }: LayoutProps) {
           <SiteFooter
             site={site}
             locale={locale}
-            {...(consentRequired ? { cookiePreferences: <CookiePreferencesButton /> } : {})}
+            {...(consentRequired
+              ? {
+                  cookiePreferences: (
+                    <CookiePreferencesButton label={messages.consent.preferences} />
+                  ),
+                }
+              : {})}
           />
-          {consentRequired ? <ConsentManager trackers={validatedTrackers(site.tracking)} /> : null}
-        </NextIntlClientProvider>
+          {consentRequired ? (
+            <ConsentManager trackers={validatedTrackers(site.tracking)} labels={messages.consent} />
+          ) : null}
+        </ErrorLabelsProvider>
       </body>
     </html>
   );

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound, permanentRedirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { JsonLd } from "@/components/json-ld";
+import { loadMessages } from "@/i18n/messages";
 import { getMediaConfig, getPublicEnv } from "@/config/env";
 import { getListingDetail } from "@/lib/api/public-listings";
 import { formatExpenses, formatPublicPrice } from "@/lib/format/price";
@@ -105,6 +106,7 @@ export default async function ListingDetailPage({ params }: PageProps) {
     getTranslations({ locale, namespace: "operation" }),
     getTranslations({ locale, namespace: "card" }),
   ]);
+  const ui = await loadMessages(locale);
   const env = getPublicEnv();
   const pagePath = detailPath(listing.operation, listing.slug, locale, defaultLocale);
   const pageUrl = `${env.NEXT_PUBLIC_SITE_URL}${pagePath}`;
@@ -138,7 +140,7 @@ export default async function ListingDetailPage({ params }: PageProps) {
 
       <div className="mt-4 grid gap-8 lg:grid-cols-[2fr_1fr]">
         <div className="min-w-0 space-y-8">
-          <PropertyGallery images={images} />
+          <PropertyGallery images={images} labels={ui.gallery} />
 
           <header>
             <p className="bg-secondary text-on-secondary inline-block rounded-sm px-2 py-1 text-sm font-semibold">
@@ -217,6 +219,7 @@ export default async function ListingDetailPage({ params }: PageProps) {
               ) : null}
               <LazyMap
                 single
+                labels={ui.map}
                 className="mt-3 h-72 w-full overflow-hidden rounded-md"
                 tileUrl={mapConfig.tileUrl}
                 attribution={mapConfig.attribution}

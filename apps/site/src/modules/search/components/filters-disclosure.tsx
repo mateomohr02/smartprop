@@ -1,6 +1,5 @@
 "use client";
 
-import { useTranslations } from "next-intl";
 import { useId, useState, type ReactNode } from "react";
 
 /**
@@ -8,8 +7,7 @@ import { useId, useState, type ReactNode } from "react";
  * y `aria-controls`); desde `md` esta siempre visible. Hay UN solo formulario en el documento (los `id` no se
  * duplican): solo cambia si esta oculto en mobile.
  */
-export function FiltersDisclosure({ children }: { children: ReactNode }) {
-  const t = useTranslations("search");
+export function FiltersDisclosure({ label, children }: { label: string; children: ReactNode }) {
   const id = useId();
   const [open, setOpen] = useState(false);
   return (
@@ -21,7 +19,7 @@ export function FiltersDisclosure({ children }: { children: ReactNode }) {
         onClick={() => setOpen((value) => !value)}
         className="border-foreground flex min-h-11 w-full items-center justify-between rounded-md border px-4 font-semibold md:hidden"
       >
-        {t("filters")}
+        {label}
         <span aria-hidden="true">{open ? "−" : "+"}</span>
       </button>
       <div id={id} className={open ? "mt-3 block" : "hidden md:block"}>
