@@ -3,13 +3,7 @@
 import Image from "next/image";
 import { useTranslations } from "next-intl";
 import { useRef, useState } from "react";
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import dynamic from "next/dynamic";
 
 export interface GalleryImage {
   /** URL base de Cloudinary (la entrega arma el ancho con el loader de `next/image`). */
@@ -20,6 +14,8 @@ export interface GalleryImage {
 
 const THUMBNAILS = 4;
 
+const GalleryLightbox = dynamic(() => import("./gallery-lightbox"), { ssr: false });
+
 /**
  * Galeria del detalle (S3): la primera foto grande (es el LCP: `preload`), miniaturas y un dialogo accesible
  * (Radix: foco atrapado, Escape, retorno del foco) para ampliar con anterior/siguiente y flechas del teclado.
@@ -28,6 +24,7 @@ const THUMBNAILS = 4;
 export function PropertyGallery({ images }: { images: readonly GalleryImage[] }) {
   const t = useTranslations("gallery");
   const [open, setOpen] = useState(false);
+  const [opened, setOpened] = useState(false);
   const [index, setIndex] = useState(0);
   // El dialogo no se abre con un `DialogTrigger`: el foco vuelve a mano al control que lo abrio.
   const openerRef = useRef<HTMLElement | null>(null);
@@ -44,12 +41,12 @@ export function PropertyGallery({ images }: { images: readonly GalleryImage[] })
   const show = (next: number, opener: HTMLElement) => {
     openerRef.current = opener;
     setIndex(next);
+    setOpened(true);
     setOpen(true);
   };
   const step = (delta: number) => setIndex((current) => (current + delta + total) % total);
   const thumbs = images.slice(1, 1 + THUMBNAILS);
   const hidden = total - 1 - THUMBNAILS;
-  const current = images[index] ?? images[0]!;
 
   return (
     <section aria-label={t("label")}>
@@ -103,60 +100,17 @@ export function PropertyGallery({ images }: { images: readonly GalleryImage[] })
         </ul>
       ) : null}
 
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent
-          className="inset-0 flex flex-col bg-black/95 p-4 text-white"
-          onCloseAutoFocus={(event) => {
-            event.preventDefault();
-            openerRef.current?.focus();
-          }}
-          onKeyDown={(event) => {
-            if (event.key === "ArrowLeft") step(-1);
-            if (event.key === "ArrowRight") step(1);
-          }}
-        >
-          <div className="flex items-center justify-between gap-4">
-            <DialogTitle className="text-base font-semibold">{t("dialogTitle")}</DialogTitle>
-            <DialogDescription className="sr-only">
-              {t("counter", { index: index + 1, total })}
-            </DialogDescription>
-            <p aria-hidden="true" className="ml-auto text-sm">
-              {t("counter", { index: index + 1, total })}
-            </p>
-            <DialogClose className="min-h-11 min-w-11 rounded-md border border-white px-3">
-              {t("close")}
-            </DialogClose>
-          </div>
-          <div className="relative my-4 min-h-0 flex-1">
-            <Image
-              key={current.src}
-              src={current.src}
-              alt={current.alt ?? ""}
-              fill
-              sizes="100vw"
-              className="object-contain"
-            />
-          </div>
-          {total > 1 ? (
-            <div className="flex justify-between gap-4">
-              <button
-                type="button"
-                onClick={() => step(-1)}
-                className="min-h-11 rounded-md border border-white px-4"
-              >
-                {t("prev")}
-              </button>
-              <button
-                type="button"
-                onClick={() => step(1)}
-                className="min-h-11 rounded-md border border-white px-4"
-              >
-                {t("next")}
-              </button>
-            </div>
-          ) : null}
-        </DialogContent>
-      </Dialog>
+      {/* Radix se descarga la primera vez que se abre una foto, no con la pagina. */}
+      {opened ? (
+        <GalleryLightbox
+          images={images}
+          index={index}
+          open={open}
+          onOpenChange={setOpen}
+          onStep={step}
+          onCloseFocus={() => openerRef.current?.focus()}
+        />
+      ) : null}
     </section>
   );
 }

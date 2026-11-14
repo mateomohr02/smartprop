@@ -35,7 +35,13 @@ describe("privacidad: sin cookies ni storage para analitica", () => {
   });
 
   it("document.cookie solo se toca en el almacen del consentimiento (cookie tecnica sp_consent)", () => {
-    expect(offenders(/document\.cookie/, ["modules/consent/lib/consent-store.ts"])).toEqual([]);
+    // El script temprano (consent-early-script.ts) solo LEE la cookie sp_consent para ocultar el banner.
+    expect(
+      offenders(/document\.cookie/, [
+        "modules/consent/lib/consent-store.ts",
+        "modules/consent/lib/consent-early-script.ts",
+      ]),
+    ).toEqual([]);
   });
 
   it("los scripts de terceros (GA4, GTM, Pixel) solo se nombran en el modulo de consentimiento y en la CSP", () => {
@@ -122,6 +128,35 @@ describe("lecturas de datos y HTML (M4-04)", () => {
     for (const file of clients) {
       expect(file.text, file.path).not.toMatch(/@\/lib\/api|@\/config\/env/);
     }
+  });
+});
+
+describe("peso del JavaScript del navegador (NF-02, BUG-M4-05-1)", () => {
+  // El barril de `@smartprop/shared` arrastra Zod (~40 KiB gzip): importarlo en tiempo de ejecucion desde el codigo
+  // que va al navegador retrasa el LCP de TODAS las paginas. En el navegador solo se importan TIPOS de shared.
+  const runtimeSharedImport = /^import\s+(?!type\b)[^;]*from\s+["']@smartprop\/shared/m;
+  const browserModules = [
+    "modules/consent/lib/consent.ts",
+    "modules/consent/lib/consent-store.ts",
+    "modules/consent/lib/consent-early-script.ts",
+    "modules/consent/lib/trackers.ts",
+  ];
+
+  it("los componentes de cliente y los modulos del consentimiento no importan valores de shared (solo tipos)", () => {
+    const clients = files.filter(
+      (f) => /^\s*["']use client["']/.test(f.text) || browserModules.includes(f.path),
+    );
+    for (const file of clients) {
+      const withoutTypeImports = file.text.replace(/import\s+type\s[^;]*;/g, "");
+      expect(withoutTypeImports, file.path).not.toMatch(runtimeSharedImport);
+    }
+  });
+
+  it("Radix (Dialog) y Leaflet no entran al JavaScript inicial: se cargan al usarlos", () => {
+    const eager = (name: string) =>
+      files.find((f) => f.path === name)!.text.includes("@/components/ui/dialog");
+    expect(eager("modules/site-shell/components/mobile-menu.tsx")).toBe(false);
+    expect(eager("modules/property/components/property-gallery.tsx")).toBe(false);
   });
 });
 

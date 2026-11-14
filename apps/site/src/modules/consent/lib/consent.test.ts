@@ -1,13 +1,16 @@
+import { requiresCookieConsent } from "@smartprop/shared/site";
 import { describe, expect, it } from "vitest";
 import {
   CONSENT_COOKIE,
+  CONSENT_SET_ATTRIBUTE,
   clearConsentCookie,
   consentCookie,
   readConsent,
-  requiresCookieConsent,
   trackerCookieDeletions,
   trackersToLoad,
 } from "./consent";
+import { CONSENT_EARLY_SCRIPT } from "./consent-early-script";
+import { validatedTrackers } from "./trackers-config";
 
 const ALL = {
   ga4MeasurementId: "G-ABCD1234",
@@ -31,32 +34,71 @@ describe("requiresCookieConsent (el banner solo aparece si el tenant activa GA4/
 });
 
 describe("trackersToLoad (nada se carga hasta aceptar)", () => {
+  const configured = validatedTrackers(ALL);
+
   it.each(["pending", "unset", "rejected"] as const)(
     "con la eleccion %s no se carga nada",
     (state) => {
-      expect(trackersToLoad(ALL, state)).toEqual([]);
+      expect(trackersToLoad(configured, state)).toEqual([]);
     },
   );
 
   it("aceptado carga todos los configurados", () => {
-    expect(trackersToLoad(ALL, "accepted")).toEqual([
+    expect(trackersToLoad(configured, "accepted")).toEqual([
       { kind: "gtm", id: "GTM-ABC123" },
       { kind: "ga4", id: "G-ABCD1234" },
       { kind: "meta_pixel", id: "123456789012" },
     ]);
   });
 
-  it("aceptado carga solo lo que el tenant activo", () => {
-    expect(trackersToLoad({ ga4MeasurementId: "G-ABCD1234" }, "accepted")).toEqual([
+  it("aceptado sin nada configurado no carga nada", () => {
+    expect(trackersToLoad([], "accepted")).toEqual([]);
+  });
+});
+
+describe("validatedTrackers (el servidor valida los ids con el schema de shared)", () => {
+  it("carga solo lo que el tenant activo", () => {
+    expect(validatedTrackers({ ga4MeasurementId: "G-ABCD1234" })).toEqual([
       { kind: "ga4", id: "G-ABCD1234" },
     ]);
-    expect(trackersToLoad({}, "accepted")).toEqual([]);
-    expect(trackersToLoad(undefined, "accepted")).toEqual([]);
+    expect(validatedTrackers({})).toEqual([]);
+    expect(validatedTrackers(undefined)).toEqual([]);
   });
 
   it("un id invalido (no podria ir a una URL) anula la carga", () => {
-    expect(trackersToLoad({ ga4MeasurementId: "G-1&evil=1" }, "accepted")).toEqual([]);
-    expect(trackersToLoad({ metaPixelId: "x" }, "accepted")).toEqual([]);
+    expect(validatedTrackers({ ga4MeasurementId: "G-1&evil=1" })).toEqual([]);
+    expect(validatedTrackers({ metaPixelId: "x" })).toEqual([]);
+  });
+});
+
+describe("script temprano del banner (el HTML trae el banner y el CSS lo oculta si ya hubo eleccion)", () => {
+  const run = (cookie: string): boolean => {
+    const attrs = new Set<string>();
+    new Function("document", CONSENT_EARLY_SCRIPT)({
+      cookie,
+      documentElement: { setAttribute: (name: string) => attrs.add(name) },
+    });
+    return attrs.has(CONSENT_SET_ATTRIBUTE);
+  };
+
+  it.each([[`${CONSENT_COOKIE}=accepted`], [`a=1; ${CONSENT_COOKIE}=rejected; b=2`]])(
+    "con eleccion (%s) marca <html>",
+    (cookie) => {
+      expect(run(cookie)).toBe(true);
+    },
+  );
+
+  it.each([[""], ["a=1"], [`${CONSENT_COOKIE}=otro`], [`x${CONSENT_COOKIE}=accepted`]])(
+    "sin eleccion valida (%j) no marca nada",
+    (cookie) => {
+      expect(run(cookie)).toBe(false);
+    },
+  );
+
+  it("coincide con readConsent: misma cookie, mismo criterio", () => {
+    for (const cookie of ["", `${CONSENT_COOKIE}=accepted`, `${CONSENT_COOKIE}=zzz`]) {
+      expect(run(cookie)).toBe(readConsent(cookie) !== null);
+    }
   });
 });
 

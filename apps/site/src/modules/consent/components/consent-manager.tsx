@@ -1,9 +1,8 @@
 "use client";
 
-import type { SiteTracking } from "@smartprop/shared/site";
 import { useTranslations } from "next-intl";
 import { useEffect, useSyncExternalStore } from "react";
-import { trackersToLoad } from "../lib/consent";
+import { trackersToLoad, type Tracker } from "../lib/consent";
 import {
   getConsentSnapshot,
   getServerConsentSnapshot,
@@ -21,20 +20,23 @@ function useConsent() {
  * Banner de cookies (RT-07) y cargador de GA4/GTM/Pixel. El layout lo monta SOLO si el tenant activa alguno
  * (`requiresCookieConsent`); sin eso este componente no existe en la pagina. Antes de aceptar no se carga
  * ningun script de terceros. Aceptar y rechazar tienen el mismo peso visual.
+ *
+ * El banner viene en el HTML del servidor (no depende de hidratar: de ahi sale el LCP); el CSS lo oculta si la
+ * cookie ya tiene una eleccion (ver `CONSENT_EARLY_SCRIPT`). `trackers` son los ids ya validados en el servidor.
  */
-export function ConsentManager({ tracking }: { tracking: SiteTracking }) {
+export function ConsentManager({ trackers: configured }: { trackers: readonly Tracker[] }) {
   const t = useTranslations("consent");
   const consent = useConsent();
 
   useEffect(() => {
-    const trackers = trackersToLoad(tracking, consent);
+    const trackers = trackersToLoad(configured, consent);
     if (trackers.length === 0) return;
     loadTrackers(
       trackers,
       document as unknown as TrackerDocument,
       window as unknown as TrackerWindow,
     );
-  }, [tracking, consent]);
+  }, [configured, consent]);
 
   if (consent !== "unset") return null;
 
@@ -43,6 +45,7 @@ export function ConsentManager({ tracking }: { tracking: SiteTracking }) {
   return (
     <section
       aria-labelledby="consent-title"
+      data-consent-banner=""
       className="bg-surface text-foreground border-foreground/20 fixed inset-x-0 bottom-0 z-50 border-t p-4 shadow-lg"
     >
       <div className="mx-auto flex max-w-5xl flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">

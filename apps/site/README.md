@@ -60,6 +60,21 @@ inmobiliarias es dato (`PublicSiteDto` de `packages/shared`), no codigo.
 - **Idiomas**: `next-intl` para la interfaz (`src/messages/{es,pt,en}.json`); el contenido del tenant sale de `TenantSite` y de las
   traducciones de la API (una publicacion sin traduccion aprobada no existe en ese idioma: lo garantiza la API).
 
+## Peso del JavaScript y LCP (NF-02, BUG-M4-05-1)
+
+Con la red y la CPU simuladas de Lighthouse el LCP lo fija el peso de lo que se descarga antes del primer dibujo, no un recurso
+lento. Reglas que lo sostienen (las dos primeras las verifica `privacy-and-boundaries.test.ts`):
+
+- **El navegador no importa valores de `@smartprop/shared`** (solo tipos): el barril arrastra Zod (~40 KiB gzip). Lo que necesita
+  un schema se valida en el servidor y llega como dato (p. ej. `validatedTrackers` → `ConsentManager`).
+- **Radix (Dialog) y Leaflet se descargan al usarlos**: el menu movil (`mobile-menu-sheet.tsx`), la galeria ampliada
+  (`gallery-lightbox.tsx`) y el mapa (`lazy-map.tsx`, que ademas espera a que la pagina termine de cargar).
+- **El banner de cookies viene en el HTML del servidor** (es ISR: igual para todos) para no depender de hidratar; si la cookie
+  `sp_consent` ya tiene eleccion, un script de una linea en el `<head>` marca `<html data-consent-set>` y el CSS lo oculta antes
+  del primer dibujo. Sin JavaScript el banner se ve pero no se puede responder (no se carga ningun tercero: RT-07 se mantiene).
+- `preconnect` a Cloudinary en el layout: la primera foto no paga la apertura de la conexion.
+- No se usa `experimental.inlineCss` (experimental en Next 16.4).
+
 ## Despliegue (pendiente de M11)
 
 - **No poner una CDN de HTML delante del sitio sin respetar `Vary`** (`rsc`, `next-router-*`, `Accept-Encoding`) y la clave de

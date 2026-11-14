@@ -2,7 +2,8 @@ import { LOCALE_HREFLANG, requiresCookieConsent } from "@smartprop/shared/site";
 import type { Metadata } from "next";
 import { NextIntlClientProvider } from "next-intl";
 import type { ReactNode } from "react";
-import { getPublicEnv } from "@/config/env";
+import { preconnect } from "react-dom";
+import { getMediaConfig, getPublicEnv } from "@/config/env";
 import { loadMessages } from "@/i18n/messages";
 import { buildThemeCss } from "@/lib/theme/theme-css";
 import { themeFontClassName } from "@/lib/theme/fonts";
@@ -12,6 +13,8 @@ import {
   ConsentManager,
   CookiePreferencesButton,
 } from "@/modules/consent/components/consent-manager";
+import { CONSENT_EARLY_SCRIPT } from "@/modules/consent/lib/consent-early-script";
+import { validatedTrackers } from "@/modules/consent/lib/trackers-config";
 import { SiteFooter } from "@/modules/site-shell/components/site-footer";
 import { SiteHeader } from "@/modules/site-shell/components/site-header";
 import "../globals.css";
@@ -40,6 +43,8 @@ export default async function LocaleLayout({ children, params }: LayoutProps) {
   const { site, locale } = await loadRouteSite(params);
   const messages = await loadMessages(locale);
   const consentRequired = requiresCookieConsent(site.tracking);
+  // Las fotos salen de Cloudinary (otro origen): abrir la conexion mientras llega el HTML, no al pedir la primera foto.
+  if (getMediaConfig().cloudinaryCloudName) preconnect("https://res.cloudinary.com");
 
   // Solo los textos que usan los componentes de cliente (consentimiento, galeria, mapa, filtros, menu, error).
   const clientMessages = {
@@ -56,6 +61,10 @@ export default async function LocaleLayout({ children, params }: LayoutProps) {
       <head>
         {/* Valores de un conjunto cerrado y revalidados en buildThemeCss: no hay CSS arbitrario. */}
         <style dangerouslySetInnerHTML={{ __html: buildThemeCss(site.theme) }} />
+        {/* Constante propia (sin datos del tenant ni del visitante): ver CONSENT_EARLY_SCRIPT. */}
+        {consentRequired ? (
+          <script dangerouslySetInnerHTML={{ __html: CONSENT_EARLY_SCRIPT }} />
+        ) : null}
       </head>
       <body className="bg-background text-foreground font-body flex min-h-screen flex-col antialiased">
         <a
@@ -74,7 +83,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps) {
             locale={locale}
             {...(consentRequired ? { cookiePreferences: <CookiePreferencesButton /> } : {})}
           />
-          {consentRequired ? <ConsentManager tracking={site.tracking} /> : null}
+          {consentRequired ? <ConsentManager trackers={validatedTrackers(site.tracking)} /> : null}
         </NextIntlClientProvider>
       </body>
     </html>

@@ -25,7 +25,7 @@ const LeafletMap = dynamic(() => import("./leaflet-map"), {
 
 /**
  * Mapa con carga diferida. Reserva su alto antes de cargar (sin salto de layout) y recien descarga Leaflet cuando
- * el contenedor esta por entrar a la pantalla (`eager` lo hace de inmediato: el visitante ya pidio la vista de
+ * el contenedor esta por entrar a la pantalla, y solo despues de cargar la pagina (`eager` lo hace de inmediato: el visitante ya pidio la vista de
  * mapa). Sin `IntersectionObserver` se carga de una vez.
  */
 export function LazyMap({
@@ -43,17 +43,39 @@ export function LazyMap({
       setReady(true);
       return;
     }
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) {
-          setReady(true);
-          observer.disconnect();
-        }
-      },
-      { rootMargin: "300px" },
-    );
-    observer.observe(element);
-    return () => observer.disconnect();
+    let observer: IntersectionObserver | undefined;
+    let idleHandle: number | undefined;
+    // El visor no se arma hasta que la pagina termino de cargar y el navegador esta ocioso: asi Leaflet, aunque el
+    // mapa quede cerca de la pantalla, no compite con el JavaScript y el CSS criticos del primer dibujo (LCP).
+    const watch = () => {
+      observer = new IntersectionObserver(
+        (entries) => {
+          if (entries.some((entry) => entry.isIntersecting)) {
+            setReady(true);
+            observer?.disconnect();
+          }
+        },
+        { rootMargin: "300px" },
+      );
+      observer.observe(element);
+    };
+    const whenIdle = () => {
+      if (typeof window.requestIdleCallback === "function") {
+        idleHandle = window.requestIdleCallback(watch, { timeout: 1500 });
+      } else {
+        idleHandle = window.setTimeout(watch, 300);
+      }
+    };
+    if (document.readyState === "complete") whenIdle();
+    else window.addEventListener("load", whenIdle, { once: true });
+    return () => {
+      window.removeEventListener("load", whenIdle);
+      if (idleHandle !== undefined) {
+        if (typeof window.cancelIdleCallback === "function") window.cancelIdleCallback(idleHandle);
+        window.clearTimeout(idleHandle);
+      }
+      observer?.disconnect();
+    };
   }, [ready]);
 
   return (

@@ -1,4 +1,5 @@
 import {
+  CONSENT_SET_ATTRIBUTE,
   clearConsentCookie,
   consentCookie,
   readConsent,
@@ -14,6 +15,11 @@ import {
 const listeners = new Set<() => void>();
 
 function notify(): void {
+  // El script del <head> marca <html> si ya hay eleccion (CSS oculta el banner): se mantiene al dia con la cookie.
+  document.documentElement.toggleAttribute(
+    CONSENT_SET_ATTRIBUTE,
+    readConsent(document.cookie) !== null,
+  );
   for (const listener of listeners) listener();
 }
 
@@ -28,9 +34,13 @@ export function getConsentSnapshot(): ConsentState {
   return readConsent(document.cookie) ?? "unset";
 }
 
-/** En el servidor (y en el primer render de hidratacion) todavia no se sabe: no se muestra nada. */
+/**
+ * En el servidor (y en el primer render de hidratacion) no se sabe quien mira: el HTML trae el banner, igual para
+ * todos (es ISR), y el CSS lo oculta si el visitante ya eligio. Al hidratar se lee la cookie y, si hay eleccion,
+ * el banner se quita del DOM.
+ */
 export function getServerConsentSnapshot(): ConsentState {
-  return "pending";
+  return "unset";
 }
 
 const isSecure = (): boolean => window.location.protocol === "https:";

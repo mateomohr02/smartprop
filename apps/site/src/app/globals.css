@@ -53,6 +53,14 @@
 }
 
 /*
+ * Banner de cookies: viene en el HTML del servidor; si la cookie ya tiene una eleccion, un script del <head>
+ * marca <html> y el banner no se dibuja nunca (ver CONSENT_EARLY_SCRIPT).
+ */
+html[data-consent-set] [data-consent-banner] {
+  display: none;
+}
+
+/*
  * Mapa (Leaflet, D17). El circulo de ubicacion aproximada y el pin de ubicacion exacta usan el primario del tenant.
  * Los pines son `divIcon` (sin imagenes: no hay assets de Leaflet que servir).
  */
