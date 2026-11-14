@@ -46,6 +46,20 @@ function queryKey(query: Record<string, string>): string {
     .join("&");
 }
 
+/**
+ * Consultas con valores que un visitante (o un bot) puede inventar sin fin: precios (1.000.000.000 de valores) y paginas
+ * profundas. No se guardan la hora completa: vencen en 2 minutos, asi la cache en disco no crece sin limite.
+ */
+export const VOLATILE_REVALIDATE_SECONDS = 120;
+const VOLATILE_PAGE_FROM = 4;
+export function isVolatileQuery(filters: ListingFilters): boolean {
+  return (
+    filters.priceMin !== undefined ||
+    filters.priceMax !== undefined ||
+    filters.page >= VOLATILE_PAGE_FROM
+  );
+}
+
 /** Pagina del listado para unos filtros YA normalizados. `featured` es el listado de "Destacadas" del home. */
 export function getListingsPage(
   filters: ListingFilters,
@@ -57,6 +71,7 @@ export function getListingsPage(
     ["public-listings", tenantId(), queryKey(query)],
     PUBLIC_RESOURCE_TAGS.listings(tenantId()),
     () => apiFetch("/public/listings", { query, schema: PublicListingsPageDtoSchema }),
+    { revalidate: isVolatileQuery(filters) ? VOLATILE_REVALIDATE_SECONDS : undefined },
   )();
 }
 
@@ -68,6 +83,7 @@ export function getMapPoints(filters: ListingFilters, locale: Locale): Promise<P
     ["public-map", tenantId(), queryKey(query)],
     PUBLIC_RESOURCE_TAGS.map(tenantId()),
     () => apiFetch("/public/listings/map", { query, schema: PublicMapDtoSchema }),
+    { revalidate: isVolatileQuery(filters) ? VOLATILE_REVALIDATE_SECONDS : undefined },
   )();
 }
 
@@ -90,8 +106,8 @@ export type ListingLookup =
   { kind: "ok"; listing: PublicListingDetailDto } | { kind: "not_found" } | { kind: "gone" };
 
 /**
- * Detalle de una publicacion. 404 y 410 son RESULTADOS (se guardan en la cache igual que un 200): un slug valido
- * pero inexistente, que un bot puede repetir sin fin, no vuelve a llamar a la API hasta que se invalide el tag.
+ * Detalle de una publicacion. El 410 es un RESULTADO y se guarda en la cache igual que un 200 (hasta que se
+ * invalide el tag); el 404 NO se guarda en la cache persistente (ver `NEGATIVE_TTL_MS`: 5 s, porque esa memoria no la invalida `/api/revalidate`).
  * Se etiqueta con `tenant:<id>:listings` (lo mismo que cubre 404/410: una reactivacion o un cierre invalidan la
  * pagina). Los tags dinamicos de `X-Cache-Tags` (`listing:<id>`) no se pueden sumar a una lectura de `unstable_cache`
  * despues de responder; el worker siempre envia `tenant:<id>:listings` junto con `listing:<id>` (L08).
@@ -99,6 +115,14 @@ export type ListingLookup =
  * `locale` y `slug` se validan con el schema de la API ANTES de armar la ruta (un valor invalido es `not_found`
  * sin llamar). Cualquier otro error (red, 5xx, contrato roto) se propaga: no se cachea y la pagina muestra el error.
  */
+/**
+ * TTL de la lectura del detalle. Corto a proposito: un visitante puede inventar slugs sin fin y cada 404 queda guardado
+ * (como resultado, con el tag de listados, para que una reactivacion invalide la pagina); con 60 s ninguna entrada
+ * inventada vive mas de un minuto. Una publicacion real se vuelve a leer a lo sumo una vez por minuto, y solo cuando
+ * la pagina se regenera (`revalidate = 300` o tag), no en cada visita.
+ */
+export const DETAIL_REVALIDATE_SECONDS = 60;
+
 export const getListingDetail = cache(
   async (locale: Locale, slug: string): Promise<ListingLookup> => {
     const params = PublicListingParamsSchema.safeParse({ locale, slug });
@@ -120,6 +144,7 @@ export const getListingDetail = cache(
           throw error;
         }
       },
+      { revalidate: DETAIL_REVALIDATE_SECONDS },
     )();
   },
 );

@@ -43,10 +43,10 @@ describe("detailMapPoint (D9: ubicacion aproximada = circulo, nunca pin)", () =>
     expect(detailMapPoint(listing, "x", "es")).toBeNull();
   });
 
-  it("el punto que llega al navegador no lleva direccion ni ids internos", () => {
+  it("el punto que llega al navegador no lleva direccion ni ids internos (ni siquiera el id de la publicacion)", () => {
     const point = detailMapPoint(makeListingDetail(), "x", "es");
     expect(Object.keys(point!).sort()).toEqual(
-      ["href", "id", "lat", "lng", "precision", "priceLabel", "radiusMeters", "title"].sort(),
+      ["href", "lat", "lng", "precision", "priceLabel", "radiusMeters", "title"].sort(),
     );
   });
 });

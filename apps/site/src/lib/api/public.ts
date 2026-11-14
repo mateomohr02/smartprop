@@ -30,10 +30,12 @@ export function cachedApiCall<T>(
   keyParts: readonly string[],
   tags: readonly string[],
   load: () => Promise<T>,
+  /** TTL propio (segundos) para claves que un visitante puede inventar sin fin (precios, paginas): vencen pronto. */
+  options: { revalidate?: number | undefined } = {},
 ): () => Promise<T> {
   return unstable_cache(load, [...keyParts], {
     tags: [...tags],
-    revalidate: ISR_SAFETY_REVALIDATE_SECONDS,
+    revalidate: options.revalidate ?? ISR_SAFETY_REVALIDATE_SECONDS,
   });
 }
 

@@ -16,7 +16,9 @@ import { goneNoticePath, matchDetailPathname, parseDetailParams } from "@/lib/ro
 export const GONE_TTL_MS = 60 * 60 * 1000;
 export const LIVE_TTL_MS = 5_000;
 export const LOCALES_TTL_MS = 60_000;
-export const MAX_ENTRIES = 500;
+/** Topes de las dos caches: `other` (rotan rapido, un barrido de slugs las llena) y `gone` (1 h) van SEPARADAS. */
+export const MAX_OTHER_ENTRIES = 500;
+export const MAX_GONE_ENTRIES = 2_000;
 
 export type ListingState = "gone" | "other";
 
@@ -33,26 +35,60 @@ export interface GoneDecision {
   noticePath: string;
 }
 
-export function createGoneGate(deps: GoneGateDeps) {
-  const states = new Map<string, { state: ListingState; expires: number }>();
-  let locales: { value: SiteLocalesLike; expires: number } | undefined;
+function setBounded<V>(map: Map<string, V>, key: string, value: V, max: number): void {
+  map.delete(key); // reinsertar = el mas reciente al final (el primero es el mas viejo)
+  if (map.size >= max) {
+    const oldest = map.keys().next().value;
+    if (oldest !== undefined) map.delete(oldest);
+  }
+  map.set(key, value);
+}
 
-  async function readLocales(): Promise<SiteLocalesLike | null> {
-    if (locales && locales.expires > deps.now()) return locales.value;
-    const value = await deps.locales();
-    if (value) locales = { value, expires: deps.now() + LOCALES_TTL_MS };
-    return value;
+export function createGoneGate(deps: GoneGateDeps) {
+  // `gone` es definitivo y se guarda aparte: un barrido de slugs inexistentes no puede desalojarlo.
+  const gone = new Map<string, number>();
+  const other = new Map<string, number>();
+  // Consultas en vuelo por clave: N pedidos simultaneos de la misma URL hacen UNA llamada a la API.
+  const inFlight = new Map<string, Promise<ListingState>>();
+  let locales: { value: SiteLocalesLike; expires: number } | undefined;
+  let localesInFlight: Promise<SiteLocalesLike | null> | undefined;
+
+  function readLocales(): Promise<SiteLocalesLike | null> {
+    if (locales && locales.expires > deps.now()) return Promise.resolve(locales.value);
+    localesInFlight ??= deps.locales().then(
+      (value) => {
+        localesInFlight = undefined;
+        if (value) locales = { value, expires: deps.now() + LOCALES_TTL_MS };
+        return value;
+      },
+      () => {
+        localesInFlight = undefined;
+        return null;
+      },
+    );
+    return localesInFlight;
   }
 
-  function remember(key: string, state: ListingState): void {
-    if (states.size >= MAX_ENTRIES) {
-      const oldest = states.keys().next().value;
-      if (oldest !== undefined) states.delete(oldest);
-    }
-    states.set(key, {
-      state,
-      expires: deps.now() + (state === "gone" ? GONE_TTL_MS : LIVE_TTL_MS),
-    });
+  function stateOf(key: string, locale: Locale, slug: string): Promise<ListingState> {
+    const now = deps.now();
+    if ((gone.get(key) ?? 0) > now) return Promise.resolve("gone");
+    if ((other.get(key) ?? 0) > now) return Promise.resolve("other");
+    const pending = inFlight.get(key);
+    if (pending) return pending;
+    const started = deps.lookup(locale, slug).then(
+      (state) => {
+        inFlight.delete(key);
+        if (state === "gone") setBounded(gone, key, deps.now() + GONE_TTL_MS, MAX_GONE_ENTRIES);
+        else setBounded(other, key, deps.now() + LIVE_TTL_MS, MAX_OTHER_ENTRIES);
+        return state;
+      },
+      () => {
+        inFlight.delete(key);
+        return "other" as const;
+      },
+    );
+    inFlight.set(key, started);
+    return started;
   }
 
   return async function decide(pathname: string): Promise<GoneDecision | null> {
@@ -71,15 +107,7 @@ export function createGoneGate(deps: GoneGateDeps) {
     const params = parseDetailParams({ operation: match.operation, slug: match.slug }, locale);
     if (!params) return null;
 
-    const key = `${locale}/${params.slug}`;
-    const known = states.get(key);
-    let state: ListingState;
-    if (known && known.expires > deps.now()) {
-      state = known.state;
-    } else {
-      state = await deps.lookup(locale, params.slug);
-      remember(key, state);
-    }
+    const state = await stateOf(`${locale}/${params.slug}`, locale, params.slug);
     return state === "gone" ? { noticePath: goneNoticePath(locale, siteLocales.default) } : null;
   };
 }

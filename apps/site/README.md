@@ -40,16 +40,32 @@ inmobiliarias es dato (`PublicSiteDto` de `packages/shared`), no codigo.
 - **Fotos**: `next/image` con un loader propio (`src/lib/images`) que solo acepta URLs de `res.cloudinary.com`; el servidor arma
   la URL base con `CLOUDINARY_CLOUD_NAME` (lectura en runtime). Las imagenes llevan `fill` dentro de un contenedor con proporcion
   fija: sin salto de layout. Solo la primera foto del detalle y la portada del hero se precargan.
-- **410** (D1.3): Next no deja que una pagina elija su codigo HTTP (solo 404; con streaming ya enviado es 200). Lo da el `proxy`
-  (`gone-gate.ts`): para rutas con forma de detalle consulta el detalle por la API firmada, con una cache local corta (5 s para
-  "no cerrada", 1 h para "cerrada": no se reabre) y pide a `NEXT_PUBLIC_SITE_URL` la pagina del aviso para devolverla con 410.
-  Falla abierto (si no puede decidir, responde la pagina). El origen de esa subpeticion sale del entorno, nunca del `Host`.
+- **410** (D1.3): Next no deja que una pagina elija su codigo HTTP (solo 404; con streaming ya enviado es 200) y
+  `NextResponse.rewrite(url, { status: 410 })` se probo: Next ignora el `status` del rewrite. Lo da el `proxy` (`gone-gate.ts`):
+  para rutas con forma de detalle consulta el detalle por la API firmada. Cache local: 5 s "no cerrada" y 1 h "cerrada" en
+  **dos mapas separados** y acotados (un barrido de slugs no desaloja a las cerradas), con consultas en vuelo deduplicadas por
+  clave. La pagina del aviso se pide UNA vez por idioma a `NEXT_PUBLIC_SITE_URL` (nunca al `Host`) y se memoriza 60 s (cuerpo y
+  cabeceras); la subpeticion lleva una marca con un valor secreto del proceso (`x-sp-internal`). Falla abierto.
+- **Caches por URLs inventables**: la lectura del detalle (incluidos 404 y 410, con el tag de listados para que una
+  reactivacion invalide la pagina) vence a los 60 s y la pagina tiene `revalidate = 300`: una URL inventada no vive mas de un
+  minuto en la cache de datos. (Se probo no guardar el 404 lanzando desde la carga: la pagina 404 pierde su tag y una
+  reactivacion dejaba de verse; hay prueba de humo "pausar y reactivar".) Las consultas con `min`/`max` o pagina >= 4 vencen a los
+  2 minutos (el resto, red de seguridad de 1 h).
+- **Filtro "Tipo" (interino)**: se arma con los tipos de las primeras 100 publicaciones (`getPropertyTypeOptions`). Falta
+  `GET /public/property-types` (tarea aparte, shared + api); al existir solo cambia esa funcion.
 - **JSON-LD** (`RealEstateListing` + `Offer` en el detalle, `Organization` en la home): lo arma `serializeJsonLd`, que escapa `<`, `>`
   y `&`. Sin precio visible no hay `Offer`; con ubicacion aproximada no hay direccion ni coordenadas.
 - **Contacto**: es el de la inmobiliaria (`TenantSite.contact`); el sitio no muestra al agente. El formulario funcional es de M5:
   `data-slot="inquiry-form"` es su contenedor.
 - **Idiomas**: `next-intl` para la interfaz (`src/messages/{es,pt,en}.json`); el contenido del tenant sale de `TenantSite` y de las
   traducciones de la API (una publicacion sin traduccion aprobada no existe en ese idioma: lo garantiza la API).
+
+## Despliegue (pendiente de M11)
+
+- **No poner una CDN de HTML delante del sitio sin respetar `Vary`** (`rsc`, `next-router-*`, `Accept-Encoding`) y la clave de
+  cache por `Host`: las respuestas RSC y HTML comparten URL, y el 410 y el 301 dependen de la ruta y la query.
+- **Falta un rate limit por IP en el borde** (WAF de Vercel o Cloudflare) sobre el detalle (`/<operacion>/<slug>`) y los listados
+  (`/propiedades`): la API limita por tenant, no por visitante, y las URLs inventadas llegan hasta la API (una vez cada una).
 
 ## Por que `/_default`
 

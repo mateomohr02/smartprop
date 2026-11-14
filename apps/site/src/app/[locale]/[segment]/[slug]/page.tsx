@@ -21,6 +21,12 @@ import { PropertyGallery, type GalleryImage } from "@/modules/property/component
 import { splitParagraphs } from "@/modules/legal/components/legal-page";
 import { detailMapPoint, locationLabel } from "@/modules/property/lib/view";
 
+/**
+ * ISR con vencimiento corto: una URL inventada que dio 404 no deja una pagina en disco por una hora. Regenerar es
+ * barato (los datos salen de `unstable_cache`); el cambio real lo trae `/api/revalidate`.
+ */
+export const revalidate = 300;
+
 export function generateStaticParams(): Array<{ locale: string; segment: string; slug: string }> {
   return [];
 }

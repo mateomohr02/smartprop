@@ -61,6 +61,7 @@ describe("proxy firmado: unico lugar que llama a la API", () => {
     const proxy = code(files.find((f) => f.path === "proxy.ts")!.text);
     expect(proxy.match(/\bfetch\(/g)).toHaveLength(1);
     expect(proxy).toContain("const origin = getPublicEnv().NEXT_PUBLIC_SITE_URL;");
+    expect(proxy).toContain("crypto.randomUUID()"); // marca interna secreta, no un valor fijo
     expect(proxy).toContain("fetch(`${origin}${noticePath}`");
     // `noticePath` sale de `goneNoticePath` (tabla cerrada), no de la URL pedida.
     expect(proxy).not.toMatch(/fetch\([^)]*(request\.url|nextUrl|headers\.get)/);

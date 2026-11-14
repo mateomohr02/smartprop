@@ -34,8 +34,13 @@ const deps: GoneGateDeps = {
 };
 const goneGate = createGoneGate(deps);
 
-/** Marca de la subpeticion interna que pide el aviso: no vuelve a pasar por la compuerta. */
+/**
+ * Marca de la subpeticion interna que pide el aviso: valor SECRETO del proceso (no adivinable desde afuera). Si la
+ * subpeticion cae en otra instancia el valor no coincide y simplemente pasa por la compuerta, que no hace nada con
+ * `/no-disponible` (no tiene forma de detalle).
+ */
 const INTERNAL_HEADER = "x-sp-internal";
+const INTERNAL_SECRET = crypto.randomUUID();
 /** Cabeceras de la pagina del aviso que no se copian al 410 (el cuerpo llega ya descomprimido). */
 const SKIPPED_HEADERS = new Set([
   "content-length",
@@ -51,38 +56,69 @@ function isDocumentRequest(request: NextRequest): boolean {
     safeMethod &&
     !request.headers.has("rsc") &&
     !request.headers.has("next-router-prefetch") &&
-    !request.headers.has(INTERNAL_HEADER)
+    request.headers.get(INTERNAL_HEADER) !== INTERNAL_SECRET
   );
 }
 
 /**
- * Respuesta 410 con la pagina del aviso (S4). El origen sale SOLO del entorno del servidor (`NEXT_PUBLIC_SITE_URL`),
- * nunca de la cabecera `Host` del visitante: no hay SSRF. Si la subpeticion falla, la pagina responde normalmente.
+ * Pagina del aviso (S4) memorizada por ruta (una por idioma): cuerpo y cabeceras, 60 s. Sin esto cada visita a una
+ * propiedad cerrada haria una subpeticion al propio sitio (una URL cerrada compartida podria usarse para amplificar
+ * carga). Un pedido simultaneo comparte la misma subpeticion. `NextResponse.rewrite(url, { status: 410 })` se
+ * probo y Next ignora el `status` de un rewrite: no sirve.
  */
-async function goneResponse(
-  request: NextRequest,
-  noticePath: string,
-): Promise<NextResponse | null> {
+const NOTICE_TTL_MS = 60_000;
+const MAX_NOTICES = 8;
+interface Notice {
+  body: ArrayBuffer;
+  headers: Array<[string, string]>;
+  expires: number;
+}
+const notices = new Map<string, Notice>();
+const noticesInFlight = new Map<string, Promise<Notice | null>>();
+
+async function loadNotice(noticePath: string): Promise<Notice | null> {
   try {
+    // El origen sale SOLO del entorno del servidor (`NEXT_PUBLIC_SITE_URL`), nunca de la cabecera `Host`: sin SSRF.
     const origin = getPublicEnv().NEXT_PUBLIC_SITE_URL;
     const inner = await fetch(`${origin}${noticePath}`, {
-      headers: { [INTERNAL_HEADER]: "1", accept: "text/html" },
+      headers: { [INTERNAL_HEADER]: INTERNAL_SECRET, accept: "text/html" },
       redirect: "manual",
       signal: AbortSignal.timeout(5_000),
     });
     if (inner.status !== 200) return null;
-    const headers = new Headers();
+    const headers: Array<[string, string]> = [];
     inner.headers.forEach((value, name) => {
-      if (!SKIPPED_HEADERS.has(name.toLowerCase())) headers.set(name, value);
+      if (!SKIPPED_HEADERS.has(name.toLowerCase())) headers.push([name, value]);
     });
-    headers.set("cache-control", "public, max-age=0, s-maxage=60");
-    return new NextResponse(request.method === "HEAD" ? null : await inner.arrayBuffer(), {
-      status: 410,
-      headers,
-    });
+    return { body: await inner.arrayBuffer(), headers, expires: Date.now() + NOTICE_TTL_MS };
   } catch {
     return null;
   }
+}
+
+async function goneResponse(
+  request: NextRequest,
+  noticePath: string,
+): Promise<NextResponse | null> {
+  let notice = notices.get(noticePath);
+  if (!notice || notice.expires <= Date.now()) {
+    let pending = noticesInFlight.get(noticePath);
+    if (!pending) {
+      pending = loadNotice(noticePath).finally(() => noticesInFlight.delete(noticePath));
+      noticesInFlight.set(noticePath, pending);
+    }
+    const loaded = await pending;
+    if (!loaded) return null;
+    if (notices.size >= MAX_NOTICES) notices.delete(notices.keys().next().value as string);
+    notices.set(noticePath, loaded);
+    notice = loaded;
+  }
+  const headers = new Headers(notice.headers);
+  headers.set("cache-control", "public, max-age=0, s-maxage=60");
+  return new NextResponse(request.method === "HEAD" ? null : notice.body.slice(0), {
+    status: 410,
+    headers,
+  });
 }
 
 export async function proxy(request: NextRequest): Promise<NextResponse> {

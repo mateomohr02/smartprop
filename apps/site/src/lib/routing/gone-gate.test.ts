@@ -3,7 +3,7 @@ import {
   createGoneGate,
   GONE_TTL_MS,
   LIVE_TTL_MS,
-  MAX_ENTRIES,
+  MAX_OTHER_ENTRIES,
   type ListingState,
 } from "./gone-gate";
 
@@ -102,9 +102,43 @@ describe("compuerta del 410", () => {
 
   it("la cache esta acotada: un barrido de slugs no la agranda sin limite", async () => {
     const { decide, lookup } = setup();
-    for (let i = 0; i < MAX_ENTRIES + 50; i++) await decide(`/venta/slug-${String(i)}`);
-    expect(lookup).toHaveBeenCalledTimes(MAX_ENTRIES + 50);
+    for (let i = 0; i < MAX_OTHER_ENTRIES + 50; i++) await decide(`/venta/slug-${String(i)}`);
+    expect(lookup).toHaveBeenCalledTimes(MAX_OTHER_ENTRIES + 50);
     await decide("/venta/slug-0"); // ya fue desalojado: vuelve a consultar
-    expect(lookup).toHaveBeenCalledTimes(MAX_ENTRIES + 51);
+    expect(lookup).toHaveBeenCalledTimes(MAX_OTHER_ENTRIES + 51);
+  });
+
+  it("pedidos simultaneos de la misma URL hacen UNA sola consulta a la API (en vuelo)", async () => {
+    let release!: (state: ListingState) => void;
+    const lookup = vi.fn(() => new Promise<ListingState>((resolve) => (release = resolve)));
+    const decide = createGoneGate({
+      lookup,
+      locales: () => Promise.resolve(esPt),
+      now: () => 1_000_000,
+    });
+    const all = Promise.all(Array.from({ length: 20 }, () => decide("/venta/casa-x")));
+    await vi.waitFor(() => expect(lookup).toHaveBeenCalledTimes(1));
+    release("gone");
+    const results = await all;
+    expect(lookup).toHaveBeenCalledTimes(1);
+    expect(results.every((r) => r?.noticePath === "/no-disponible")).toBe(true);
+  });
+
+  it("un barrido de slugs inexistentes NO desaloja a las cerradas (cache `gone` aparte)", async () => {
+    const { decide, lookup } = setup({ states: { "es/cerrada": "gone" } });
+    await decide("/venta/cerrada");
+    for (let i = 0; i < MAX_OTHER_ENTRIES * 3; i++) await decide(`/venta/slug-${String(i)}`);
+    const before = lookup.mock.calls.length;
+    expect(await decide("/venta/cerrada")).toEqual({ noticePath: "/no-disponible" });
+    expect(lookup.mock.calls.length).toBe(before); // sigue recordada
+  });
+
+  it("una consulta que falla no se queda en vuelo y falla abierto", async () => {
+    const lookup = vi.fn().mockRejectedValueOnce(new Error("x")).mockResolvedValue("gone");
+    let now = 0;
+    const decide = createGoneGate({ lookup, locales: () => Promise.resolve(esPt), now: () => now });
+    expect(await decide("/venta/casa-x")).toBeNull();
+    now += LIVE_TTL_MS + 1;
+    expect(await decide("/venta/casa-x")).toEqual({ noticePath: "/no-disponible" });
   });
 });

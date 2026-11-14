@@ -6,9 +6,12 @@
  */
 export const CLOUDINARY_DELIVERY_ORIGIN = "https://res.cloudinary.com";
 const CLOUD_NAME = /^[a-z0-9][a-z0-9_-]{0,63}$/i;
-const PUBLIC_ID = /^[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_.-]+)+$/;
-const BASE_URL =
-  /^https:\/\/res\.cloudinary\.com\/[A-Za-z0-9_-]+\/image\/upload\/(?!\.)[A-Za-z0-9_\-/.%]+$/;
+// Cada segmento del id empieza con letra, digito, `_` o `-` (nunca `.`): sin `.`, `..`, `%2e` ni `%`.
+const SEGMENT = "[A-Za-z0-9_-][A-Za-z0-9_.-]*";
+const PUBLIC_ID = new RegExp(`^${SEGMENT}(?:/${SEGMENT})+$`);
+const BASE_URL = new RegExp(
+  `^https://res[.]cloudinary[.]com/[A-Za-z0-9_-]+/image/upload/${SEGMENT}(?:/${SEGMENT})*$`,
+);
 
 export function isValidCloudName(name: string | undefined): name is string {
   return name !== undefined && CLOUD_NAME.test(name);

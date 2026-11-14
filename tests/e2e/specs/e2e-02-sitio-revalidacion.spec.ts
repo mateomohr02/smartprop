@@ -57,7 +57,7 @@ test("E2E-02 · FUN-06 · un cambio de precio se ve en el sitio tras el worker (
   const { A, B } = world.tenants;
   const a = await seedListing({ api, world, db }, "A", { title: uniqueTitle("Casa precio A") });
   const b = await seedListing({ api, world, db }, "B", { title: uniqueTitle("Casa precio B") });
-  await worker.runOnce({ tenantIds: [A.id, B.id] });
+  await worker.runOnce({ tenantIds: [A.id] });
 
   // Primera visita: la pagina se genera y queda en cache (ISR).
   expect(await priceOnDetail(request, detailUrl("A", a))).toBe("USD 145.000");
@@ -125,7 +125,7 @@ test("E2E-02 · FUN-05 · L02: pausada → 404 y fuera del sitemap; reactivada �
     (await (await request.get(`${siteUrlOf("A")}/propiedades`)).text()).includes(listing.title);
 
   // Publicada: 200, en el listado y en el sitemap.
-  await worker.runOnce({ tenantIds: [A.id, B.id] });
+  await worker.runOnce({ tenantIds: [A.id] });
   await expect.poll(status, { timeout: 10_000 }).toBe(200);
   expect(await inSitemap()).toBe(true);
   expect(await inListing()).toBe(true);

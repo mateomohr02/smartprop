@@ -526,6 +526,33 @@ describe("paginas del sitio (M4-04) con el sitio compilado", () => {
     });
   });
 
+  describe("pausar y reactivar (L02 + L08)", () => {
+    it("pausada: 404; reactivada: 200 de nuevo en la misma URL tras revalidar", async () => {
+      const url = `/venta/${slug("casa-seo")}`;
+      const poll = async (want: number) => {
+        const deadline = Date.now() + 12_000;
+        let status = 0;
+        while (Date.now() < deadline) {
+          status = (await get(url)).status;
+          if (status === want) return status;
+          await new Promise((r) => setTimeout(r, 500));
+        }
+        return status;
+      };
+      expect(await poll(200)).toBe(200);
+      api.setListings(
+        listings({ casa: { detail: casa, status: "published" } }).map((l) =>
+          l.detail.id === casaSeo.id ? { ...l, status: "paused" as const } : l,
+        ),
+      );
+      expect((await revalidate(site, tags)).status).toBe(200);
+      expect(await poll(404)).toBe(404);
+      api.setListings(listings());
+      expect((await revalidate(site, tags)).status).toBe(200);
+      expect(await poll(200)).toBe(200);
+    });
+  });
+
   describe("revalidacion (L08)", () => {
     it("un cambio de precio se ve en la pagina despues de revalidar el tag de listados, y no antes", async () => {
       const slugPrecio = slug("precio");

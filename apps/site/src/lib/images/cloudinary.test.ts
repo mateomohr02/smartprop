@@ -21,12 +21,21 @@ describe("cloudinaryBaseUrl", () => {
     expect(isValidCloudName("https://evil.com")).toBe(false);
   });
 
-  it.each(["", "sin-carpeta", "../x/y", "a/../b", "a/b c", "a//b", "a/b?x=1", "https://evil/x"])(
-    "rechaza el id %j",
-    (id) => {
-      expect(cloudinaryBaseUrl("demo", id)).toBeNull();
-    },
-  );
+  it.each([
+    "",
+    "sin-carpeta",
+    "../x/y",
+    "a/../b",
+    "a/b c",
+    "a//b",
+    "a/./b",
+    "a/.x",
+    "a/%2e%2e",
+    "a/b?x=1",
+    "https://evil/x",
+  ])("rechaza el id %j", (id) => {
+    expect(cloudinaryBaseUrl("demo", id)).toBeNull();
+  });
 });
 
 describe("cloudinaryLoader (next/image)", () => {
@@ -48,6 +57,11 @@ describe("cloudinaryLoader (next/image)", () => {
     "http://res.cloudinary.com/demo/image/upload/a/b",
     "https://res.cloudinary.com/demo/video/upload/a/b",
     "https://res.cloudinary.com/demo/image/upload/../x",
+    "https://res.cloudinary.com/demo/image/upload/a/%2e%2e/b",
+    "https://res.cloudinary.com/demo/image/upload/a/./b",
+    "https://res.cloudinary.com/demo/image/upload/a/.oculto",
+    "https://res.cloudinary.com/demo/image/upload/a%2Fb",
+    "https://resXcloudinary.com/demo/image/upload/a/b",
     "/imagen-local.png",
     "data:image/png;base64,AAAA",
   ])("solo acepta URLs de entrega de Cloudinary: rechaza %s", (bad) => {

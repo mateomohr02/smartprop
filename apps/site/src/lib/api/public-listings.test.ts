@@ -3,7 +3,11 @@ import { makeListingDetail, toCard } from "@/test-utils/listing-dto";
 
 const TENANT = "3f1c9a52-8d7e-4b1a-9c2d-5e6f7a8b9c0d";
 const apiFetch = vi.fn();
-const cachedCalls: Array<{ keyParts: readonly string[]; tags: readonly string[] }> = [];
+const cachedCalls: Array<{
+  keyParts: readonly string[];
+  tags: readonly string[];
+  options?: { revalidate?: number } | undefined;
+}> = [];
 
 vi.mock("react", async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
@@ -17,8 +21,9 @@ vi.mock("./public", () => ({
     keyParts: readonly string[],
     tags: readonly string[],
     load: () => Promise<T>,
+    options?: { revalidate?: number },
   ) => {
-    cachedCalls.push({ keyParts, tags });
+    cachedCalls.push({ keyParts, tags, options });
     return load;
   },
 }));
@@ -121,9 +126,10 @@ describe("detalle: 404 y 410 son resultados, y los parametros se validan antes d
     expect(cachedCalls[0]!.tags).toEqual([`tenant:${TENANT}:listings`]);
   });
 
-  it("404 -> not_found y 410 -> gone (se cachean igual que un 200)", async () => {
+  it("404 -> not_found y 410 -> gone: resultados con TTL corto (una URL inventada no vive mas de un minuto)", async () => {
     apiFetch.mockRejectedValueOnce(new ApiNotFoundError("NOT_FOUND"));
     expect(await getListingDetail("es", "no-existe")).toEqual({ kind: "not_found" });
+    expect(cachedCalls.at(-1)).toMatchObject({ options: { revalidate: 60 } });
     apiFetch.mockRejectedValueOnce(new ApiGoneError("LISTING_GONE"));
     expect(await getListingDetail("es", "vendida")).toEqual({ kind: "gone" });
   });
@@ -170,5 +176,18 @@ describe("opciones del filtro 'Tipo' (interino)", () => {
     ]);
     const options = apiFetch.mock.calls[0]![1] as { query: Record<string, string> };
     expect(options.query.pageSize).toBe("100");
+  });
+});
+
+describe("claves inventables: TTL corto para precios y paginas profundas", () => {
+  it("con min/max o pagina >= 4 la lectura vence en minutos; sin ellos, la red de seguridad de 1 h", async () => {
+    const { isVolatileQuery, VOLATILE_REVALIDATE_SECONDS } = await import("./public-listings");
+    expect(isVolatileQuery({ sort: "recent", page: 1 })).toBe(false);
+    expect(isVolatileQuery({ sort: "recent", page: 3, operation: "sale" })).toBe(false);
+    expect(isVolatileQuery({ sort: "recent", page: 4 })).toBe(true);
+    expect(isVolatileQuery({ sort: "price_asc", page: 1, currency: "USD", priceMin: 5 })).toBe(
+      true,
+    );
+    expect(VOLATILE_REVALIDATE_SECONDS).toBeLessThanOrEqual(300);
   });
 });

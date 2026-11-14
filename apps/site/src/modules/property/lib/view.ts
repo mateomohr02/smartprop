@@ -18,7 +18,6 @@ export function locationLabel(refs: {
 
 /** Punto del mapa en una forma serializable para el componente de cliente (todo texto ya resuelto en el servidor). */
 export interface MapPoint {
-  id: string;
   lat: number;
   lng: number;
   /** `approximate` se dibuja como circulo de `radiusMeters`, NUNCA como pin. */
@@ -36,7 +35,6 @@ export function toMapPoint(
   defaultLocale: Locale,
 ): MapPoint {
   return {
-    id: point.id,
     lat: point.geo.lat,
     lng: point.geo.lng,
     precision: point.geo.precision,
@@ -56,7 +54,6 @@ export function detailMapPoint(
   const location: PublicLocation = listing.location;
   if (!location.geo) return null;
   return {
-    id: listing.id,
     lat: location.geo.lat,
     lng: location.geo.lng,
     precision: location.precision,
