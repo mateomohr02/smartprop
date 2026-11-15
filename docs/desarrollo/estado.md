@@ -13,7 +13,7 @@
 | M5 | 🔄 en curso | — |
 | M6 | 🔄 en curso | — |
 | M7 | 🔄 en curso | — |
-| M8 | ⬜ pendiente | — |
+| M8 | 🔄 en curso | — |
 | M9 | ⬜ pendiente | — |
 | M10 | ⬜ pendiente | — |
 | M11 | ⬜ pendiente | — |
@@ -289,3 +289,14 @@ Contrato primero (shared: un solo escritor a la vez; M7-01 espera a que termine 
 | M7-03 | Editor Tiptap en el panel (lista de posts, edición por idioma, portada, SEO, menciones, vista previa, publicar/archivar) | panel | M7-02 | E2E-10 parte panel |
 | M7-04 | S5 en el sitio: lista y nota del blog, render seguro del documento, schema.org Article, sitemap/hreflang, eventos de lectura/interacción/compartido (sin cookies), sección "Del blog" | site | M7-02 | E2E-10 parte sitio |
 | M7-05 | QA: E2E-10, SEC-06, ramas del blog, métricas por post en P6, i18n del blog, Lighthouse/axe, matriz, mutaciones | qa | M7-03, M7-04 | E2E-10 |
+
+## Tareas del hito en curso (M8 · Planes, suscripción y cobro)
+Se avanza con M8 en paralelo con M7 (decisión del humano, 2026-11-14). Contratos de M8 después de los de M7 (un solo escritor en shared). Migraciones M8 = 026–027. Mercado Pago detrás de interfaz con fake; **ningún cobro ni recurso real**; webhooks con firma verificada y consulta del pago a la API de MP antes de cambiar estados; conciliación diaria; montos en enteros + moneda, solo ARS (cobro en USD fuera del MVP-A). Reemplaza la fuente de features inyectada: `TenantFeature`/`featuresSnapshot` reales (el sitio, la API de métricas, el blog y los idiomas dejan de fallar cerrado). Fuera de M8: IA, cobro en USD, Ads, portales, gestión inmobiliaria.
+| ID | Tarea | Rol | Depende de | Cierra con |
+|---|---|---|---|---|
+| M8-01 | Contratos de planes, features y suscripción: `Plan`, `Subscription`, `TenantFeature`, estados y transiciones L11, eventos/payloads de Mercado Pago, DTOs de P8 y de exportación | contracts | M7-01 | Tests de schemas |
+| M8-02 | Modelos y migraciones 026–027 (RLS, guard, seed de los 4 planes), `requireFeature` real + `featuresSnapshot`, reemplazo de la fuente de features inyectada en API y en el sitio | backend | M8-01 | SEC-01/02/09–15; gating real en métricas, blog e idiomas |
+| M8-03 | Integración Mercado Pago con fake: alta de suscripción en ARS, webhook con firma + consulta del pago, idempotencia, conciliación diaria | backend | M8-02 | SEC-03; FUN-10 |
+| M8-04 | Job del ciclo L11 con el reloj inyectado (período de gracia, vencimiento, bloqueo `blocked`, reactivación), avisos por outbox, exportación a pedido | backend | M8-03 | Ramas de L11; E2E-06 |
+| M8-05 | Panel P8 (plan, suscripción, cambio de plan, estado de pago) y avisos | panel | M8-03 | E2E-06 parte panel |
+| M8-06 | QA: E2E-06, SEC-03, ramas de L11, gating en todas las superficies, matriz, mutaciones | qa | M8-04, M8-05 | E2E-06; FUN-10 |
