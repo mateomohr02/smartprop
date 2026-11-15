@@ -72,8 +72,13 @@ export const MESSAGES = {
       operation: "Operación",
       price: "Precio",
       status: "Estado",
+      views30d: "Visitas 30d",
       leads: "Leads",
     },
+    viewsNote:
+      "Visitas de los últimos 30 días ya resumidos (sin el día de hoy). Mostramos las 10 publicaciones más vistas; en las demás, un tope.",
+    viewsNone: "Sin dato de visitas",
+    viewsAtMost: (n: string) => `hasta ${n}`,
     leadsLink: "Ver leads",
     leadsLinkFor: (title: string) => `Ver leads de ${title}`,
     actionsHeader: "Acciones",
