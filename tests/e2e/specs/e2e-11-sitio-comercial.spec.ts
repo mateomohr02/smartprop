@@ -46,9 +46,11 @@ async function stubTurnstile(
 }
 
 async function fillForm(page: Page): Promise<void> {
-  await page.getByLabel("Nombre").fill("Ana Pérez");
-  await page.getByLabel("Email").fill("ana@example.com");
-  await page.getByLabel("Consulta").fill("Quiero conocer SmartProp para mi inmobiliaria");
+  await page.getByLabel("Nombre", { exact: true }).fill("Ana Pérez");
+  await page.getByLabel("Email", { exact: true }).fill("ana@example.com");
+  await page
+    .getByLabel("Consulta", { exact: true })
+    .fill("Quiero conocer SmartProp para mi inmobiliaria");
   await page.getByRole("checkbox").check();
 }
 
@@ -125,7 +127,7 @@ test.describe("E2E-11 · sitio comercial (parte sitio)", () => {
     await expect(page.getByRole("heading", { level: 1, name: "Pedí una demo" })).toBeVisible();
     expect(turnstile.requests(), "Turnstile no se carga con la pagina").toBe(0);
 
-    await page.getByLabel("Nombre").focus();
+    await page.getByLabel("Nombre", { exact: true }).focus();
     await expect.poll(() => turnstile.requests()).toBe(1);
     await fillForm(page);
     await page.getByRole("button", { name: "Enviar consulta" }).click();
@@ -154,7 +156,7 @@ test.describe("E2E-11 · sitio comercial (parte sitio)", () => {
     await page.goto(`${smartpropUrl}/contacto`);
     await fillForm(page);
     await page.getByRole("button", { name: "Enviar consulta" }).click();
-    const alert = page.getByRole("alert");
+    const alert = page.locator("form").getByRole("alert");
     await expect(alert).toContainText("No pudimos enviar tu consulta");
     await expect(alert.getByRole("link", { name: "WhatsApp" })).toHaveAttribute(
       "href",
@@ -162,7 +164,7 @@ test.describe("E2E-11 · sitio comercial (parte sitio)", () => {
     );
     await expect(alert.getByRole("link", { name: "email" })).toHaveAttribute("href", /^mailto:/);
     // El formulario conserva lo escrito.
-    await expect(page.getByLabel("Nombre")).toHaveValue("Ana Pérez");
+    await expect(page.getByLabel("Nombre", { exact: true })).toHaveValue("Ana Pérez");
     expect(await seriousViolations(page)).toEqual([]);
   });
 
@@ -174,7 +176,7 @@ test.describe("E2E-11 · sitio comercial (parte sitio)", () => {
     await page.goto(`${smartpropUrl}/contacto`);
     await fillForm(page);
     await page.getByRole("button", { name: "Enviar consulta" }).click();
-    await expect(page.getByRole("alert")).toContainText("en 2 minutos");
+    await expect(page.locator("form").getByRole("alert")).toContainText("en 2 minutos");
     await expect(page.getByRole("button", { name: "Enviar consulta" })).toBeDisabled();
   });
 
@@ -213,7 +215,7 @@ test.describe("E2E-11 · sitio comercial (parte sitio)", () => {
     await page.goto(`${smartpropUrl}/contacto`);
     await page.keyboard.press("Tab"); // enlace "Saltar al contenido"
     await expect(page.getByRole("link", { name: "Saltar al contenido" })).toBeFocused();
-    await page.getByLabel("Nombre").focus();
+    await page.getByLabel("Nombre", { exact: true }).focus();
     const outline = await page
       .getByLabel("Nombre")
       .evaluate((el) => getComputedStyle(el).outlineStyle);

@@ -68,18 +68,10 @@ export const HSTS_VALUE = "max-age=63072000; includeSubDomains";
 
 export function securityHeaderRules(isDev: boolean): HeaderRule[] {
   return [
-    // CSP: reglas disjuntas (la de `/contacto` admite Turnstile; la otra, todo lo demas) para no mandarla dos veces.
-    {
-      source: TURNSTILE_ROUTE,
-      headers: [{ key: "Content-Security-Policy", value: buildCsp(isDev, { turnstile: true }) }],
-    },
-    {
-      source: `/((?!${TURNSTILE_ROUTE.slice(1)}$).*)`,
-      headers: [{ key: "Content-Security-Policy", value: buildCsp(isDev) }],
-    },
     {
       source: "/:path*",
       headers: [
+        { key: "Content-Security-Policy", value: buildCsp(isDev) },
         { key: "Strict-Transport-Security", value: HSTS_VALUE },
         { key: "X-Frame-Options", value: "DENY" },
         { key: "X-Content-Type-Options", value: "nosniff" },
@@ -103,5 +95,11 @@ export function securityHeaderRules(isDev: boolean): HeaderRule[] {
       source,
       headers: [{ key: "Cache-Control", value: "no-store" }],
     })),
+    // Ultima, a proposito: cuando dos reglas fijan la misma cabecera para una ruta, Next deja la ULTIMA. Asi
+    // `/contacto` reemplaza la CSP general por la que admite Turnstile, sin regex de exclusion en el resto.
+    {
+      source: TURNSTILE_ROUTE,
+      headers: [{ key: "Content-Security-Policy", value: buildCsp(isDev, { turnstile: true }) }],
+    },
   ];
 }

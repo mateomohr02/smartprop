@@ -38,6 +38,7 @@ describe("securityHeaderRules", () => {
   it("aplica las cabeceras de seguridad a todo el sitio", () => {
     const keys = rules.find((r) => r.source === "/:path*")?.headers.map((h) => h.key);
     expect(keys).toEqual([
+      "Content-Security-Policy",
       "Strict-Transport-Security",
       "X-Frame-Options",
       "X-Content-Type-Options",
@@ -50,36 +51,33 @@ describe("securityHeaderRules", () => {
     expect(valueOf(rules, "/:path*", "X-Content-Type-Options")).toBe("nosniff");
   });
 
-  it("la CSP se manda una sola vez por ruta y solo /contacto admite Turnstile", () => {
+  it("solo /contacto admite Turnstile: su regla va ultima y reemplaza la CSP general", () => {
     const cspRules = rules.filter((r) =>
       r.headers.some((h) => h.key === "Content-Security-Policy"),
     );
-    expect(cspRules).toHaveLength(2);
-    const contact = cspRules.find((r) => r.source === "/contacto");
-    const rest = cspRules.find((r) => r.source !== "/contacto");
-    const contactCsp = contact?.headers[0]?.value ?? "";
-    const restCsp = rest?.headers[0]?.value ?? "";
+    expect(cspRules.map((r) => r.source)).toEqual(["/:path*", "/contacto"]);
+    expect(rules.at(-1)?.source).toBe("/contacto");
+    const general = cspRules[0]?.headers.find((h) => h.key === "Content-Security-Policy")?.value;
+    const contact = cspRules[1]?.headers[0]?.value ?? "";
 
-    expect(contactCsp).toContain(
+    expect(contact).toContain(
       "script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com",
     );
-    expect(contactCsp).toContain("frame-src https://challenges.cloudflare.com");
-    expect(contactCsp).toContain(
+    expect(contact).toContain("frame-src https://challenges.cloudflare.com");
+    expect(contact).toContain(
       "connect-src 'self' https://api.cloudinary.com https://challenges.cloudflare.com",
     );
     // Ningun otro origen externo nuevo: solo Cloudinary y Turnstile.
-    expect(contactCsp.match(/https?:\/\/[^\s;]+/g)).toEqual([
-      "https://challenges.cloudflare.com",
-      "https://res.cloudinary.com",
-      "https://api.cloudinary.com",
-      "https://challenges.cloudflare.com",
-      "https://challenges.cloudflare.com",
-    ]);
+    expect(new Set(contact.match(/https?:\/\/[^\s;]+/g))).toEqual(
+      new Set([
+        "https://challenges.cloudflare.com",
+        "https://res.cloudinary.com",
+        "https://api.cloudinary.com",
+      ]),
+    );
 
-    expect(restCsp).not.toContain("challenges.cloudflare.com");
-    expect(restCsp).not.toContain("frame-src");
-    // La regla general excluye exactamente /contacto (no se solapan).
-    expect(rest?.source).toBe("/((?!contacto$).*)");
+    expect(general).not.toContain("challenges.cloudflare.com");
+    expect(general).not.toContain("frame-src");
   });
 
   it("las rutas con token mandan Referrer-Policy: no-referrer", () => {
