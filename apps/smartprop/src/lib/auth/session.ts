@@ -1,12 +1,14 @@
 import "server-only";
 import { cookies } from "next/headers";
-import { decodeAccessClaims, type AccessClaims } from "./claims";
+import { decodeAccessClaims, decodeAccessSubject, type AccessClaims } from "./claims";
 import { COOKIE, readProfile, type SessionProfile } from "./cookies";
 import { EXPIRY_MARGIN_SECONDS } from "./guard";
 
 export interface SessionView {
   claims: AccessClaims;
   profile: SessionProfile;
+  /** Id del usuario segun el access token (solo pantalla: "Asignármelo"); no autoriza nada. */
+  userId: string | null;
 }
 
 /**
@@ -27,5 +29,9 @@ export async function getSessionView(
     tenant: null,
   };
   // El rol del token manda sobre el de la cookie de pantalla.
-  return { claims, profile: { ...profile, role: claims.role } };
+  return {
+    claims,
+    profile: { ...profile, role: claims.role },
+    userId: decodeAccessSubject(jar.get(COOKIE.access)?.value),
+  };
 }

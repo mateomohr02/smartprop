@@ -117,6 +117,19 @@ describe("perfil de pantalla", () => {
       name: "Ana Pérez",
       role: "owner",
       tenant: { slug: "inmobiliaria-mohr", status: "past_due" },
+      // M5-05: la zona horaria viaja en el perfil para mostrar las fechas del panel.
+      timezone: "America/Argentina/Buenos_Aires",
+    });
+  });
+
+  it("una cookie anterior (sin zona horaria) sigue siendo valida", () => {
+    const legacy = Buffer.from(
+      JSON.stringify({ n: "Ana", r: "owner", t: { s: "mohr", st: "active" } }),
+    ).toString("base64url");
+    expect(readProfile(legacy)).toEqual({
+      name: "Ana",
+      role: "owner",
+      tenant: { slug: "mohr", status: "active" },
     });
   });
 

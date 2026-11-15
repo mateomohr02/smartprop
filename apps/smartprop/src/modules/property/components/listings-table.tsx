@@ -1,7 +1,7 @@
 import type { ListingListItemDto, UserRole } from "@smartprop/shared";
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
-import { propertyEditPath } from "@/config/routes";
+import { ROUTES, propertyEditPath } from "@/config/routes";
 import { formatMoney } from "../lib/money";
 import { CLOSED_LABELS, MESSAGES, OPERATION_LABELS, STATUS_LABELS } from "../messages";
 import { ListingActions } from "./listing-actions";
@@ -19,14 +19,14 @@ export interface ListingsTableProps {
 }
 
 /**
- * Filas de P2: una por publicacion. "Visitas 30d" y "Leads" del prototipo llegan con las metricas (M5) y los
- * leads (M6): no se muestran columnas vacias.
+ * Filas de P2: una por publicacion. "Leads" enlaza al listado de P4 filtrado por esa publicacion (M5-05); el
+ * numero de leads no esta en `ListingListItemDto` (pedido de contrato). "Visitas 30d" llega con las metricas (M6-05).
  */
 export function ListingsTable({ items, role }: ListingsTableProps) {
   const columns = MESSAGES.list.columns;
   return (
     <div className="overflow-x-auto rounded-md border border-border">
-      <table className="w-full min-w-[44rem] border-collapse text-left text-sm">
+      <table className="w-full min-w-[48rem] border-collapse text-left text-sm">
         <caption className="sr-only">{MESSAGES.list.title}</caption>
         <thead className="bg-muted text-xs uppercase text-muted-foreground">
           <tr>
@@ -41,6 +41,9 @@ export function ListingsTable({ items, role }: ListingsTableProps) {
             </th>
             <th scope="col" className="px-3 py-2 font-medium">
               {columns.status}
+            </th>
+            <th scope="col" className="px-3 py-2 font-medium">
+              {columns.leads}
             </th>
             <th scope="col" className="px-3 py-2 font-medium">
               {MESSAGES.list.actionsHeader}
@@ -96,6 +99,19 @@ export function ListingsTable({ items, role }: ListingsTableProps) {
                       {MESSAGES.list.daysOnMarket(item.daysOnMarket)}
                     </p>
                   ) : null}
+                </td>
+                <td className="px-3 py-3">
+                  {item.status === "draft" ? (
+                    <span aria-hidden="true">—</span>
+                  ) : (
+                    <Link
+                      href={`${ROUTES.leads}?publicacion=${item.id}`}
+                      aria-label={MESSAGES.list.leadsLinkFor(title)}
+                      className="text-primary underline-offset-2 hover:underline"
+                    >
+                      {MESSAGES.list.leadsLink}
+                    </Link>
+                  )}
                 </td>
                 <td className="px-3 py-3">
                   <ListingActions

@@ -53,11 +53,10 @@ function missing(text: string, expected: readonly string[]): string[] {
 
 /**
  * Diferencias conocidas P2 (prototipo -> app). Cada una es una decision de alcance del hito (M3 no incluye
- * visitas ni leads: llegan con M5/M6) o una diferencia de redaccion; el humano decide si se corrige.
+ * visitas: llegan con M6; la columna "Leads" ya existe desde M5-05 y es un enlace a P4, sin el numero) o una diferencia de redaccion; el humano decide si se corrige.
  */
 const P2_KNOWN_DIFFERENCES: Record<string, string> = {
   "Visitas 30d": "M6 (métricas): la columna llega con las métricas; el prototipo la muestra.",
-  Leads: "M5 (CRM): la columna llega con los leads; el prototipo la muestra.",
 };
 
 test.describe("Q-prototipo · P2 y P3", () => {
