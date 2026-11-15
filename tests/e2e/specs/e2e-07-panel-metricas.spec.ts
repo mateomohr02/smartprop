@@ -914,7 +914,7 @@ test.describe("E2E-07 · panel de métricas", () => {
     await expect(destino.getByRole("option", { name: TITLE_F })).toHaveCount(0);
 
     // Vista previa de los parámetros: bio de Instagram y, al cambiar de lugar y escribir campaña, los de TikTok.
-    const params = page.getByRole("region", { name: "Parámetros que se agregan" });
+    const params = page.getByRole("region", { name: "Parámetros que se agregan", exact: true });
     await expect(params).toContainText(/utm_source\s*instagram/);
     await expect(params).toContainText(/utm_content\s*bio/);
     await page.getByLabel("¿Dónde lo vas a compartir?").selectOption({ label: "TikTok" });
