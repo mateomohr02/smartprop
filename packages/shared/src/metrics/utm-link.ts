@@ -41,7 +41,13 @@ export const UTM_PLACEMENT_PARAMS: Readonly<Record<UtmPlacement, PlacementParams
   email: { source: "email", medium: "email" },
 };
 
-/** Campaña (`utm_campaign`): minúsculas, números, guiones y guión bajo (ej. `loteo-norte`). */
+/**
+ * Campaña (`utm_campaign`) del GENERADOR del panel: minúsculas, números, guiones y guión bajo (ej. `loteo-norte`),
+ * empieza con letra o número, hasta 64. Es deliberadamente más estricta que la regla del EVENTO
+ * (`UTM_PARAM_REGEX`: `^[A-Za-z0-9_.~ -]{1,100}$`), que acepta lo que el visitante traiga de cualquier link
+ * externo (mayúsculas, `.`, `~`, espacios). Coherencia: todo lo que el generador produce cumple la regla del
+ * evento (es un subconjunto), así que un link propio nunca se descarta al medirlo; no al revés.
+ */
 export const UTM_CAMPAIGN_MAX = 64;
 export const UtmCampaignSchema = z
   .string("La campaña debe ser un texto")

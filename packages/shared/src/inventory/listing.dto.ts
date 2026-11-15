@@ -77,6 +77,13 @@ export const ListingListItemDtoSchema = z.object({
   coverThumbnailUrl: z.url().nullable(),
   locality: LocationRefSchema.nullable(),
   daysOnMarket: z.number().int().min(0).nullable(),
+  /**
+   * Leads de la publicación. Opcional y `null` = no disponible (expand, D4: una API anterior no lo manda y
+   * el panel muestra "—", nunca 0).
+   */
+  leadCount: z.number().int().min(0).nullable().optional(),
+  /** Visitas de los últimos 30 días resumidos (días de `Tenant.timezone`). Misma convención que `leadCount`. */
+  visits30d: z.number().int().min(0).nullable().optional(),
   updatedAt: dateTime,
 });
 export type ListingListItemDto = z.infer<typeof ListingListItemDtoSchema>;
