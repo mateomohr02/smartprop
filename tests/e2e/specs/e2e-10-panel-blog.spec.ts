@@ -146,6 +146,8 @@ test.describe("E2E-10 · panel del blog", () => {
     expect(await page.locator("main").innerText()).not.toMatch(
       /403|FEATURE_NOT_AVAILABLE|undefined/,
     );
+    // Next aplica el titulo al terminar la navegacion: axe corre recien despues.
+    await expect(page).toHaveTitle(/Blog/);
     expect(await seriousViolations(page)).toEqual([]);
 
     // La nota nueva tampoco abre un formulario que no se puede guardar.
@@ -175,6 +177,8 @@ test.describe("E2E-10 · panel del blog", () => {
     await expect(page.getByText("Todavía no escribiste notas")).toBeVisible();
     await page.getByRole("link", { name: "Escribir la primera" }).click();
     await expect(page).toHaveURL(`${smartpropUrl}/panel/blog/nueva`);
+    // Next aplica el titulo al terminar la navegacion: axe corre recien despues.
+    await expect(page).toHaveTitle(/Nueva nota/);
     expect(await seriousViolations(page)).toEqual([]);
   });
 
@@ -365,7 +369,12 @@ test.describe("E2E-10 · panel del blog", () => {
     await expect(row).toContainText("Publicada");
     await expect(row).toContainText("Español");
     await expect(row).toContainText("Português");
-    await expect(row.getByRole("cell").nth(4)).toHaveText("7");
+    // (los encabezados se muestran en mayusculas por CSS: se comparan sin distinguirlas.)
+    // La columna se busca por su encabezado (el titulo de la fila es un <th>: las celdas <td> empiezan en "Estado").
+    const headers = await page.getByRole("columnheader").allInnerTexts();
+    const views = headers.map((h) => h.trim().toLowerCase()).indexOf("lecturas");
+    expect(views, "existe la columna Lecturas").toBeGreaterThan(0);
+    await expect(row.locator("td").nth(views - 1)).toHaveText("7");
     await expect(page.getByRole("region", { name: /Métricas del blog/ })).toContainText("7");
 
     // Filtros en la URL: estado, idioma y texto (sin acentos).
@@ -374,10 +383,20 @@ test.describe("E2E-10 · panel del blog", () => {
     await expect(page).toHaveURL(/estado=archived/);
     await expect(page.getByText("No hay notas con esos filtros")).toBeVisible();
     await page.getByRole("link", { name: "Quitar filtros" }).click();
+    // Esperar la navegacion: si se escribe antes, la pagina nueva borra lo escrito.
+    await expect(page).toHaveURL(`${smartpropUrl}/panel/blog`);
+    await expect(page.getByLabel("Buscar por título")).toHaveValue("");
+    // Texto sin distinguir mayusculas, sobre el titulo del español.
     await page.getByLabel("Buscar por título").fill("COMO CALCULAR EL VALOR");
+    await page.getByRole("button", { name: "Filtrar" }).click();
+    await expect(page.getByRole("link", { name: TITLE })).toBeVisible();
+    // Con el filtro de idioma, el texto se busca en el titulo de ESE idioma (la fila sigue mostrando el principal).
+    await page.getByLabel("Buscar por título").fill("COMO CALCULAR O VALOR DA SUA");
     await page.getByLabel("Idioma").selectOption("pt");
     await page.getByRole("button", { name: "Filtrar" }).click();
     await expect(page.getByRole("link", { name: TITLE })).toBeVisible();
+    // Next aplica el titulo al terminar la navegacion: axe corre recien despues.
+    await expect(page).toHaveTitle(/Blog/);
     expect(await seriousViolations(page)).toEqual([]);
   });
 
@@ -512,10 +531,14 @@ test.describe("E2E-10 · panel del blog", () => {
     await page.goto(`${smartpropUrl}/panel/blog`);
     await expect(page.getByRole("heading", { name: "Blog", level: 1 })).toBeVisible();
     expect(await hasHorizontalOverflow(page)).toBe(false);
+    // Next aplica el titulo al terminar la navegacion: axe corre recien despues.
+    await expect(page).toHaveTitle(/Blog/);
     expect(await seriousViolations(page)).toEqual([]);
 
     await openEditor(page, `${smartpropUrl}/panel/blog/${aPostId}/editar`);
     expect(await hasHorizontalOverflow(page)).toBe(false);
+    // Next aplica el titulo al terminar la navegacion: axe corre recien despues.
+    await expect(page).toHaveTitle(/Editar nota/);
     expect(await seriousViolations(page)).toEqual([]);
 
     // Teclado: la barra de formato es una sola parada y se recorre con flechas; el foco es visible.
@@ -527,7 +550,7 @@ test.describe("E2E-10 · panel del blog", () => {
     // Dialogo de enlace: solo http, https y mailto; no envia el formulario de la nota.
     await editorOf(page).click();
     await page.keyboard.press("Control+A");
-    await toolbar.getByRole("button", { name: "Enlace" }).click();
+    await toolbar.getByRole("button", { name: "Enlace", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "Enlace" });
     await dialog.getByLabel("Dirección").fill("javascript:alert(1)");
     await dialog.getByRole("button", { name: "Aplicar" }).click();

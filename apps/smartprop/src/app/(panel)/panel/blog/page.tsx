@@ -85,7 +85,8 @@ export default async function BlogPage({ searchParams }: { searchParams: Promise
       ) : (
         <>
           <BlogMetrics metrics={metrics.ok ? metrics.data : null} />
-          <PostFiltersForm filters={filters} />
+          {/* Con `key` el formulario se vuelve a montar con los filtros de la URL: "Quitar filtros" limpia los campos. */}
+          <PostFiltersForm key={postListHref(filters, 1)} filters={filters} />
           {posts.data.items.length === 0 ? (
             <div className="rounded-md border border-dashed border-border p-8 text-center">
               <p className="text-base font-semibold">{t.noResultsTitle}</p>

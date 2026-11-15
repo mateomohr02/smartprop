@@ -122,7 +122,6 @@ export const CATALOG_ADMIN_KEYS = [
   "vistaprevia",
   // M9-04 (backoffice): una cuenta por spec (E2E-05 editor del sitio, E2E-12 alta y detalle, B3 revision y errores).
   "editor",
-  "alta",
   "revision",
   // Cuenta que solo usa la API (aprueba el barrio destino): el 2FA es monotono y la interfaz usa la de arriba.
   "revisionapi",
