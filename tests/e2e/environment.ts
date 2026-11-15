@@ -127,6 +127,12 @@ export function smartpropEnv(): Record<string, string> {
     NEXT_PUBLIC_APP_URL: URLS.smartpropBase,
     NEXT_TELEMETRY_DISABLED: "1",
     SMARTPROP_SERVER_SECRET: loadWorld().secrets.smartpropServer,
+    // Formulario de contacto comercial (M10-01): clave de sitio de PRUEBA de Cloudflare (el navegador de la prueba
+    // reemplaza el script por uno falso) y la API de consultas FALSA, porque `POST /public/commercial-inquiries` lo
+    // construye backend en M10-02. Cuando exista, E2E-11 (QA, M10-03) quita `COMMERCIAL_INQUIRY_DRIVER` y apunta a la real.
+    TURNSTILE_SITE_KEY: "1x00000000000000000000BB",
+    COMMERCIAL_INQUIRY_DRIVER: "fake",
+    CLIENT_IP_HEADER: "x-real-ip",
   };
 }
 

@@ -13,6 +13,8 @@ import { sendEvents, sendSearch } from "./transport";
  *  - `property_view` junto con la vista del detalle;
  *  - `section_view` cuando un bloque (`[data-section]`) entra en pantalla, una vez por visita;
  *  - clicks: cualquier elemento con `data-track="whatsapp_click|instagram_click|phone_click|contact_click|property_share"`;
+ *  - en una nota del blog: `post_view` junto con la vista, y los clicks `data-track="post_interaction|post_share"`
+ *    (tarjetas y CTAs de la nota, compartir; D5) con el `postId` de la pagina (nunca con `listingId`);
  *  - `lead_submit` cuando el formulario lo informa (`emit.ts`).
  * Las senales de origen (UTM, tipo de click id, host del referrer) viajan SOLO en el primer `page_view` de la carga.
  * Un fallo en cualquier punto se ignora: el beacon jamas rompe la pagina.
@@ -21,6 +23,8 @@ export interface BeaconPage {
   pageType: BeaconEvent["pageType"];
   locale: BeaconEvent["locale"];
   listingId?: string | undefined;
+  /** Solo en la nota del blog (`post_detail`): lo piden los eventos `post_*`. */
+  postId?: string | undefined;
 }
 
 const CLICK_TYPES: ReadonlySet<string> = new Set([
@@ -29,7 +33,10 @@ const CLICK_TYPES: ReadonlySet<string> = new Set([
   "phone_click",
   "contact_click",
   "property_share",
+  "post_interaction",
+  "post_share",
 ]);
+const POST_CLICK_TYPES: ReadonlySet<string> = new Set(["post_interaction", "post_share"]);
 const VIEW_VISIBLE_MS = 1_000;
 const SECTION_VISIBLE_RATIO = 0.5;
 
@@ -50,22 +57,34 @@ function base(page: BeaconPage): Pick<BeaconEvent, "pageType" | "locale"> {
   return { pageType: page.pageType, locale: page.locale };
 }
 
+/**
+ * Evento de un click con `data-track`, o `null` si no corresponde. Un evento de nota (`post_interaction`,
+ * `post_share`) exige `postId` y no lleva `listingId`; uno de propiedad, al reves (contrato de `shared`).
+ */
+export function buildClickEvent(page: BeaconPage, type: string): BeaconEvent | null {
+  if (!CLICK_TYPES.has(type)) return null;
+  if (POST_CLICK_TYPES.has(type)) {
+    return page.postId
+      ? { ...base(page), type: type as BeaconEvent["type"], postId: page.postId }
+      : null;
+  }
+  return {
+    ...base(page),
+    type: type as BeaconEvent["type"],
+    ...(page.listingId ? { listingId: page.listingId } : {}),
+  };
+}
+
 function onClick(event: Event): void {
   const page = current;
   if (!page) return;
   const target = event.target;
   const element = target instanceof Element ? target.closest("[data-track]") : null;
   const type = element?.getAttribute("data-track");
-  if (!type || !CLICK_TYPES.has(type)) return;
-  enqueue(
-    {
-      ...base(page),
-      type: type as BeaconEvent["type"],
-      ...(page.listingId ? { listingId: page.listingId } : {}),
-    },
-    // Un click puede abandonar la pagina (WhatsApp, llamada): se manda de inmediato.
-    true,
-  );
+  if (!type) return;
+  const click = buildClickEvent(page, type);
+  // Un click puede abandonar la pagina (WhatsApp, llamada): se manda de inmediato.
+  if (click) enqueue(click, true);
 }
 
 function onTrack(event: Event): void {
@@ -106,6 +125,9 @@ function viewEvents(page: BeaconPage): BeaconEvent[] {
   const events = [view];
   if (page.pageType === "property_detail" && page.listingId) {
     events.push({ ...base(page), type: "property_view", listingId: page.listingId });
+  }
+  if (page.pageType === "post_detail" && page.postId) {
+    events.push({ ...base(page), type: "post_view", postId: page.postId });
   }
   return events;
 }

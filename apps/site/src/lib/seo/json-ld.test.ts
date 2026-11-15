@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { makeListingDetail } from "@/test-utils/listing-dto";
+import { makePostDetail } from "@/test-utils/post-dto";
 import { makePublicSite } from "@/test-utils/site-dto";
 import {
   buildListingJsonLd,
+  buildPostJsonLd,
   buildOrganizationJsonLd,
   minorToDecimal,
   plainSummary,
@@ -115,5 +117,52 @@ describe("Organization", () => {
     expect(ld.telephone).toBe("+5493434123456");
     expect(ld.sameAs).toEqual(["https://instagram.com/inmo"]);
     expect(ld.logo).toContain("logo");
+  });
+});
+
+describe("Article (nota del blog)", () => {
+  const url = "https://inmo.example/blog/como-calcular-el-valor-de-tu-casa";
+
+  it("autor y editor son la inmobiliaria; fechas, idioma e imagen de la nota", () => {
+    const ld = buildPostJsonLd({
+      post: makePostDetail(),
+      url,
+      imageUrl: "https://res.cloudinary.com/d/image/upload/portada",
+      publisherName: "Inmobiliaria Ejemplo",
+      logoUrl: "https://res.cloudinary.com/d/image/upload/logo",
+    }) as Record<string, unknown>;
+    expect(ld["@type"]).toBe("Article");
+    expect(ld.headline).toBe("Cómo calcular el valor de tu casa en 2026");
+    expect(ld.inLanguage).toBe("es-AR");
+    expect(ld.datePublished).toBe("2026-11-12T15:00:00.000Z");
+    expect(ld.dateModified).toBe("2026-11-13T10:00:00.000Z");
+    expect(ld.image).toEqual(["https://res.cloudinary.com/d/image/upload/portada"]);
+    expect(ld.author).toEqual({ "@type": "Organization", name: "Inmobiliaria Ejemplo" });
+    expect(JSON.stringify(ld.publisher)).toContain("logo");
+    expect(ld.mainEntityOfPage).toEqual({ "@type": "WebPage", "@id": url });
+  });
+
+  it("sin portada ni logo no declara image ni logo; el titulo se acota a 110 caracteres", () => {
+    const ld = buildPostJsonLd({
+      post: makePostDetail({ title: "T".repeat(150) }),
+      url,
+      imageUrl: null,
+      publisherName: "Inmo",
+      logoUrl: null,
+    }) as Record<string, unknown>;
+    expect(ld).not.toHaveProperty("image");
+    expect(JSON.stringify(ld.publisher)).not.toContain("logo");
+    expect((ld.headline as string).length).toBe(110);
+  });
+
+  it("un titulo hostil no sale de la etiqueta <script> al serializar", () => {
+    const ld = buildPostJsonLd({
+      post: makePostDetail({ title: "</script><script>alert(1)</script>" }),
+      url,
+      imageUrl: null,
+      publisherName: "Inmo",
+      logoUrl: null,
+    });
+    expect(serializeJsonLd(ld)).not.toContain("<");
   });
 });

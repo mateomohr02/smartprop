@@ -35,5 +35,6 @@ test("M0 · smartprop · la pagina comercial carga en el navegador", async ({
   smartpropUrl,
 }) => {
   await page.goto(smartpropUrl);
-  await expect(page.getByRole("heading", { name: "SmartProp" })).toBeVisible();
+  // M10-01: la home ya no es un esqueleto; su unico h1 nombra a SmartProp.
+  await expect(page.getByRole("heading", { level: 1, name: /SmartProp/ })).toBeVisible();
 });

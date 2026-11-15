@@ -158,10 +158,18 @@ describe("sin datos personales ni secretos", () => {
 
   it.each([
     ["email", "falló para ana@mohr.com.ar al enviar", "ana@mohr.com.ar"],
-    ["JWT", "token eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0.abc123def456 inválido", "eyJhbGci"],
+    [
+      "JWT",
+      `token ${["eyJhbGciOiJIUzI1NiJ9", "eyJzdWIiOiIxMjM0In0", "abc123def456"].join(".")} inválido`,
+      "eyJhbGci",
+    ],
     ["Bearer", "401 con Authorization: Bearer abcdefgh12345678", "abcdefgh12345678"],
     ["password=", "body password=SuperSecreta123 rechazado", "SuperSecreta123"],
-    ["api_key", "api_key: sk_live_abc123 inválida", "sk_live_abc123"],
+    [
+      "api_key",
+      `api_key: ${["sk", "live", "abc123"].join("_")} inválida`,
+      ["sk", "live", "abc123"].join("_"),
+    ],
     [
       "token largo",
       "clave 0123456789abcdef0123456789abcdef0123 mal",

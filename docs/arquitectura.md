@@ -216,6 +216,7 @@ Prefijo `/api/v1`. Formato de respuesta único (skill de backend): `{ status, da
 | `GET /public/posts`, `GET /public/posts/:locale/:slug` | Blog | |
 | `GET /public/sitemap` | Datos para `sitemap.ts` | |
 | `POST /public/leads` | Envío del formulario | Turnstile, honeypot, rate limit (L03) |
+| `POST /public/commercial-inquiries` | Contacto comercial de SmartProp (sitio comercial; sin tenant) | IP del visitante firmada con `SMARTPROP_SERVER_SECRET` (401 si falta), rate limit 5/h por IP y tope por email, honeypot y Turnstile (200 simulado), tabla global `CommercialInquiry`, aviso por outbox (M10-02) |
 | `POST /public/events` | Lote de eventos de métricas | L05 |
 | `POST /public/searches` | Búsqueda realizada + cantidad de resultados | D3 |
 
@@ -247,22 +248,24 @@ Prefijo `/api/v1`. Formato de respuesta único (skill de backend): `{ status, da
 | `GET/PUT /admin/tenants/:id` | Detalle (salud, suscripción, features, sitio, último despliegue, onboarding) y edición de zona horaria, dominio, datos legales, tanda y remitente | el slug no cambia |
 | `POST /admin/tenants/:id/status` | Cambio de estado manual `{to, reason, note}` (matriz de `ADMIN_STATUS_CHANGES`) | 409 `INVALID_TRANSITION`; `provisioning → active` exige dominio, onboarding, checklist, dominio de email verificado (o ítem «no aplica» con nota) y smoke de onboarding: 409 `ACTIVATION_BLOCKED` con un error por bloqueo |
 | `GET /admin/tenants/:id/health` | Señales de salud técnica (`computeTenantHealth`) | |
-| `GET/PUT /admin/tenants/:id/features` | Add-ons y features a medida (lista completa); devuelve plan + overrides + efectivas | encola `revalidate` del sitio; 503 si las tablas de planes no están desplegadas |
+| `GET/PUT /admin/tenants/:id/features` | Add-ons y features a medida (lista completa); devuelve plan + overrides + efectivas | encola `revalidate` del sitio; 409 si la clave ya la otorga el plan (las filas `source = 'plan'` nunca se pisan ni se borran) |
 | `PUT /admin/tenants/:id/email-sender`, `PUT /admin/tenants/:id/email-domain-status` | Remitente (debe ser del dominio del tenant, 422 `EMAIL_OUTSIDE_DOMAIN`) y estado del dominio de email | solo superadmin (RT-09) |
 | `GET /admin/tenants/:id/onboarding`, `POST /admin/tenants/:id/onboarding/retry` | Corrida de `onboard` con su progreso por paso; deja los pasos fallidos listos para reintentar | la ejecución es del script |
 | `GET /admin/tenants/:id/checklist`, `PUT /admin/tenants/:id/checklist/:item` | Checklist guiada de DNS, email y Search Console | `not_applicable` exige nota |
 | `GET /admin/errors`, `GET /admin/errors/:id`, `POST /admin/errors/:id/resolve`, `POST /admin/errors/:id/reopen` | Errores agrupados del `ErrorLog` (B3, D17): lista con filtros, detalle con stack redactado, resolver y reabrir con nota | sin `userId` ni datos personales; la nota queda en el `AuditLog` (se limpia de emails y teléfonos) y el detalle la lee de ahí; 409 `INVALID_TRANSITION` si repite la acción; el superadmin solo puede cambiar `status` (trigger) |
 | `GET /admin/outbox?status=failed`, `POST /admin/outbox/:id/retry` | Envíos fallidos del outbox (B3, D15, L08) y reintento `failed → pending` con intentos en cero | la lista no trae `payload` ni destinatarios; 409 si el job no está `failed`; el superadmin solo cambia `status`, `attempts` y `nextRunAt` (trigger) |
 | `GET /admin/deployments`, `GET /admin/tenants/:id/deployment` | Despliegues (lista con filtros; último por tenant o `null`) | solo lectura: los escribe el script de platform |
-| `GET/PATCH /admin/tenants/:id/site/draft` | Borrador (o lo publicado si nunca se editó) y guardado con `expectedUpdatedAt` | 422 por campo (`TenantSiteSchema` y secciones/idiomas que el plan no habilita, código `FEATURE_NOT_AVAILABLE`); 409 si el borrador cambió |
+| `GET/PATCH /admin/tenants/:id/site/draft` | Borrador (o lo publicado si nunca se editó) y guardado con `expectedUpdatedAt` (obligatorio si ya hay borrador: 422) | 422 por campo (`TenantSiteSchema` y secciones/idiomas que el plan no habilita, código `FEATURE_NOT_AVAILABLE`); 409 si el borrador cambió |
 | `POST /admin/tenants/:id/site/publish` | `publishedConfig = draftConfig`, versión N+1, `AuditLog` y `OutboxJob(revalidate)` en una transacción | 409 sin borrador o sin cambios |
 | `POST /admin/tenants/:id/site/rollback/:version` | Publica una versión anterior como N+1 (`rolled_back`) | 409 `INVALID_TRANSITION` si no es anterior; 409 con cambios sin publicar salvo `discardDraft: true` |
 | `GET /admin/tenants/:id/site/versions[/:version]` | Historial (la vigente lleva `isCurrent`) y detalle con la configuración | |
 | `POST /admin/tenants/:id/site/preview` | Token de vista previa (300 s, `jti` de un solo uso) y URL `https://<siteUrl>/api/preview?token=…` | 409 sin `siteUrl` https o sin configuración |
 
-**Vista previa protegida (L07).** El sitio canjea el token con `POST /public/site/preview` `{token}` (firma HMAC del sitio: el tenant sale de la firma, nunca del token ni del body). Respuesta: `PublicSiteDto` del **borrador** más `preview: true`, con `Cache-Control: private, no-store` y `X-Robots-Tag: noindex, nofollow`. Cualquier fallo (firma, otro tenant, vencido, ya usado) es 401 sin distinguir el motivo. El borrador solo viaja al sitio por este canje.
+**Vista previa protegida (L07).** El sitio canjea el token con `POST /public/site/preview` `{token}` (firma HMAC del sitio: el tenant sale de la firma, nunca del token ni del body). Respuesta: `PublicSiteDto` del **borrador** más `preview: true`, con `Cache-Control: private, no-store` y `X-Robots-Tag: noindex, nofollow`. Cualquier fallo (firma, otro tenant, vencido, ya usado) es 401 sin distinguir el motivo. El token se firma con `SITE_PREVIEW_SECRET` (variable propia, obligatoria fuera de `NODE_ENV=test`; sin clave derivada de otro secreto) y la firma cubre el tipo y la audiencia (`site-preview` / `smartprop-site`). El borrador solo viaja al sitio por este canje.
 
 **Invalidación al publicar o revertir.** El superadmin encola, en la misma transacción, un `revalidate` del tenant con la etiqueta `site.published` o `site.rolled_back` (también `site.features_changed`); el worker llama a `<sitio>/api/revalidate` con los tags de `buildSiteRevalidationTags` (`tenant:<id>:site|sitemap|locations|listings`), con reintentos y aviso al superadmin al agotarlos.
+Contacto comercial: `GET /admin/commercial-inquiries` · `GET /admin/commercial-inquiries/:id` (detalle con datos personales; deja `AuditLog`) · `POST /admin/commercial-inquiries/:id/read|archive|unarchive` (M10-02) · `GET /admin/catalog/reviews` · `POST /admin/catalog/:id/approve|correct|merge` (409 `ALREADY_REVIEWED` si ya fue resuelto; 409 `MERGE_CONFLICT` si el destino no es válido o el nombre es ambiguo) · `GET /admin/outbox?status=failed` · `POST /admin/outbox/:id/retry` · `GET /admin/deploy-targets` · `GET /admin/audit` · `POST /admin/tenants/:id/export`
+
 
 ### Webhooks e internos
 
