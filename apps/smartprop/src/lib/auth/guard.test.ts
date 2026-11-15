@@ -142,3 +142,38 @@ describe("decodeAccessClaims", () => {
     expect(decodeAccessClaims(`a.${"x".repeat(3000)}.c`)).toBeNull();
   });
 });
+
+describe("decideAccess: rutas del backoffice (B1, B2, B3)", () => {
+  const ID = "00000000-0000-4000-8000-000000000001";
+  const paths = [
+    "/admin/inmobiliarias",
+    `/admin/inmobiliarias/${ID}`,
+    `/admin/inmobiliarias/${ID}/sitio`,
+    `/admin/inmobiliarias/${ID}/onboarding`,
+    "/admin/revision",
+    `/admin/revision/errores/${ID}`,
+  ];
+
+  it.each(paths)("%s: solo el superadmin con 2FA entra", (path) => {
+    expect(decide(path, claims("superadmin"))).toEqual({ type: "allow" });
+    expect(decide(path, claims("superadmin", { mfa: false })).type).toBe("redirect");
+    for (const role of ["owner", "admin", "agent"] as const) {
+      expect(decide(path, claims(role))).toEqual({ type: "redirect", to: "/panel" });
+    }
+    expect(decide(path, null)).toEqual({
+      type: "redirect",
+      to: `/ingresar?next=${encodeURIComponent(path)}`,
+    });
+  });
+
+  it("un token del panel con rol superadmin (aud distinta) no abre el backoffice", () => {
+    expect(decide("/admin/revision", claims("superadmin", { aud: "panel" }))).toEqual({
+      type: "redirect",
+      to: `/ingresar?next=${encodeURIComponent("/admin/revision")}`,
+    });
+  });
+
+  it("no confunde un prefijo parecido con el backoffice", () => {
+    expect(decide("/administracion", null)).toEqual({ type: "allow" });
+  });
+});
