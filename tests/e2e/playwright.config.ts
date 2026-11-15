@@ -11,7 +11,7 @@ const appDir = (name: string): string =>
 // B para el cruce de L02/L08 y las fotos de M3-07). Corren despues del resto, porque varias pruebas de E2E-04
 // comparan la huella global de B antes y despues.
 const CATALOG_SPECS =
-  /(e2e-08-|e2e-02-(l02|l08|fotos|prototipo|sitio)|e2e-09-i18n-features|e2e-01-(l03|emails)|e2e-03-l04)[^/\\]*\.spec\.ts$/;
+  /(e2e-08-|e2e-02-(l02|l08|fotos|prototipo|sitio)|e2e-09-i18n-features|e2e-01-l03|e2e-03-l04)[^/\\]*\.spec\.ts$/;
 
 // FUN-11 compara la huella GLOBAL de B (usuarios, invitaciones, auditoria y outbox) antes y despues de su recorrido:
 // cualquier escritura de otra prueba en B durante esos segundos la rompe (intermitencia de M4-05: las pruebas del sitio
@@ -20,6 +20,9 @@ const ALONE_SPECS = /e2e-02-fun11[^/\\]*\.spec\.ts$/;
 
 // E2E-07 completo (M6-06) cambia el plan de features de Omega, mueve el reloj del worker 31 dias y deja el resumen diario de
 // Omega: ninguna otra prueba puede tocar a Omega mientras corre. Es el ultimo proyecto.
+// Los emails de E2E-01 (M5-06) inyectan fallas en el Resend falso y corren el worker sobre TODA la cola de A: mientras otro
+// spec cree consultas en A (L03, L04, FUN-04) esa pasada procesa sus trabajos y se come las fallas. Corre solo, antes de `completo`.
+const EMAIL_SPECS = /e2e-01-emails-mailpit\.spec\.ts$/;
 const COMPLETE_SPECS = /(e2e-07-completo|e2e-01-fun04-dos-tenants)\.spec\.ts$/;
 
 const nextStart = (port: number): string =>
@@ -56,7 +59,7 @@ export default defineConfig({
     {
       name: "chromium",
       use: { ...devices["Desktop Chrome"] },
-      testIgnore: [CATALOG_SPECS, ALONE_SPECS, COMPLETE_SPECS],
+      testIgnore: [CATALOG_SPECS, ALONE_SPECS, EMAIL_SPECS, COMPLETE_SPECS],
     },
     // E2E-08 y las pruebas de inventario de M3-07 escriben en el tenant B (barrios, auditoria, outbox e
     // inmuebles de B) y varias pruebas de E2E-04 comparan la huella de B antes y despues. Para que no se
@@ -74,10 +77,16 @@ export default defineConfig({
       dependencies: ["catalogo"],
     },
     {
+      name: "correo",
+      use: { ...devices["Desktop Chrome"] },
+      testMatch: EMAIL_SPECS,
+      dependencies: ["aislado"],
+    },
+    {
       name: "completo",
       use: { ...devices["Desktop Chrome"] },
       testMatch: COMPLETE_SPECS,
-      dependencies: ["aislado"],
+      dependencies: ["correo"],
     },
   ],
   webServer: [
