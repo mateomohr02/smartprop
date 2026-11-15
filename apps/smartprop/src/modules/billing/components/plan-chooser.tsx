@@ -57,7 +57,11 @@ export function PlanChooser({
   } = useForm<CheckoutRequest>({ resolver: zodResolver(CheckoutRequestSchema) });
 
   if (plans.length === 0) {
-    return <p className="text-sm text-muted-foreground">{t.noOthers}</p>;
+    return (
+      <p className="text-sm text-muted-foreground">
+        {hasSubscription ? t.noOthers : t.noneForSale}
+      </p>
+    );
   }
 
   const onSubmit = handleSubmit((values) => {
