@@ -1,11 +1,13 @@
-import Link from "next/link";
-import { Alert } from "@/components/ui/alert";
+import { isPanelBlocked } from "@smartprop/shared";
 import { Button } from "@/components/ui/button";
 import type { Area } from "@/config/routes";
-import { ROUTES } from "@/config/routes";
 import type { SessionProfile } from "@/lib/auth/cookies";
 import { logoutAction } from "@/modules/auth/actions/logout.action";
-import { BLOCKED_ALLOWED_HREF, BLOCKING_STATUSES, NAV, ROLE_LABELS } from "../nav";
+import { NoticeAlerts } from "@/modules/billing/components/notice-alerts";
+import { BANNER } from "@/modules/billing/messages";
+import { resolveNotices, type NoticeView } from "@/modules/billing/lib/notices";
+import { BLOCKED_ALLOWED_HREF, NAV, ROLE_LABELS } from "../nav";
+import { BlockedGate } from "./blocked-gate";
 import { BlockedSubscription } from "./blocked-subscription";
 import { ShellNav } from "./shell-nav";
 
@@ -13,6 +15,11 @@ export interface AppShellProps {
   area: Area;
   profile: SessionProfile;
   children: React.ReactNode;
+  /**
+   * Avisos de pago de la API (`buildBillingNotices`, con la fecha limite), cargados por el layout del panel cuando el
+   * estado no es `active`. `null`/ausente: se usa el aviso por estado, sin fecha.
+   */
+  billingNotices?: readonly NoticeView[] | null;
 }
 
 /**
@@ -20,9 +27,11 @@ export interface AppShellProps {
  * avisos de suscripcion. El estado `blocked` del tenant (D11) deja SOLO la pantalla de pago: el contenido
  * de la ruta ni siquiera se renderiza. La API vuelve a decidirlo con 403 `SUBSCRIPTION_BLOCKED`.
  */
-export function AppShell({ area, profile, children }: AppShellProps) {
+export function AppShell({ area, profile, children, billingNotices = null }: AppShellProps) {
   const status = area === "panel" ? profile.tenant?.status : undefined;
-  const blocked = status !== undefined && BLOCKING_STATUSES.includes(status);
+  const blocked = status !== undefined && isPanelBlocked(status);
+  const canPay = profile.role === "owner" || profile.role === "admin";
+  const notices = status === undefined ? [] : (billingNotices ?? resolveNotices(null, status));
   const title = area === "panel" ? "Panel" : "Backoffice";
 
   return (
@@ -63,17 +72,24 @@ export function AppShell({ area, profile, children }: AppShellProps) {
 
       <main id="contenido" className="min-w-0 px-4 py-6 md:px-8">
         {status === "past_due" ? (
-          <Alert variant="warning" className="mb-4">
-            No pudimos cobrar tu suscripción. Regularizá el pago para evitar el bloqueo del panel.{" "}
-            <Link
-              href={ROUTES.panelSubscription}
-              className="font-medium underline underline-offset-2"
-            >
-              Ver mi suscripción
-            </Link>
-          </Alert>
+          <NoticeAlerts
+            notices={notices}
+            link={canPay}
+            className="mb-4"
+            extra={canPay ? undefined : BANNER.askOwner}
+          />
         ) : null}
-        {blocked ? <BlockedSubscription /> : children}
+        <BlockedGate
+          blocked={blocked}
+          allowedPath={BLOCKED_ALLOWED_HREF}
+          fallback={
+            status === undefined ? null : (
+              <BlockedSubscription status={status} notices={notices} canPay={canPay} />
+            )
+          }
+        >
+          {children}
+        </BlockedGate>
       </main>
     </div>
   );
