@@ -468,12 +468,17 @@ test.describe("E2E-03 · panel de leads", () => {
     await expect(page.locator("tbody")).toHaveCount(0);
     await expect(page.getByText("No hay leads con esos filtros")).toBeVisible();
 
-    // El agente no puede listar usuarios: el selector de asignado solo ofrece "Sin asignar", al asignado y a el.
+    // El agente no puede listar usuarios (GET /users), pero si ve a todos los companeros del tenant por GET /users/lookup
+    // (decision del humano, 2026-11-14): el selector ofrece "Sin asignar", al asignado, a el y a los demas.
     await page.goto(`${smartpropUrl}/panel/leads/${jorge.id}`);
     await expect(page.getByRole("heading", { name: JORGE, level: 1 })).toBeVisible();
-    const options = await page.getByLabel("Asignado a").locator("option").allTextContents();
+    const select = page.getByLabel("Asignado a");
+    const options = await select.locator("option").allTextContents();
     expect(options[0]).toBe("Sin asignar");
-    expect(options.length).toBeLessThanOrEqual(2);
+    const values = await select
+      .locator("option")
+      .evaluateAll((nodes) => nodes.map((node) => (node as HTMLOptionElement).value));
+    expect(values).toEqual(expect.arrayContaining([agent.id, A.owner.id]));
     // D10: el agente tambien cambia el estado.
     await moveTo(page, "Contactado", "Contactado");
     // El 403 de otra superficie lo da la API: un agente no lista usuarios.
