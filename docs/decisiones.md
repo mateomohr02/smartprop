@@ -958,7 +958,7 @@ Además: el rol `owner` en `Invitation` solo lo crea `migrator` (script de onboa
 
 **Motivo.** Mínimo privilegio con trazabilidad: cada escritura está acotada por columnas o tipo, ninguna toca datos personales y el aislamiento entre tenants no cambia.
 
-## D27 — Acceso a `CommercialInquiry` (consultas del sitio comercial) · **Propuesta, pendiente de aprobación del humano**
+## D27 — Acceso a `CommercialInquiry` (consultas del sitio comercial) · Cerrada (aprobada por el humano el 2026-11-15)
 
 **Contexto.** `CommercialInquiry` (formulario de contacto de smartbusiness.ar/smartprop) es una tabla **global de SmartProp**, sin `tenantId`, con datos personales de potenciales clientes (nombre, email, teléfono, mensaje). La migración 050 le aplica RLS `ENABLE` + `FORCE`. La revisión de seguridad de M10 señaló que ninguna decisión aprobaba el acceso del superadmin a esa tabla (hasta ahora lo daba un trigger de la migración 040).
 
