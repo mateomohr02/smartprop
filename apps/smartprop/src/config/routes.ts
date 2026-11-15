@@ -15,6 +15,8 @@ export const ROUTES = {
   propertyNew: "/panel/propiedades/nueva",
   leads: "/panel/leads",
   metrics: "/panel/metricas",
+  blog: "/panel/blog",
+  blogNew: "/panel/blog/nueva",
   utmLinks: "/panel/links",
   adminHome: "/admin",
 } as const;
@@ -30,6 +32,11 @@ export function propertyEditPath(
   if (options.step) query.set("paso", String(options.step));
   const suffix = query.size > 0 ? `?${query.toString()}` : "";
   return `${ROUTES.properties}/${propertyId}/editar${suffix}`;
+}
+
+/** Editor de una nota del blog (S5 del panel). */
+export function blogEditPath(postId: string): string {
+  return `${ROUTES.blog}/${postId}/editar`;
 }
 
 /** Detalle de un lead (P5). */

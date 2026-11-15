@@ -16,7 +16,7 @@ export const NAV: Record<Area, NavItem[]> = {
     { label: "Propiedades", href: "/panel/propiedades", screen: "P2" },
     { label: "Leads", href: "/panel/leads", screen: "P4" },
     { label: "Métricas", href: "/panel/metricas", screen: "P6" },
-    { label: "Blog", screen: "S5" },
+    { label: "Blog", href: "/panel/blog", screen: "S5" },
     { label: "Links con UTM", href: "/panel/links", screen: "P7" },
     { label: "Usuarios", screen: "P2" },
     { label: "Suscripción", href: "/panel/suscripcion", screen: "P8" },

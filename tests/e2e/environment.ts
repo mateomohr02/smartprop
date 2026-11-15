@@ -1,15 +1,14 @@
 import { TENANT_A, TENANT_B, type TestTenant } from "@smartprop/test-seed";
 import { TEST_KEYS } from "../../infra/fakes/src/services.js";
-import { PORTS } from "./ports";
+import { HOST, PORTS } from "./support/ports";
 import { loadWorld } from "./support/world";
 
 /**
- * Entorno E2E: puertos fijos (distintos de los de desarrollo y del compose de pruebas) y
+ * Entorno E2E: puertos derivados de `E2E_PORT_BASE` (distintos de los de desarrollo y del compose de pruebas) y
  * variables de las 4 piezas. Se usa desde `playwright.config.ts` (webServer) y desde las fixtures.
  */
-export const HOST = "127.0.0.1";
-
-export { PORTS };
+// Los puertos salen de UNA base (`E2E_PORT_BASE`, por defecto 4100): ver `support/ports.ts` y tests/README.md.
+export { HOST, PORTS } from "./support/ports";
 
 export const URLS = {
   api: `http://${HOST}:${PORTS.api}`,
@@ -134,6 +133,12 @@ export function smartpropEnv(): Record<string, string> {
     NEXT_PUBLIC_APP_URL: URLS.smartpropBase,
     NEXT_TELEMETRY_DISABLED: "1",
     SMARTPROP_SERVER_SECRET: loadWorld().secrets.smartpropServer,
+    // Formulario de contacto comercial (M10-01): clave de sitio de PRUEBA de Cloudflare (el navegador de la prueba
+    // reemplaza el script por uno falso) y la API de consultas FALSA, porque `POST /public/commercial-inquiries` lo
+    // construye backend en M10-02. Cuando exista, E2E-11 (QA, M10-03) quita `COMMERCIAL_INQUIRY_DRIVER` y apunta a la real.
+    TURNSTILE_SITE_KEY: "1x00000000000000000000BB",
+    COMMERCIAL_INQUIRY_DRIVER: "fake",
+    CLIENT_IP_HEADER: "x-real-ip",
   };
 }
 

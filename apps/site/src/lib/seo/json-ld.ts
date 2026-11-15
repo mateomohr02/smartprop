@@ -1,8 +1,48 @@
+import type { PublicPostDetailDto } from "@smartprop/shared/blog";
 import {
   LOCALE_HREFLANG,
   type PublicListingDetailDto,
   type PublicSiteDto,
 } from "@smartprop/shared/site";
+
+export interface PostJsonLdInput {
+  post: PublicPostDetailDto;
+  /** URL absoluta canonica de la nota. */
+  url: string;
+  /** URL absoluta de la portada (Open Graph), o `null`. */
+  imageUrl: string | null;
+  /** Nombre de la inmobiliaria: autor y editor del `Article` (el contrato no publica al autor de la nota). */
+  publisherName: string;
+  logoUrl: string | null;
+}
+
+/** `Article` de una nota del blog (S5). Autor y editor son la inmobiliaria; nunca una persona. */
+export function buildPostJsonLd({
+  post,
+  url,
+  imageUrl,
+  publisherName,
+  logoUrl,
+}: PostJsonLdInput): object {
+  const organization = { "@type": "Organization", name: publisherName };
+  return {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    headline: post.title.slice(0, 110),
+    description: post.metaDescription,
+    inLanguage: LOCALE_HREFLANG[post.locale],
+    datePublished: post.publishedAt,
+    dateModified: post.updatedAt,
+    mainEntityOfPage: { "@type": "WebPage", "@id": url },
+    url,
+    ...(imageUrl ? { image: [imageUrl] } : {}),
+    author: organization,
+    publisher: {
+      ...organization,
+      ...(logoUrl ? { logo: { "@type": "ImageObject", url: logoUrl } } : {}),
+    },
+  };
+}
 
 /**
  * Datos estructurados schema.org (D1.2). `serializeJsonLd` es lo UNICO que arma el texto de un

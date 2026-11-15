@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "@playwright/test";
+import { PORTS } from "../environment";
 import { expect, test } from "../fixtures";
 import { PNG_1X1 } from "../support/inventory";
 import { omegaDetailUrl, omegaUrl, seedOmegaListing, uniqueOmegaTitle } from "../support/omega";
@@ -27,7 +28,7 @@ import { invalidateSite } from "../support/site";
  * del corte del LCP simulado); `LIGHTHOUSE_RUNS=n` cambia el numero de corridas (3 por defecto) para medir la dispersion.
  */
 const RUNS = Number(process.env.LIGHTHOUSE_RUNS ?? 3);
-const PORT = 9341;
+const PORT = PORTS.chromeDebug;
 /**
  * Lighthouse (version FIJA en `tools/lighthouse/package.json`) vive FUERA del workspace de pnpm: sus dependencias
  * transitivas (puppeteer-core -> extract-zip, basic-ftp, zod) traen avisos de severidad alta, uno sin version corregida,

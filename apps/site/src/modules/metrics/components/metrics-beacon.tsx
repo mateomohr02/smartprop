@@ -10,14 +10,14 @@ import type { BeaconPage } from "../lib/runtime";
  * produccion no hay ni este componente. El codigo del beacon (`runtime.ts`) es un chunk aparte que se descarga
  * despues de la carga y con el navegador ocioso; si no baja, la pagina no se entera.
  */
-export function MetricsBeacon({ pageType, locale, listingId }: BeaconPage) {
+export function MetricsBeacon({ pageType, locale, listingId, postId }: BeaconPage) {
   useEffect(() => {
     let stop: (() => void) | undefined;
     let cancelled = false;
     const cancelIdle = whenIdle(() => {
       import("../lib/runtime")
         .then((runtime) => {
-          if (!cancelled) stop = runtime.startBeacon({ pageType, locale, listingId });
+          if (!cancelled) stop = runtime.startBeacon({ pageType, locale, listingId, postId });
         })
         .catch(() => undefined);
     });
@@ -26,7 +26,7 @@ export function MetricsBeacon({ pageType, locale, listingId }: BeaconPage) {
       cancelIdle();
       stop?.();
     };
-  }, [pageType, locale, listingId]);
+  }, [pageType, locale, listingId, postId]);
   return null;
 }
 
