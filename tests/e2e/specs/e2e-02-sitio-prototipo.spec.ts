@@ -68,10 +68,13 @@ test.describe("Cotejo con el prototipo · S1 a S4", () => {
       expect(text.toLowerCase(), `${key} en el sitio`).toContain(key.toLowerCase());
     }
     // Diferencias declaradas (prototipo -> sitio):
-    // Menu principal: el prototipo trae Propiedades, Blog, Servicios, Nosotros y Contacto; el sitio solo "Inicio" y
-    // "Propiedades" (el blog es de M7; Servicios/Nosotros son secciones de la home, no paginas; el contacto es el pie).
+    // Menu principal: el prototipo trae Propiedades, Blog, Servicios, Nosotros y Contacto. Desde M7 el sitio tambien
+    // muestra "Blog" cuando el plan lo habilita (capabilities.blog); Servicios/Nosotros son secciones de la home, no
+    // paginas, y el contacto es el pie.
     const menu = page.getByRole("navigation", { name: "Navegación principal" });
-    for (const item of ["Blog", "Servicios", "Nosotros", "Contacto"]) {
+    expect(s1, "el prototipo muestra Blog").toContain("Blog");
+    await expect(menu.getByRole("link", { name: "Blog" })).toBeVisible();
+    for (const item of ["Servicios", "Nosotros", "Contacto"]) {
       expect(s1, `el prototipo muestra ${item}`).toContain(item);
       await expect(
         menu.getByRole("link", { name: item }),
