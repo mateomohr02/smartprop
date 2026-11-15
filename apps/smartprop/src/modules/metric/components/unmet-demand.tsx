@@ -43,7 +43,12 @@ export function UnmetTable({
         {t.unmetTotal(unmet.total)}.{" "}
         {unmet.isLimited && unmet.limit !== null ? t.unmetLimited(unmet.limit) : null}
       </p>
-      <div className="overflow-x-auto rounded-md border border-border">
+      <div
+        role="region"
+        tabIndex={0}
+        aria-label={MESSAGES.shared.tableOf(t.unmetTitle)}
+        className="overflow-x-auto rounded-md border border-border"
+      >
         <table className="w-full min-w-[40rem] border-collapse text-left text-sm">
           <caption className="sr-only">{t.unmetTitle}</caption>
           <thead className="bg-muted text-xs uppercase text-muted-foreground">

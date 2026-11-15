@@ -15,7 +15,12 @@ export function TrafficTable({ traffic }: { traffic: MetricsTrafficDto }) {
   const capped = traffic.rows.some((row) => row.dimensions.campaign === OTHER_CAMPAIGNS);
   return (
     <div className="space-y-2">
-      <div className="overflow-x-auto rounded-md border border-border">
+      <div
+        role="region"
+        tabIndex={0}
+        aria-label={MESSAGES.shared.tableOf(t.trafficTitle)}
+        className="overflow-x-auto rounded-md border border-border"
+      >
         <table className="w-full min-w-[40rem] border-collapse text-left text-sm">
           <caption className="sr-only">{t.trafficTitle}</caption>
           <thead className="bg-muted text-xs uppercase text-muted-foreground">
@@ -82,7 +87,12 @@ export function GeoTable({ traffic }: { traffic: MetricsTrafficDto }) {
       {traffic.rows.length === 0 ? (
         <p className="text-sm text-muted-foreground">{t.geoEmpty}</p>
       ) : (
-        <div className="overflow-x-auto rounded-md border border-border">
+        <div
+          role="region"
+          tabIndex={0}
+          aria-label={MESSAGES.shared.tableOf(t.geoTitle)}
+          className="overflow-x-auto rounded-md border border-border"
+        >
           <table className="w-full min-w-[28rem] border-collapse text-left text-sm">
             <caption className="sr-only">{t.geoTitle}</caption>
             <thead className="bg-muted text-xs uppercase text-muted-foreground">

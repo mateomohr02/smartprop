@@ -60,9 +60,9 @@ describe("ListingsTable · P2", () => {
     expect(within(rows[3]!).getByText("81 días en el mercado")).toBeTruthy();
   });
 
-  it("columna 'Leads': enlaza al listado de leads filtrado por esa publicacion (M5-05); 'Visitas 30d' llega en M6-05", () => {
+  it("columna 'Leads': enlaza al listado de leads filtrado por esa publicacion (M5-05); 'Visitas 30d' (M6-05) existe y sin dato muestra guion", () => {
     render(<ListingsTable items={items} role="owner" />);
-    expect(screen.queryByRole("columnheader", { name: /Visitas/ })).toBeNull();
+    expect(screen.getByRole("columnheader", { name: "Visitas 30d" })).toBeTruthy();
     expect(screen.getByRole("columnheader", { name: "Leads" })).toBeTruthy();
     expect(
       screen.getByRole("link", { name: "Ver leads de Propiedad 1" }).getAttribute("href"),
@@ -72,6 +72,17 @@ describe("ListingsTable · P2", () => {
     // Cerrada y pausada si: sus consultas siguen en el CRM.
     expect(screen.getByRole("link", { name: "Ver leads de Propiedad 4" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "Ver leads de Propiedad 2" })).toBeTruthy();
+  });
+
+  it("columna 'Visitas 30d': muestra el texto recibido solo donde hay dato", () => {
+    const { container } = render(
+      <ListingsTable items={items} role="owner" views={{ [uuid(1)]: "412" }} />,
+    );
+    const cells = [...container.querySelectorAll('[data-column="views30d"]')].map(
+      (cell) => cell.textContent,
+    );
+    expect(cells[0]).toBe("412");
+    expect(cells.slice(1).every((text) => text?.includes("—"))).toBe(true);
   });
 
   it("cada titulo lleva al editor de esa publicacion y el rol agente no ve cerrar", () => {

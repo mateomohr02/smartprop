@@ -53,7 +53,12 @@ export function BarChart({
         <summary className="cursor-pointer rounded-sm text-primary underline-offset-2 hover:underline">
           {t.tableView}
         </summary>
-        <div className="mt-2 max-h-72 overflow-auto rounded-md border border-border">
+        <div
+          role="region"
+          tabIndex={0}
+          aria-label={t.tableOf(summary)}
+          className="mt-2 max-h-72 overflow-auto rounded-md border border-border"
+        >
           <table className="w-full border-collapse text-left text-sm">
             <caption className="sr-only">{summary}</caption>
             <thead className="bg-muted text-xs uppercase text-muted-foreground">

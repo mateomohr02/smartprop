@@ -81,7 +81,12 @@ export function LeadsMetrics({ leads }: { leads: MetricsLeadsDto }) {
         ) : leads.lostReasons.length === 0 ? (
           <p className="text-sm text-muted-foreground">{t.lostEmpty}</p>
         ) : (
-          <div className="overflow-x-auto rounded-md border border-border">
+          <div
+            role="region"
+            tabIndex={0}
+            aria-label={MESSAGES.shared.tableOf(t.lostTitle)}
+            className="overflow-x-auto rounded-md border border-border"
+          >
             <table className="w-full border-collapse text-left text-sm">
               <caption className="sr-only">{t.lostTitle}</caption>
               <thead className="bg-muted text-xs uppercase text-muted-foreground">

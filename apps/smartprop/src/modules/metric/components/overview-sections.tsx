@@ -16,7 +16,12 @@ export function ContactIntentTable({ intent }: { intent: ContactIntent }) {
   const total = rows.reduce((sum, row) => sum + row.count, 0);
   if (total === 0) return <p className="text-sm text-muted-foreground">{t.intentEmpty}</p>;
   return (
-    <div className="overflow-x-auto rounded-md border border-border">
+    <div
+      role="region"
+      tabIndex={0}
+      aria-label={MESSAGES.shared.tableOf(t.intentTitle)}
+      className="overflow-x-auto rounded-md border border-border"
+    >
       <table className="w-full border-collapse text-left text-sm">
         <caption className="sr-only">{t.intentTitle}</caption>
         <thead className="bg-muted text-xs uppercase text-muted-foreground">
@@ -61,7 +66,12 @@ export function TopListings({ items }: { items: MetricsOverviewDto["topListings"
   const t = MESSAGES.report;
   if (items.length === 0) return <p className="text-sm text-muted-foreground">{t.topEmpty}</p>;
   return (
-    <div className="overflow-x-auto rounded-md border border-border">
+    <div
+      role="region"
+      tabIndex={0}
+      aria-label={MESSAGES.shared.tableOf(t.topTitle)}
+      className="overflow-x-auto rounded-md border border-border"
+    >
       <table className="w-full border-collapse text-left text-sm">
         <caption className="sr-only">{t.topTitle}</caption>
         <thead className="bg-muted text-xs uppercase text-muted-foreground">

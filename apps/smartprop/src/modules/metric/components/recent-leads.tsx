@@ -19,7 +19,12 @@ const TONES = {
 export function RecentLeads({ items }: { items: readonly LeadListItemDto[] }) {
   const t = MESSAGES.home;
   return (
-    <div className="overflow-x-auto rounded-md border border-border">
+    <div
+      role="region"
+      tabIndex={0}
+      aria-label={MESSAGES.shared.tableOf(t.recentTitle)}
+      className="overflow-x-auto rounded-md border border-border"
+    >
       <table className="w-full min-w-[32rem] border-collapse text-left text-sm">
         <caption className="sr-only">{t.recentTitle}</caption>
         <thead className="bg-muted text-xs uppercase text-muted-foreground">

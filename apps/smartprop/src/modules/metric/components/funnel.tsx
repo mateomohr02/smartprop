@@ -16,7 +16,12 @@ export function FunnelTable({ funnel }: { funnel: MetricsListingFunnelDto }) {
   ];
   return (
     <div className="space-y-2">
-      <div className="overflow-x-auto rounded-md border border-border">
+      <div
+        role="region"
+        tabIndex={0}
+        aria-label={MESSAGES.shared.tableOf(t.funnelTitle)}
+        className="overflow-x-auto rounded-md border border-border"
+      >
         <table className="w-full min-w-[22rem] border-collapse text-left text-sm">
           <caption className="sr-only">{t.funnelTitle}</caption>
           <thead className="bg-muted text-xs uppercase text-muted-foreground">

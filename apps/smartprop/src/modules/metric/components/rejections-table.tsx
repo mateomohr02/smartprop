@@ -16,7 +16,12 @@ export function RejectionsTable({ rejections }: { rejections: MetricRejectionsDt
     return <p className="text-sm text-muted-foreground">{t.rejectionsEmpty}</p>;
   const total = rows.reduce((sum, [, count]) => sum + count, 0);
   return (
-    <div className="overflow-x-auto rounded-md border border-border">
+    <div
+      role="region"
+      tabIndex={0}
+      aria-label={MESSAGES.shared.tableOf(t.rejectionsTitle)}
+      className="overflow-x-auto rounded-md border border-border"
+    >
       <table className="w-full border-collapse text-left text-sm">
         <caption className="sr-only">{t.rejectionsTitle}</caption>
         <thead className="bg-muted text-xs uppercase text-muted-foreground">

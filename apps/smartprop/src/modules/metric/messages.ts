@@ -73,6 +73,7 @@ export const MESSAGES = {
       `${what}: ${total} entre ${from} y ${to}.`,
     chartMax: (max: string) => `Máximo: ${max}`,
     periodHeader: "Período",
+    tableOf: (title: string) => `Tabla: ${title}`,
     noVisits: (from: string, to: string) => `Todavía no hay visitas entre ${from} y ${to}.`,
   },
   home: {

@@ -190,7 +190,12 @@ export function UtmGenerator({ listings }: UtmGeneratorProps) {
         <h2 id="utm-parametros" className="text-base font-semibold">
           {t.paramsTitle}
         </h2>
-        <div className="overflow-x-auto rounded-md border border-border">
+        <div
+          role="region"
+          tabIndex={0}
+          aria-label={MESSAGES.shared.tableOf(t.paramsTitle)}
+          className="overflow-x-auto rounded-md border border-border"
+        >
           <table className="w-full border-collapse text-left text-sm">
             <caption className="sr-only">{t.paramsTitle}</caption>
             <thead className="bg-muted text-xs uppercase text-muted-foreground">
