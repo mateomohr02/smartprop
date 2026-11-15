@@ -1,5 +1,11 @@
 import type { Page } from "@playwright/test";
-import { PLAN_FEATURES, buildFeaturesSnapshot, type PlanSlug } from "@smartprop/shared";
+import {
+  PLAN_FEATURES,
+  PLAN_NAMES,
+  PLAN_SLUGS,
+  buildFeaturesSnapshot,
+  type PlanSlug,
+} from "@smartprop/shared";
 import { expect, test } from "../fixtures";
 import { hasHorizontalOverflow, seriousViolations } from "../support/axe";
 import { envelope } from "../support/api";
@@ -96,6 +102,37 @@ async function signIn(page: Page, smartpropUrl: string, world: World, email: str
 }
 
 test.describe("E2E-06 · panel de suscripcion (P8)", () => {
+  // El mundo E2E no trae el catalogo de planes y el seed (`seedPlans`) los deja NO vendibles hasta que el humano carga los
+  // precios reales (D14, D24): la API los rechaza con 422 PLAN_NOT_SELLABLE y el panel no ofrece contratar. Para probar el
+  // alta, el cambio de plan y sembrar suscripciones se cargan los 4 planes de D5 (precio de PRUEBA, Base y Premium a la
+  // venta) durante este archivo; al terminar quedan como los deja el seed (ninguno a la venta).
+  const PRICES: Record<PlanSlug, number> = {
+    base: 2_500_000,
+    premium: 4_500_000,
+    pro: 9_000_000,
+    full: 15_000_000,
+  };
+  test.beforeAll(async ({ db }) => {
+    for (const slug of PLAN_SLUGS) {
+      await db.exec(
+        `INSERT INTO "Plan" ("slug","name","features","priceAmount","currency","billingCycle","isSellable")
+         VALUES ($1,$2,$3::jsonb,$4,'ARS','monthly',$5)
+         ON CONFLICT ("slug") DO UPDATE SET "isSellable" = EXCLUDED."isSellable", "priceAmount" = EXCLUDED."priceAmount",
+           "features" = EXCLUDED."features"`,
+        [
+          slug,
+          PLAN_NAMES[slug],
+          JSON.stringify([...PLAN_FEATURES[slug]]),
+          PRICES[slug],
+          slug === "base" || slug === "premium",
+        ],
+      );
+    }
+  });
+  test.afterAll(async ({ db }) => {
+    await db.exec(`UPDATE "Plan" SET "isSellable" = false`);
+  });
+
   test("E2E-06 · L11 · sin suscripcion confirmada · estado vacio y alta con redireccion al initPoint https; el cliente no manda precio ni tenantId; B no cambia", async ({
     page,
     smartpropUrl,
@@ -158,7 +195,7 @@ test.describe("E2E-06 · panel de suscripcion (P8)", () => {
     expect(await billingFingerprint(db, B.id)).toBe(bBefore);
   });
 
-  test("E2E-06 · API · POST /billing/checkout rechaza un precio o un tenantId en el cuerpo, y un plan que no se vende (Pro)", async ({
+  test("E2E-06 · API · POST /billing/checkout rechaza un precio o un tenantId en el cuerpo, y un plan que no se vende (Pro, 422 PLAN_NOT_SELLABLE)", async ({
     api,
     world,
     db,
@@ -176,7 +213,7 @@ test.describe("E2E-06 · panel de suscripcion (P8)", () => {
     expectFail(
       await api.post("/api/v1/billing/checkout", { token: owner, data: { planSlug: "pro" } }),
       422,
-      "VALIDATION_ERROR",
+      "PLAN_NOT_SELLABLE",
     );
     expect(await billingFingerprint(db, B.id)).toBe(bBefore);
   });
@@ -224,8 +261,11 @@ test.describe("E2E-06 · panel de suscripcion (P8)", () => {
     const table = page.getByRole("table", { name: "Pagos de la suscripción" });
     await expect(table.getByText("Aprobado")).toBeVisible();
     await expect(table.getByText("Rechazado")).toBeVisible();
-    await expect(page.getByText("Próximamente")).toHaveCount(2); // Pro y Full (D5)
-    await expect(page.getByRole("alert")).toHaveCount(0);
+    // Pro y Full (D5), solo en la seccion de planes: el menu tambien dice "Próximamente" en "Usuarios".
+    await expect(
+      page.getByRole("region", { name: "Planes" }).getByText("Próximamente"),
+    ).toHaveCount(2);
+    await expect(page.locator("main").getByRole("alert")).toHaveCount(0);
     expect(await seriousViolations(page)).toEqual([]);
 
     await page.setViewportSize({ width: 375, height: 812 });

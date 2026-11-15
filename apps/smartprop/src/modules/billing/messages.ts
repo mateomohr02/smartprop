@@ -160,6 +160,8 @@ export const MESSAGES = {
       `Vas a pagar ${price} por mes con Mercado Pago. El plan nuevo rige cuando Mercado Pago confirma el primer pago; hasta entonces seguís con el actual. Te llevamos a Mercado Pago para completarlo: nunca te pedimos los datos de tu tarjeta.`,
     confirmButton: "Ir a Mercado Pago",
     redirecting: "Redirigiendo a Mercado Pago…",
+    noneForSale:
+      "Todavía no hay planes a la venta. Escribinos y te avisamos apenas estén disponibles.",
     noOthers: "No hay otros planes disponibles por ahora.",
     plansError: "No pudimos cargar los planes. Recargá la página para reintentar.",
   },

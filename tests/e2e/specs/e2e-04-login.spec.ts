@@ -380,14 +380,25 @@ test.describe("E2E-04 · login de usuarios de una inmobiliaria", () => {
         await expect(page.getByRole("heading", { name: "Hola, owner" })).toBeVisible();
         return;
       }
-      // blocked / site_suspended / canceled: solo la pantalla de pago o reactivacion (P8); el panel no se ve.
-      await expect(
-        page.getByRole("heading", { name: "Tu suscripción está vencida" }),
-      ).toBeVisible();
-      await expect(page.getByRole("button", { name: "Pagar con Mercado Pago" })).toBeVisible();
+      // blocked / site_suspended / canceled: en `/panel` solo la pantalla de pago bloqueado (M8-05: el aviso con el unico camino,
+      // el enlace a P8; el boton de pago vive en P8, `/panel/suscripcion`, y lo cubre E2E-06); el panel no se ve.
+      const title =
+        key === "canceled" ? "Tu suscripción fue dada de baja" : "Tu suscripción está vencida";
+      await expect(page.getByRole("heading", { name: title })).toBeVisible();
       await expect(page.getByRole("heading", { name: "Hola, owner" })).toHaveCount(0);
       await expect(page.getByRole("link", { name: "Inicio" })).toHaveCount(0);
       await expect(page.getByRole("link", { name: "Suscripción" })).toBeVisible();
+      await page.getByRole("link", { name: "Ir a la pantalla de pago" }).click();
+      await expect(page).toHaveURL(`${smartpropUrl}/panel/suscripcion`);
+      // P8 es la UNICA pantalla disponible: el aviso del estado (L11) y sin el resto del menu activo.
+      await expect(main.getByRole("alert").first()).toContainText(
+        key === "blocked"
+          ? "el panel está bloqueado"
+          : key === "siteSuspended"
+            ? "Tu sitio está suspendido por falta de pago"
+            : "fue dada de baja",
+      );
+      await expect(page.getByRole("link", { name: "Inicio" })).toHaveCount(0);
     });
   }
 

@@ -269,6 +269,16 @@ describe("P8 · sin suscripcion confirmada (404)", () => {
     expect(await seriousViolations(view.container)).toEqual([]);
   });
 
+  it("sin ningun plan a la venta (seed sin precios cargados): lo dice y no ofrece contratar", () => {
+    screenWith({
+      subscription: fail("empty"),
+      plans: ok(CATALOG.map((plan) => ({ ...plan, isSellable: false }))),
+    });
+    expect(screen.getByText(/Todavía no hay planes a la venta/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Contratar con Mercado Pago" })).toBeNull();
+    expect(screen.queryByRole("radio")).toBeNull();
+  });
+
   it("si los planes no cargan, lo dice y no ofrece contratar a ciegas", () => {
     screenWith({ subscription: fail("empty"), plans: fail("error") });
     expect(screen.getByText(/No pudimos cargar los planes/)).toBeTruthy();
