@@ -35,6 +35,10 @@ export interface FakeApi {
   sessionIds(): string[];
   /** Lecturas de sesion (`GET /public/site/preview/:sessionId`) con firma valida, con sus cabeceras de cache. */
   sessionReads: Array<{ url: string; sessionId: string; found: boolean }>;
+  /** Revocaciones (`DELETE /public/site/preview/:sessionId`) con firma valida. */
+  sessionDeletes: Array<{ sessionId: string; found: boolean }>;
+  /** Si es verdadero, la revocacion responde 503 (para probar que "Salir" igual limpia). */
+  setDeleteDown(down: boolean): void;
   /** Canjes que llegaron con firma valida (`POST /public/site/preview`), con el cuerpo recibido. */
   previewExchanges: Array<{ url: string; token: string | undefined }>;
   close(): Promise<void>;
@@ -63,6 +67,8 @@ export async function startFakeApi(options: {
   const previewExchanges: Array<{ url: string; token: string | undefined }> = [];
   const sessions = new Map<string, { draft: unknown; expired: boolean }>();
   const sessionReads: Array<{ url: string; sessionId: string; found: boolean }> = [];
+  const sessionDeletes: Array<{ sessionId: string; found: boolean }> = [];
+  let deleteDown = false;
 
   function authenticated(
     method: string,
@@ -136,6 +142,20 @@ export async function startFakeApi(options: {
       if (path === "/api/v1/public/site") return ok(site, "site");
 
       const sessionRoute = /^\/api\/v1\/public\/site\/preview\/([A-Za-z0-9_-]+)$/.exec(path);
+      if (sessionRoute && req.method === "DELETE") {
+        const sessionId = sessionRoute[1] ?? "";
+        if (deleteDown) return send(503, { status: "fail", code: "UNAVAILABLE" });
+        const entry = sessions.get(sessionId);
+        const found = entry !== undefined && !entry.expired;
+        sessionDeletes.push({ sessionId, found });
+        if (!found)
+          return send(404, { status: "fail", message: "No encontrado", code: "NOT_FOUND" });
+        sessions.delete(sessionId);
+        res.writeHead(204);
+        res.end();
+        return;
+      }
+
       if (sessionRoute && req.method === "GET") {
         const sessionId = sessionRoute[1] ?? "";
         const entry = sessions.get(sessionId);
@@ -316,6 +336,10 @@ export async function startFakeApi(options: {
     },
     previewExchanges,
     sessionReads,
+    sessionDeletes,
+    setDeleteDown(down) {
+      deleteDown = down;
+    },
     expireSession(id) {
       const entry = sessions.get(id);
       if (entry) entry.expired = true;

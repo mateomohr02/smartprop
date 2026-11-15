@@ -11,7 +11,8 @@ vi.stubEnv("TENANT_ID", TENANT);
 vi.stubEnv("SITE_API_KEY", "k".repeat(40));
 vi.stubGlobal("fetch", fetchImpl);
 
-const { exchangePreviewToken, fetchPreviewSession } = await import("./public-preview");
+const { exchangePreviewToken, fetchPreviewSession, revokePreviewSession } =
+  await import("./public-preview");
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -94,6 +95,36 @@ describe("fetchPreviewSession", () => {
     ]) {
       await expect(fetchPreviewSession(bad)).rejects.toThrow();
     }
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+});
+
+describe("revokePreviewSession", () => {
+  it("DELETE firmado a /public/site/preview/:sessionId, sin cache; 204 es true", async () => {
+    fetchImpl.mockResolvedValueOnce(new Response(null, { status: 204 }));
+    expect(await revokePreviewSession(SESSION_ID)).toBe(true);
+    const [url, init] = fetchImpl.mock.calls.at(-1) ?? ["", {}];
+    expect(url).toBe(`https://api.example.com/api/v1/public/site/preview/${SESSION_ID}`);
+    expect(init.method).toBe("DELETE");
+    expect(init.cache).toBe("no-store");
+    expect(init.body).toBeUndefined();
+    const headers = init.headers as Record<string, string>;
+    expect(headers["x-sp-tenant-id"]).toBe(TENANT);
+    expect(headers["x-sp-signature"]).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it("404, error del servidor o falla de red: false, nunca lanza", async () => {
+    fetchImpl.mockResolvedValueOnce(json({ status: "fail", code: "NOT_FOUND" }, 404));
+    expect(await revokePreviewSession(SESSION_ID)).toBe(false);
+    fetchImpl.mockResolvedValueOnce(new Response(null, { status: 503 }));
+    expect(await revokePreviewSession(SESSION_ID)).toBe(false);
+    fetchImpl.mockRejectedValueOnce(new Error(`red ${SESSION_ID}`));
+    expect(await revokePreviewSession(SESSION_ID)).toBe(false);
+  });
+
+  it("un id con otra forma ni llega a la API", async () => {
+    fetchImpl.mockClear();
+    expect(await revokePreviewSession("../x")).toBe(false);
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 });

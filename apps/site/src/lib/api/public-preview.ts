@@ -38,3 +38,21 @@ export async function fetchPreviewSession(sessionId: string): Promise<PublicSite
     noStore: true,
   });
 }
+
+/**
+ * Revoca la sesion de vista previa: `DELETE /public/site/preview/:sessionId` (204 sin cuerpo), firmado. Inexistente, ya
+ * revocada, de otro tenant o con formato invalido es el mismo 404. NUNCA lanza ni devuelve el motivo: "Salir" siempre sigue
+ * y limpia las cookies, haya o no respondido la API. El `sessionId` solo viaja en la ruta (no se loguea).
+ */
+export async function revokePreviewSession(sessionId: string): Promise<boolean> {
+  try {
+    const { sessionId: id } = PreviewSessionParamSchema.parse({ sessionId });
+    const outcome = await apiFetch.send(`/public/site/preview/${id}`, {
+      method: "DELETE",
+      noStore: true,
+    });
+    return outcome.kind === "response" && outcome.httpStatus === 204;
+  } catch {
+    return false;
+  }
+}

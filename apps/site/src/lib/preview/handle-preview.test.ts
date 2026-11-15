@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import { ApiUnauthorizedError, ApiUnavailableError } from "@/lib/api/errors";
-import { handlePreview, handlePreviewExit, type PreviewHandlerDeps } from "./handle-preview";
+import {
+  handlePreview,
+  handlePreviewExit,
+  readCookie,
+  type PreviewHandlerDeps,
+} from "./handle-preview";
 import { makeExchange, SESSION_ID, TOKEN } from "@/test-utils/preview-draft";
 import { PREVIEW_SESSION_COOKIE } from "./session-cookie";
 
@@ -10,6 +15,7 @@ function setup(overrides: Partial<PreviewHandlerDeps> = {}) {
   const deps: PreviewHandlerDeps = {
     exchange: vi.fn(async () => makeExchange(SESSION_ID, new Date(NOW + 900_000).toISOString())),
     now: () => NOW,
+    revokeSession: vi.fn(async () => true),
     enableDraftMode: vi.fn(async () => undefined),
     disableDraftMode: vi.fn(async () => undefined),
     secureCookies: true,
@@ -184,5 +190,59 @@ describe("GET /api/preview/exit", () => {
     );
     expect(res.status).toBe(303);
     expect(res.headers.getSetCookie()[0]).toMatch(/Max-Age=0/);
+  });
+});
+
+describe("GET /api/preview/exit: revoca la sesion en la API antes de limpiar", () => {
+  const exitRequest = (cookie?: string) =>
+    new Request("https://www.example.com/api/preview/exit", cookie ? { headers: { cookie } } : {});
+
+  it("llama a revokeSession con el sessionId de la cookie ANTES de apagar el draft mode, y limpia", async () => {
+    const order: string[] = [];
+    const { deps } = setup({
+      revokeSession: vi.fn(async () => void order.push("revoke")),
+      disableDraftMode: vi.fn(async () => void order.push("disable")),
+    });
+    const res = await handlePreviewExit(
+      exitRequest(`${PREVIEW_SESSION_COOKIE}=${SESSION_ID}`),
+      deps,
+    );
+    expect(deps.revokeSession).toHaveBeenCalledExactlyOnceWith(SESSION_ID);
+    expect(order).toEqual(["revoke", "disable"]);
+    expect(res.status).toBe(303);
+    expect(res.headers.getSetCookie()[0]).toMatch(/Max-Age=0/);
+  });
+
+  it("si la revocacion lanza (404 o red), igual limpia las cookies, redirige y no muestra error", async () => {
+    const { deps } = setup({ revokeSession: rejecting(new Error(`fallo ${SESSION_ID}`)) });
+    const res = await handlePreviewExit(
+      exitRequest(`${PREVIEW_SESSION_COOKIE}=${SESSION_ID}`),
+      deps,
+    );
+    expect(res.status).toBe(303);
+    expect(res.headers.get("location")).toBe("/");
+    expect(deps.disableDraftMode).toHaveBeenCalledOnce();
+    expect(res.headers.getSetCookie()[0]).toMatch(/^sp_preview=;/);
+    expect(await res.text()).toBe("");
+  });
+
+  it("sin cookie o con un id de forma invalida no llama a la API", async () => {
+    for (const cookie of [undefined, `${PREVIEW_SESSION_COOKIE}=../x`, "otra=1"]) {
+      const { deps } = setup();
+      const res = await handlePreviewExit(exitRequest(cookie), deps);
+      expect(deps.revokeSession).not.toHaveBeenCalled();
+      expect(res.status).toBe(303);
+    }
+  });
+});
+
+describe("readCookie", () => {
+  const request = (cookie?: string) =>
+    new Request("https://www.example.com/", cookie ? { headers: { cookie } } : {});
+  it("lee por nombre exacto", () => {
+    expect(readCookie(request("a=1; sp_preview=xyz; b=2"), "sp_preview")).toBe("xyz");
+    expect(readCookie(request("not_sp_preview=xyz"), "sp_preview")).toBeUndefined();
+    expect(readCookie(request("sp_preview"), "sp_preview")).toBeUndefined();
+    expect(readCookie(request(), "sp_preview")).toBeUndefined();
   });
 });
