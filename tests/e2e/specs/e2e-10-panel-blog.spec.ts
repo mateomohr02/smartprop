@@ -383,7 +383,12 @@ test.describe("E2E-10 · panel del blog", () => {
     await expect(page).toHaveURL(/estado=archived/);
     await expect(page.getByText("No hay notas con esos filtros")).toBeVisible();
     await page.getByRole("link", { name: "Quitar filtros" }).click();
+    // Texto sin distinguir mayusculas, sobre el titulo del español.
     await page.getByLabel("Buscar por título").fill("COMO CALCULAR EL VALOR");
+    await page.getByRole("button", { name: "Filtrar" }).click();
+    await expect(page.getByRole("link", { name: TITLE })).toBeVisible();
+    // Con el filtro de idioma, el texto se busca en el titulo de ESE idioma (la fila sigue mostrando el principal).
+    await page.getByLabel("Buscar por título").fill("COMO CALCULAR O VALOR DA SUA");
     await page.getByLabel("Idioma").selectOption("pt");
     await page.getByRole("button", { name: "Filtrar" }).click();
     await expect(page.getByRole("link", { name: TITLE })).toBeVisible();
