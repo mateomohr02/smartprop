@@ -40,6 +40,38 @@ describe("buildThemeCss", () => {
     expect(() => buildThemeCss(evil)).toThrow("seguro");
   });
 
+  it.each([
+    ["cierre de <style>", "#1D4ED8</style><script>alert(1)</script>"],
+    ["llave de cierre", "#1D4ED8}"],
+    ["llave y regla nueva", "#1D4ED8}body{background:red"],
+    ["url(javascript:)", "url(javascript:alert(1))"],
+    ["expression()", "expression(alert(1))"],
+    ["@import", "@import url(//evil)"],
+    ["comentario", "#1D4ED8/*"],
+    ["hex corto o largo", "#FFF"],
+    ["vacio", ""],
+  ])("cada color del tema rechaza %s", (_name, value) => {
+    for (const key of Object.keys(theme.colors)) {
+      const evil = { ...theme, colors: { ...theme.colors, [key]: value } } as Theme;
+      expect(() => buildThemeCss(evil), key).toThrow("seguro");
+    }
+  });
+
+  it("un radio hostil (fuera de la lista cerrada) no llega al CSS", () => {
+    for (const radius of ["0;}body{x:y", "url(javascript:1)", "</style>"]) {
+      expect(() => buildThemeCss({ ...theme, radius } as unknown as Theme)).toThrow();
+    }
+  });
+
+  it.each(["x;}</style><script>1</script>", "url(javascript:1)", "inter, evil", ""])(
+    "una fuente fuera de la lista cerrada (%j) se rechaza, titulo y cuerpo",
+    (font) => {
+      expect(() => buildThemeCss({ ...theme, fontHeading: font } as unknown as Theme)).toThrow();
+      expect(() => buildThemeCss({ ...theme, fontBody: font } as unknown as Theme)).toThrow();
+      expect(() => fontFamilyFor(font as never)).toThrow("segura");
+    },
+  );
+
   it("cada radio produce una longitud valida", () => {
     for (const radius of ["none", "sm", "md", "lg"] as const) {
       expect(() => buildThemeCss({ ...theme, radius })).not.toThrow();
