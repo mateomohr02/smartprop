@@ -226,7 +226,7 @@ describe("compatibilidad hacia atrás (expand/contract, D4)", () => {
     ]) {
       expect(ERROR_CODES).toContain(code);
     }
-    expect(ERROR_CODES.length).toBe(previous.length + 5);
+    expect(ERROR_CODES.length).toBe(previous.length + 9);
   });
 
   it("el código nuevo viaja en el sobre de error", () => {

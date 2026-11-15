@@ -11,6 +11,7 @@ import { PaymentStatusSchema } from "../enums/payment-status.enum.js";
 import { PlanSlugSchema } from "../enums/plan-slug.enum.js";
 import { SubscriptionStatusSchema } from "../enums/subscription-status.enum.js";
 import { TenantStatusSchema, type TenantStatus } from "../enums/tenant-status.enum.js";
+import { TenantTimezoneSchema } from "../tenants/tenant-timezone.schema.js";
 import { paginationShape } from "../common/pagination.schema.js";
 import { apiSuccessSchema } from "../http/api-response.schema.js";
 import { paginatedSchema } from "../inventory/paginated.dto.js";
@@ -138,6 +139,15 @@ export const BillingSubscriptionDtoSchema = z.object({
   notices: z.array(BillingNoticeDtoSchema),
   /** Planes a los que puede cambiar (los vendibles, sin el actual). */
   availablePlans: z.array(PlanDtoSchema),
+  /**
+   * Expand (M9): zona horaria del tenant, con la que se cortan los días de `currentPeriodEnd` y de
+   * `pendingStartsAt`. Opcional: una API anterior no la manda.
+   */
+  timezone: TenantTimezoneSchema.optional(),
+  /** Expand: plan al que cambia al fin del período (downgrade, D24); `null` o ausente si no hay cambio programado. */
+  pendingPlanSlug: PlanSlugSchema.nullable().optional(),
+  /** Expand: día (calendario del tenant) desde el que rige `pendingPlanSlug`; `null` si no hay. */
+  pendingStartsAt: DayKeySchema.nullable().optional(),
 });
 export type BillingSubscriptionDto = z.infer<typeof BillingSubscriptionDtoSchema>;
 export const BillingSubscriptionResponseSchema = apiSuccessSchema(BillingSubscriptionDtoSchema);
