@@ -2,7 +2,6 @@ import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { expect, exclusiveWorker, test } from "../fixtures";
 import { createApi } from "../support/api";
-import { loginAs } from "../support/catalog";
 import type { TestDb } from "../support/db";
 import {
   asVisitor,

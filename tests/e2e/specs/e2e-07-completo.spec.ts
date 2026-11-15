@@ -118,7 +118,7 @@ const panelGet = async (request: APIRequestContext, token: string, path: string)
     headers: { authorization: `Bearer ${token}` },
   });
   expect(response.status(), path).toBe(200);
-  return ((await response.json()) as { data: Record<string, any> }).data;
+  return ((await response.json()) as { data: Record<string, unknown> }).data;
 };
 
 test.describe("E2E-07 · del beacon al panel (completo)", () => {
