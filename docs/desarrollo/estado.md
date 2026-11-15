@@ -400,3 +400,11 @@ Revisiones de seguridad con veredicto APRUEBA: M9-02 (ajustes aplicados, migraci
 - Handlers del worker de recuperación de contraseña e invitación (hoy el job reintenta sin enviar).
 - Sin cubrir: L07, L09, L10, parte de L11; anonimización a 180 días; mutaciones M7–M10; correr los E2E de backoffice, P8 y vista previa.
 - Pruebas frágiles bajo carga (timeouts de 5 s en `apps/smartprop`, `lookups-lint.test.ts`, `redos.sweep.test.ts`, `seed-geo`): la corrida completa se hace en serie con la máquina libre.
+
+## Corrida completa sobre main (2026-11-15, HEAD 2b170ca)
+
+Con Docker libre y sin otros agentes, en serie y con builds limpios (`rm -rf apps/smartprop/.next` + `turbo build --force`; un `.next` incoherente produjo `failed-to-find-server-action` y fallos falsos): `pnpm run ci` verde · integración 78 archivos / 1666 pruebas · aislamiento 24 archivos / 518 pruebas · `check:test-fail --release` 0 `test.fail` · **E2E 380 de 380** · Lighthouse mobile ok (comercial: perf 99–100, a11y 98–100; sitio de inmobiliaria home perf 99 / a11y 100 / SEO 92, detalle perf 99 / a11y 100 / SEO 100).
+
+Aprendizajes de QA registrados: los specs no deben depender del orden (A llega con el plan de otro spec: fijar el estado en `beforeAll` y restaurarlo); preparación con `TestDb.execAsSuperadmin` por el trigger de columnas protegidas de `Tenant`; tres specs de backoffice encadenados en serie.
+
+**Brecha detectada (orquestador):** `password_reset` y `user_invitation` se encolan en el outbox (`credentials.service.ts`, `user.service.ts`) pero el handler `email` del worker no tiene esas plantillas, y el token en claro no puede viajar en el outbox (SEC-08: solo IDs; la DB guarda solo el hash). Hoy el email de recuperación e invitación no se envía. Requiere decisión de diseño sobre cómo llega el token al email (propuesta abajo, pendiente de aprobación).
