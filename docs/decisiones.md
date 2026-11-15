@@ -906,3 +906,18 @@ Detalle en [`red-team.md`](red-team.md). Las 6 contradicciones (RT-01 a RT-06) y
 4. **Remitente de emails (D17):** columnas `emailFromAddress`, `emailFromName`, `emailReplyTo` y `emailDomainStatus` en `Tenant`, que solo escribe el superadmin; el dominio propio solo se usa con `verified`, con respaldo al dominio de SmartProp. Destinatario de las alertas internas: variable `ADMIN_ALERT_EMAIL` (sin leer `User` ni nuevas políticas, D20 intacta).
 
 **Motivo.** Mantener mínimo privilegio en el worker, cumplir D3 y no perder avisos de leads.
+
+---
+
+## D24 — Cobro y ciclo de suscripción (M8) · Cerrada (confirmada por el alumno el 2026-11-14)
+
+**Contexto.** Al contratar M8 aparecieron puntos que el diseño no fijaba o que se contradecían (D14 sin precios; webhook sin tenant; SEC-03 contra L11; cómputo de los 180 días).
+
+**Decisión.**
+1. **Precios (D14):** son datos del seed, no código. El seed trae valores de prueba claramente falsos; el alumno carga los reales en ARS antes de activar clientes.
+2. **Resolución del tenant del webhook de Mercado Pago (ampliación de D20):** el rol `system` puede leer `Subscription` **solo por `providerSubscriptionId`** (lectura puntual, solo los campos necesarios para ubicar al tenant). Apenas se conoce el tenant, todo sigue con `SET LOCAL app.tenant_id` y RLS. No se crea una sexta función `SECURITY DEFINER`. El `external_reference` lleva solo `sub:<subscriptionId>`, nunca el `tenantId`.
+3. **Gracia:** `past_due` y los plazos de D11 (7, 15, 30 y 180 días) se cuentan **por tiempo desde el vencimiento** (día 0 = día siguiente al fin del período pagado); un pago rechazado **no cambia estados** (SEC-03) y solo dispara avisos por email. Un pago aprobado no reactiva por sí solo a un tenant `canceled` (L11: `recontracted` + `onboard`).
+4. **Purga:** a los 180 días contados desde el día 0 del vencimiento (criterio de la tabla de D11, el más conservador).
+5. **Propuestas del orquestador, aprobadas con el hito:** el snapshot de features se regraba al cambiar de plan; una fila `TenantFeature` con `enabled=false` no quita una feature del plan (la visibilidad la decide `TenantSite.sections[].enabled`); alta y upgrade rigen al confirmarse el pago, el downgrade al fin del período; la exportación a pedido la solicita el superadmin (`POST /admin/tenants/:id/export`), con un job `export` nuevo (CHECK de `OutboxJob`), CSV, descarga firmada de 15 minutos y archivo conservado 7 días; contracargos y reembolsos no cambian estado; los pilotos exentos no tienen fila `Subscription`; claves de feature reservadas (`management`, `market.report`, `visitor.alerts`, `ai`, `custom.priority`) sin verificación hasta que existan.
+
+**Motivo.** Mantener mínimo privilegio, no cobrar ni bloquear por un único evento de pago, y no fijar precios en el repositorio.

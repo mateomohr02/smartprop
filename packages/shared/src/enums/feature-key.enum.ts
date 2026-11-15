@@ -15,6 +15,14 @@ import { z } from "zod";
  *  - `metrics.funnel` (M6-01): embudo por propiedad, tiempo de primera respuesta, días en el mercado y motivos
  *    de pérdida, fila de D5 con esas cuatro funcionalidades juntas. Premium en adelante.
  *  - `search.unmet.full`: detalle completo de "lo que buscan y no tenés"; sin ella, top 5 (D5).
+ *
+ * Reservadas por M8-01 (expand), filas de D5 de Pro y Full. FUERA del MVP-A: ninguna API ni pantalla las
+ * verifica todavía; existen para que `PLAN_FEATURES` quede completo y los planes Pro/Full sean datos, no código.
+ *  - `management`: gestión inmobiliaria (alquileres, ledger). Pro en adelante.
+ *  - `market.report`: informe de mercado de su zona (D13). Pro en adelante.
+ *  - `visitor.alerts`: alertas para visitantes. Pro en adelante.
+ *  - `ai`: IA (bot de WhatsApp, insights, blog y traducción automáticos). Solo Full.
+ *  - `custom.priority`: prioridad en features a medida. Solo Full.
  */
 export const FEATURE_KEYS = [
   "blog",
@@ -22,6 +30,11 @@ export const FEATURE_KEYS = [
   "metrics.segmented",
   "metrics.funnel",
   "search.unmet.full",
+  "management",
+  "market.report",
+  "visitor.alerts",
+  "ai",
+  "custom.priority",
 ] as const;
 export const FeatureKeySchema = z.enum(FEATURE_KEYS, "La funcionalidad no es válida");
 export type FeatureKey = z.infer<typeof FeatureKeySchema>;

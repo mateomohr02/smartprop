@@ -12,8 +12,8 @@
 | M4 | ✅ cerrado | 2026-11-14 |
 | M5 | 🔄 en curso | — |
 | M6 | 🔄 en curso | — |
-| M7 | ⬜ pendiente | — |
-| M8 | ⬜ pendiente | — |
+| M7 | 🔄 en curso | — |
+| M8 | 🔄 en curso | — |
 | M9 | ⬜ pendiente | — |
 | M10 | ⬜ pendiente | — |
 | M11 | ⬜ pendiente | — |
@@ -276,3 +276,34 @@ Contrato primero (M5-01 y M6-01, un solo agente de contratos, dos commits). Migr
 - **Del humano:** rate limit del formulario = 429 con estado visible "limitado" (200 simulado solo para honeypot/bots); Turnstile: token inválido → 200 simulado, Cloudflare caído → 503 (el sitio muestra WhatsApp); reenvío idéntico → actividad nueva del mismo lead (201, sin descarte); atribución de canal solo de la página de entrada, unida al lead por el hash diario del visitante (sin storage).
 - **Del orquestador (se aprueban con el hito):** mapeos de clasificación de canal como tablas editables (`traffic-classification.ts`); `firstResponseAt` = primer cambio de estado (D3) y la métrica de tiempo de respuesta excluye `new→lost`; la visita NO cambia sola el estado del lead (solo el selector/transición); `PUT /visits/:id` para completar/cancelar; anonimizar a pedido (D6) fuera de M5; dedup de contacto: prioridad al email, teléfono normalizado con libphonenumber (región por defecto AR, móvil `+549` canónico); lead nuevo si el anterior está `won`/`lost` o es otra publicación; email: aviso al tenant en cada consulta, confirmación al visitante solo en el primer contacto del lead (clave de idempotencia por consulta); `Consent.textVersion` entero 1–9999 y carga manual sin consentimiento; el DTO no trae ciudad ni "visto por"; gating P6 por feature `metrics.funnel` (embudo, tiempo de respuesta, días en el mercado, motivos de pérdida en `null` sin la feature); IP del visitante: el sitio la manda en un header incluido en la firma HMAC (`x-sp-client-ip`), la API solo la usa en memoria para rate limit y `visitorDayHash` con sal diaria, nunca la guarda ni la loguea; lote del beacon de 20; `listingId`/`postId`; `contact_click` distinto de `lead_submit`; "interacción" = whatsapp/phone/contact click + property_share; semana desde lunes; RT-12 como lo definió el contrato (cruces país/región con < 3 únicos, sin supresión complementaria).
 - **Migraciones reservadas:** M5 = 018–019, M6 = 020–021.
+
+## Decisiones del humano (2026-11-14, 2)
+- **M5 y M6 en cierre** (QA en curso). Se avanza con **M7 · Blog**. Del humano además: el rol agente ve una lista mínima de usuarios (id y nombre) para reasignar leads; `POST /utm-links` arma el link en la API con el dominio del tenant.
+
+## Tareas del hito en curso (M7 · Blog)
+Contrato primero (shared: un solo escritor a la vez; M7-01 espera a que termine el agente de contratos del cierre de API del panel). Migraciones M7 = 024–025 (M8 = 026–027 reservadas). Fuera de M7: IA, traducción automática (solo traducciones escritas por una persona), blog como dataset, editor de `TenantSite` (M9). Plan: contratos · posts con traducciones y lista blanca de nodos de Tiptap (backend) · editor Tiptap en el panel · S5 con eventos de lectura, interacción y compartido (site). Gating por feature `blog`. Cierra con SEC-06 (contenido) y E2E-10.
+| ID | Tarea | Rol | Depende de | Cierra con |
+|---|---|---|---|---|
+| M7-01 | Contratos de posts: `Post`/`PostTranslation`/`PostListing`, estados draft/published/archived, schema del documento Tiptap y lista blanca de nodos/marcas, DTOs del panel y públicos, metas SEO, eventos de blog | contracts | M6, cierre de contratos del panel | Tests de schemas; contenido hostil rechazado |
+| M7-02 | Modelos y migraciones 024–025 (RLS, guard), API del panel (CRUD de posts y traducciones, publicar/archivar, portada Cloudinary, menciones a publicaciones), sanitización server-side del documento, API pública (`/public/posts`, detalle por locale/slug, sitemap), tags de caché y revalidación por outbox, gating `blog` | backend | M7-01 | SEC-06 (XSS en el contenido); SEC-01/02/09–15 con rutas y modelos nuevos |
+| M7-03 | Editor Tiptap en el panel (lista de posts, edición por idioma, portada, SEO, menciones, vista previa, publicar/archivar) | panel | M7-02 | E2E-10 parte panel |
+| M7-04 | S5 en el sitio: lista y nota del blog, render seguro del documento, schema.org Article, sitemap/hreflang, eventos de lectura/interacción/compartido (sin cookies), sección "Del blog" | site | M7-02 | E2E-10 parte sitio |
+| M7-05 | QA: E2E-10, SEC-06, ramas del blog, métricas por post en P6, i18n del blog, Lighthouse/axe, matriz, mutaciones | qa | M7-03, M7-04 | E2E-10 |
+
+## Tareas del hito en curso (M8 · Planes, suscripción y cobro)
+Se avanza con M8 en paralelo con M7 (decisión del humano, 2026-11-14). Contratos de M8 después de los de M7 (un solo escritor en shared). Migraciones M8 = 026–027. Mercado Pago detrás de interfaz con fake; **ningún cobro ni recurso real**; webhooks con firma verificada y consulta del pago a la API de MP antes de cambiar estados; conciliación diaria; montos en enteros + moneda, solo ARS (cobro en USD fuera del MVP-A). Reemplaza la fuente de features inyectada: `TenantFeature`/`featuresSnapshot` reales (el sitio, la API de métricas, el blog y los idiomas dejan de fallar cerrado). Fuera de M8: IA, cobro en USD, Ads, portales, gestión inmobiliaria.
+| ID | Tarea | Rol | Depende de | Cierra con |
+|---|---|---|---|---|
+| M8-01 | Contratos de planes, features y suscripción: `Plan`, `Subscription`, `TenantFeature`, estados y transiciones L11, eventos/payloads de Mercado Pago, DTOs de P8 y de exportación | contracts | M7-01 | Tests de schemas |
+| M8-02 | Modelos y migraciones 026–027 (RLS, guard, seed de los 4 planes), `requireFeature` real + `featuresSnapshot`, reemplazo de la fuente de features inyectada en API y en el sitio | backend | M8-01 | SEC-01/02/09–15; gating real en métricas, blog e idiomas |
+| M8-03 | Integración Mercado Pago con fake: alta de suscripción en ARS, webhook con firma + consulta del pago, idempotencia, conciliación diaria | backend | M8-02 | SEC-03; FUN-10 |
+| M8-04 | Job del ciclo L11 con el reloj inyectado (período de gracia, vencimiento, bloqueo `blocked`, reactivación), avisos por outbox, exportación a pedido | backend | M8-03 | Ramas de L11; E2E-06 |
+| M8-05 | Panel P8 (plan, suscripción, cambio de plan, estado de pago) y avisos | panel | M8-03 | E2E-06 parte panel |
+| M8-06 | QA: E2E-06, SEC-03, ramas de L11, gating en todas las superficies, matriz, mutaciones | qa | M8-04, M8-05 | E2E-06; FUN-10 |
+
+## Decisiones de contrato de M7 (2026-11-14)
+- **Contratos M7-01 en main:** `packages/shared/src/blog` (Tiptap con lista blanca, posts, transiciones, públicos, tags, eventos).
+- **Del orquestador (se aprueban con el hito):** `PostTranslation.coverAlt` (el alt depende del idioma) y `PostTranslation.status` (`draft`/`approved`; hreflang solo con traducción aprobada) y `tenantId` propio en `PostTranslation` y `PostListing` (RLS): se actualiza `docs/modelo-datos.md` E03 en M7-02; imágenes del documento por `cloudinaryId` (`smartprop/<tenantId>/blog/...`) con `alt` obligatorio, no por URL; nodo `listingCard` se mantiene y `PostListing` se envía aparte (`listingIds`); transiciones `draft→published|archived`, `published→archived`, `archived→draft` (sin `published→draft`), el primer `publishedAt` se conserva al republicar; post archivado responde 404 (no 410); evento `post_interaction` sin dimensión (se amplía el CHECK de `MetricEvent.eventType` y `MetricSummary` en la migración de M7-02); `GET /metrics/posts` (métricas por nota para P6) entra en M7-02; slug generado por la API desde el título; mínimo para publicar título ≥ 10 y cuerpo ≥ 100 caracteres, hasta 10 publicaciones mencionadas, páginas de 24 notas; el autor no se muestra en el sitio.
+
+## Decisiones de contrato de M8 (2026-11-14)
+- **Contratos M8-01 en main:** `packages/shared/src/billing`. Decisiones del humano y del orquestador en **D24** (`docs/decisiones.md`): precios como datos del seed, webhook por ampliación de D20, gracia por tiempo, purga a 180 días desde el día 0.

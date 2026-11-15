@@ -13,11 +13,19 @@ import { apiSuccessSchema } from "../http/api-response.schema.js";
  *   `tenant:<id>:sitemap`   sitemap
  *   `tenant:<id>:locations` filtro de ubicaciones
  *   `listing:<id>`          detalle de UNA publicación
- * Los posts (`tenant:<id>:posts`) los suma M7 con *expand*: agregar un tipo no rompe a nadie.
+ *   `tenant:<id>:posts`     lista de notas del blog y sección "Del blog" (M7-01, expand)
+ *   `post:<id>`             detalle de UNA nota, en todos sus idiomas (M7-01, expand)
+ * Agregar un tipo no rompe a nadie (el sitio ignora lo que no etiqueta).
  * Nota de diseño: D8 menciona `tenant:<id>:properties`; la arquitectura y L08 usan `listings`. Manda `listings`.
  */
 
-export const TENANT_CACHE_TAG_KINDS = ["site", "listings", "sitemap", "locations"] as const;
+export const TENANT_CACHE_TAG_KINDS = [
+  "site",
+  "listings",
+  "sitemap",
+  "locations",
+  "posts",
+] as const;
 export const TenantCacheTagKindSchema = z.enum(
   TENANT_CACHE_TAG_KINDS,
   "El tipo de tag no es válido",
@@ -27,15 +35,22 @@ export type TenantCacheTagKind = z.infer<typeof TenantCacheTagKindSchema>;
 export const cacheTags = {
   tenant: (tenantId: string, kind: TenantCacheTagKind): string => `tenant:${tenantId}:${kind}`,
   listing: (listingId: string): string => `listing:${listingId}`,
+  post: (postId: string): string => `post:${postId}`,
 } as const;
 
 const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 const TENANT_TAG = new RegExp(`^tenant:(${UUID}):(${TENANT_CACHE_TAG_KINDS.join("|")})$`, "i");
 const LISTING_TAG = new RegExp(`^listing:(${UUID})$`, "i");
+const POST_TAG = new RegExp(`^post:(${UUID})$`, "i");
 
+/**
+ * Tag interpretado. Los de `listing` y `post` no llevan el tenant (como en L08): el sitio sirve un solo
+ * tenant, su caché solo contiene recursos de ese tenant y un id ajeno no invalida nada propio.
+ */
 export type ParsedCacheTag =
   | { scope: "tenant"; tenantId: string; kind: TenantCacheTagKind }
-  | { scope: "listing"; listingId: string };
+  | { scope: "listing"; listingId: string }
+  | { scope: "post"; postId: string };
 
 /** Interpreta un tag; `null` si no es uno de los definidos (el sitio lo rechaza: 400). */
 export function parseCacheTag(tag: string): ParsedCacheTag | null {
@@ -48,7 +63,9 @@ export function parseCacheTag(tag: string): ParsedCacheTag | null {
     };
   }
   const listing = LISTING_TAG.exec(tag);
-  return listing ? { scope: "listing", listingId: listing[1]!.toLowerCase() } : null;
+  if (listing) return { scope: "listing", listingId: listing[1]!.toLowerCase() };
+  const post = POST_TAG.exec(tag);
+  return post ? { scope: "post", postId: post[1]!.toLowerCase() } : null;
 }
 
 export const CacheTagSchema = z
@@ -64,6 +81,16 @@ export const PUBLIC_RESOURCE_TAGS = {
   locations: (tenantId: string): string[] => [cacheTags.tenant(tenantId, "locations")],
   sitemap: (tenantId: string): string[] => [cacheTags.tenant(tenantId, "sitemap")],
   listingDetail: (listingId: string): string[] => [cacheTags.listing(listingId)],
+  /** Lista de notas y sección "Del blog" (M7-01). */
+  posts: (tenantId: string): string[] => [cacheTags.tenant(tenantId, "posts")],
+  /**
+   * Detalle de una nota (M7-01). Lleva además `tenant:<id>:listings`: la nota incluye las tarjetas de las
+   * publicaciones que menciona, que cambian con ellas (precio, pausa, cierre).
+   */
+  postDetail: (tenantId: string, postId: string): string[] => [
+    cacheTags.post(postId),
+    cacheTags.tenant(tenantId, "listings"),
+  ],
 } as const;
 
 /**
@@ -77,6 +104,18 @@ export function buildRevalidationTags(tenantId: string, listingIds: readonly str
     cacheTags.tenant(tenantId, "sitemap"),
     cacheTags.tenant(tenantId, "locations"),
     ...[...new Set(listingIds)].sort().map((id) => cacheTags.listing(id)),
+  ];
+}
+
+/**
+ * M7: tags a invalidar cuando cambia una nota (alta, edición, publicar, archivar): la lista y la sección
+ * "Del blog", el sitemap y el detalle de esa nota. Salida estable.
+ */
+export function buildPostRevalidationTags(tenantId: string, postId: string): string[] {
+  return [
+    cacheTags.tenant(tenantId, "posts"),
+    cacheTags.tenant(tenantId, "sitemap"),
+    cacheTags.post(postId),
   ];
 }
 

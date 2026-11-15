@@ -173,6 +173,23 @@ describe("DTOs de inventario: forma de salida", () => {
     };
     expect(ListingListItemDtoSchema.safeParse(item).success).toBe(true);
     expect(ListingListItemDtoSchema.safeParse({ ...item, daysOnMarket: -1 }).success).toBe(false);
+    // expand (D4): leadCount y visits30d son opcionales/nullable; una API anterior no los manda.
+    const withMetrics = ListingListItemDtoSchema.parse({ ...item, leadCount: 4, visits30d: 120 });
+    expect(withMetrics.leadCount).toBe(4);
+    expect(withMetrics.visits30d).toBe(120);
+    expect(ListingListItemDtoSchema.parse(item).leadCount).toBeUndefined();
+    const unavailable = ListingListItemDtoSchema.parse({
+      ...item,
+      leadCount: null,
+      visits30d: null,
+    });
+    expect(unavailable.leadCount).toBeNull();
+    expect(unavailable.visits30d).toBeNull();
+    expect(ListingListItemDtoSchema.parse({ ...item, leadCount: 0 }).leadCount).toBe(0);
+    for (const bad of [-1, 1.5, "3"]) {
+      expect(ListingListItemDtoSchema.safeParse({ ...item, leadCount: bad }).success).toBe(false);
+      expect(ListingListItemDtoSchema.safeParse({ ...item, visits30d: bad }).success).toBe(false);
+    }
     const prop = {
       id: ID,
       propertyType: type,

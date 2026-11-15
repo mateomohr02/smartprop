@@ -32,3 +32,16 @@ export * from "./metric-event-type.enum.js";
 export * from "./device-type.enum.js";
 export * from "./metric-rejection-reason.enum.js";
 export * from "./email-domain-status.enum.js";
+export * from "./post-status.enum.js";
+// Planes, suscripción y cobro (M8-01): una sola definición de cada enum de facturación.
+export * from "./plan-slug.enum.js";
+export * from "./billing-cycle.enum.js";
+export * from "./billing-currency.enum.js";
+export * from "./payment-provider.enum.js";
+export * from "./payment-status.enum.js";
+export * from "./payment-event-type.enum.js";
+export * from "./block-reason.enum.js";
+export * from "./subscription-lifecycle-event.enum.js";
+export * from "./tenant-feature-source.enum.js";
+export * from "./export-status.enum.js";
+export * from "./billing-notice-code.enum.js";

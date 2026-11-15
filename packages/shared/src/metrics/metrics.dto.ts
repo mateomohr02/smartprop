@@ -68,7 +68,15 @@ export const MetricsOverviewDtoSchema = z.object({
   }),
   series: z.array(MetricsSeriesPointSchema),
   contactIntent: ContactIntentSchema,
-  blog: z.object({ postViews: count, postShares: count }),
+  blog: z.object({
+    postViews: count,
+    postShares: count,
+    /**
+     * Interacciones dentro de las notas (`post_interaction`, M7-01, expand): opcional para que una API que
+     * todavía no la calcula siga siendo válida durante un canary. Ausente = sin dato (no es cero).
+     */
+    postInteractions: count.optional(),
+  }),
   topListings: z.array(TopListingSchema).max(MAX_TOP_LISTINGS),
   /** Qué secciones de plan puede ver el tenant (el panel dibuja los bloqueos de Base sin probar y fallar). */
   access: MetricsAccessSchema,
@@ -126,17 +134,50 @@ export const MetricsTrafficRowSchema = z.object({
 });
 export type MetricsTrafficRow = z.infer<typeof MetricsTrafficRowSchema>;
 
-export const MetricsTrafficDtoSchema = z.object({
-  range: MetricsRangeDtoSchema,
-  groupBy: z.array(MetricDimensionSchema),
-  rows: z.array(MetricsTrafficRowSchema),
-  /**
-   * RT-12: cantidad de celdas que se quitaron por tener menos de 3 visitantes únicos. Es `0` si la consulta
-   * no cruza geografía. No se informa cuáles fueron (revelaría la combinación).
-   */
-  hiddenCells: count,
-});
-export type MetricsTrafficDto = z.infer<typeof MetricsTrafficDtoSchema>;
+export const MetricsTrafficDtoSchema = z
+  .object({
+    range: MetricsRangeDtoSchema,
+    groupBy: z.array(MetricDimensionSchema),
+    rows: z.array(MetricsTrafficRowSchema),
+    /**
+     * RT-12: `true` si se quitaron celdas por tener menos de 3 visitantes únicos (solo ocurre si la consulta
+     * cruza geografía). No se informa cuántas ni cuáles fueron: revelaría la combinación. Siempre presente en
+     * la salida del parseo: si la API (versión anterior) solo manda `hiddenCells`, se deriva (`hiddenCells > 0`).
+     */
+    hasHiddenCells: z.boolean().optional(),
+    /**
+     * @deprecated Usar `hasHiddenCells`. Cantidad exacta de celdas quitadas; la API la sigue emitiendo durante
+     * la transición (expand/contract, D4) y se retira (contract) cuando ningún cliente la lea. Mostrar el número
+     * le da al lector una pista de cuántas combinaciones chicas existen.
+     */
+    hiddenCells: count.optional(),
+  })
+  .refine(
+    (t) =>
+      t.hasHiddenCells === undefined ||
+      t.hiddenCells === undefined ||
+      t.hasHiddenCells === t.hiddenCells > 0,
+    {
+      message: "hasHiddenCells no coincide con hiddenCells",
+      path: ["hasHiddenCells"],
+    },
+  )
+  .transform((t) => {
+    const hasHiddenCells = t.hasHiddenCells ?? (t.hiddenCells ?? 0) > 0;
+    // `hiddenCells` (deprecated) siempre presente en la salida; si la API solo manda el booleano vale 0 o 1.
+    return { ...t, hasHiddenCells, hiddenCells: t.hiddenCells ?? (hasHiddenCells ? 1 : 0) };
+  });
+
+/**
+ * Tipo del contrato en la transición (expand, D4), compatible con quien ya lo usa: `hiddenCells` (deprecated) sigue
+ * siendo un número y `hasHiddenCells` es opcional al ARMAR la respuesta. La API debe mandar los dos.
+ */
+export type MetricsTrafficDto = Omit<
+  z.output<typeof MetricsTrafficDtoSchema>,
+  "hasHiddenCells" | "hiddenCells"
+> & { hasHiddenCells?: boolean; hiddenCells: number };
+/** Lo que entrega el parseo: `hasHiddenCells` siempre presente. Es el tipo al que migra el panel. */
+export type MetricsTrafficView = z.output<typeof MetricsTrafficDtoSchema>;
 
 // ---------------------------------------------------------------------------------------------------------
 // GET /metrics/listings/:id/funnel (metrics.funnel)
