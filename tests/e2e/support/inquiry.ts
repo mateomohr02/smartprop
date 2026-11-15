@@ -8,7 +8,7 @@ import { URLS } from "../environment";
 const TURNSTILE_URL = /^https:\/\/challenges\.cloudflare\.com\/turnstile\/v0\/api\.js/;
 
 /** Reemplaza el script de Turnstile por uno falso que entrega el token elegido (`fake-turnstile-valid` pasa). */
-export async function stubTurnstile(page: Page, token = "fake-turnstile-valid"): Promise<void> {
+export async function stubTurnstile(page: Page, answer = "fake-turnstile-valid"): Promise<void> {
   await page.route(TURNSTILE_URL, (route) =>
     route.fulfill({
       status: 200,
@@ -17,7 +17,7 @@ export async function stubTurnstile(page: Page, token = "fake-turnstile-valid"):
         var options = null;
         window.turnstile = {
           render: function (el, o) { options = o; return "w1"; },
-          execute: function () { setTimeout(function () { options.callback(${JSON.stringify(token)}); }, 0); },
+          execute: function () { setTimeout(function () { options.callback(${JSON.stringify(answer)}); }, 0); },
           reset: function () {},
           remove: function () {},
         };
