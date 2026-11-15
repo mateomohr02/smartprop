@@ -37,6 +37,12 @@ export function adminSitePath(tenantId: string): string {
   return `${adminTenantPath(tenantId)}/sitio`;
 }
 
+/** Exportacion de datos de una inmobiliaria (D25); `pedido` es el id del pedido a seguir. */
+export function adminExportPath(tenantId: string, exportId?: string): string {
+  const base = `${adminTenantPath(tenantId)}/exportacion`;
+  return exportId ? `${base}?pedido=${exportId}` : base;
+}
+
 /** Detalle de un error agrupado (B3). */
 export function adminErrorPath(errorId: string): string {
   return `${ROUTES.adminReview}/errores/${errorId}`;

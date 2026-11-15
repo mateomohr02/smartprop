@@ -161,9 +161,65 @@ export const OUTBOX_TYPE_LABELS: Record<OutboxJobType, string> = {
   email: "Email",
   revalidate: "Actualización del sitio",
   admin_alert: "Aviso al superadmin",
+  export: "Preparación de una exportación",
 };
 
+export const EXPORT_DATASET_LABELS = {
+  properties: "Propiedades",
+  listings: "Publicaciones",
+  leads: "Leads",
+  posts: "Notas del blog",
+} as const;
+
+export const EXPORT_STATUS_LABELS = {
+  requested: "Pedida",
+  processing: "En proceso",
+  ready: "Lista",
+  failed: "Falló",
+  expired: "Vencida",
+} as const;
+
 export const MESSAGES = {
+  export: {
+    title: "Exportación de datos",
+    link: "Exportación de datos",
+    intro:
+      "CSV de los datos de esta inmobiliaria. Cada descarga pide tu código 2FA, la dirección dura 15 minutos y hay un máximo de 3 descargas por pedido. Solo puede haber un pedido activo.",
+    requestTitle: "Pedir una exportación",
+    datasets: "Datos a exportar",
+    request: "Pedir exportación",
+    requesting: "Pidiendo…",
+    requested: "Exportación pedida. El archivo se prepara en segundo plano.",
+    activeConflict:
+      "Ya hay una exportación en curso o lista para esta inmobiliaria. Seguí ese pedido antes de pedir otra.",
+    notAllowed: "Esta inmobiliaria ya no admite exportaciones (datos anonimizados).",
+    statusTitle: "Pedido",
+    status: "Estado",
+    requestedAt: "Pedido",
+    readyAt: "Lista desde",
+    expiresAt: "El archivo vence",
+    refresh: "Actualizar estado",
+    waiting: "El archivo todavía se está preparando. Actualizá en unos instantes.",
+    failedText: "La exportación falló. Pedí una nueva.",
+    expiredText: "El archivo venció. Pedí una nueva exportación.",
+    notFoundTitle: "No encontramos ese pedido de exportación",
+    notFoundText: "Puede que sea de otra inmobiliaria o que ya no exista.",
+    errorTitle: "No pudimos cargar la exportación",
+    download: "Descargar",
+    downloadTitle: "Descargar la exportación",
+    downloadIntro:
+      "Ingresá el código de 6 dígitos de tu app de verificación. Se pide en cada descarga y hay un máximo de 3 por pedido.",
+    code: "Código de verificación",
+    codeHint: "6 dígitos",
+    confirm: "Obtener enlace",
+    getting: "Verificando…",
+    ready: "Enlace listo. Vence en 15 minutos.",
+    open: "Abrir la descarga",
+    badCode: "El código es incorrecto o ya se usó. Esperá al próximo código y probá de nuevo.",
+    unavailable:
+      "La exportación ya no está disponible para descargar: se alcanzó el máximo de 3 descargas o venció el archivo. Pedí una nueva.",
+    rateLimited: "Demasiados intentos de código. Esperá un momento y probá de nuevo.",
+  },
   common: {
     retry: "Reintentar",
     cancel: "Cancelar",

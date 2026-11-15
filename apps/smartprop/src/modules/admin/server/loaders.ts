@@ -5,6 +5,7 @@ import {
   CatalogReviewListDtoSchema,
   ErrorLogDetailDtoSchema,
   ErrorLogListDtoSchema,
+  ExportDtoSchema,
   OnboardingChecklistDtoSchema,
   OnboardingRunDtoSchema,
   OutboxFailedListDtoSchema,
@@ -15,6 +16,7 @@ import {
   type CatalogReviewListDto,
   type ErrorLogDetailDto,
   type ErrorLogListDto,
+  type ExportDto,
   type OnboardingChecklistDto,
   type OnboardingRunDto,
   type OutboxFailedListDto,
@@ -155,6 +157,20 @@ export function loadFailedJobs(
   return load(() =>
     authedRequest(`/admin/outbox${queryString}`, {
       schema: OutboxFailedListDtoSchema,
+      context: "render",
+      returnTo,
+    }),
+  );
+}
+
+export function loadExport(
+  tenantId: string,
+  exportId: string,
+  returnTo: string,
+): Promise<Loaded<ExportDto>> {
+  return load(() =>
+    authedRequest(`/admin/tenants/${tenantId}/exports/${exportId}`, {
+      schema: ExportDtoSchema,
       context: "render",
       returnTo,
     }),

@@ -2,7 +2,7 @@ import type { AdminTenantDetailDto } from "@smartprop/shared";
 import Link from "next/link";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
-import { ROUTES, adminOnboardingPath, adminSitePath } from "@/config/routes";
+import { ROUTES, adminExportPath, adminOnboardingPath, adminSitePath } from "@/config/routes";
 import { formatDate, formatDateTime } from "../lib/datetime";
 import { formatPrice } from "../lib/money";
 import {
@@ -77,6 +77,12 @@ export function TenantOverview({ tenant }: { tenant: AdminTenantDetailDto }) {
             className="text-primary underline underline-offset-2"
           >
             {t.detail.onboardingLink}
+          </Link>
+          <Link
+            href={adminExportPath(tenant.id)}
+            className="text-primary underline underline-offset-2"
+          >
+            {t.export.link}
           </Link>
         </nav>
       </header>
