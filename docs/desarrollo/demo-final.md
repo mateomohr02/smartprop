@@ -1,6 +1,6 @@
 # Demo final: guion de ~20 minutos y entorno local
 
-Todo corre en tu máquina, **sin servicios reales** (sin Mercado Pago, Cloudinary, Resend, Vercel ni Cloudflare de verdad). Los datos y las cuentas son ficticios.
+Todo corre en tu máquina, **sin servicios reales** (sin Mercado Pago, Cloudinary, Resend, Vercel ni Cloudflare de verdad). Los datos y las cuentas son ficticios. Cada paso del guion lleva una marca de qué se **verificó** al preparar la demo (ver sección 4) y cómo.
 
 ## 1. Preparación (antes de la demo, 5 minutos)
 
@@ -9,122 +9,135 @@ Requisitos: Docker Desktop corriendo, `pnpm install` hecho.
 ```
 pnpm demo            # levanta todo y muestra URLs y credenciales
 pnpm demo status     # qué corre y qué pantallas responden
-pnpm demo totp       # código 2FA vigente del superadmin
+pnpm demo totp       # código 2FA vigente del superadmin (cambia cada 30 s)
+pnpm demo pay sur    # simula el pago aprobado del checkout pendiente de Costa Sur (--rejected: rechazado)
 pnpm demo:stop       # detiene procesos y contenedores (conserva los datos)
 pnpm demo:reset      # borra TODO y vuelve a levantar desde cero (--no-up: solo borra)
 ```
 
-- La primera vez compila (`turbo`, con caché) y construye la imagen de los fakes: varios minutos. Después arranca en ~1 minuto. `--build` fuerza recompilar (hacelo si cambiaste de rama).
-- **Puertos:** base `DEMO_PORT_BASE` (por defecto **7100**): API +0, sitio Del Norte +1, sitio Costa Sur +2, smartprop +3, fakes +4, Postgres +10, Mailpit web +11 y SMTP +12. Si algún puerto está ocupado el script lo dice (puerto y variable) antes de tocar nada; usá otra base (`DEMO_PORT_BASE=8350 pnpm demo`). La base queda fijada en el estado: para cambiarla, `pnpm demo:reset`.
-- **Estado local:** `scripts/demo/.state/` (ignorado por git): secretos y contraseña **aleatorios por instalación**, pids y logs (`.state/logs/*.log`). Nada de esto está en el repo.
+- La primera vez compila (`turbo`, con caché) y construye la imagen de los fakes: varios minutos. Después arranca en ~1 minuto. **`pnpm demo --build` fuerza recompilar: hacelo cada vez que cambies de rama o integres cambios** (sin esa opción solo compila si faltan los builds).
+- **Puertos:** base `DEMO_PORT_BASE` (por defecto **7100**): API +0, sitio Del Norte +1, sitio Costa Sur +2, smartprop +3, fakes +4, Mercado Pago de la demo +5, Postgres +10, Mailpit web +11 y SMTP +12. Si un puerto está ocupado el script lo dice (puerto y variable) antes de tocar nada: `DEMO_PORT_BASE=8350 pnpm demo`. La base queda fijada en el estado; para cambiarla, `pnpm demo:reset`.
+- **Estado local:** `scripts/demo/.state/` (ignorado por git): secretos y contraseña **aleatorios por instalación**, pids y logs (`.state/logs/*.log`).
 - **Contenedores:** proyecto de Compose `smartprop-demo` con su propio volumen; no toca tu entorno de desarrollo.
-- El script imprime al final una tabla de pantallas (200 = disponible, 404 = pendiente de integrar en esta rama). **No falla** si faltan.
+- Al final imprime una tabla de pantallas (200 = pública; 307 = existe y pide sesión; 404 = no integrada en esta rama). **No falla** si faltan.
 
 ### Qué hay sembrado
 
 | Qué | Detalle |
 | --- | --- |
-| **Inmobiliaria Del Norte** (`demo-norte`) | Al día. Plan Premium (blog, métricas completas). Sitio azul `http://norte.localhost:<base+1>`. 4 publicaciones en Crespo y Paraná, 6 consultas (2 contactadas, 1 perdida por precio), 1 nota publicada del blog, 14 días de métricas. |
-| **Costa Sur Propiedades** (`demo-sur`) | **En mora** (`past_due`, período vencido hace 5 días). Plan Base. Sitio bordó `http://sur.localhost:<base+2>`. 2 publicaciones en Rosario, 2 consultas, métricas más bajas. Para mostrar P8. |
-| Usuarios de cada una | `dueno@`, `admin@`, `agente@` + `demo-norte.example.com` / `demo-sur.example.com`. |
-| Superadmin | `superadmin@demo.example.com` con **2FA**: el secreto se imprime (y se agrega a una app de autenticación) o se pide `pnpm demo totp`. |
-| Contraseña | Una sola, **ficticia**, generada en cada instalación (`Demo-xxxxxx-NN`); se imprime al levantar. |
-| Catálogo | Ubicaciones de Argentina (snapshot), tipos de inmueble, 4 planes con precios de **prueba** claramente falsos (111.100, 222.200...). |
-| Emails | El worker "envía" por el fake de Resend, que los reenvía a **Mailpit** (`http://127.0.0.1:<base+11>`). |
+| **Inmobiliaria Del Norte** (`demo-norte`) | Al día, plan **Premium**. Sitio azul `http://norte.localhost:<base+1>`. 4 publicaciones (Crespo y Paraná), 6 consultas (2 contactadas, 1 perdida por precio), 1 nota de blog publicada, 14 días de métricas. Historial del sitio con la versión 1. |
+| **Costa Sur Propiedades** (`demo-sur`) | **En mora** (`past_due`, período vencido hace 5 días), plan **Base**. Sitio bordó `http://sur.localhost:<base+2>`. 2 publicaciones (Rosario), 2 consultas. |
+| Usuarios | `dueno@`, `admin@`, `agente@` + `demo-norte.example.com` / `demo-sur.example.com`. |
+| Superadmin | `superadmin@demo.example.com` con **2FA**: el secreto se imprime al levantar (para una app de autenticación) y `pnpm demo totp` da el código. |
+| Contraseña | Una sola, **ficticia**, generada en cada instalación (`Demo-xxxxxxxx-NN`); se imprime al levantar. |
+| Planes | Los 4 de D5. **Base** (ARS 1.111,00) y **Premium** (ARS 2.222,00) **a la venta**, con precios de **PRUEBA** claramente falsos (`scripts/demo/src/seed-db.ts`, `DEMO_PLAN_PRICES`). Pro y Full "Próximamente". El seed real (`db:seed:plans`) no se toca: ahí los planes nacen no vendibles (D24) y el humano carga los precios reales. |
+| Errores (B3) | 3 errores de ejemplo (sin datos personales): un timeout del sitio, un límite de formulario y un error de módulo ya resuelto. |
+| Emails | El worker "envía" por el fake de Resend, que reenvía a **Mailpit** (`http://127.0.0.1:<base+11>`). |
 
 ## 2. Guion (≈ 20 min)
 
-Convenciones: **Abrir** = qué pantalla; **Mostrar** = qué señalar; **Decir** = la idea; **Hito** = qué decisión o hito demuestra. Los pasos con *(pendiente de integrar)* dependen de ramas que pueden no estar en esta rama: mirá `pnpm demo status`; si la pantalla da 404, saltá el paso o contalo con el prototipo (`docs/prototipo/index.html`).
+Convenciones: **Abrir** = pantalla; **Ver** = qué señalar; **Decir** = la idea. Entre corchetes, qué se verificó: `[API]` = probado contra la API real; `[HTML]` = la página servida con sesión real contiene lo esperado; `[sin verificar]`.
 
 ### Bloque 1 · Qué es SmartProp (2 min) · M10
 
-1. **Abrir** `http://127.0.0.1:<base+3>/smartprop` (sitio comercial), luego **Planes** y **Cómo funciona**.
-2. **Mostrar:** Base y Premium se ofrecen; Pro y Full aparecen como "Próximamente" (D5). Precios de prueba. Es la única parte indexable de `apps/smartprop`.
-3. **Contacto:** completar el formulario comercial. Debería encolar el aviso a `alertas@smartprop.demo.example.com` (outbox → worker → fake de Resend → **Mailpit**). *No se verificó automáticamente en la preparación*; el widget de Turnstile carga el script de prueba de Cloudflare, así que este paso necesita Internet.
-4. **Decir:** un solo producto, una plantilla de sitio por inmobiliaria, panel y backoffice. Sin cookies de analítica.
+1. **Abrir** `http://127.0.0.1:<base+3>/smartprop`, luego **Planes** y **Cómo funciona**. `[HTML]`
+2. **Ver:** Base y Premium se ofrecen; Pro y Full "Próximamente" (D5). Es la parte pública e indexable de `apps/smartprop`.
+3. **Contacto → "Pedí una demo":** enviar el formulario. La API recibe la consulta (201), la guarda en la bandeja del backoffice y manda el aviso `[SmartProp] Nueva consulta comercial` a `alertas@smartprop.demo.example.com` (se ve en Mailpit). `[API]` — probado con una consulta firmada igual que la manda el servidor de smartprop. **El envío desde el navegador no se verificó** (el widget de Turnstile carga un script de Cloudflare: necesita Internet).
+4. **Decir:** un producto, una plantilla de sitio por inmobiliaria, un panel y un backoffice; sin cookies de analítica.
 
 ### Bloque 2 · El sitio de una inmobiliaria (3 min) · M4 + M5
 
-1. **Abrir** el sitio **Del Norte** (`norte.localhost`) y, en otra pestaña, **Costa Sur**.
-2. **Mostrar:** misma plantilla, distinto dato: tema, titulares, secciones, contacto, legales (`TenantSite`). **Sin forks por cliente.**
-3. Entrar a **Propiedades** (filtros en la URL, compartibles) y a un detalle.
-4. En el detalle, enviar una **consulta** por el formulario (estados: enviando, ok, error, límite). Mostrar el fallback de WhatsApp.
-5. **Mailpit:** llegan 3 emails (verificado en la preparación): la confirmación al visitante y el aviso al dueño y al admin de la inmobiliaria, desde el remitente de respaldo.
-6. **Decir:** ISR bajo demanda con tags `tenant:<id>:*`; builds independientes de los datos.
+1. **Abrir** Del Norte (`norte.localhost:<base+1>`) y Costa Sur (`sur.localhost:<base+2>`) en dos pestañas. `[HTML]`
+2. **Ver:** misma plantilla, distinto dato: tema, titular, secciones, contacto y legales (`TenantSite`). Sin forks por cliente.
+3. **Propiedades** (filtros en la URL), un detalle, y enviar el **formulario de consulta**. `[API]` — probado: el lead se crea y llegan **3 emails** a Mailpit (confirmación al visitante, aviso al dueño y al admin).
+4. **Decir:** ISR bajo demanda con tags `tenant:<id>:*`; builds independientes de los datos.
 
 ### Bloque 3 · Login, roles y aislamiento (3 min) · M1 + M2
 
-1. **Abrir** `/smartprop/ingresar`. Entrar como **dueño de Del Norte** (`dueno@demo-norte.example.com`).
-2. **Mostrar:** sesión en cookie `httpOnly` (DevTools → Application), nunca en `localStorage`.
-3. **Recuperar contraseña:** la pantalla y la API funcionan (`/smartprop/recuperar`), pero **el email de recuperación (y el de invitación) todavía no se envía**: el worker de esta rama solo tiene el handler de emails de consultas (L03) y alertas; el job queda reintentando. *(pendiente de integrar)*: mostrarlo solo como flujo, no el mail.
-4. En otra ventana privada, entrar como **dueño de Costa Sur**: ve solo lo suyo.
-5. **Aislamiento (L02/SEC):** copiar de la URL el id de una propiedad de Norte y abrirla logueado en Sur → **404, no 403**. Mencionar RLS con `FORCE` y `tenantId` solo desde la sesión.
-6. **Roles:** entrar como **agente**: ve menos acciones (no cierra ni elimina publicaciones).
+1. **Abrir** `/smartprop/ingresar`; entrar como **dueño de Del Norte**. `[API]`
+2. **Ver:** sesión en cookies `httpOnly` (DevTools → Application), nunca en `localStorage`.
+3. **Recuperar contraseña:** la pantalla y la API funcionan, pero **el email de recuperación NO se envía todavía** (brecha conocida, se está resolviendo: el job queda reintentando en el outbox). Lo mismo con la **invitación de usuarios**. Mostralo como flujo; no esperes el mail.
+4. **Aislamiento:** entrar como dueño de **Costa Sur** y pedir una publicación de Del Norte → **404, no 403**. `[API]`
+5. **Roles:** entrar como **agente**: intentar cerrar una publicación → **403**. `[API]`
+6. **Decir:** RLS con `FORCE`, `tenantId` solo desde la sesión, suite de aislamiento bloqueante.
 
 ### Bloque 4 · Inventario y publicación (3 min) · M2 + M3
 
-1. **Panel → Propiedades** (Norte): lista con estados y conteos.
-2. **Nueva propiedad** (wizard paso a paso): tipo, ubicación del catálogo (Crespo, barrio), ambientes, fotos.
-3. **Fotos:** subir una imagen; va firmada al **Cloudinary falso**.
-4. **Publicar** → volver al sitio de Norte: aparece en segundos (outbox → revalidación del sitio, L08).
-5. **Decir:** inmueble ≠ publicación; una publicación cerrada no se reabre; auditoría de cada cambio.
+1. **Panel → Propiedades** (Del Norte): lista con estados; **Nueva propiedad** (wizard: tipo, ubicación del catálogo, fotos). `[HTML]` la lista; el wizard no se recorrió por navegador.
+2. **Fotos:** la subida se firma con la API y va al Cloudinary falso (así se sembraron las 4 propiedades). **Las miniaturas no se ven** (ver sección 3).
+3. **Publicar** → recargar el sitio: la publicación aparece (outbox → revalidación, L08). `[API]` — la revalidación del sitio se procesa en el worker.
 
-### Bloque 5 · CRM de consultas (3 min) · M5
+### Bloque 5 · CRM de consultas y atribución (3 min) · M5 + M6
 
-1. **Panel → Consultas (leads)** (Norte): 6 consultas en distintos estados.
-2. Abrir una: **actividad**, cambio de estado (contactada → ...), **motivo de pérdida**, tiempo de primera respuesta.
-3. **Carga manual** de una consulta de WhatsApp.
-4. **Decir:** deduplicación de contactos; el outbox no guarda datos personales (solo ids); consentimientos.
+1. **Panel → Consultas** (Del Norte): 6 consultas; abrir una: actividades, cambio de estado, motivo de pérdida, primera respuesta. `[HTML]` la lista con los nombres sembrados.
+2. **Carga manual** de una consulta de WhatsApp. `[API]` (así se sembraron).
+3. **Panel → Links:** armar un link con UTM (Instagram, campaña `demo-noviembre`). `[API]` — devuelve `https://<dominio del tenant>/?utm_source=instagram&utm_medium=social&utm_campaign=demo-noviembre&utm_content=bio`; el dominio es el **ficticio** del tenant, no el sitio local.
+4. **Decir:** la atribución de un lead sale de la **página de entrada** y del hash diario del visitante, sin cookies. **No se puede demostrar en vivo**: el beacon solo cuenta en producción (ver sección 3). `[sin verificar]`
 
 ### Bloque 6 · Métricas (2 min) · M6
 
-1. **Panel → Métricas** (Norte): 14 días de visitas, canales, embudo, tiempo de respuesta, búsquedas sin resultados.
-2. **Mostrar el gating por plan:** entrar con **Costa Sur** (plan Base): sin las vistas del plan completo.
-3. **Decir:** sin cookies ni IPs guardadas; visitante = hash diario con sal; regla de mínimo de 3 visitantes (RT-12). *Las cifras de la demo están sembradas* (ver sección 3).
+1. **Panel → Métricas** (Del Norte): 14 días de visitas, canales, WhatsApp/teléfono/contacto, búsquedas sin resultado. `[HTML]`
+2. **Gating por plan:** Costa Sur (Base) no tiene las vistas segmentadas: `GET /metrics/traffic` responde **403 `FEATURE_NOT_AVAILABLE`**, mientras que Del Norte (Premium) sí las ve. `[API]` Si en el bloque 8 regularizás Costa Sur con **Premium**, pasa a verlas; con **Base** sigue sin ellas.
+3. **Decir:** sin cookies ni IPs guardadas; regla de mínimo de 3 visitantes (RT-12). Las cifras están **sembradas** (sección 3).
 
 ### Bloque 7 · Blog (2 min) · M7
 
-1. **Panel → Blog** (Norte): la nota publicada; abrir el editor (Tiptap con lista blanca de nodos), idioma, SEO, publicaciones mencionadas.
-2. **Abrir** la nota en el sitio de Norte. Sin Premium (Costa Sur) la sección no existe.
+1. **Panel → Blog** (Del Norte): la nota publicada; abrir el **editor Tiptap** (lista blanca de nodos, idioma, SEO, publicaciones mencionadas). `[HTML]` la lista.
+2. **Abrir la nota en el sitio de Del Norte.** `[API]` la nota está publicada.
+3. **Ver** que el plan **Base también incluye el blog** (`GET /posts` responde 200 en Costa Sur): lo que Premium agrega es segmentación y embudo de métricas, búsquedas sin resultado completas e idiomas. `[API]`
 
-### Bloque 8 · Suscripción y mora (2 min) · M8
+### Bloque 8 · Suscripción, mora y regularización (3 min) · M8
 
-1. **Panel → Suscripción** (Norte): plan Premium, próximo vencimiento, estado al día.
-2. **Panel → Suscripción** (Sur): **en mora** (`past_due`): aviso, período vencido, qué pasa a los 7, 15 y 30 días (L11/D11). *(pendiente de integrar si la pantalla P8 no responde en tu rama.)*
-3. **Decir:** Mercado Pago detrás de interfaz con fake; webhooks con firma y consulta del pago; conciliación diaria. **En la demo no hay cobro real.**
+1. **Panel → Suscripción** de **Del Norte**: plan Premium, estado al día. `[HTML]`
+2. **Panel → Suscripción** de **Costa Sur** (entrar como su dueño): **en mora**, plan Base, período vencido el 10/11. `[API]` (P8: `GET /billing/subscription` → `past_due`).
+3. **Regularizar (D24.6, con CUALQUIER plan):** elegir **Contratar** en un plan (Premium o el actual). `[API]` → devuelve el enlace de pago de Mercado Pago (la página de pago **no existe**: es el fake).
+4. En la terminal: `pnpm demo pay sur --rejected` → el pago **rechazado solo se registra**: la inmobiliaria sigue `past_due` (SEC-03). Mailpit: *"No pudimos cobrar tu suscripción"*. `[API]`
+5. `pnpm demo pay sur` → **pago aprobado**: la API recibe el webhook **firmado**, **consulta el pago** al Mercado Pago de la demo y recién ahí cambia el estado: vuelve a **activo**, con el plan elegido y período cubierto hasta el mes siguiente. Mailpit: *"Tu suscripción de SmartProp está al día"*. Recargar P8. `[API]` — probado de punta a punta **dos veces**, con **Premium** (plan superior: queda activa en Premium) y con **Base** (el plan actual: queda activa en Base), ambas con período cubierto hasta el mes siguiente.
+6. **Decir:** montos en enteros, solo ARS; precio siempre del servidor; idempotencia; conciliación diaria.
 
-### Bloque 9 · Backoffice y onboarding (2 min) · M9
+### Bloque 9 · Backoffice (superadmin) (4 min) · M9
 
-1. **Abrir** `/smartprop/admin` e ingresar como **superadmin** con contraseña + código 2FA (`pnpm demo totp`). *(B1 inmobiliarias, B2 editor del sitio, B3 ubicaciones y errores: pendiente de integrar; verificalo en `pnpm demo status`.)*
-2. **Editor de `TenantSite` con borrador, vista previa y rollback** *(pendiente de integrar)*.
-3. **Mostrar el onboarding por consola** (esto sí funciona hoy): `pnpm onboard demo-ejemplo --dry-run --timezone America/Argentina/Cordoba --domain ejemplo.com.ar --site-config <archivo>` → los 8 pasos que haría; idempotente y reanudable (ver `docs/desarrollo/despliegue.md`).
-4. **Decir:** la checklist guiada de DNS/email/Search Console es manual en el MVP-A (RT-18); el smoke test (`pnpm onboard:smoke`) y la liberación en dos ramas (`pnpm release`).
+Entrar en `/smartprop/ingresar` como **superadmin**: contraseña y, en el segundo paso, el código de `pnpm demo totp` (cada código sirve **una vez**; si falla, esperá la ventana siguiente de 30 s).
+
+1. **B1 · Inmobiliarias** (`/smartprop/admin`): lista (Del Norte activa, Costa Sur en mora), detalle, salud, **checklist guiada** de DNS/email/Search Console (14 ítems) y **onboarding** (`/inmobiliarias/<id>/onboarding`). `[API]` + `[HTML]`
+2. **B2 · Editor de `TenantSite`** (`/inmobiliarias/<id>/sitio`): editar el titular en el **borrador** → **Vista previa** → **Publicar** (versión 2) → **Versiones** → **Rollback** a la 1 (queda como versión 3 `rolled_back`). `[API]` completo; `[HTML]` la pantalla (botones Publicar y Vista previa).
+3. **Vista previa protegida:** el botón devuelve una dirección con un token de **300 s y un solo uso**. Verificado: al canjearla en el sitio se activa el *draft mode*, la home muestra el borrador (no el publicado), hay botón **Salir** y `Salir` apaga la vista previa. **Detalle de la demo:** la dirección viene con `https://` (la API lo exige) pero el sitio local es `http`: **cambiá `https` por `http` en la barra del navegador**. `[API]` — con curl; no se hizo con clics.
+4. **B3 · Revisión** (`/smartprop/admin/revision`): ubicaciones propuestas por las inmobiliarias (vacía en la demo) y **listado de errores** (`ErrorLog` nativo, sin Sentry): abrir uno, **resolverlo con una nota** (la nota es obligatoria). `[API]` + `[HTML]`
+5. **Exportación a pedido (D25)** (`/inmobiliarias/<id>/exportacion`): pedir la exportación de Del Norte → en ~1 s queda **lista** con **3 descargas** disponibles y vencimiento a 7 días; llegan los emails *"Tu exportación está lista"* (dueño y admin) y el aviso al equipo. `[API]` **La descarga NO se pudo completar en la demo:** exige 2FA en cada una y máximo 3, pero la API construye la URL firmada con el Cloudinary falso (`http`) y su contrato exige `https`: responde 422 sin consumir la descarga. Mostralo hasta el pedido, el estado y los emails.
+6. **Onboarding por consola:** `pnpm onboard demo-ejemplo --dry-run --timezone America/Argentina/Cordoba --domain ejemplo.com.ar --site-config <archivo>` → los 8 pasos que haría; idempotente y reanudable (`docs/desarrollo/despliegue.md`). `[sin verificar en esta pasada]` (verificado en M9-03).
 
 ### Cierre (1 min)
 
-Aislamiento entre inmobiliarias como requisito crítico: suite bloqueante en CI, RLS, guard del ORM. Pirámide de pruebas (unitarias, integración con Postgres real, contrato, aislamiento, E2E). Siguiente: gestión inmobiliaria (fuera del MVP-A).
+Aislamiento entre inmobiliarias como requisito crítico (suite bloqueante en CI, RLS, guard del ORM). Pirámide de pruebas completa (la corrida de E2E de `main` pasó 380/380). Siguiente: gestión inmobiliaria (fuera del MVP-A).
 
-## 3. Qué es simulado (lista honesta)
+## 3. Limitaciones y qué es simulado (lista honesta)
 
-- **Cobros y suscripciones:** no hay Mercado Pago. La API usa su cliente falso en memoria; la mora de Costa Sur y el período vencido **están sembrados en la base**, no ocurrieron por un pago rechazado. Los precios de los planes son de prueba.
-- **Fotos:** las imágenes son PNG de color generados en el momento y subidos al **Cloudinary falso** (registra los metadatos). Los sitios y el panel piden las imágenes a `res.cloudinary.com` (fijo en la app), que desde una demo local **no existe**: **las miniaturas no se ven** (se ve el texto alternativo). Es una limitación conocida; la subida y la firma sí corren de verdad contra el fake.
-- **Revalidación del sitio:** el worker real solo llama a `https://<dominio>/api/revalidate` (https, sin IP ni puerto). Para la demo se lo arranca con una precarga (`scripts/demo/src/worker-preload.mjs`) que redirige **solo** esas llamadas a los sitios locales; el código de la API y de la plantilla no cambian.
-- **Turnstile en el navegador:** el formulario carga el script de prueba de Cloudflare (`challenges.cloudflare.com`): con la clave de prueba siempre pasa, pero sin Internet no se puede enviar el formulario desde el navegador.
-- **Emails de recuperación e invitación:** no se envían en esta rama (falta su handler); ver Bloque 3.
-- **Emails:** Resend es un fake que reenvía a Mailpit; nada sale a Internet. El remitente es el de respaldo (no hay dominio verificado por inmobiliaria).
-- **Turnstile:** clave de prueba de Cloudflare y verificador falso: el captcha siempre pasa.
-- **Mapa:** el proveedor de teselas es `tiles.example.test`: el mapa no carga teselas.
-- **Métricas:** los 14 días están **sembrados directamente en el resumen diario**. El beacon del sitio solo cuenta en producción (`VERCEL_ENV=production`) y los sitios de la demo no lo son: navegar no mueve los números.
-- **Sitios y dominios:** `norte.localhost` y `sur.localhost` son dominios locales (los resuelve el navegador). No hay Vercel, DNS, Cloudflare ni SSL. Los sitios corren con `next start` y **no son de producción** (`noindex`, sin redirect canónico). Los dominios guardados en la base son ficticios (`*.demo.example.com`).
-- **Modo de la API:** `NODE_ENV=test` (con los secretos explícitos y el rol `app` con RLS activo, como en el E2E), límites de escritura elevados para sembrar rápido.
-- **Cuentas:** contraseñas y secretos aleatorios y ficticios; el secreto 2FA del superadmin es de demo. Los datos de personas (nombres, teléfonos, emails `@example.com`) son inventados.
-- **Onboarding:** `pnpm onboard` en modo por defecto usa los fakes; no crea proyectos de Vercel ni sube nada real.
-- **Contenido del blog y publicaciones:** textos redactados para la demo, no contenido comercial.
+- **Emails de recuperación de contraseña e invitación:** **no se envían todavía** (brecha conocida, se está resolviendo; el worker no tiene su handler y el job queda reintentando). Sí se envían los de consultas, cobro, exportación y alertas.
+- **Fotos:** las imágenes son PNG de color generados en el momento y subidos al **Cloudinary falso**. La app pide las imágenes a `res.cloudinary.com` (fijo), que en local no existe: **no hay miniaturas** (se ve el texto alternativo). La firma y la subida sí corren contra el fake.
+- **Métricas sembradas:** los 14 días están escritos directo en el resumen diario. El beacon solo cuenta en producción y los sitios de la demo no lo son: navegar no mueve los números ni se puede mostrar la atribución en vivo.
+- **Turnstile necesita Internet:** el formulario carga el script de prueba de Cloudflare (`challenges.cloudflare.com`); con la clave de prueba siempre pasa, pero sin Internet no se puede enviar desde el navegador.
+- **Cobros:** no hay Mercado Pago real. La API usa su cliente HTTP real contra un **servidor local de la demo** (`scripts/demo/src/mp-server.ts`); la página de pago no existe y el "pago" lo dispara `pnpm demo pay`. La mora de Costa Sur está **sembrada en la base**, no ocurrió por un cobro rechazado. Precios de prueba. El estado del servidor vive en memoria: si lo reiniciás en medio de un checkout, repetí el checkout.
+- **Exportación:** se puede pedir y ver lista, no descargar (URL `http` del Cloudinary falso vs contrato `https`).
+- **Vista previa del editor:** requiere cambiar `https` por `http` en la barra (los sitios locales no tienen TLS).
+- **Revalidación del sitio:** el worker real solo llama a `https://<dominio>/api/revalidate`. La demo lo arranca con una precarga (`scripts/demo/src/worker-preload.mjs`) que redirige **solo** esas llamadas a los sitios locales; no cambia el código de la API ni de la plantilla.
+- **Mapa:** el proveedor de teselas es `tiles.example.test`: no hay teselas.
+- **Sitios y dominios:** `norte.localhost` y `sur.localhost` los resuelve el navegador; no hay Vercel, DNS, Cloudflare ni SSL. `next start`, no producción (`noindex`, sin canónico). Los dominios guardados (`*.demo.example.com`) son ficticios y los links UTM usan ese dominio.
+- **API en `NODE_ENV=test`** (secretos explícitos y rol `app` con RLS, como el E2E) con límites de escritura elevados.
+- **Cuentas y datos:** contraseñas y secretos aleatorios y ficticios; secreto 2FA de demo; personas, teléfonos y emails `@example.com` inventados.
+- **Onboarding (`pnpm onboard`):** usa los fakes; no crea proyectos de Vercel.
 
-## 4. Si algo falla
+## 4. Qué se verificó al preparar esta versión
+
+Con el entorno levantado desde cero en una base alternativa (`DEMO_PORT_BASE=8350`, porque 7100 y 7300 estaban ocupados por otra sesión):
+
+- **Verificado contra la API real (curl/Node):** login con 2FA del superadmin; B1 (lista, detalle, salud, checklist); B2 (borrador, vista previa, publicar, versiones, rollback, canje del token en el sitio, Salir, sitio público vuelve al titular original); B3 (errores y resolverlos); exportación (pedido y estado); P8 (suscripción en mora, planes, checkout, pago rechazado sin cambios, pago aprobado → activo); consulta comercial firmada y su email; formulario de consulta del sitio y sus 3 emails; aislamiento (404) y rol agente (403); link UTM.
+- **Verificado como HTML renderizado con sesión real (curl):** panel (propiedades, consultas, métricas, blog, suscripción, links), backoffice (lista, detalle, sitio, exportación, onboarding, revisión), planes y contacto.
+- **No verificado con clics en un navegador:** ninguna pantalla se recorrió con el mouse (el panel del navegador de la herramienta estaba oculto); el envío del formulario comercial desde el navegador; el wizard de nueva propiedad; la descarga de exportación (no completable); atribución de leads en vivo; `pnpm onboard --dry-run` en esta pasada.
+
+## 5. Si algo falla
 
 - `pnpm demo status`: qué corre y qué responde. Logs en `scripts/demo/.state/logs/`.
-- Puertos ocupados: `DEMO_PORT_BASE=<otra base> pnpm demo` (o `pnpm demo:reset` si ya había una demo con otra base).
-- Quedó a medias (por ejemplo un fallo durante la siembra): `pnpm demo:reset`.
-- Docker apagado: iniciar Docker Desktop y repetir.
+- Puertos ocupados: `DEMO_PORT_BASE=<otra base> pnpm demo`.
+- Siembra a medias o estado raro: `pnpm demo:reset`.
+- Superadmin bloqueado por códigos 2FA repetidos (la API bloquea tras varios fallos): `pnpm demo:reset`, o borrar las filas de `LoginRateLimit` con el rol `migrator` (runbook de desbloqueo).
 - `pnpm demo:stop` solo detiene los procesos que arrancó la demo (verifica su línea de comandos); no toca otros `node`.

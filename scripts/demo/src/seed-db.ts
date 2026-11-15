@@ -6,6 +6,7 @@ import {
   type PlanSlug,
 } from "@smartprop/shared";
 import bcrypt from "bcryptjs";
+import { portsFor } from "./config.js";
 import type pg from "pg";
 import { encryptSecret } from "./crypto.js";
 import { demoSiteConfig, NORTE_SITE, SUR_SITE } from "./sitecfg.js";
@@ -67,15 +68,32 @@ async function withSuperadminRole<T>(db: pg.Client, work: () => Promise<T>): Pro
   }
 }
 
+/**
+ * PRECIOS DE PRUEBA de la demo (centavos de ARS, claramente ficticios) y Base y Premium a la venta, para que P8 muestre
+ * planes para contratar. Es SOLO del seed de la demo: `db:seed:plans` (el real) los deja `isSellable = false` y D24 dice
+ * que el humano carga los precios reales.
+ */
+export const DEMO_PLAN_PRICES = { base: 111_100, premium: 222_200 } as const;
+
+export async function makePlansSellable(db: pg.Client): Promise<void> {
+  for (const [slug, price] of Object.entries(DEMO_PLAN_PRICES)) {
+    await db.query(
+      `UPDATE "Plan" SET "priceAmount" = $2, "isSellable" = true, "updatedAt" = now() WHERE "slug" = $1`,
+      [slug, price],
+    );
+  }
+}
+
 export async function seedTenants(db: pg.Client, state: DemoState): Promise<void> {
   const passwordHash = await bcrypt.hash(state.password, BCRYPT_COST);
   const cipherKey = state.secrets.encryption;
+  const ports = portsFor(state.portBase);
 
   for (const spec of DEMO_TENANTS) {
     const t = state.tenants[spec.key];
     await db.query(
-      `INSERT INTO "Tenant" ("id","slug","timezone","status","domain","legalName","brokerLicense","siteApiKeyEnc","revalidateSecretEnc")
-       VALUES ($1,$2,$3,'active',$4,$5,$6,$7,$8) ON CONFLICT ("id") DO NOTHING`,
+      `INSERT INTO "Tenant" ("id","slug","timezone","status","domain","legalName","brokerLicense","siteApiKeyEnc","revalidateSecretEnc","siteUrl")
+       VALUES ($1,$2,$3,'active',$4,$5,$6,$7,$8,$9) ON CONFLICT ("id") DO NOTHING`,
       [
         t.id,
         spec.slug,
@@ -85,6 +103,8 @@ export async function seedTenants(db: pg.Client, state: DemoState): Promise<void
         "CPI DEMO 0001",
         encryptSecret(cipherKey, t.siteApiKey, t.id),
         encryptSecret(cipherKey, t.revalidateSecret, t.id),
+        // La vista previa del editor exige https: en la demo se corrige a mano el esquema en la barra (ver el guion).
+        `https://${spec.key}.localhost:${String(spec.key === "norte" ? ports.siteNorte : ports.siteSur)}`,
       ],
     );
     for (const role of ["owner", "admin", "agent"] as const) {
@@ -103,20 +123,28 @@ export async function seedTenants(db: pg.Client, state: DemoState): Promise<void
     if (!plan.rows[0]) throw new Error(`Falta el plan ${spec.plan}: corra db:seed:plans`);
     const periodEnd = addDays(toDayKey(new Date(), DEMO_TIMEZONE), 20);
     await db.query(
-      `INSERT INTO "Subscription" ("tenantId","planId","status","featuresSnapshot","priceSnapshot","currentPeriodEnd")
-       VALUES ($1,$2,'active',$3::jsonb,$4,$5) ON CONFLICT ("tenantId") DO NOTHING`,
+      `INSERT INTO "Subscription" ("tenantId","planId","status","featuresSnapshot","priceSnapshot","currentPeriodEnd","providerSubscriptionId")
+       VALUES ($1,$2,'active',$3::jsonb,$4,$5,$6) ON CONFLICT ("tenantId") DO NOTHING`,
       [
         t.id,
         plan.rows[0].id,
         JSON.stringify(buildFeaturesSnapshot(spec.plan, PLAN_FEATURES[spec.plan])),
         plan.rows[0].priceAmount,
         periodEnd,
+        // Sin id del proveedor, P8 responde 404: es la suscripcion "ya contratada" en el Mercado Pago de la demo.
+        `mpdemo-sub-${spec.key}`,
       ],
     );
     const config = JSON.stringify(demoSiteConfig(spec.key === "norte" ? NORTE_SITE : SUR_SITE));
     await db.query(
       `INSERT INTO "TenantSite" ("tenantId","draftConfig","publishedConfig","publishedVersion","publishedAt")
        VALUES ($1,$2::jsonb,$2::jsonb,1,now()) ON CONFLICT ("tenantId") DO NOTHING`,
+      [t.id, config],
+    );
+    // Historial del editor (B2): la version 1 existe, asi el rollback tiene a donde volver.
+    await db.query(
+      `INSERT INTO "TenantSiteVersion" ("tenantId","version","status","note","config","publishedAt")
+       VALUES ($1,1,'published','Version inicial de la demo',$2::jsonb,now()) ON CONFLICT ("tenantId","version") DO NOTHING`,
       [t.id, config],
     );
   }
@@ -133,6 +161,53 @@ export async function seedTenants(db: pg.Client, state: DemoState): Promise<void
       encryptSecret(cipherKey, state.superadmin.totpSecret, sa.rows[0].id.toLowerCase()),
       sa.rows[0].id,
     ]);
+  }
+}
+
+/**
+ * Errores de ejemplo para el listado de B3 (`ErrorLog` nativo, sin Sentry). FICTICIOS y sin datos personales: solo tipo,
+ * mensaje generico, ruta y conteo, como los registra la API real (el scrubber nunca deja pasar emails ni tokens).
+ */
+export async function seedErrorLog(db: pg.Client, state: DemoState): Promise<void> {
+  const rows: [string, string, string, string, string, string, number, string | null][] = [
+    [
+      "site",
+      "TimeoutError",
+      "La API no respondio a tiempo al pedir el listado",
+      "/propiedades",
+      "GET",
+      state.tenants.norte.id,
+      7,
+      "open",
+    ],
+    [
+      "api",
+      "RateLimitError",
+      "Demasiados pedidos al formulario de contacto desde una misma red",
+      "/api/v1/public/leads",
+      "POST",
+      state.tenants.sur.id,
+      3,
+      "open",
+    ],
+    [
+      "panel",
+      "ChunkLoadError",
+      "No se pudo cargar un modulo del panel (despliegue en curso)",
+      "/panel/metricas",
+      "GET",
+      state.tenants.norte.id,
+      12,
+      "resolved",
+    ],
+  ];
+  for (const [source, errorType, message, route, method, tenantId, count, status] of rows) {
+    await db.query(
+      `INSERT INTO "ErrorLog" ("fingerprint","source","errorType","message","route","method","tenantId","release","count","status","firstSeenAt","lastSeenAt")
+       VALUES (md5($1 || $2 || $3), $1,$2,$3,$4,$5,$6,'demo',$7,$8, now() - interval '2 days', now() - interval '3 hours')
+       ON CONFLICT DO NOTHING`,
+      [source, errorType, message, route, method, tenantId, count, status],
+    );
   }
 }
 

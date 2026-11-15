@@ -22,32 +22,40 @@ import {
   nextBin,
   seedCatalog,
 } from "./infra.js";
+import { simulatePayment } from "./pay.js";
 import { seedContent } from "./seed-api.js";
 import {
   DEMO_TENANTS,
   listingIdsOf,
+  makePlansSellable,
   markSurPastDue,
+  seedErrorLog,
   seedMetrics,
   seedTenants,
   userEmail,
 } from "./seed-db.js";
 import { httpOk, isOurs, startDetached, stopProc, waitFor } from "./sh.js";
 import { clearState, dbUrls, loadState, newState, saveState, type DemoState } from "./state.js";
+import { fileURLToPath } from "node:url";
 import pg from "pg";
 
 // `--import` exige una URL file:// (en Windows una ruta absoluta no sirve).
 const WORKER_PRELOAD = new URL("./worker-preload.mjs", import.meta.url).href;
 
+const MP_SERVER = fileURLToPath(new URL("./mp-server.ts", import.meta.url));
+const DEMO_DIR = fileURLToPath(new URL("..", import.meta.url));
+
 const log = (line = ""): void => {
   console.warn(line);
 };
 
-const USAGE = `Uso: pnpm demo [up|stop|reset|status|totp] [--no-build]
+const USAGE = `Uso: pnpm demo [up|stop|reset|status|totp|pay] [--no-build]
   pnpm demo          levanta todo (Docker Compose, API, worker, 2 sitios, smartprop) y muestra URLs y credenciales
   pnpm demo:stop     detiene los procesos y los contenedores (conserva los datos)
   pnpm demo:reset    borra TODO (contenedores, volumen y estado) y vuelve a levantar desde cero (--no-up: solo borra)
   pnpm demo status   que esta arriba y que pantallas responden
   pnpm demo totp     codigo 2FA vigente del superadmin de la demo
+  pnpm demo pay sur  simula el pago aprobado del checkout pendiente de esa inmobiliaria (--rejected: rechazado)
 Puertos: base ${PORT_BASE_ENV} (por defecto 7100).`;
 
 async function withDb<T>(state: DemoState, work: (db: pg.Client) => Promise<T>): Promise<T> {
@@ -68,6 +76,13 @@ function startAll(state: DemoState): void {
     const proc = state.procs[name];
     return proc !== undefined && isOurs(proc);
   };
+  if (!up("mp")) {
+    state.procs["mp"] = startDetached("mp", process.execPath, ["--import", "tsx", MP_SERVER], {
+      cwd: DEMO_DIR,
+      env: { PORT: String(p.mp), MP_ACCESS_TOKEN: state.secrets.mpToken },
+      match: "mp-server.ts",
+    });
+  }
   if (!up("api")) {
     state.procs["api"] = startDetached("api", process.execPath, ["dist/server.js"], {
       cwd: dirOf("api"),
@@ -166,7 +181,10 @@ async function up(flags: Set<string>): Promise<void> {
 
   log("3/6 Inmobiliarias, usuarios, suscripciones y sitios...");
   if (!state.steps.tenants) {
-    await withDb(state, (db) => seedTenants(db, state));
+    await withDb(state, async (db) => {
+      await makePlansSellable(db);
+      await seedTenants(db, state);
+    });
     state.steps.tenants = true;
     saveState(state);
   }
@@ -183,6 +201,7 @@ async function up(flags: Set<string>): Promise<void> {
     );
   }
   const u = urlsFor(state.portBase);
+  await waitFor("Mercado Pago de la demo", httpOk(`${u.mp}/health`));
   await waitFor("API", httpOk(`${u.api}/health`));
   const direct = (port: number): string => `http://${HOST}:${String(port)}`; // `*.localhost` lo resuelve el navegador, no Node
   await waitFor("sitio Del Norte", httpOk(`${direct(p.siteNorte)}/robots.txt`), 180_000);
@@ -210,6 +229,7 @@ async function up(flags: Set<string>): Promise<void> {
           await listingIdsOf(db, state.tenants.sur.id),
           0.5,
         );
+        await seedErrorLog(db, state);
         await markSurPastDue(db, state);
       });
       void result;
@@ -326,6 +346,20 @@ function showTotp(): void {
   log(totp(state.superadmin.totpSecret));
 }
 
+async function pay(args: string[], flags: Set<string>): Promise<void> {
+  const state = loadState();
+  if (!state) throw new DemoError("No hay una demo instalada: pnpm demo");
+  const key = args[1] === "norte" ? "norte" : args[1] === "sur" ? "sur" : null;
+  if (key === null) throw new DemoError("Uso: pnpm demo pay <norte|sur> [--rejected]");
+  for (const line of await simulatePayment(
+    state,
+    key,
+    flags.has("--rejected") ? "rejected" : "approved",
+  )) {
+    log(line);
+  }
+}
+
 async function status(): Promise<void> {
   const state = loadState();
   if (!state) {
@@ -347,6 +381,7 @@ async function main(): Promise<number> {
     else if (command === "reset") await reset(flags);
     else if (command === "status") await status();
     else if (command === "totp") showTotp();
+    else if (command === "pay") await pay(args, flags);
     else {
       log(USAGE);
       return command === "help" ? 0 : 2;
