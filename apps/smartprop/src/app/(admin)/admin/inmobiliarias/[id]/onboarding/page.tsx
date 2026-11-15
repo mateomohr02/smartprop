@@ -39,7 +39,7 @@ export default async function AdminOnboardingPage({ params }: { params: Promise<
     return <LoadError title={t.errorTitle} retryHref={returnTo} />;
   }
   const zone = tenant.data.timezone;
-  const runFailed = !run.ok && run.statusCode !== 404;
+  const runFailed = !run.ok;
 
   return (
     <div className="space-y-4">

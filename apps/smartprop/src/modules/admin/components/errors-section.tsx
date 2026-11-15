@@ -98,6 +98,18 @@ export function ErrorFilters({
           ))}
         </Select>
       </div>
+      <div>
+        <label htmlFor="e-desde" className="mb-1 block text-xs font-medium">
+          {t.fromLabel}
+        </label>
+        <Input id="e-desde" name="desde" type="date" defaultValue={filters.errorFrom} />
+      </div>
+      <div>
+        <label htmlFor="e-hasta" className="mb-1 block text-xs font-medium">
+          {t.toLabel}
+        </label>
+        <Input id="e-hasta" name="hasta" type="date" defaultValue={filters.errorTo} />
+      </div>
       <div className="flex items-end gap-2 sm:col-span-2 lg:col-span-4">
         <Button type="submit">{MESSAGES.common.filter}</Button>
         {hasErrorFilters(filters) ? (

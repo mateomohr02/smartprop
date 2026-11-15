@@ -67,12 +67,12 @@ function setup(over: { run?: unknown; checklist?: unknown; tenant?: unknown } = 
   loadTenant.mockResolvedValue(
     over.tenant ?? { ok: true, data: tenantDetail({ status: "provisioning" }) },
   );
-  loadOnboardingRun.mockResolvedValue(over.run ?? { ok: false, statusCode: 404 });
+  loadOnboardingRun.mockResolvedValue(over.run ?? { ok: true, data: null });
   loadChecklist.mockResolvedValue(over.checklist ?? { ok: true, data: checklist() });
 }
 
 describe("onboarding · pasos del script", () => {
-  it("sin corrida: muestra el comando para empezar, no un error", async () => {
+  it("sin corrida (200 con data null): muestra el comando para empezar, no un error", async () => {
     setup();
     await renderPage();
     expect(screen.getByText("Todavía no se ejecutó el onboarding")).toBeTruthy();

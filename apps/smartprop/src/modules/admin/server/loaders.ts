@@ -5,7 +5,7 @@ import {
   CatalogReviewListDtoSchema,
   ErrorLogDetailDtoSchema,
   ErrorLogListDtoSchema,
-  ExportDtoSchema,
+  ExportListDtoSchema,
   OnboardingChecklistDtoSchema,
   OnboardingRunDtoSchema,
   OutboxFailedListDtoSchema,
@@ -16,7 +16,7 @@ import {
   type CatalogReviewListDto,
   type ErrorLogDetailDto,
   type ErrorLogListDto,
-  type ExportDto,
+  type ExportListDto,
   type OnboardingChecklistDto,
   type OnboardingRunDto,
   type OutboxFailedListDto,
@@ -67,10 +67,13 @@ export function loadTenant(id: string, returnTo: string): Promise<Loaded<AdminTe
   );
 }
 
-export function loadOnboardingRun(id: string, returnTo: string): Promise<Loaded<OnboardingRunDto>> {
+export function loadOnboardingRun(
+  id: string,
+  returnTo: string,
+): Promise<Loaded<OnboardingRunDto | null>> {
   return load(() =>
     authedRequest(`/admin/tenants/${id}/onboarding`, {
-      schema: OnboardingRunDtoSchema,
+      schema: OnboardingRunDtoSchema.nullable(),
       context: "render",
       returnTo,
     }),
@@ -163,14 +166,11 @@ export function loadFailedJobs(
   );
 }
 
-export function loadExport(
-  tenantId: string,
-  exportId: string,
-  returnTo: string,
-): Promise<Loaded<ExportDto>> {
+/** `GET /admin/tenants/:id/exports`: los 20 pedidos mas recientes (sin URL firmada ni contenido). */
+export function loadExports(tenantId: string, returnTo: string): Promise<Loaded<ExportListDto>> {
   return load(() =>
-    authedRequest(`/admin/tenants/${tenantId}/exports/${exportId}`, {
-      schema: ExportDtoSchema,
+    authedRequest(`/admin/tenants/${tenantId}/exports`, {
+      schema: ExportListDtoSchema,
       context: "render",
       returnTo,
     }),

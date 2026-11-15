@@ -90,6 +90,29 @@ describe("B3 · filtros de errores, envios y ubicaciones", () => {
     expect(reviewHref({ ...filters, errorsPage: 3 })).toContain("pagina=3");
   });
 
+  it("filtra los errores por dia (zona de Argentina) y manda instantes UTC a la API", () => {
+    const { filters, errorQuery } = parseReviewSearch({ desde: "2026-11-10", hasta: "2026-11-12" });
+    expect(filters.errorFrom).toBe("2026-11-10");
+    expect(apiErrorQuery(errorQuery)).toBe(
+      "?status=open&from=2026-11-10T03%3A00%3A00.000Z&to=2026-11-13T02%3A59%3A59.999Z",
+    );
+    expect(hasErrorFilters(filters)).toBe(true);
+    expect(reviewHref(filters)).toBe("?desde=2026-11-10&hasta=2026-11-12");
+  });
+
+  it("un rango invertido o de mas de 90 dias, o un dia invalido, se descarta sin romper", () => {
+    for (const raw of [
+      { desde: "2026-11-12", hasta: "2026-11-01" },
+      { desde: "2026-01-01", hasta: "2026-11-01" },
+      { desde: "2026-13-45", hasta: "x" },
+    ]) {
+      const { filters, errorQuery } = parseReviewSearch(raw);
+      expect(filters.errorFrom).toBe("");
+      expect(filters.errorTo).toBe("");
+      expect(apiErrorQuery(errorQuery)).toBe("?status=open");
+    }
+  });
+
   it("valores invalidos de la URL no rompen la pantalla", () => {
     const { filters, errorQuery, outboxQuery } = parseReviewSearch({
       estado: "x",
