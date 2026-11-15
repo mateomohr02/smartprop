@@ -19,7 +19,7 @@
 | RF-09 | Lead con deduplicación, asignación y emails | UC-02 | E2E-01, 01b, FUN-01..04 | M5 | ⬜ |
 | RF-10 | Carga manual de consultas | UC-08 | E2E-03 | M5 | ⬜ |
 | RF-11 | Pipeline con motivo de pérdida y visitas | UC-07 | E2E-03 | M5 | ⬜ |
-| RF-12 | Métricas generales y segmentadas por plan | UC-09 | E2E-07, E2E-10, MET-01..07 | M6 | ⬜ |
+| RF-12 | Métricas generales y segmentadas por plan | UC-09 | E2E-07, E2E-10, MET-01..07 | M6 | 🟧 API ✅ (M6-02 ingesta, M6-03 resumen y panel: `metrics-summary.int`, `metrics-panel.int`, `metrics.iso`, gating `metrics.segmented`/`metrics.funnel`/`search.unmet.full` con un gate falso, RT-12); falta el sitio (beacon, M6-04), el panel (P1/P6) y E2E-07/E2E-10 |
 | RF-13 | Links con UTM | UC-10 | E2E-07 (clasificación), unit del generador | M6 | ⬜ |
 | RF-14 | Usuarios: invitar y desactivar | UC-11 | E2E-04, SEC-05 | M1 | 🟧 (API ✅: `user.int`, `routes.iso`; E2E-04 ✅: invitar → aceptar con enlace de un uso → login con el rol invitado, desactivar con sesión viva (`recovery-invitation`, `api-l01`); falta la pantalla "Usuarios" del panel (no existe aún): la prueba es por API) |
 | RF-15 | Suscripción en ARS y ciclo por falta de pago | UC-12 | E2E-06, SEC-03, FUN-10 | M8 | ⬜ |
@@ -38,7 +38,7 @@
 | RN-05 | Una publicación cerrada no se reabre | E2E-02, unit de L02 | ✅ (`e2e-02-l02-api` "closed → * nunca": 409 `LISTING_CLOSED` para los 4 destinos y para eliminar, historial intacto, nueva publicación con otra URL; `e2e-02-panel-propiedades` (UI de solo lectura); unit de `checkTransition`) |
 | RN-06 | Precio obligatorio aunque esté oculto | E2E-02b | ✅ (`e2e-02-l02-api` "draft → published valida": `PRICE_REQUIRED` sin precio, también con `priceVisible: false`; con precio y oculto publica) |
 | RN-07 | Un usuario pertenece a un solo tenant | SEC-01, E2E-04 | ✅ (email único aun entre tenants: `db-schema.int`; SEC-01 generado ✅ sobre `/users`; E2E-04 ✅: invitar a un email que ya existe en B → 409 al aceptar y la cuenta de B no cambia, `recovery-invitation`) |
-| RN-10 | Días cortados en la zona horaria del tenant | MET-05, E2E-07 | ⬜ |
+| RN-10 | Días cortados en la zona horaria del tenant | MET-05, E2E-07 | 🟧 MET-05 ✅ (`metrics.time.test`, `metrics-summary.int`: 23:30 locales, cambio de zona, horario de verano; `metrics-panel.int`: leads por día local y presets); falta E2E-07 |
 | RN-11 | 180 días de conservación y anonimización | Integración con reloj | ⬜ |
 
 ## 3. Ramas de los diagramas
@@ -53,7 +53,7 @@
 | L03 | Bot (200 simulado) · contacto nuevo · contacto existente · falla el proveedor · API caída | E2E-01, 01b–01e | ⬜ |
 | L04 | Todas las transiciones · motivo obligatorio · reabrir · anonimizar a 24 meses | E2E-03, integración con reloj | ⬜ |
 | L05 | Preview/no producción descartado · bot · spam · exceso · duplicado · válido | E2E-07, MET-01, MET-02 (API: `metrics-ingest.int.test.ts` y `metrics.ingest.service.test.ts`, M6-02: bot, spam, exceso, duplicado, inválido, válido, MET-03; falta preview/draft del sitio y E2E-07) | ⬜ |
-| L06 | Resumen OK → borra crudo vencido · falla → no borra | MET-06, MET-07 | ⬜ |
+| L06 | Resumen OK → borra crudo vencido · falla → no borra | MET-06, MET-07 | ✅ integración (`metrics-summary.int`: idempotencia y recálculo, cron caído, crudo sin resumen intacto, fallo de un tenant) y aislamiento (`jobs.iso` cron `metrics-summary`); queda fuera `Listing.visualizations/heat` (no existen) y `market.*` (D13) |
 | L07 | Borrador · vista previa · publicar · revalidación con reintento · rollback | E2E-05 | ⬜ (M9: el editor con borrador, vista previa y versiones no existe; el tramo «sitio» de la revalidación, `POST /api/revalidate` con tags, secreto y `Idempotency-Key`, está ✅ en L08, §3.4 y §5.3) |
 | L08 | Sitio responde · falla y reintenta · alerta tras N fallos | Integración del worker (`outbox.int`, `outbox-global.int`, `outbox-fairness.int`, `jobs.iso`), E2E-02 (`e2e-02-l08-revalidacion`, §3.4) | ✅ cada rama contra el sitio FALSO con el worker real y reloj de prueba (§3.4); ✅ el sitio real (M4-05: `S->>S: revalidateTag` y la próxima visita regenera la página, `e2e-02-sitio-revalidacion`, `e2e-02-sitio-aislamiento` (tags o secreto de otro tenant: 400 y 401)); 🟧 la alerta visible en el backoffice (M9) · detalle previo: reintento con backoff, `failed` al agotar intentos, reserva vencida, `SKIP LOCKED` ✅ (con handlers de prueba); **M3-05**: handler real de `revalidate` (`revalidation.int`: tags `tenant:<id>:*`, secreto del tenant, sin dominio, sin secreto, backoff, `failed` + `admin_alert` al agotar, consolidación, idempotencia; `jobs.iso` con el handler real) ✅ contra el sitio FALSO; el sitio real (`/api/revalidate`) llega en M4; E2E-02 ✅ en M3-07 |
 | L09 | Con / sin llamada · pago rechazado · datos incompletos · paso fallido y re-ejecución · cliente no aprueba · smoke test fallido · `active` | E2E-12, FUN-12 | ⬜ |
@@ -80,7 +80,7 @@ Cada fila es una flecha con condición, un nodo de decisión o un desenlace de l
 | A6 `blocked` → 403 `SUBSCRIPTION_BLOCKED` | E2E `api-l01` (`blocked`, `siteSuspended`, `canceled`) | ✅ |
 | A6 `active` / `past_due` → A7 | E2E `api-l01` (`pastDue` → 200), `login` (aviso de pago) | ✅ |
 | El superadmin no pasa por `validateSubscription` | `middlewares.int` ("past_due sigue operando; el superadmin no pasa por la suscripción") | ✅ integración · ⬜ E2E: no hay ruta de admin |
-| A8 plan sin la feature → 403 | `middlewares.int` ("feature sin plan conectado: falla cerrado con 403 FEATURE_NOT_AVAILABLE") | ✅ integración · ⬜ E2E-10: no hay ruta con `requireFeature` ni modelo de plan (M6/M7/M8) |
+| A8 plan sin la feature → 403 | `middlewares.int` ("feature sin plan conectado: falla cerrado con 403 FEATURE_NOT_AVAILABLE"); `metrics-panel.int` (`GET /metrics/traffic` y `/metrics/listings/:id/funnel` sin la feature) | ✅ integración · ⬜ E2E-10: falta el modelo de plan real (M8) |
 | A8 plan con la feature → V | — | ⬜ misma razón |
 | V2 datos inválidos → 422 con detalle por campo | E2E `api-l01` (campos `email`, `name`, `role`; sin cuerpo; nada se crea) | ✅ |
 | V2 datos válidos → S, `tenantId` siempre de la sesión | E2E `api-l01` (un `tenantId` de B en el body no mueve la invitación), `routes.iso` | ✅ |
