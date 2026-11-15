@@ -17,3 +17,4 @@ export * from "./post.schema.js";
 export * from "./post-rules.js";
 export * from "./post.dto.js";
 export * from "./post-revalidate.js";
+export * from "./post-metrics.dto.js";

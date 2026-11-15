@@ -20,6 +20,9 @@ export const ADMIN_AUDIT_ACTIONS = {
   onboardingRetry: "admin.onboarding.retry",
   deploymentRecord: "admin.deployment.record",
   deploymentUpdate: "admin.deployment.update",
+  errorResolve: "admin.error.resolve",
+  errorReopen: "admin.error.reopen",
+  outboxRetry: "admin.outbox.retry",
 } as const;
 export type AdminAuditAction = (typeof ADMIN_AUDIT_ACTIONS)[keyof typeof ADMIN_AUDIT_ACTIONS];
 
@@ -30,5 +33,7 @@ export const ADMIN_AUDIT_ENTITIES = [
   "TenantFeature",
   "OnboardingRun",
   "Deployment",
+  "ErrorLog",
+  "OutboxJob",
 ] as const;
 export type AdminAuditEntity = (typeof ADMIN_AUDIT_ENTITIES)[number];

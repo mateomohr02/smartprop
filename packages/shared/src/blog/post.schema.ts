@@ -34,7 +34,8 @@ const dateTime = z.iso.datetime();
 export const PostSchema = z.object({
   id: z.uuid(),
   tenantId: z.uuid(),
-  authorId: z.uuid(),
+  /** Nulo si el autor ya no existe (baja de usuario, D11). Expand: antes era obligatorio. */
+  authorId: z.uuid().nullable(),
   status: PostStatusSchema,
   /** Identificador de Cloudinary de la portada (`smartprop/<tenantId>/blog/...`). */
   coverCloudinaryId: z.string().nullable(),
