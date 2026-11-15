@@ -10,6 +10,7 @@ const badgeVariants = cva(
         neutral: "border-border text-foreground",
         ok: "border-ok text-ok",
         warn: "border-warn text-warn",
+        err: "border-err text-err",
         muted: "border-border bg-muted text-muted-foreground",
       },
     },

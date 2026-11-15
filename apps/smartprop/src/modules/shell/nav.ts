@@ -7,6 +7,8 @@ export interface NavItem {
   href?: string;
   /** Pantalla del prototipo a la que corresponde (P1..P8, B1..B3). */
   screen: string;
+  /** Prefijos de ruta bajo los que el item sigue marcado como activo (p. ej. el detalle de una inmobiliaria). */
+  activePrefixes?: readonly string[];
 }
 
 /** Navegacion de cada area. Las secciones sin `href` son placeholders ("Proximamente") hasta su tarea. */
@@ -22,9 +24,18 @@ export const NAV: Record<Area, NavItem[]> = {
     { label: "Suscripción", href: "/panel/suscripcion", screen: "P8" },
   ],
   admin: [
-    { label: "Inmobiliarias", href: "/admin", screen: "B1" },
-    { label: "Editor del sitio", screen: "B2" },
-    { label: "Revisión y errores", screen: "B3" },
+    {
+      label: "Inmobiliarias",
+      href: "/admin",
+      screen: "B1",
+      activePrefixes: ["/admin/inmobiliarias"],
+    },
+    {
+      label: "Revisión y errores",
+      href: "/admin/revision",
+      screen: "B3",
+      activePrefixes: ["/admin/revision"],
+    },
     { label: "Despliegues", screen: "B1" },
     { label: "Auditoría", screen: "B1" },
   ],
