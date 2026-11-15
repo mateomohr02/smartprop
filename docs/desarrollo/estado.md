@@ -12,7 +12,7 @@
 | M4 | ✅ cerrado | 2026-11-14 |
 | M5 | 🔄 en curso | — |
 | M6 | 🔄 en curso | — |
-| M7 | ⬜ pendiente | — |
+| M7 | 🔄 en curso | — |
 | M8 | ⬜ pendiente | — |
 | M9 | ⬜ pendiente | — |
 | M10 | ⬜ pendiente | — |
@@ -276,3 +276,16 @@ Contrato primero (M5-01 y M6-01, un solo agente de contratos, dos commits). Migr
 - **Del humano:** rate limit del formulario = 429 con estado visible "limitado" (200 simulado solo para honeypot/bots); Turnstile: token inválido → 200 simulado, Cloudflare caído → 503 (el sitio muestra WhatsApp); reenvío idéntico → actividad nueva del mismo lead (201, sin descarte); atribución de canal solo de la página de entrada, unida al lead por el hash diario del visitante (sin storage).
 - **Del orquestador (se aprueban con el hito):** mapeos de clasificación de canal como tablas editables (`traffic-classification.ts`); `firstResponseAt` = primer cambio de estado (D3) y la métrica de tiempo de respuesta excluye `new→lost`; la visita NO cambia sola el estado del lead (solo el selector/transición); `PUT /visits/:id` para completar/cancelar; anonimizar a pedido (D6) fuera de M5; dedup de contacto: prioridad al email, teléfono normalizado con libphonenumber (región por defecto AR, móvil `+549` canónico); lead nuevo si el anterior está `won`/`lost` o es otra publicación; email: aviso al tenant en cada consulta, confirmación al visitante solo en el primer contacto del lead (clave de idempotencia por consulta); `Consent.textVersion` entero 1–9999 y carga manual sin consentimiento; el DTO no trae ciudad ni "visto por"; gating P6 por feature `metrics.funnel` (embudo, tiempo de respuesta, días en el mercado, motivos de pérdida en `null` sin la feature); IP del visitante: el sitio la manda en un header incluido en la firma HMAC (`x-sp-client-ip`), la API solo la usa en memoria para rate limit y `visitorDayHash` con sal diaria, nunca la guarda ni la loguea; lote del beacon de 20; `listingId`/`postId`; `contact_click` distinto de `lead_submit`; "interacción" = whatsapp/phone/contact click + property_share; semana desde lunes; RT-12 como lo definió el contrato (cruces país/región con < 3 únicos, sin supresión complementaria).
 - **Migraciones reservadas:** M5 = 018–019, M6 = 020–021.
+
+## Decisiones del humano (2026-11-14, 2)
+- **M5 y M6 en cierre** (QA en curso). Se avanza con **M7 · Blog**. Del humano además: el rol agente ve una lista mínima de usuarios (id y nombre) para reasignar leads; `POST /utm-links` arma el link en la API con el dominio del tenant.
+
+## Tareas del hito en curso (M7 · Blog)
+Contrato primero (shared: un solo escritor a la vez; M7-01 espera a que termine el agente de contratos del cierre de API del panel). Migraciones M7 = 024–025 (M8 = 026–027 reservadas). Fuera de M7: IA, traducción automática (solo traducciones escritas por una persona), blog como dataset, editor de `TenantSite` (M9). Plan: contratos · posts con traducciones y lista blanca de nodos de Tiptap (backend) · editor Tiptap en el panel · S5 con eventos de lectura, interacción y compartido (site). Gating por feature `blog`. Cierra con SEC-06 (contenido) y E2E-10.
+| ID | Tarea | Rol | Depende de | Cierra con |
+|---|---|---|---|---|
+| M7-01 | Contratos de posts: `Post`/`PostTranslation`/`PostListing`, estados draft/published/archived, schema del documento Tiptap y lista blanca de nodos/marcas, DTOs del panel y públicos, metas SEO, eventos de blog | contracts | M6, cierre de contratos del panel | Tests de schemas; contenido hostil rechazado |
+| M7-02 | Modelos y migraciones 024–025 (RLS, guard), API del panel (CRUD de posts y traducciones, publicar/archivar, portada Cloudinary, menciones a publicaciones), sanitización server-side del documento, API pública (`/public/posts`, detalle por locale/slug, sitemap), tags de caché y revalidación por outbox, gating `blog` | backend | M7-01 | SEC-06 (XSS en el contenido); SEC-01/02/09–15 con rutas y modelos nuevos |
+| M7-03 | Editor Tiptap en el panel (lista de posts, edición por idioma, portada, SEO, menciones, vista previa, publicar/archivar) | panel | M7-02 | E2E-10 parte panel |
+| M7-04 | S5 en el sitio: lista y nota del blog, render seguro del documento, schema.org Article, sitemap/hreflang, eventos de lectura/interacción/compartido (sin cookies), sección "Del blog" | site | M7-02 | E2E-10 parte sitio |
+| M7-05 | QA: E2E-10, SEC-06, ramas del blog, métricas por post en P6, i18n del blog, Lighthouse/axe, matriz, mutaciones | qa | M7-03, M7-04 | E2E-10 |
