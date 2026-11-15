@@ -95,7 +95,9 @@ test.describe("E2E-03 · L04 · matriz de transiciones (42 combinaciones)", () =
     tokenB = await loginAs(api, world, world.tenants.B.owner);
     const lead = await createManualLead(api, tokenB, {
       name: `Lead B L04 ${unique()}`,
-      phone: "+5511987650123",
+      // Unico por worker: `beforeAll` corre en cada worker de Playwright y un telefono fijo se deduplicaba contra el lead que
+      // creo otro worker (le sumaba una actividad y movia la huella que esta prueba compara).
+      phone: `+55119${String(Math.floor(10_000_000 + Math.random() * 89_999_999))}`,
     });
     bLeadId = lead.id;
     bBefore = await leadFingerprint(db, world.tenants.B.id, bLeadId);

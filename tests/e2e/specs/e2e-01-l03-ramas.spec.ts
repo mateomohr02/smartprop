@@ -454,11 +454,11 @@ test.describe("E2E-01 · L03 · ramas de la consulta", () => {
     const listingOfB = await seedListing({ api, world, db }, "B", {
       title: uniqueTitle("Casa de B"),
     });
-    const base = await db.count(`SELECT 1 FROM "Lead" WHERE "tenantId" = $1`, [A]);
+    const marker = `Validacion ${randomUUID().slice(0, 8)}`;
     const bBefore = await crmOf(db, world.tenants.B.id);
     const email = uniqueEmail("val");
     const cases: [string, Form, string | null][] = [
-      ["sin email ni telefono", form(version, { name: "Sin Contacto" }), null],
+      ["sin email ni telefono", form(version, { name: marker }), null],
       ["consent sin marcar", form(version, { email, consent: false }), "consent"],
       [
         "otra version del texto",
@@ -487,7 +487,14 @@ test.describe("E2E-01 · L03 · ramas de la consulta", () => {
       messages[0],
       "inexistente y de otro tenant: la MISMA respuesta (sin oraculo de existencia)",
     ).toBe(messages[1]);
-    expect(await db.count(`SELECT 1 FROM "Lead" WHERE "tenantId" = $1`, [A])).toBe(base);
+    // Se cuentan SOLO los datos de esta prueba (otros specs crean leads en A en paralelo).
+    expect(
+      await db.count(
+        `SELECT 1 FROM "Contact" WHERE "tenantId" = $1 AND ("name" = $2 OR "emailNorm" = $3)`,
+        [A, marker, email],
+      ),
+      "ninguna validacion fallida deja un contacto",
+    ).toBe(0);
     expect(await contactsOf(db, A, { email })).toEqual([]);
     expect(await crmOf(db, world.tenants.B.id), "B no cambio").toBe(bBefore);
   });
