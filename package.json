@@ -25,6 +25,10 @@
     "secrets": "node scripts/secrets-scan.mjs",
     "check:test-fail": "node scripts/check-test-fail.mjs",
     "audit:deps": "pnpm audit --audit-level=high",
+    "onboard": "pnpm --filter @smartprop/onboard exec tsx src/onboard-cli.ts",
+    "onboard:smoke": "pnpm --filter @smartprop/onboard exec tsx src/smoke-cli.ts",
+    "release": "pnpm --filter @smartprop/onboard exec tsx src/release-cli.ts",
+    "db:deploy": "pnpm --filter @smartprop/api run db:deploy",
     "ci": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm check:test-fail && node --test scripts/check-test-fail.test.mjs && pnpm secrets && pnpm audit:deps",
     "ci:local": "pnpm run ci",
     "prepare": "husky"

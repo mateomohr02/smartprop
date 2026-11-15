@@ -11,3 +11,5 @@ export * from "./leads/index.js";
 export * from "./metrics/index.js";
 export * from "./blog/index.js";
 export * from "./billing/index.js";
+export * from "./admin/index.js";
+export * from "./commercial/index.js";

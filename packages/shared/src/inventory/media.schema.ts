@@ -69,8 +69,9 @@ export const MediaSignRequestSchema = z
   });
 export type MediaSignRequest = z.infer<typeof MediaSignRequestSchema>;
 
-/** Identificador público de Cloudinary: caracteres seguros y con carpeta (`<tenant>/<archivo>`). */
-export const CLOUDINARY_ID_REGEX = /^[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_.-]+)+$/;
+/** Identificador público de Cloudinary: caracteres seguros y con carpeta (`<tenant>/<archivo>`).
+ * Ningún segmento puede ser `.` ni `..` (path traversal) ni estar vacío. */
+export const CLOUDINARY_ID_REGEX = /^[A-Za-z0-9_-]+(?:\/(?!\.{1,2}(?:\/|$))[A-Za-z0-9_.-]+)+$/;
 
 /**
  * `POST /properties/:id/media`: registra un archivo ya subido. La API verifica que el id pertenezca a la

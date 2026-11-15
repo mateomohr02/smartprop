@@ -39,7 +39,11 @@ export const TIPTAP_MAX_DEPTH = 10;
 export const TIPTAP_MAX_NODES = 3_000;
 /** Caracteres de texto máximos entre todos los nodos de texto. Propuesta. */
 export const TIPTAP_MAX_TEXT_CHARS = 60_000;
-/** Tamaño máximo del documento serializado, en bytes UTF-8 (también sirve de tope del cuerpo del pedido). */
+/**
+ * Tamaño máximo del documento serializado que ACEPTA EL SCHEMA, en bytes UTF-8. Ojo: el límite EFECTIVO de un
+ * pedido es menor, 100 KB, porque el parser JSON global de la API (`express.json({ limit: "100kb" })`) rechaza
+ * antes; 256 KB solo rige donde el documento no llega por ese parser (lectura de la base, scripts).
+ */
 export const TIPTAP_MAX_BYTES = 256 * 1024;
 /** Largo máximo de un `href`. */
 export const TIPTAP_MAX_HREF = 2_048;
