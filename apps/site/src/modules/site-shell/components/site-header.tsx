@@ -9,6 +9,7 @@ import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { mediaBaseUrl } from "@/lib/images/media-url";
 import { localizedPath } from "@/i18n/routing";
+import { blogPath } from "@/lib/routes/blog-routes";
 import { listingsPath } from "@/lib/routes/site-routes";
 import { MobileMenu, type MenuLink } from "./mobile-menu";
 
@@ -26,6 +27,8 @@ export async function SiteHeader({ site, locale }: { site: PublicSiteDto; locale
   const nav: MenuLink[] = [
     { href: localizedPath("/", locale, def), label: t("home") },
     { href: listingsPath(locale, def), label: t("listings") },
+    // El enlace al blog solo existe si el plan lo habilita (`capabilities.blog`, D1.1: se oculta, no se borra).
+    ...(site.capabilities.blog ? [{ href: blogPath(locale, def), label: t("blog") }] : []),
   ];
   const languages: MenuLink[] =
     site.locales.enabled.length > 1

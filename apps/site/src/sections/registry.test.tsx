@@ -57,16 +57,10 @@ describe("registro de secciones", () => {
     expect(render("en")).not.toContain("(pt)");
   });
 
-  it("'Del blog' (M7) no rompe la home ni dibuja nada todavia", () => {
-    const sections = [
-      { type: "blog_latest", props: { title: { es: "Blog" }, maxItems: 3 } },
-    ] as const;
-    expect(render("es", [...sections])).toBe("");
-  });
-
-  it("hero y destacadas son componentes de servidor asincronos (leen la API); el registro los resuelve por tipo", () => {
+  it("hero, destacadas y 'Del blog' son componentes de servidor asincronos (leen la API); el registro los resuelve por tipo", () => {
     expect(SECTION_COMPONENTS.hero.constructor.name).toBe("AsyncFunction");
     expect(SECTION_COMPONENTS.featured_listings.constructor.name).toBe("AsyncFunction");
+    expect(SECTION_COMPONENTS.blog_latest.constructor.name).toBe("AsyncFunction");
   });
 
   it("escapa el texto del tenant (T5): no se interpreta HTML", () => {

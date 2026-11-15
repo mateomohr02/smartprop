@@ -4,6 +4,7 @@ import { getPublicEnv } from "@/config/env";
 import { localizedPath } from "@/i18n/routing";
 import { getPublicSite } from "@/lib/api/public";
 import { getSitemap } from "@/lib/api/public-listings";
+import { blogPath, postPath } from "@/lib/routes/blog-routes";
 import { detailPath, legalPath, listingsPath } from "@/lib/routes/site-routes";
 
 /**
@@ -55,6 +56,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     );
   fixed((locale) => localizedPath("/", locale, def));
   fixed((locale) => listingsPath(locale, def));
+  // El blog solo figura con la feature `blog` (la API tampoco manda `posts` sin ella).
+  if (site.capabilities.blog) fixed((locale) => blogPath(locale, def));
   fixed((locale) => legalPath("terms", locale, def));
   fixed((locale) => legalPath("privacy", locale, def));
   if (site.legal.cookies) fixed((locale) => legalPath("cookies", locale, def));
@@ -67,6 +70,19 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       })),
       new Date(listing.updatedAt),
     );
+  }
+
+  // Notas del blog: solo publicadas, con una entrada por idioma con traduccion aprobada (hreflang solo de esos).
+  if (site.capabilities.blog) {
+    for (const post of data.posts ?? []) {
+      addPage(
+        post.alternates.map((alternate) => ({
+          locale: alternate.locale,
+          path: postPath(alternate.slug, alternate.locale, def),
+        })),
+        new Date(post.updatedAt),
+      );
+    }
   }
   return entries;
 }
