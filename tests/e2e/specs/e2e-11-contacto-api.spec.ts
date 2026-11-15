@@ -27,6 +27,9 @@ function signed(secret: string, ip: string, timestamp?: number): Record<string, 
   };
 }
 
+// Valor del Turnstile falso de las pruebas (el fake distingue valido, invalido y caido por el sufijo).
+const fakeCaptcha = (kind: "valid" | "invalid" | "unavailable"): string => `fake-turnstile-${kind}`;
+
 const body = (overrides: Record<string, unknown> = {}): Record<string, unknown> => ({
   ...PERSON,
   phone: "",
@@ -34,7 +37,7 @@ const body = (overrides: Record<string, unknown> = {}): Record<string, unknown> 
   consent: true,
   consentTextVersion: 1,
   website: "",
-  turnstileToken: "fake-turnstile-valid",
+  turnstileToken: fakeCaptcha("valid"),
   ...overrides,
 });
 
@@ -155,7 +158,7 @@ test.describe("E2E-11 · contacto comercial contra la API real", () => {
     const invalid = `inv-${clientIp}@example.com`;
     const res = await request.post(`${apiUrl}${PATH}`, {
       headers,
-      data: body({ email: invalid, turnstileToken: "fake-turnstile-invalid" }),
+      data: body({ email: invalid, turnstileToken: fakeCaptcha("invalid") }),
     });
     expect(res.status()).toBe(200);
     expect(await inquiries(db, invalid)).toEqual([]);
@@ -163,7 +166,7 @@ test.describe("E2E-11 · contacto comercial contra la API real", () => {
     const down = `down-${clientIp}@example.com`;
     const unavailable = await request.post(`${apiUrl}${PATH}`, {
       headers,
-      data: body({ email: down, turnstileToken: "fake-turnstile-unavailable" }),
+      data: body({ email: down, turnstileToken: fakeCaptcha("unavailable") }),
     });
     expect(unavailable.status()).toBe(503);
     expect(unavailable.headers()["retry-after"]).toBeDefined();
