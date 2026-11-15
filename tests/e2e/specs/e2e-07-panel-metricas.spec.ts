@@ -999,7 +999,29 @@ test.describe("E2E-07 · panel de métricas", () => {
     const check = async (path: string, ready: () => Promise<void>) => {
       await page.goto(`${smartpropUrl}${path}`);
       await ready();
-      expect(await hasHorizontalOverflow(page), `${path} sin desborde horizontal`).toBe(false);
+      const overflow = await hasHorizontalOverflow(page);
+      const offenders = overflow
+        ? await page.evaluate(() =>
+            [...document.querySelectorAll("body *")]
+              .filter((el) => {
+                if (el.getBoundingClientRect().right <= document.documentElement.clientWidth + 1)
+                  return false;
+                // Lo que queda dentro de un contenedor desplazable (tablas) no desborda la pagina.
+                for (let up = el.parentElement; up; up = up.parentElement) {
+                  const overflowX = getComputedStyle(up).overflowX;
+                  if (overflowX === "auto" || overflowX === "scroll" || overflowX === "hidden")
+                    return false;
+                }
+                return true;
+              })
+              .slice(0, 6)
+              .map(
+                (el) =>
+                  `${el.tagName.toLowerCase()}.${String(el.className).slice(0, 60)} w=${Math.round(el.getBoundingClientRect().width)}`,
+              ),
+          )
+        : [];
+      expect(overflow, `${path} sin desborde horizontal: ${offenders.join(" | ")}`).toBe(false);
       expect(await seriousViolations(page), `${path} axe`).toEqual([]);
     };
 

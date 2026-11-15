@@ -194,7 +194,7 @@ export function UtmGenerator({ listings }: UtmGeneratorProps) {
           role="region"
           tabIndex={0}
           aria-label={MESSAGES.shared.tableOf(t.paramsTitle)}
-          className="overflow-x-auto rounded-md border border-border"
+          className="relative overflow-x-auto rounded-md border border-border"
         >
           <table className="w-full border-collapse text-left text-sm">
             <caption className="sr-only">{t.paramsTitle}</caption>

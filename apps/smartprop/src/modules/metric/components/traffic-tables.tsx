@@ -19,7 +19,7 @@ export function TrafficTable({ traffic }: { traffic: MetricsTrafficDto }) {
         role="region"
         tabIndex={0}
         aria-label={MESSAGES.shared.tableOf(t.trafficTitle)}
-        className="overflow-x-auto rounded-md border border-border"
+        className="relative overflow-x-auto rounded-md border border-border"
       >
         <table className="w-full min-w-[40rem] border-collapse text-left text-sm">
           <caption className="sr-only">{t.trafficTitle}</caption>
@@ -91,7 +91,7 @@ export function GeoTable({ traffic }: { traffic: MetricsTrafficDto }) {
           role="region"
           tabIndex={0}
           aria-label={MESSAGES.shared.tableOf(t.geoTitle)}
-          className="overflow-x-auto rounded-md border border-border"
+          className="relative overflow-x-auto rounded-md border border-border"
         >
           <table className="w-full min-w-[28rem] border-collapse text-left text-sm">
             <caption className="sr-only">{t.geoTitle}</caption>

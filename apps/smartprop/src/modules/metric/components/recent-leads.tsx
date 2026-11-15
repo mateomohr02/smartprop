@@ -23,7 +23,7 @@ export function RecentLeads({ items }: { items: readonly LeadListItemDto[] }) {
       role="region"
       tabIndex={0}
       aria-label={MESSAGES.shared.tableOf(t.recentTitle)}
-      className="overflow-x-auto rounded-md border border-border"
+      className="relative overflow-x-auto rounded-md border border-border"
     >
       <table className="w-full min-w-[32rem] border-collapse text-left text-sm">
         <caption className="sr-only">{t.recentTitle}</caption>

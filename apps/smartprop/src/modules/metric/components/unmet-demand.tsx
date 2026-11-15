@@ -47,7 +47,7 @@ export function UnmetTable({
         role="region"
         tabIndex={0}
         aria-label={MESSAGES.shared.tableOf(t.unmetTitle)}
-        className="overflow-x-auto rounded-md border border-border"
+        className="relative overflow-x-auto rounded-md border border-border"
       >
         <table className="w-full min-w-[40rem] border-collapse text-left text-sm">
           <caption className="sr-only">{t.unmetTitle}</caption>

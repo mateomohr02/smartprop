@@ -57,7 +57,7 @@ export function BarChart({
           role="region"
           tabIndex={0}
           aria-label={t.tableOf(summary)}
-          className="mt-2 max-h-72 overflow-auto rounded-md border border-border"
+          className="relative mt-2 max-h-72 overflow-auto rounded-md border border-border"
         >
           <table className="w-full border-collapse text-left text-sm">
             <caption className="sr-only">{summary}</caption>

@@ -20,7 +20,7 @@ export function ContactIntentTable({ intent }: { intent: ContactIntent }) {
       role="region"
       tabIndex={0}
       aria-label={MESSAGES.shared.tableOf(t.intentTitle)}
-      className="overflow-x-auto rounded-md border border-border"
+      className="relative overflow-x-auto rounded-md border border-border"
     >
       <table className="w-full border-collapse text-left text-sm">
         <caption className="sr-only">{t.intentTitle}</caption>
@@ -70,7 +70,7 @@ export function TopListings({ items }: { items: MetricsOverviewDto["topListings"
       role="region"
       tabIndex={0}
       aria-label={MESSAGES.shared.tableOf(t.topTitle)}
-      className="overflow-x-auto rounded-md border border-border"
+      className="relative overflow-x-auto rounded-md border border-border"
     >
       <table className="w-full border-collapse text-left text-sm">
         <caption className="sr-only">{t.topTitle}</caption>
