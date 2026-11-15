@@ -430,7 +430,7 @@ test.describe("E2E-07 · panel de métricas", () => {
     world,
     db,
   }) => {
-    const { A, B, M: F } = world.tenants;
+    const { N: A, B, M: F } = world.tenants;
     setFeatures(F.id, [...FULL_PLAN]);
     await setLicense(db, A.id);
     await setLicense(db, F.id);
@@ -496,7 +496,7 @@ test.describe("E2E-07 · panel de métricas", () => {
     db,
     smartpropUrl,
   }) => {
-    const { A, B } = world.tenants;
+    const { N: A, B } = world.tenants;
     await signIn(page, smartpropUrl, world, A.owner);
     await page.getByRole("link", { name: "Métricas", exact: true }).click();
     await expect(page).toHaveURL(`${smartpropUrl}/panel/metricas`);
@@ -697,7 +697,7 @@ test.describe("E2E-07 · panel de métricas", () => {
     world,
     request,
   }) => {
-    const tokenA = await loginAs(api, world, world.tenants.A.owner);
+    const tokenA = await loginAs(api, world, world.tenants.N.owner);
     const tokenF = await loginAs(api, world, world.tenants.M.owner);
     const get = (base: string, path: string, token: string) =>
       request.get(`${base}/api/v1${path}`, { headers: { authorization: `Bearer ${token}` } });
@@ -812,7 +812,7 @@ test.describe("E2E-07 · panel de métricas", () => {
     world,
     smartpropUrl,
   }) => {
-    await signIn(page, smartpropUrl, world, world.tenants.A.owner);
+    await signIn(page, smartpropUrl, world, world.tenants.N.owner);
     await expect(page.getByRole("heading", { name: /^Hola/, level: 1 })).toBeVisible();
     await expect(kpiValue(page, "Visitas (7 días)")).toHaveText("200");
     await expect(kpiValue(page, "1.ª respuesta (prom.)")).toHaveText("—");
@@ -885,7 +885,7 @@ test.describe("E2E-07 · panel de métricas", () => {
     world,
     smartpropUrl,
   }) => {
-    await signIn(page, smartpropUrl, world, world.tenants.A.owner);
+    await signIn(page, smartpropUrl, world, world.tenants.N.owner);
     await page.goto(`${smartpropUrl}/panel/propiedades?q=${UNIQUE}`);
     await expect(page.getByRole("columnheader", { name: "Visitas 30d" })).toBeVisible();
     const row = page.getByRole("row", { name: new RegExp(TITLE_A) });
@@ -900,7 +900,7 @@ test.describe("E2E-07 · panel de métricas", () => {
     world,
     smartpropUrl,
   }) => {
-    await signIn(page, smartpropUrl, world, world.tenants.A.owner);
+    await signIn(page, smartpropUrl, world, world.tenants.N.owner);
     await page.getByRole("link", { name: "Links con UTM", exact: true }).click();
     await expect(page).toHaveURL(`${smartpropUrl}/panel/links`);
     await expect(page.getByRole("heading", { name: "Links con UTM", level: 1 })).toBeVisible();
@@ -965,7 +965,7 @@ test.describe("E2E-07 · panel de métricas", () => {
       ),
     );
     await page.context().clearCookies();
-    await signIn(page, smartpropUrl, world, world.tenants.A.owner);
+    await signIn(page, smartpropUrl, world, world.tenants.N.owner);
     await page.goto(`${smartpropUrl}/panel/metricas`);
     await expect(
       region(page, "Origen del tráfico").getByText("Disponible en otro plan"),
@@ -1052,7 +1052,7 @@ test.describe("E2E-07 · panel de métricas", () => {
     await expect(region(page, "Visitas por período").getByRole("table")).toBeVisible();
 
     await page.context().clearCookies();
-    await signIn(page, smartpropUrl, world, world.tenants.A.owner);
+    await signIn(page, smartpropUrl, world, world.tenants.N.owner);
     await check("/panel", () => expect(region(page, "Visitas")).toBeVisible());
     await check("/panel/metricas", () =>
       expect(region(page, "Origen del tráfico").getByText("Disponible en otro plan")).toBeVisible(),

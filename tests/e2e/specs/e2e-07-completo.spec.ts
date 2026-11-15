@@ -453,6 +453,7 @@ test.describe("E2E-07 · del beacon al panel (completo)", () => {
     expect(cells).toContain("CL/mobile:3");
     expect(cells.some((cell) => cell.startsWith("UY/"))).toBe(false);
     expect(geo.hiddenCells).toBe(1);
+    expect(geo.hasHiddenCells, "el contrato nuevo: un booleano").toBe(true);
     // La geografia sola se ve completa (decision del contrato): UY aparece con sus 2.
     const flat = await panelGet(request, token, `/metrics/traffic?${range}&groupBy=country`);
     const flatCells = (
@@ -500,6 +501,68 @@ test.describe("E2E-07 · del beacon al panel (completo)", () => {
     expect(await aView.text()).not.toContain("e2e07");
     run.panelBefore = JSON.stringify(byCampaign) + JSON.stringify(geo);
     expect(await rawCount(db, world.tenants.A.id, `"campaign" LIKE 'e2e07-%'`)).toBe(0);
+  });
+
+  test("cierre de la API del panel · utm-links, lookup de usuarios y leadCount/visits30d de la lista, con los numeros de esta corrida; nada de otro tenant", async ({
+    request,
+    api,
+    world,
+  }) => {
+    const F = world.tenants.F;
+    const token = await loginAs(api, world, F.owner);
+    const call = (method: "get" | "post", path: string, bearer: string, data?: unknown) =>
+      request.fetch(`${URLS.apiFeatures}/api/v1${path}`, {
+        method,
+        headers: { authorization: `Bearer ${bearer}` },
+        ...(data === undefined ? {} : { data }),
+      });
+
+    // Generador de links con UTM (P7, RF-13): el link lleva el dominio de la inmobiliaria, la campana y el origen del lugar.
+    const link = await call("post", "/utm-links", token, {
+      destination: { kind: "listing", listingId: run.listing!.listingId },
+      placement: "instagram_bio",
+      campaign: "e2e07-link",
+    });
+    expect(link.status()).toBe(200);
+    const url = ((await link.json()) as { data: { url: string } }).data.url;
+    expect(url).toContain(F.domain as string);
+    expect(url).toContain("utm_campaign=e2e07-link");
+    expect(url).toContain("utm_source=instagram");
+    // Otro destino de otro tenant: la publicacion de F no existe para A (sin pista).
+    const tokenA = await loginAs(api, world, world.tenants.A.owner);
+    const foreign = await call("post", "/utm-links", tokenA, {
+      destination: { kind: "listing", listingId: run.listing!.listingId },
+      placement: "instagram_bio",
+    });
+    expect([404, 422]).toContain(foreign.status());
+
+    // Lookup de usuarios (reasignar, elegir agente): solo id y nombre de los ACTIVOS del mismo tenant, tambien para el agente.
+    const agentToken = await loginAs(api, world, F.agent!);
+    const lookup = await call("get", "/users/lookup", agentToken);
+    expect(lookup.status()).toBe(200);
+    const users = ((await lookup.json()) as { data: Record<string, unknown>[] }).data;
+    expect(users.length).toBeGreaterThanOrEqual(3);
+    for (const user of users) expect(Object.keys(user).sort()).toEqual(["id", "name"]);
+    const ids = users.map((user) => String(user.id));
+    for (const mine of [F.owner.id, F.admin!.id, F.agent!.id]) expect(ids).toContain(mine);
+    for (const other of [world.tenants.A.owner.id, world.tenants.B.owner.id])
+      expect(ids, "ningun usuario de otro tenant").not.toContain(other);
+
+    // Lista de publicaciones: leadCount y visits30d de la publicacion de esta corrida (1 consulta; 1 vista resumida).
+    const list = await call("get", "/listings?pageSize=100", token);
+    expect(list.status()).toBe(200);
+    const body = (await list.json()) as { data: unknown };
+    const rows = (
+      Array.isArray(body.data) ? body.data : (body.data as { items: unknown[] }).items
+    ) as {
+      id: string;
+      leadCount?: number | null;
+      visits30d?: number | null;
+    }[];
+    const mine = rows.find((row) => row.id === run.listing!.listingId);
+    expect(mine, "la publicacion esta en la lista").toBeDefined();
+    expect(mine!.leadCount).toBe(1);
+    expect(mine!.visits30d).toBe(1);
   });
 
   test("P1 y P6 en pantalla: el dueño de F ve el origen con la campana, la geografia con el aviso de celdas ocultas y su consulta; B no ve nada de esto", async ({

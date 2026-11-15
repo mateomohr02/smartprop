@@ -71,6 +71,8 @@ export interface World {
      * consultas o cambie sus features mientras corre en paralelo.
      */
     readonly M: WorldTenant;
+    /** Gemelo de M con el plan Base (sin features): el panel de metricas lo usa en lugar de A, que otras pruebas llenan de consultas y rechazos. */
+    readonly N: WorldTenant;
     /** Tenants en otros estados de suscripcion (rama H de L12 / A6 de L01). */
     readonly blocked: WorldTenant;
     readonly pastDue: WorldTenant;
