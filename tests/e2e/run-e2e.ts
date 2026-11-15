@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import requireDocker from "../../apps/api/test-utils/require-docker";
 import { FEATURES_FILE_ENV, writeFeatures } from "./support/features";
+import { assertPortsFree, PortConfigError } from "./support/ports";
 import { provision, type Provisioned } from "./support/provision";
 import { WORLD_FILE_ENV } from "./support/world";
 
@@ -16,6 +17,13 @@ import { WORLD_FILE_ENV } from "./support/world";
  * Los argumentos extra se pasan a Playwright: `pnpm test:e2e -- specs/e2e-04-login.spec.ts`.
  */
 async function main(): Promise<number> {
+  try {
+    // Primero lo barato: un puerto ocupado (otra corrida) falla antes de levantar Postgres.
+    await assertPortsFree();
+  } catch (error) {
+    console.error(error instanceof PortConfigError ? error.message : String(error));
+    return 1;
+  }
   try {
     await requireDocker();
   } catch (error) {
