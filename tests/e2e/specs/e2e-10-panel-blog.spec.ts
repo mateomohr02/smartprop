@@ -369,9 +369,10 @@ test.describe("E2E-10 · panel del blog", () => {
     await expect(row).toContainText("Publicada");
     await expect(row).toContainText("Español");
     await expect(row).toContainText("Português");
+    // (los encabezados se muestran en mayusculas por CSS: se comparan sin distinguirlas.)
     // La columna se busca por su encabezado (el titulo de la fila es un <th>: las celdas <td> empiezan en "Estado").
     const headers = await page.getByRole("columnheader").allInnerTexts();
-    const views = headers.map((h) => h.trim()).indexOf("Lecturas");
+    const views = headers.map((h) => h.trim().toLowerCase()).indexOf("lecturas");
     expect(views, "existe la columna Lecturas").toBeGreaterThan(0);
     await expect(row.locator("td").nth(views - 1)).toHaveText("7");
     await expect(page.getByRole("region", { name: /Métricas del blog/ })).toContainText("7");
