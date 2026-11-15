@@ -340,6 +340,15 @@ export type OnboardingRunDto = z.infer<typeof OnboardingRunDtoSchema>;
 export const OnboardingRunResponseSchema = apiSuccessSchema(OnboardingRunDtoSchema);
 export type OnboardingRunResponse = z.infer<typeof OnboardingRunResponseSchema>;
 
+/**
+ * `GET /admin/tenants/:id/onboarding`: la corrida del tenant, o 200 con `data: null` si todavía no se corrió
+ * `onboard` (no es un 404: el tenant existe). Expand: `OnboardingRunResponseSchema` no cambia.
+ */
+export const OnboardingRunNullableResponseSchema = apiSuccessSchema(
+  OnboardingRunDtoSchema.nullable(),
+);
+export type OnboardingRunNullableResponse = z.infer<typeof OnboardingRunNullableResponseSchema>;
+
 /** Resumen corto (B1 "Ver onboarding", B2). */
 export const OnboardingSummaryDtoSchema = z.object({
   status: OnboardingRunStatusSchema,

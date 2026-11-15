@@ -28,6 +28,10 @@ import { z } from "zod";
  * el sitio nunca se publicó; `LISTING_NOT_PUBLISHED` la publicación destino no está publicada; `LISTING_NOT_PUBLIC`
  * la publicación existe pero no se muestra en el sitio (p. ej. sin traducción aprobada).
  *
+ * Checkout (M9, expand, 422): `PLAN_NOT_FOUND` el plan pedido no existe; `PLAN_NOT_SELLABLE` existe pero no se
+ * vende (`Plan.isSellable`). Exportación de datos (409): `EXPORT_ALREADY_ACTIVE` ya hay un pedido en curso o listo
+ * para el tenant; `EXPORT_DOWNLOAD_LIMIT_REACHED` el pedido ya se descargó `MAX_EXPORT_DOWNLOADS` veces.
+ *
  * Regla de aislamiento: un recurso de otro tenant responde 404 `NOT_FOUND`, nunca 403 (D15 punto 3).
  * Por eso no existe un código "recurso de otro tenant".
  */
@@ -43,6 +47,10 @@ export const ERROR_CODES = [
   "INVALID_TRANSITION",
   "LISTING_CLOSED",
   "LISTING_GONE",
+  "PLAN_NOT_FOUND",
+  "PLAN_NOT_SELLABLE",
+  "EXPORT_ALREADY_ACTIVE",
+  "EXPORT_DOWNLOAD_LIMIT_REACHED",
   "SITE_DOMAIN_MISSING",
   "LISTING_NOT_PUBLISHED",
   "SITE_NOT_PUBLISHED",
