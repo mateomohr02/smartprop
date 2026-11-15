@@ -936,3 +936,24 @@ Detalle en [`red-team.md`](red-team.md). Las 6 contradicciones (RT-01 a RT-06) y
 4. La excepción no amplía ninguna otra lectura del superadmin: sigue sin acceso interactivo a contactos, leads, actividades ni consentimientos fuera de este archivo.
 
 **Motivo.** Permitir la portabilidad y la entrega de datos a tenants dados de baja o bloqueados, con trazabilidad y el menor acceso posible.
+
+## D26 — Escrituras del superadmin para el backoffice (M9, amplía D20) · **Propuesta, pendiente de aprobación del humano**
+
+**Contexto.** El backoffice (editor del sitio de un tenant, onboarding, errores, reintento de jobs, vista previa) necesita escribir en tablas que D20 no listaba. La revisión de seguridad de M9-02 lo marcó como desalineación entre diseño y código (veredicto: aprueba, sujeto a registrar esta decisión). Ninguna de estas tablas contiene contactos, leads, actividades ni consentimientos; el superadmin sigue sin leerlos (D20, D25.4).
+
+**Propuesta.** El superadmin (`app.role = 'superadmin'`, con 2FA) puede escribir **solo** lo siguiente, siempre con el límite indicado (trigger de columnas o política por tipo) y con `AuditLog` que lleva el tenant afectado:
+
+| Tabla | Comando | Límite |
+| --- | --- | --- |
+| `TenantSite` | INSERT, UPDATE | Solo `draftConfig`, `publishedConfig`, `publishedVersion`, `publishedAt`, `draftUpdatedAt`, `draftUpdatedBy`, `draftBasedOnVersion`, `updatedAt` (trigger); nunca `tenantId` ni PK |
+| `TenantSiteVersion` | INSERT | Inmutable: sin UPDATE ni DELETE |
+| `OnboardingRun` | UPDATE | Solo `steps`, `finishedAt`, `updatedAt` (trigger) |
+| `OnboardingChecklistItem` | INSERT, UPDATE | Solo `status`, `note`, `completedAt`, `completedBy`, `updatedAt` (trigger) |
+| `ErrorLog` | UPDATE | Solo `status` y `updatedAt` (trigger) |
+| `OutboxJob` | INSERT | Solo `type = 'revalidate'` y `tenantId = app.audit_tenant_id` (`withAuditTenant`); el payload no lleva datos personales |
+| `OutboxJob` | UPDATE | Solo `failed → pending`; columnas `status`, `attempts`, `nextRunAt`, `updatedAt` (trigger) |
+| `TenantFeature` | INSERT, UPDATE, DELETE | Solo filas con `source <> 'plan'`; el contexto de un tenant queda con SELECT |
+
+Además: el rol `owner` en `Invitation` solo lo crea `migrator` (script de onboarding); ni `app` ni el superadmin pueden invitar o cambiar un `role` a `owner` (trigger). Las tablas `SitePreviewSession` y `SitePreviewUse` (sesión de vista previa de un solo uso, 300 s) son de tenant con RLS. `Deployment` es de solo lectura para el superadmin.
+
+**Motivo.** Mínimo privilegio con trazabilidad: cada escritura está acotada por columnas o tipo, ninguna toca datos personales y el aislamiento entre tenants no cambia.
