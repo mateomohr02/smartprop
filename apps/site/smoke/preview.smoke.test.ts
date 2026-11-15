@@ -252,6 +252,36 @@ describe("vista previa protegida (humo)", () => {
     expect(html).not.toContain(DRAFT_HEADLINE);
   });
 
+  it("salir revoca la sesion en la API (DELETE firmado): la cookie vieja ya no muestra el borrador", async () => {
+    const { cookie } = await openPreview();
+    const sessionId = /sp_preview=([^;]+)/.exec(cookie)?.[1] ?? "";
+    const before = api.sessionDeletes.length;
+    const out = await get("/api/preview/exit", cookie);
+    expect(out.status).toBe(303);
+    expect(api.sessionDeletes.slice(before)).toEqual([{ sessionId, found: true }]);
+    expect(api.sessionIds()).not.toContain(sessionId);
+    // Reusar las cookies viejas (el draft mode de Next es sin estado): la sesion ya no existe en la API.
+    const html = await (await get("/", cookie)).text();
+    expect(html).not.toContain(DRAFT_HEADLINE);
+    expect(html).toContain('data-preview-bar="expired"');
+    expect(site.log()).not.toContain(sessionId);
+  });
+
+  it("si la revocacion falla, salir igual limpia las cookies y redirige sin error", async () => {
+    const { cookie } = await openPreview();
+    api.setDeleteDown(true);
+    try {
+      const out = await get("/api/preview/exit", cookie);
+      expect(out.status).toBe(303);
+      expect(out.headers.get("location")).toBe("/");
+      expect(setCookie(out, "sp_preview")).toMatch(/Expires=Thu, 01 Jan 1970/);
+      expect(setCookie(out, "__prerender_bypass")).toMatch(/Expires=Thu, 01 Jan 1970/);
+      expect(await out.text()).toBe("");
+    } finally {
+      api.setDeleteDown(false);
+    }
+  });
+
   it("salir: apaga el draft mode, borra la cookie de la sesion y vuelve a lo publicado", async () => {
     const { cookie } = await openPreview();
     const out = await get("/api/preview/exit", cookie);

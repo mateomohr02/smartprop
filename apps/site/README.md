@@ -174,7 +174,8 @@ El backoffice pide un token (`POST /admin/tenants/:id/site/preview`, 300 s, `jti
   `sp_preview` (httpOnly, SameSite=Lax, vida = lo que le queda a la sesion, tope 900 s, `Secure` si `NEXT_PUBLIC_SITE_URL` es https)
   con SOLO el `sessionId` que devolvio la API, y redirige a `/` (303). Cualquier fallo es 401 con el mismo cuerpo (503 si la
   API no responde). Toda respuesta: `Cache-Control: private, no-store`, `X-Robots-Tag: noindex, nofollow`, `Referrer-Policy: no-referrer`.
-- **`GET /api/preview/exit`**: apaga el draft mode, borra la cookie y vuelve a `/` (la sesion de la API vence sola a los 15 min).
+- **`GET /api/preview/exit`**: revoca la sesion con `DELETE /public/site/preview/:sessionId` (firmado, `revokePreviewSession`),
+  apaga el draft mode, borra la cookie y vuelve a `/`. Si la revocacion falla (404, red) igual limpia y sigue, sin error visible.
 - **Que se dibuja** (`lib/preview/request-site.ts`, usado por `loadRouteSite` y `not-found`): con draft mode Y un `sessionId` con
   forma valida, el borrador de `GET /public/site/preview/:sessionId` (firmado, `cache: "no-store"`, sin `unstable_cache` ni
   tags, una lectura por render); si la API responde 404 (vencida, inexistente, de otro tenant) o falla, lo publicado con una barra
@@ -184,9 +185,8 @@ El backoffice pide un token (`POST /admin/tenants/:id/site/preview`, 300 s, `jti
   un prefetch cerraria la sesion). Los beacons de metricas no se montan con vista previa, y `/api/e*` ya descarta el draft mode.
 - **Cabeceras** (`next.config.ts` + `config/preview-headers.ts`): con la cookie `__prerender_bypass`, `no-store` y `noindex`; en
   `/api/preview/*`, `no-referrer` (la regla general de seguridad pisa a la del handler).
-- **Limites conocidos**: salir solo limpia el navegador (no hay ruta para revocar la sesion en la API: vence a los 15 min).
-  Embeber el sitio en un iframe del backoffice no funciona hoy (`frame-ancestors 'none'` y cookie `SameSite=Lax`): hay que
-  abrirlo en una pestana, o decidir lo contrario.
+- **Limites conocidos**: embeber el sitio en un iframe del backoffice no funciona hoy (`frame-ancestors 'none'` y cookie
+  `SameSite=Lax`): hay que abrirlo en una pestana, o decidir lo contrario.
 
 ## Comandos
 
