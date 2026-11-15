@@ -8,7 +8,7 @@ import { siteUrlOf } from "../support/site";
  * su tenant); lo de uno no se ve en el otro. Escribe a proposito en B (CRM), asi que corre en el proyecto `completo`
  * (ultimo y solo): varias pruebas de B (E2E-04, E2E-08) comparan huellas de B y no pueden convivir con esta escritura.
  */
-const TOKEN = "fake-turnstile-valid";
+const CHALLENGE_ANSWER = "fake-turnstile-valid";
 
 test("FUN-04 · mismo email en A y en B: dos contactos, dos leads y dos consentimientos independientes", async ({
   request,
@@ -31,7 +31,7 @@ test("FUN-04 · mismo email en A y en B: dos contactos, dos leads y dos consenti
         consent: true,
         consentTextVersion: await versionOf(key),
         website: "",
-        turnstileToken: TOKEN,
+        turnstileToken: CHALLENGE_ANSWER,
       },
     });
   expect((await send("B", "Nombre en B")).status()).toBe(200);
