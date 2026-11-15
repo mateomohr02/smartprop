@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { seriousViolations } from "@/test/axe";
@@ -317,6 +317,24 @@ describe("B2 · vista previa y publicacion", () => {
     });
     expect(await screen.findByText(/Versión 8 publicada/)).toBeTruthy();
     expect(refresh).toHaveBeenCalled();
+  });
+
+  it("despues de guardar el borrador (con cambios en el titular y un idioma menos) se puede publicar", async () => {
+    setup();
+    const saved = siteDraft({ updatedAt: "2026-11-13T14:10:00.000Z" });
+    actions.saveSiteDraftAction.mockResolvedValue({ ok: true, data: saved });
+    const user = userEvent.setup();
+    await renderPage();
+    await user.click(screen.getByRole("checkbox", { name: "Portugués" }));
+    const headline = screen.getByLabelText("Titular (Español, principal)");
+    await user.clear(headline);
+    await user.type(headline, "Titular nuevo");
+    expect(screen.getByRole("button", { name: "Publicar" }).hasAttribute("disabled")).toBe(true);
+    await user.click(screen.getAllByRole("button", { name: "Guardar borrador" })[0]!);
+    expect(await screen.findByText("Borrador guardado.")).toBeTruthy();
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Publicar" }).hasAttribute("disabled")).toBe(false),
+    );
   });
 
   it("sin cambios pendientes no se puede publicar", async () => {

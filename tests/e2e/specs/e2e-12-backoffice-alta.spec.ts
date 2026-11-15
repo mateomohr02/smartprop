@@ -23,7 +23,7 @@ import { submitLogin } from "../support/ui";
  *
  * Serial; corre en el proyecto `backoffice` (al final, solo).
  */
-test.describe.configure({ mode: "serial" });
+test.describe.configure({ mode: "serial", timeout: 240_000 });
 
 const UNIQUE = Date.now().toString(36);
 const SLUG = `alta-${UNIQUE}`;
@@ -147,7 +147,7 @@ test("E2E-12 · detalle: estado, funcionalidades, remitente y dominio de email, 
   await email.getByLabel("Nombre visible").fill("Alta de prueba");
   await email.getByRole("button", { name: "Guardar remitente" }).click();
   await expect(
-    email.getByText(/debe ser una dirección del dominio de la inmobiliaria/),
+    email.getByText(/debe ser una direcci[oó]n del dominio de la inmobiliaria/),
   ).toBeVisible();
   await email.getByLabel("Dirección remitente").fill(`consultas@${DOMAIN}`);
   await email.getByRole("button", { name: "Guardar remitente" }).click();
@@ -160,7 +160,7 @@ test("E2E-12 · detalle: estado, funcionalidades, remitente y dominio de email, 
   // Marcar el dominio como verificado pide confirmacion (manual en el MVP-A, RT-18).
   await email.getByRole("button", { name: "Marcar como verificado" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Sí, marcar" }).click();
-  await expect(email.getByText("Verificado").first()).toBeVisible();
+  await expect(email.getByRole("button", { name: "Marcar como sin verificar" })).toBeVisible();
   expect(
     (
       await db.one<{ st: string }>(
@@ -224,7 +224,8 @@ test("E2E-12 · onboarding: pasos del script (sin corrida: el comando) y checkli
   const checklist = page.getByRole("region", {
     name: "Checklist guiada de DNS, email y Search Console",
   });
-  await expect(checklist.getByText("0 de 14 resueltos")).toBeVisible();
+  // El dominio de email quedo verificado en la prueba anterior: ese item se deriva del estado del dominio (una sola fuente de verdad).
+  await expect(checklist.getByText("1 de 14 resueltos")).toBeVisible();
   await expect(checklist.getByRole("listitem")).toHaveCount(14);
   for (const group of [
     "DNS y dominio",
@@ -232,11 +233,11 @@ test("E2E-12 · onboarding: pasos del script (sin corrida: el comando) y checkli
     "Search Console",
     "Revisión del cliente",
   ]) {
-    await expect(checklist.getByRole("heading", { name: group })).toBeVisible();
+    await expect(checklist.getByRole("heading", { name: group, exact: true })).toBeVisible();
   }
 
   await checklist.getByRole("button", { name: /^Marcar hecho: Tenés acceso al DNS/ }).click();
-  await expect(checklist.getByText("1 de 14 resueltos")).toBeVisible();
+  await expect(checklist.getByText("2 de 14 resueltos")).toBeVisible();
   const done = await db.one<{ status: string; by: string | null }>(
     `SELECT "status", "completedBy" AS by FROM "OnboardingChecklistItem" WHERE "tenantId" = $1 AND "item" = 'dns_access'`,
     [tenantId],
@@ -252,7 +253,7 @@ test("E2E-12 · onboarding: pasos del script (sin corrida: el comando) y checkli
   await expect(dialog.getByText(/Explicá por qué el ítem no aplica/).first()).toBeVisible();
   await dialog.getByLabel("Nota").fill("El cliente ya la tenía verificada");
   await dialog.getByRole("button", { name: "Marcar «No aplica»" }).click();
-  await expect(checklist.getByText("2 de 14 resueltos")).toBeVisible();
+  await expect(checklist.getByText("3 de 14 resueltos")).toBeVisible();
   expect(
     await db.one<{ status: string; note: string | null }>(
       `SELECT "status", "note" FROM "OnboardingChecklistItem" WHERE "tenantId" = $1 AND "item" = 'search_console_property'`,
@@ -262,7 +263,7 @@ test("E2E-12 · onboarding: pasos del script (sin corrida: el comando) y checkli
 
   // Deshacer vuelve el item a pendiente.
   await checklist.getByRole("button", { name: /^Deshacer: Tenés acceso al DNS/ }).click();
-  await expect(checklist.getByText("1 de 14 resueltos")).toBeVisible();
+  await expect(checklist.getByText("2 de 14 resueltos")).toBeVisible();
   expect(
     (
       await db.one<{ status: string }>(

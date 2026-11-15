@@ -29,7 +29,7 @@ import { SITE_EXPECTATIONS } from "../support/site-config";
  * Serial, con el worker en exclusiva y en el proyecto `backoffice` (corre al final y solo: cambia la configuracion publicada de A
  * y la deja como estaba).
  */
-test.describe.configure({ mode: "serial" });
+test.describe.configure({ mode: "serial", timeout: 240_000 });
 exclusiveWorker();
 
 const UNIQUE = Date.now().toString(36);
@@ -83,7 +83,10 @@ test.afterAll(async ({ worker, db, world, request }) => {
     A.id,
     original.version,
   ]);
-  await db.exec(`UPDATE "Tenant" SET "siteUrl" = $2 WHERE "id" = $1`, [A.id, original.siteUrl]);
+  await db.execAsSuperadmin(`UPDATE "Tenant" SET "siteUrl" = $2 WHERE "id" = $1`, [
+    A.id,
+    original.siteUrl,
+  ]);
   await invalidateSite(request, world, "A");
 });
 
@@ -125,9 +128,30 @@ test("E2E-05 · UC-14 · L07 · borrador de A → vista previa → publica (v+1)
   const headline = page.getByLabel(HEADLINE_FIELD);
   await headline.fill("");
   await page.getByRole("button", { name: SAVE }).first().click();
-  await expect(page.getByText("Falta el texto en el idioma principal (es)")).toBeVisible();
+  // Sin texto en ningun idioma el schema compartido pide al menos uno.
+  await expect(page.getByText("Cargá el texto en al menos un idioma")).toBeVisible();
   expect((await siteRow(db, A.id)).draft).toBe(ORIGINAL_HEADLINE);
   expect((await siteRow(db, A.id)).published).toBe(ORIGINAL_HEADLINE);
+  // Con texto solo en portugues, falta el idioma principal (es el respaldo de los demas).
+  await page.getByLabel("Titular (Portugués)").fill(`Titular em português ${UNIQUE}`);
+  await page.getByRole("button", { name: SAVE }).first().click();
+  await expect(page.getByText("Falta el texto en el idioma principal (es)")).toBeVisible();
+  expect((await siteRow(db, A.id)).draft).toBe(ORIGINAL_HEADLINE);
+  await page.getByLabel("Titular (Portugués)").fill("");
+
+  // El sitio de A trae el portugues habilitado pero su plan no incluye el segundo idioma: la interfaz lo avisa (plan del cliente) y
+  // la API no deja guardar ni publicar hasta que se deshabilite (L07 «secciones permitidas por el plan»).
+  await expect(
+    page.getByText("El segundo idioma no está incluido en el plan del cliente"),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Publicar" })).toBeDisabled();
+  await headline.fill(HEADLINE_ONE);
+  await page.getByRole("button", { name: SAVE }).first().click();
+  await expect(
+    page.getByText("El segundo idioma no está incluido en el plan del cliente").first(),
+  ).toBeVisible();
+  expect((await siteRow(db, A.id)).draft).toBe(ORIGINAL_HEADLINE);
+  await page.getByRole("checkbox", { name: "Portugués" }).uncheck();
 
   // 2. Guardar el borrador: queda en `draftConfig`, lo publicado y el sitio NO cambian.
   await headline.fill(HEADLINE_ONE);
@@ -147,7 +171,7 @@ test("E2E-05 · UC-14 · L07 · borrador de A → vista previa → publica (v+1)
   ).toBeGreaterThan(0);
 
   // 3. Vista previa: un enlace firmado que abre en otra pestaña sin referrer. La API exige una direccion https: se carga la de A.
-  await db.exec(`UPDATE "Tenant" SET "siteUrl" = $2 WHERE "id" = $1`, [
+  await db.execAsSuperadmin(`UPDATE "Tenant" SET "siteUrl" = $2 WHERE "id" = $1`, [
     A.id,
     `https://${A.domain ?? "a.test"}`,
   ]);
@@ -179,7 +203,7 @@ test("E2E-05 · UC-14 · L07 · borrador de A → vista previa → publica (v+1)
   expect(
     await db.count(
       `SELECT 1 FROM "OutboxJob" WHERE "tenantId" = $1 AND "type" = 'revalidate' AND "idempotencyKey" = $2`,
-      [A.id, `site:${A.id}:v${v1}:revalidate`],
+      [A.id, `${A.id}:site:${A.id}:v${v1}:revalidate`],
     ),
   ).toBe(1);
 

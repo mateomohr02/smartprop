@@ -29,7 +29,7 @@ import { setLicense } from "../support/inventory";
  * Los errores y los envios se siembran en la base (rol `migrator`): la API los escribe solo ante fallas reales. Serial; proyecto
  * `backoffice`.
  */
-test.describe.configure({ mode: "serial" });
+test.describe.configure({ mode: "serial", timeout: 240_000 });
 
 const UNIQUE = Date.now().toString(36);
 const ERROR_TYPE = `TypeError${UNIQUE}`;

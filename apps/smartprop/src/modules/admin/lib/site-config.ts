@@ -60,3 +60,23 @@ export function editableLocales(locales: unknown): Locale[] {
   const rest = value.enabled.filter((locale) => locale !== value.default);
   return [value.default, ...rest.filter((locale, index) => rest.indexOf(locale) === index)];
 }
+
+function canonical(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(canonical);
+  if (typeof value === "object" && value !== null) {
+    return Object.fromEntries(
+      Object.entries(value as Record<string, unknown>)
+        .filter(([, child]) => child !== undefined)
+        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+        .map(([key, child]) => [key, canonical(child)]),
+    );
+  }
+  return typeof value === "number" && Number.isNaN(value) ? null : value;
+}
+
+/** ¿Es la misma configuracion? Ignora el orden de las claves, los textos vacios y los campos sin valor. */
+export function sameSiteConfig(a: unknown, b: unknown): boolean {
+  return (
+    JSON.stringify(canonical(cleanSiteConfig(a))) === JSON.stringify(canonical(cleanSiteConfig(b)))
+  );
+}

@@ -26,7 +26,12 @@ import {
   saveSiteDraftAction,
 } from "../actions/site.actions";
 import { formatDateTime } from "../lib/datetime";
-import { SiteFormResolverSchema, editableLocales, toFormValues } from "../lib/site-config";
+import {
+  SiteFormResolverSchema,
+  editableLocales,
+  sameSiteConfig,
+  toFormValues,
+} from "../lib/site-config";
 import { MESSAGES, failureText } from "../messages";
 import { NoteDialog } from "./note-dialog";
 import { LocalizedField, SelectField, TextField, sitePath } from "./site-fields";
@@ -115,7 +120,7 @@ function SiteEditorForm({
     setError,
     register,
     control,
-    formState: { isDirty, errors },
+    formState: { errors },
   } = form;
 
   const defaultLocale = useWatch({ control, name: "locales.default" });
@@ -124,6 +129,10 @@ function SiteEditorForm({
     default: defaultLocale,
     enabled: enabledLocales,
   });
+  // "Cambios sin guardar": se compara lo que hay en el formulario con el borrador guardado, ya limpio (un campo opcional que
+  // falta en el borrador es "" en el formulario y no es un cambio). El `isDirty` de React Hook Form no sirve para esto.
+  const current = useWatch({ control });
+  const isDirty = !sameSiteConfig(current, draft.config);
   const hasErrors = Object.keys(errors).length > 0;
 
   const onSave = handleSubmit(
