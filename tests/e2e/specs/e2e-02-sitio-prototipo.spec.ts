@@ -146,7 +146,7 @@ test.describe("Cotejo con el prototipo · S1 a S4", () => {
     expect(s2).toContain("Marcadores agrupados");
   });
 
-  test("S3 detalle: titulo, precio, WhatsApp y llamada; el formulario del prototipo es de M5", async ({
+  test("S3 detalle: titulo, precio, WhatsApp, llamada y el formulario del prototipo (M5-04)", async ({
     api,
     world,
     db,
@@ -164,19 +164,26 @@ test.describe("Cotejo con el prototipo · S1 a S4", () => {
       expect(s3, `${key} esta en el prototipo S3`).toContain(key);
     }
     for (const key of ["WhatsApp", "Llamar"]) expect(text, `${key} en el sitio`).toContain(key);
-    // Diferencias declaradas (M5: formulario y leads):
+    // Formulario de consulta (M5-04): lo que muestra el prototipo S3, en el sitio real.
     for (const word of [
+      "Nombre",
+      "Email",
+      "Teléfono",
+      "Mensaje",
       "Enviar consulta",
       "Protegido por Turnstile",
       "Acepto que la inmobiliaria",
+      "Política de privacidad",
     ]) {
       expect(s3, `el prototipo muestra ${word}`).toContain(word);
-      expect(
-        text,
-        `${word}: el formulario funcional es de M5 (el sitio deja su contenedor)`,
-      ).not.toContain(word);
+      expect(text, `${word}: el formulario del prototipo S3 esta en el sitio`).toContain(word);
     }
-    await expect(page.locator('[data-slot="inquiry-form"]')).toHaveCount(1);
+    const form = page.locator('[data-slot="inquiry-form"] form');
+    await expect(form).toHaveCount(1);
+    // Mismo mensaje precargado y campo oculto (honeypot) que el prototipo.
+    await expect(form.getByLabel("Mensaje")).toHaveValue("Hola, me interesa esta propiedad.");
+    await expect(form.locator('input[name="website"]')).toHaveCount(1);
+    await expect(form.getByRole("button", { name: "Enviar consulta" })).toBeEnabled();
   });
 
   test("S4 propiedad no disponible (410): solo el aviso; el texto del sitio difiere del prototipo", async ({

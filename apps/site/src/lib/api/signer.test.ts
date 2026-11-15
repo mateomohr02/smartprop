@@ -87,13 +87,60 @@ describe("createHmacSigner", () => {
 
   it("devuelve los cuatro headers con timestamp en segundos y la firma esperada", () => {
     const headers = signer.sign({ method: "GET", url: "/api/v1/public/site", body: "" });
-    expect(Object.keys(headers).sort()).toEqual(Object.values(SITE_HEADERS).sort());
+    // Sin IP ni user-agent del visitante solo viajan los cuatro headers de siempre.
+    expect(Object.keys(headers).sort()).toEqual(
+      [
+        SITE_HEADERS.tenantId,
+        SITE_HEADERS.timestamp,
+        SITE_HEADERS.nonce,
+        SITE_HEADERS.signature,
+      ].sort(),
+    );
     expect(headers[SITE_HEADERS.tenantId]).toBe(TENANT);
     expect(headers[SITE_HEADERS.timestamp]).toBe("1700000000");
     expect(headers[SITE_HEADERS.nonce]).toBe(NONCE);
     expect(headers[SITE_HEADERS.signature]).toBe(
       "d854ad6026198fb3bce6e03ebef5106a1e1d38227d77c932adb8070ecef6eeb2",
     );
+  });
+
+  it("con la IP y el user-agent del visitante viajan en headers y entran en la firma (vectores de la API)", () => {
+    const UA = "Mozilla/5.0 (X11; Linux x86_64)";
+    const request = { method: "POST", url: "/api/v1/public/leads", body: '{"a":1}' };
+    // Vectores calculados con `signSiteRequest` de apps/api (validateSiteSignature.protocol.ts).
+    const withIp = signer.sign({ ...request, clientIp: "203.0.113.7" });
+    expect(withIp[SITE_HEADERS.clientIp]).toBe("203.0.113.7");
+    expect(withIp[SITE_HEADERS.userAgent]).toBeUndefined();
+    expect(withIp[SITE_HEADERS.signature]).toBe(
+      "4e4fb2dcacc884e177b21a664166214fb98076f5c41cbb23c9f49b77a674e746",
+    );
+    const both = signer.sign({ ...request, clientIp: "203.0.113.7", userAgent: UA });
+    expect(both[SITE_HEADERS.userAgent]).toBe(UA);
+    expect(both[SITE_HEADERS.signature]).toBe(
+      "4e196b4ecadbd4146269d30537a3a57589fad27c57fa4b6a6ff791459e3e7453",
+    );
+    const onlyUa = signer.sign({ ...request, userAgent: UA });
+    expect(onlyUa[SITE_HEADERS.clientIp]).toBeUndefined();
+    expect(onlyUa[SITE_HEADERS.signature]).toBe(
+      "a0b47d26bd2667e74408aebb5353e2f731ba6e0dcfcb60e7c0c860e14d019133",
+    );
+    // La IP v6 se firma en minusculas (como la API); el header viaja tal cual.
+    const v6 = signer.sign({ ...request, clientIp: "2001:DB8::1" });
+    expect(v6[SITE_HEADERS.signature]).toBe(
+      "dca4a844651f8f3305905786ce6191f7a47b136b38a96f589d99bdd3adb5166a",
+    );
+  });
+
+  it("agregar, quitar o cambiar la IP o el user-agent cambia la firma", () => {
+    const request = { method: "POST", url: "/api/v1/public/events", body: "{}" };
+    const sig = (extra: { clientIp?: string; userAgent?: string }) =>
+      signer.sign({ ...request, ...extra })[SITE_HEADERS.signature];
+    const reference = sig({ clientIp: "203.0.113.7", userAgent: "UA" });
+    expect(sig({ clientIp: "203.0.113.8", userAgent: "UA" })).not.toBe(reference);
+    expect(sig({ clientIp: "203.0.113.7", userAgent: "otro" })).not.toBe(reference);
+    expect(sig({ clientIp: "203.0.113.7" })).not.toBe(reference);
+    expect(sig({ userAgent: "UA" })).not.toBe(reference);
+    expect(sig({})).not.toBe(reference);
   });
 
   it("usa un nonce distinto en cada request (con el generador real)", () => {

@@ -21,6 +21,7 @@ describe("fillMessage", () => {
       const messages = await loadMessages(locale);
       const clientTexts = [
         ...Object.values(messages.consent),
+        ...Object.values(messages.inquiry),
         ...Object.values(messages.gallery),
         ...Object.values(messages.map),
         ...Object.values(messages.error),

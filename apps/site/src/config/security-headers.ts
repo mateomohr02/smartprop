@@ -10,6 +10,9 @@
  *  - `style-src 'unsafe-inline'`: el tema del tenant va en un `<style>` y React usa `style=""`. Los valores del
  *    tema son un conjunto cerrado validado (`buildThemeCss`).
  *  - Imagenes: Cloudinary (D8) y, si se configura, el origen de las teselas del mapa.
+ *  - Cloudflare Turnstile (formulario de consulta, M5-04): `challenges.cloudflare.com` en `script-src`, `frame-src`
+ *    (el widget es un iframe) y `connect-src`. Es el unico origen de frames permitido. El script NO se carga con la
+ *    pagina: lo descarga el formulario al primer toque (ver `modules/inquiry/lib/turnstile.ts`).
  */
 export interface SecurityHeaderOptions {
   /** `next dev`: necesita `'unsafe-eval'`. */
@@ -26,6 +29,7 @@ const CLOUDINARY = "https://res.cloudinary.com";
 const GOOGLE_TAG = "https://www.googletagmanager.com";
 const GOOGLE_ANALYTICS = ["https://*.google-analytics.com", "https://*.analytics.google.com"];
 const META = ["https://connect.facebook.net", "https://www.facebook.com"];
+const TURNSTILE = "https://challenges.cloudflare.com";
 
 /** Acepta solo un origen `https://host` (sin ruta ni credenciales); descarta el resto. */
 export function sanitizeOrigins(values: ReadonlyArray<string | undefined>): string[] {
@@ -50,6 +54,7 @@ export function buildCsp(options: SecurityHeaderOptions): string {
     ...(options.isDev ? ["'unsafe-eval'"] : []),
     GOOGLE_TAG,
     META[0]!,
+    TURNSTILE,
   ];
   const directives: Array<[string, string[]]> = [
     ["default-src", ["'self'"]],
@@ -69,8 +74,8 @@ export function buildCsp(options: SecurityHeaderOptions): string {
       ],
     ],
     ["font-src", ["'self'"]],
-    ["connect-src", ["'self'", GOOGLE_TAG, ...GOOGLE_ANALYTICS, ...META]],
-    ["frame-src", ["'none'"]],
+    ["connect-src", ["'self'", GOOGLE_TAG, ...GOOGLE_ANALYTICS, ...META, TURNSTILE]],
+    ["frame-src", [TURNSTILE]],
     ["object-src", ["'none'"]],
     ["base-uri", ["'self'"]],
     ["form-action", ["'self'"]],

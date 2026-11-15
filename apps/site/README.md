@@ -55,10 +55,49 @@ inmobiliarias es dato (`PublicSiteDto` de `packages/shared`), no codigo.
   `GET /public/property-types` (tarea aparte, shared + api); al existir solo cambia esa funcion.
 - **JSON-LD** (`RealEstateListing` + `Offer` en el detalle, `Organization` en la home): lo arma `serializeJsonLd`, que escapa `<`, `>`
   y `&`. Sin precio visible no hay `Offer`; con ubicacion aproximada no hay direccion ni coordenadas.
-- **Contacto**: es el de la inmobiliaria (`TenantSite.contact`); el sitio no muestra al agente. El formulario funcional es de M5:
-  `data-slot="inquiry-form"` es su contenedor.
+- **Contacto**: es el de la inmobiliaria (`TenantSite.contact`); el sitio no muestra al agente. El formulario de consulta
+  (M5-04) vive en `data-slot="inquiry-form"`: ver "Formulario de consulta y metricas" mas abajo.
 - **Idiomas**: `next-intl` para la interfaz (`src/messages/{es,pt,en}.json`); el contenido del tenant sale de `TenantSite` y de las
   traducciones de la API (una publicacion sin traduccion aprobada no existe en ese idioma: lo garantiza la API).
+
+## Formulario de consulta y metricas (M5-04, M6-04)
+
+Ambos hablan SOLO con el servidor del propio sitio (mismo origen); el servidor firma con HMAC y reenvia a la API. El
+`tenantId` sale de `TENANT_ID`; el navegador nunca lo decide ni lo manda.
+
+| Ruta (`app/api/*`) | Handler                        | Reenvia a                                  | Respuesta al navegador                                                         |
+| ------------------ | ------------------------------ | ------------------------------------------ | ------------------------------------------------------------------------------ |
+| `POST /api/leads`  | `lib/leads/handle-lead.ts`     | `POST /public/leads` (IP y UA firmados)    | `{ state }` = un `ContactFormState` de shared: 200 exito, 422 campos, 429, 503 |
+| `POST /api/e`      | `lib/metrics/handle-beacon.ts` | `POST /public/events` (IP firmada)         | **204 siempre** (valido, descartado o con la API caida)                        |
+| `POST /api/e/s`    | idem (`handleSearchBeacon`)    | `POST /public/searches` (IP y UA firmados) | 204 siempre                                                                    |
+
+- **IP y user-agent del visitante** (`lib/visitor/request-info.ts`): salen del REQUEST REAL, nunca del cuerpo. IP: la
+  cabecera que fija la plataforma (`x-vercel-forwarded-for`, o `x-real-ip` con `CLIENT_IP_HEADER`); `cf-connecting-ip` solo si
+  el request trae el secreto de origen de Cloudflare (`CF_ORIGIN_SECRET` + `x-sp-cf-secret`). **Nunca `x-forwarded-for`**
+  (`privacy-and-boundaries.test.ts` lo verifica). Sin IP no se firma ni se envia (el formulario cae al respaldo; el beacon
+  descarta). El user-agent se normaliza a ASCII imprimible para que la cabecera y la firma coincidan.
+- **Firma**: `signer.ts` agrega `client-ip:<ip>` y `user-agent:<ua>` a la cadena (en ese orden, solo si estan); vectores de la
+  API en `signer.test.ts`. `apiFetch.send` (y `apiSend`) devuelve el estado HTTP sin lanzar (el 429 trae `Retry-After`).
+- **Formulario** (`modules/inquiry`): cinco estados de `ContactFormState` (reposo, enviando, exito, error por campo o API
+  caida con el respaldo de WhatsApp/telefono, limitado). Honeypot `website`; consentimiento con `consentTextVersion` =
+  `TenantSite.legal.privacy.version`; atribucion de la pagina de entrada (`readEntrySignals`: URL y referrer de la carga, sin
+  storage). Validacion nativa en el navegador (sin React Hook Form ni Zod: pesan ~40 KiB y el LCP manda, BUG-M4-05-1) y
+  autoritativa en el servidor con el schema compartido. Sin `TURNSTILE_SITE_KEY` no hay formulario (queda el respaldo).
+- **Turnstile**: el script de Cloudflare se descarga al **primer toque del formulario** (o al enviar), nunca con la pagina;
+  modo `execute` (el desafio corre al enviar). Exige ajustar la CSP: `challenges.cloudflare.com` en `script-src`,
+  `frame-src` y `connect-src` (unico origen de frames permitido; `security-headers.test.ts`). No crea cookies propias ni
+  requiere banner (es un control de seguridad, no analitica). No se pudo verificar contra el widget real (el entorno de
+  pruebas no sale a internet): confirmar la CSP en staging con la clave real.
+- **Beacon** (`modules/metrics`): solo **produccion** y fuera del modo borrador (`isProduction` al renderizar y de nuevo en
+  `/api/e`). El codigo es un chunk aparte que baja DESPUES de la carga y con el navegador ocioso (`whenIdle`): no toca LCP
+  ni TBT. `page_view` tras 1 s visible (+ `property_view` en el detalle), `section_view` por bloque (`[data-section]`, una
+  vez por visita), clicks por `data-track` (`whatsapp_click`, `phone_click`, `instagram_click`, `contact_click`),
+  `lead_submit` desde el formulario. Lotes de hasta 20, `sendBeacon` con `fetch keepalive` de respaldo,
+  `credentials: omit`; sin cookies ni storage. Las senales de entrada (UTM, tipo de click id, host del referrer) viajan
+  solo en el primer `page_view` de la carga. Un fallo en cualquier punto se ignora. El servidor valida el lote con
+  `BeaconBatchSchema` (estricto: un `context`, IP o `tenantId` declarados por el navegador lo invalidan), agrega `context`
+  (user-agent y pais/region de Vercel) y reenvia DESPUES de responder (`after`).
+- **Busquedas**: el listado con filtros (pagina 1) informa `resultCount` y los filtros como slugs (`toSearchEvent`).
 
 ## Peso del JavaScript y LCP (NF-02, BUG-M4-05-1)
 
@@ -124,7 +163,7 @@ prueba de humo: 8 URLs desconocidas nuevas produjeron 16 llamadas a la API antes
 
 ## Variables de entorno
 
-Ver `.env.example`. `SITE_API_KEY` y `REVALIDATE_SECRET` solo en servidor, nunca `NEXT_PUBLIC_`. `CLOUDINARY_CLOUD_NAME` (nombre publico de la
+Ver `.env.example`. `SITE_API_KEY`, `REVALIDATE_SECRET` y `CF_ORIGIN_SECRET` solo en servidor, nunca `NEXT_PUBLIC_`. `TURNSTILE_SITE_KEY` es publica (va al navegador) y `CLIENT_IP_HEADER` elige la cabecera de la IP del visitante; ambas de lectura en runtime. `CLOUDINARY_CLOUD_NAME` (nombre publico de la
 cuenta; sin el no se dibujan fotos) y `MAP_TILES_ORIGIN` (+ `MAP_TILES_PATH`, `MAP_TILES_ATTRIBUTION`; sin el no hay mapa) se leen en
 runtime; ademas `MAP_TILES_ORIGIN` agrega el origen de las teselas a `img-src` de la CSP, y eso se fija en el **build**. Las cabeceras de `next.config.ts` se fijan en el **build**
 (`VERCEL_ENV` debe estar disponible al compilar, como en Vercel).

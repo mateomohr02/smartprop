@@ -1,27 +1,70 @@
 import type { SiteContact } from "@smartprop/shared/site";
 import { useTranslations } from "next-intl";
+import { InquiryForm, type InquiryFormLabels } from "@/modules/inquiry/components/inquiry-form";
 import { contactChannels, telHref, whatsappHref } from "../lib/view";
+
+/** Lo que el formulario necesita del tenant y de la pagina; lo arma el servidor. Sin esto el panel no ofrece formulario. */
+export interface InquiryConfig {
+  listingId?: string | undefined;
+  locale: string;
+  /** `TenantSite.legal.privacy.version` (D6). */
+  consentTextVersion: number;
+  privacyHref: string;
+  /** Clave de sitio de Turnstile (`TURNSTILE_SITE_KEY`); sin ella no hay formulario. */
+  turnstileSiteKey: string | undefined;
+}
 
 /**
  * Contacto del detalle (S3). El contacto es SIEMPRE el de la inmobiliaria (`TenantSite.contact`): el sitio no
  * muestra al agente. Botones de WhatsApp y telefono; son tambien el respaldo del formulario si la API cae
- * (D15 punto 8). El formulario de consulta funcional (Turnstile, consentimiento, `POST /public/inquiries`) es de
- * M5: `data-slot="inquiry-form"` es el contenedor donde se monta, sin tocar el resto de la pagina.
+ * (D15 punto 8). El formulario de consulta (`InquiryForm`: honeypot, Turnstile, consentimiento, `POST /api/leads`)
+ * vive en `data-slot="inquiry-form"`. Los clicks de WhatsApp y telefono llevan `data-track` para las metricas.
  */
 export function ContactPanel({
   contact,
   listingTitle,
   pageUrl,
+  inquiry,
 }: {
   contact: SiteContact;
   listingTitle: string;
   pageUrl: string;
+  inquiry?: InquiryConfig;
 }) {
   const t = useTranslations("contact");
+  const ti = useTranslations("inquiry");
   const { whatsapp, phone } = contactChannels(contact);
   const message = t("whatsappMessage", { title: listingTitle, url: pageUrl });
   const button =
     "inline-flex min-h-11 flex-1 items-center justify-center rounded-md px-4 py-2 font-semibold";
+
+  const labels: InquiryFormLabels = {
+    name: ti("name"),
+    email: ti("email"),
+    phone: ti("phone"),
+    message: ti("message"),
+    defaultMessage: ti("defaultMessage"),
+    consent: ti("consent"),
+    privacyLink: ti("privacyLink"),
+    submit: ti("submit"),
+    sending: ti("sending"),
+    protectedBy: ti("protectedBy"),
+    successTitle: ti("successTitle"),
+    successWithEmail: ti("successWithEmail"),
+    successNoEmail: ti("successNoEmail"),
+    errorName: ti("errorName"),
+    errorContact: ti("errorContact"),
+    errorPhone: ti("errorPhone"),
+    errorMessage: ti("errorMessage"),
+    errorConsent: ti("errorConsent"),
+    errorCaptcha: ti("errorCaptcha"),
+    errorGeneral: ti("errorGeneral"),
+    unavailable: whatsapp || phone ? ti("unavailable") : ti("unavailableNoChannels"),
+    // Con marcador `{minutes}`: se rellena en el navegador (`fillMessage`), no aca.
+    limited: ti.raw("limited") as string,
+    limitedNoTime: ti("limitedNoTime"),
+  };
+
   return (
     <section
       id="consulta"
@@ -37,18 +80,34 @@ export function ContactPanel({
           <a
             href={whatsappHref(whatsapp, message)}
             rel="noopener noreferrer"
+            data-track="whatsapp_click"
             className={`${button} bg-primary text-on-primary`}
           >
             {t("whatsapp")}
           </a>
         ) : null}
         {phone ? (
-          <a href={telHref(phone)} className={`${button} border-primary text-primary border-2`}>
+          <a
+            href={telHref(phone)}
+            data-track="phone_click"
+            className={`${button} border-primary text-primary border-2`}
+          >
             {t("call")}
           </a>
         ) : null}
       </div>
-      <div data-slot="inquiry-form" className="mt-4 empty:hidden" />
+      <div data-slot="inquiry-form" className="mt-4 empty:hidden">
+        {inquiry?.turnstileSiteKey ? (
+          <InquiryForm
+            labels={labels}
+            locale={inquiry.locale}
+            listingId={inquiry.listingId}
+            consentTextVersion={inquiry.consentTextVersion}
+            privacyHref={inquiry.privacyHref}
+            turnstileSiteKey={inquiry.turnstileSiteKey}
+          />
+        ) : null}
+      </div>
     </section>
   );
 }

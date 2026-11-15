@@ -1,7 +1,7 @@
 import { parseListingFilters, type Locale, type PublicSiteDto } from "@smartprop/shared/site";
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
-import { getMediaConfig } from "@/config/env";
+import { getMediaConfig, getPublicEnv } from "@/config/env";
 import { loadMessages } from "@/i18n/messages";
 import {
   getListingsPage,
@@ -11,6 +11,7 @@ import {
 } from "@/lib/api/public-listings";
 import { formatPublicPrice } from "@/lib/format/price";
 import { LazyMap } from "@/modules/map/components/lazy-map";
+import { SearchBeacon } from "@/modules/metrics/components/metrics-beacon";
 import { ListingGrid } from "@/modules/property/components/listing-grid";
 import { toMapPoint } from "@/modules/property/lib/view";
 import {
@@ -20,6 +21,7 @@ import {
   VIEW_PARAM,
   type ListingView,
 } from "../lib/filter-ui";
+import { toSearchEvent } from "../lib/search-event";
 import { FiltersDisclosure } from "./filters-disclosure";
 import { ListingsEmpty } from "./listings-empty";
 import { Pagination } from "./pagination";
@@ -67,8 +69,14 @@ export async function ListingsContent({
       active ? "bg-primary text-on-primary border-primary" : "border-foreground"
     }`;
 
+  // Solo en produccion y con filtros activos (una busqueda): ver `toSearchEvent`.
+  const searchEvent = getPublicEnv().isProduction
+    ? toSearchEvent(filters, locale, page.total)
+    : null;
+
   return (
     <div className="mx-auto grid max-w-6xl gap-6 px-4 py-8 md:grid-cols-[18rem_1fr]">
+      {searchEvent ? <SearchBeacon event={searchEvent} /> : null}
       <aside aria-label={t("title")}>
         <FiltersDisclosure label={ui.search.filters}>
           <SearchForm

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { JsonLd } from "@/components/json-ld";
 import { getPublicEnv } from "@/config/env";
+import { MetricsBeacon } from "@/modules/metrics/components/metrics-beacon";
 import { localizedPath } from "@/i18n/routing";
 import { mediaBaseUrl } from "@/lib/images/media-url";
 import { buildPageAlternates } from "@/lib/seo/hreflang";
@@ -37,6 +38,7 @@ export default async function HomePage({ params }: PageProps) {
   const logoUrl = logo ? mediaBaseUrl(logo.cloudinaryId) : null;
   return (
     <>
+      {getPublicEnv().isProduction ? <MetricsBeacon pageType="home" locale={locale} /> : null}
       <JsonLd data={buildOrganizationJsonLd(site, siteUrl, logoUrl)} />
       <SectionRenderer sections={site.sections} locale={locale} defaultLocale={defaultLocale} />
     </>

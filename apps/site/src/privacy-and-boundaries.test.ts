@@ -59,8 +59,53 @@ describe("privacidad: sin cookies ni storage para analitica", () => {
 });
 
 describe("proxy firmado: unico lugar que llama a la API", () => {
-  it("fetch solo en el cliente de la API (y la subpeticion al propio sitio del proxy)", () => {
-    expect(offenders(/\bfetch\(/, ["lib/api/client.ts", "proxy.ts"])).toEqual([]);
+  it("fetch solo en el cliente de la API, la subpeticion al propio sitio del proxy y el transporte del beacon (mismo origen)", () => {
+    expect(
+      offenders(/\bfetch\(/, ["lib/api/client.ts", "proxy.ts", "modules/metrics/lib/transport.ts"]),
+    ).toEqual([]);
+  });
+
+  it("el navegador solo le habla al propio sitio: los destinos de formulario y beacon son rutas relativas /api/...", () => {
+    const body = (path: string) => code(files.find((f) => f.path === path)!.text);
+    for (const [path, endpoints] of [
+      ["modules/inquiry/lib/submit.ts", ['LEADS_ENDPOINT = "/api/leads"']],
+      [
+        "modules/metrics/lib/transport.ts",
+        ['EVENTS_ENDPOINT = "/api/e"', 'SEARCH_ENDPOINT = "/api/e/s"'],
+      ],
+    ] as const) {
+      for (const endpoint of endpoints) expect(body(path), path).toContain(endpoint);
+      expect(body(path), path).not.toMatch(/https?:\/\//);
+    }
+  });
+
+  it("apiSend (envio firmado de formularios y eventos) solo lo llaman los Route Handlers del sitio", () => {
+    expect(offenders(/\bapiSend\b/, ["lib/api/client.ts", "app/api/"])).toEqual([]);
+  });
+
+  it("la IP del visitante NUNCA sale de x-forwarded-for, y cf-connecting-ip solo se lee con el secreto de origen (request-info)", () => {
+    expect(offenders(/x-forwarded-for/i)).toEqual([]);
+    expect(offenders(/cf-connecting-ip/i, ["lib/visitor/request-info.ts"])).toEqual([]);
+  });
+
+  it("el user-agent y la IP firmados salen del request real: ningun modulo del navegador los lee ni los manda", () => {
+    const browser = files.filter(
+      (f) => f.path.startsWith("modules/metrics/") || f.path.startsWith("modules/inquiry/"),
+    );
+    for (const file of browser) {
+      expect(code(file.text), file.path).not.toMatch(
+        /navigator\.userAgent|userAgent|clientIp|x-sp-client-ip|x-sp-user-agent/,
+      );
+    }
+  });
+
+  it("Cloudflare Turnstile solo se nombra en su modulo del formulario y en la CSP", () => {
+    expect(
+      offenders(/challenges\.cloudflare\.com/, [
+        "modules/inquiry/lib/turnstile.ts",
+        "config/security-headers.ts",
+      ]),
+    ).toEqual([]);
   });
 
   it("el unico fetch del proxy va al origen del propio sitio tomado del ENTORNO, nunca del Host del visitante (sin SSRF)", () => {
@@ -140,6 +185,16 @@ describe("peso del JavaScript del navegador (NF-02, BUG-M4-05-1)", () => {
     "modules/consent/lib/consent-store.ts",
     "modules/consent/lib/consent-early-script.ts",
     "modules/consent/lib/trackers.ts",
+    // Formulario de consulta (M5-04) y beacon de metricas (M6-04): codigo que corre en el navegador.
+    "modules/inquiry/lib/form.ts",
+    "modules/inquiry/lib/submit.ts",
+    "modules/inquiry/lib/turnstile.ts",
+    "modules/metrics/lib/emit.ts",
+    "modules/metrics/lib/entry-signals.ts",
+    "modules/metrics/lib/idle.ts",
+    "modules/metrics/lib/queue.ts",
+    "modules/metrics/lib/runtime.ts",
+    "modules/metrics/lib/transport.ts",
   ];
 
   it("los componentes de cliente y los modulos del consentimiento no importan valores de shared (solo tipos)", () => {

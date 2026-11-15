@@ -280,3 +280,132 @@ describe("X-Cache-Tags (M4-02)", () => {
     expect(((await apiFetch("/x").catch((e: unknown) => e)) as ApiError).cacheTags).toEqual([]);
   });
 });
+
+describe("apiFetch.send (M5-04, M6-04): formularios y eventos", () => {
+  const visitor = { clientIp: "203.0.113.7", userAgent: "Mozilla/5.0 Test" };
+
+  it("firma y manda la IP y el user-agent del visitante en headers", async () => {
+    const { apiFetch, lastCall } = setup(new Response(null, { status: 204 }));
+    await apiFetch.send("/public/events", { method: "POST", body: { events: [] }, visitor });
+    const { headers, url } = lastCall();
+    expect(url).toBe("https://api.example.com/api/v1/public/events");
+    expect(headers[SITE_HEADERS.clientIp]).toBe("203.0.113.7");
+    expect(headers[SITE_HEADERS.userAgent]).toBe("Mozilla/5.0 Test");
+    expect(headers[SITE_HEADERS.tenantId]).toBe(TENANT);
+    expect(headers[SITE_HEADERS.signature]).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it("sin visitante no hay cabeceras de IP ni de user-agent (el resto de las rutas no cambia)", async () => {
+    const { apiFetch, lastCall } = setup(ok(null));
+    await apiFetch("/public/site");
+    expect(lastCall().headers[SITE_HEADERS.clientIp]).toBeUndefined();
+    expect(lastCall().headers[SITE_HEADERS.userAgent]).toBeUndefined();
+  });
+
+  it("la firma cubre la IP: la misma peticion con otra IP firma distinto", async () => {
+    const a = setup(new Response(null, { status: 204 }));
+    await a.apiFetch.send("/public/leads", { method: "POST", body: {}, visitor });
+    const b = setup(new Response(null, { status: 204 }));
+    await b.apiFetch.send("/public/leads", {
+      method: "POST",
+      body: {},
+      visitor: { ...visitor, clientIp: "203.0.113.8" },
+    });
+    expect(a.lastCall().headers[SITE_HEADERS.signature]).not.toBe(
+      b.lastCall().headers[SITE_HEADERS.signature],
+    );
+  });
+
+  it("201, 200 y 204 → respuesta con el estado, sin lanzar", async () => {
+    for (const status of [200, 201]) {
+      const { apiFetch } = setup(json({ status: "success" }, status));
+      await expect(apiFetch.send("/public/leads", { method: "POST", visitor })).resolves.toEqual({
+        kind: "response",
+        httpStatus: status,
+      });
+    }
+    const { apiFetch } = setup(new Response(null, { status: 204 }));
+    await expect(apiFetch.send("/public/events", { method: "POST", visitor })).resolves.toEqual({
+      kind: "response",
+      httpStatus: 204,
+    });
+  });
+
+  it("429 → Retry-After en segundos (sin lanzar)", async () => {
+    const { apiFetch } = setup(
+      new Response(JSON.stringify({ status: "fail", message: "x" }), {
+        status: 429,
+        headers: { "retry-after": "42" },
+      }),
+    );
+    await expect(apiFetch.send("/public/leads", { method: "POST", visitor })).resolves.toEqual({
+      kind: "response",
+      httpStatus: 429,
+      retryAfterSeconds: 42,
+    });
+  });
+
+  it("429 sin Retry-After o con uno invalido → sin segundos", async () => {
+    for (const header of [undefined, "abc", "0", "-5"]) {
+      const { apiFetch } = setup(
+        new Response("{}", { status: 429, headers: header ? { "retry-after": header } : {} }),
+      );
+      await expect(apiFetch.send("/x", { method: "POST", visitor })).resolves.toEqual({
+        kind: "response",
+        httpStatus: 429,
+      });
+    }
+  });
+
+  it("422 → errores por campo del sobre de la API; otro cuerpo → sin lista", async () => {
+    const withErrors = setup(
+      json(
+        {
+          status: "fail",
+          message: "x",
+          errors: [{ field: "consentTextVersion", message: "mala", code: "X" }],
+        },
+        422,
+      ),
+    );
+    await expect(
+      withErrors.apiFetch.send("/public/leads", { method: "POST", visitor }),
+    ).resolves.toEqual({
+      kind: "response",
+      httpStatus: 422,
+      fieldErrors: [{ field: "consentTextVersion", message: "mala", code: "X" }],
+    });
+    const junk = setup(json({ status: "fail", errors: "no-es-lista" }, 422));
+    await expect(junk.apiFetch.send("/x", { method: "POST", visitor })).resolves.toEqual({
+      kind: "response",
+      httpStatus: 422,
+    });
+  });
+
+  it("503, 401 y 404 se devuelven como estado (el llamador decide)", async () => {
+    for (const status of [503, 401, 404]) {
+      const { apiFetch } = setup(json({ status: "error", message: "interno" }, status));
+      await expect(apiFetch.send("/x", { method: "POST", visitor })).resolves.toEqual({
+        kind: "response",
+        httpStatus: status,
+      });
+    }
+  });
+
+  it("red caida o timeout → network_error", async () => {
+    const { apiFetch } = setup(new Error("ECONNREFUSED https://api.example.com secreto"));
+    await expect(apiFetch.send("/x", { method: "POST", visitor })).resolves.toEqual({
+      kind: "network_error",
+    });
+  });
+
+  it("sigue rechazando rutas inseguras y el tenant en la query", async () => {
+    const { apiFetch } = setup(new Response(null, { status: 204 }));
+    await expect(apiFetch.send("//otro-host/x", { method: "POST" })).rejects.toThrow(
+      "Ruta de la API invalida",
+    );
+    await expect(
+      apiFetch.send("/x", { method: "POST", query: { tenantId: TENANT } }),
+    ).rejects.toThrow("tenant");
+  });
+});

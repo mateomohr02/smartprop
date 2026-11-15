@@ -1,4 +1,6 @@
 import "server-only";
+import { FieldErrorSchema } from "@smartprop/shared/http";
+import type { ContactFormOutcome } from "@smartprop/shared/leads";
 import { parseCacheTag } from "@smartprop/shared/site";
 import type { z } from "zod";
 import { getServerEnv } from "@/config/env";
@@ -44,6 +46,11 @@ export interface ApiRequestOptions<S extends z.ZodType | undefined = undefined> 
    * (`PUBLIC_RESOURCE_TAGS.listings`, que tambien cubre 404/410) y usa esto para el resto.
    */
   onCacheTags?: (tags: string[]) => void;
+  /**
+   * IP y user-agent del visitante, SOLO para `POST /public/leads`, `/events` y `/searches` (L03, L05). Salen del
+   * request real (`lib/visitor/request-info.ts`), nunca de un cuerpo; viajan en cabeceras DENTRO de la firma.
+   */
+  visitor?: { clientIp: string; userAgent?: string | undefined };
 }
 
 export interface ApiClientDeps {
@@ -172,10 +179,11 @@ function errorCode(json: unknown): string | undefined {
 export function createApiClient(deps: ApiClientDeps) {
   const doFetch = deps.fetchImpl ?? fetch;
 
-  return async function apiFetch<S extends z.ZodType | undefined = undefined>(
+  /** Arma, firma y envia el request. Lanza `ApiUnavailableError` si no hubo respuesta (red, timeout, redireccion). */
+  async function dispatch(
     path: string,
-    options: ApiRequestOptions<S> = {},
-  ): Promise<Output<S>> {
+    options: Omit<ApiRequestOptions, "schema" | "onCacheTags">,
+  ): Promise<Response> {
     if (!isSafeApiPath(path)) {
       throw new Error("Ruta de la API invalida");
     }
@@ -184,7 +192,13 @@ export function createApiClient(deps: ApiClientDeps) {
     const method = options.method ?? "GET";
     const body = options.body === undefined ? "" : JSON.stringify(options.body);
     const url = `${API_PREFIX}${path}${buildQuery(options.query)}`;
-    const authHeaders = deps.signer.sign({ method, url, body });
+    const authHeaders = deps.signer.sign({
+      method,
+      url,
+      body,
+      clientIp: options.visitor?.clientIp,
+      userAgent: options.visitor?.userAgent,
+    });
 
     const next: { tags?: string[]; revalidate?: number | false } = {};
     if (options.tags) next.tags = [...options.tags];
@@ -208,6 +222,14 @@ export function createApiClient(deps: ApiClientDeps) {
     } catch {
       throw new ApiUnavailableError();
     }
+    return res;
+  }
+
+  async function apiFetch<S extends z.ZodType | undefined = undefined>(
+    path: string,
+    options: ApiRequestOptions<S> = {},
+  ): Promise<Output<S>> {
+    const res = await dispatch(path, options);
 
     if (res.status === 404)
       throw new ApiNotFoundError(
@@ -237,14 +259,52 @@ export function createApiClient(deps: ApiClientDeps) {
     const parsed = options.schema.safeParse(data);
     if (!parsed.success) throw new ApiContractError(res.status);
     return parsed.data as Output<S>;
-  };
+  }
+
+  /**
+   * Envio de un formulario o de un evento (`POST` que no devuelve un DTO): NO lanza por el estado HTTP, lo
+   * devuelve para que el llamador decida (`contactFormStateFromOutcome` de shared). Solo cuenta lo que la
+   * pantalla necesita: el estado, el `Retry-After` de un 429 y los errores por campo de un 400/422. Una falla de
+   * red o un timeout es `network_error`. Nunca incluye la firma, el cuerpo enviado ni el mensaje de la API.
+   */
+  async function send(path: string, options: ApiRequestOptions): Promise<ContactFormOutcome> {
+    let res: Response;
+    try {
+      res = await dispatch(path, options);
+    } catch (error) {
+      if (error instanceof ApiUnavailableError) return { kind: "network_error" };
+      throw error;
+    }
+    const httpStatus = res.status;
+    if (httpStatus === 429) {
+      const seconds = Number(res.headers.get("retry-after"));
+      await res.body?.cancel().catch(() => undefined);
+      return Number.isFinite(seconds) && seconds > 0
+        ? { kind: "response", httpStatus, retryAfterSeconds: Math.ceil(seconds) }
+        : { kind: "response", httpStatus };
+    }
+    if (httpStatus === 400 || httpStatus === 422) {
+      const json = await readJson(res);
+      const errors = FieldErrorSchema.array().safeParse(
+        typeof json === "object" && json !== null ? (json as { errors?: unknown }).errors : [],
+      );
+      return {
+        kind: "response",
+        httpStatus,
+        ...(errors.success ? { fieldErrors: errors.data } : {}),
+      };
+    }
+    await res.body?.cancel().catch(() => undefined);
+    return { kind: "response", httpStatus };
+  }
+
+  return Object.assign(apiFetch, { send });
 }
 
 export type ApiFetch = ReturnType<typeof createApiClient>;
 let defaultClient: ApiFetch | undefined;
 
-/** Cliente por defecto, armado perezosamente con el entorno del servidor (el build no necesita secretos). */
-export const apiFetch: ApiFetch = (path, options) => {
+function getDefaultClient(): ApiFetch {
   if (!defaultClient) {
     const env = getServerEnv();
     defaultClient = createApiClient({
@@ -253,5 +313,17 @@ export const apiFetch: ApiFetch = (path, options) => {
       signer: createHmacSigner({ tenantId: env.TENANT_ID, siteApiKey: env.SITE_API_KEY }),
     });
   }
-  return defaultClient(path, options);
-};
+  return defaultClient;
+}
+
+/** Cliente por defecto, armado perezosamente con el entorno del servidor (el build no necesita secretos). */
+export const apiFetch: ApiFetch = Object.assign(
+  ((path, options) => getDefaultClient()(path, options)) as ApiFetch,
+  {
+    send: (path: string, options: ApiRequestOptions) => getDefaultClient().send(path, options),
+  },
+);
+
+/** Envio firmado de un formulario o evento (ver `send`): lo usan `/api/leads` y `/api/e`. */
+export const apiSend = (path: string, options: ApiRequestOptions): Promise<ContactFormOutcome> =>
+  apiFetch.send(path, options);
