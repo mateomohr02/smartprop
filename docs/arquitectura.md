@@ -236,7 +236,31 @@ Prefijo `/api/v1`. Formato de respuesta único (skill de backend): `{ status, da
 
 ### Backoffice — superadmin (cookie + 2FA)
 
-`GET/POST /admin/tenants` · `PUT /admin/tenants/:id` · `GET/PATCH /admin/tenants/:id/site/draft` · `POST /admin/tenants/:id/site/publish` · `POST /admin/tenants/:id/site/rollback/:version` · `PUT /admin/tenants/:id/features` · `GET /admin/catalog/reviews` · `POST /admin/catalog/:id/approve|correct|merge` (409 `ALREADY_REVIEWED` si ya fue resuelto; 409 `MERGE_CONFLICT` si el destino no es válido o el nombre es ambiguo) · `GET /admin/outbox?status=failed` · `POST /admin/outbox/:id/retry` · `GET /admin/deploy-targets` · `GET /admin/audit` · `POST /admin/tenants/:id/export`
+`GET/POST /admin/tenants` · `GET/PUT /admin/tenants/:id` · `GET/PATCH /admin/tenants/:id/site/draft` · `POST /admin/tenants/:id/site/publish` · `POST /admin/tenants/:id/site/rollback/:version` · `PUT /admin/tenants/:id/features` · `GET /admin/catalog/reviews` · `POST /admin/catalog/:id/approve|correct|merge` (409 `ALREADY_REVIEWED` si ya fue resuelto; 409 `MERGE_CONFLICT` si el destino no es válido o el nombre es ambiguo) · `GET /admin/outbox?status=failed` · `POST /admin/outbox/:id/retry` · `GET /admin/deploy-targets` · `GET /admin/audit` · `POST /admin/tenants/:id/export`
+
+**Inmobiliarias y editor del sitio (B1, B2; M9-02).** Todas con `aud=admin`, 2FA y `app.role = 'superadmin'`; `:id` inexistente o inválido → 404; cada acción deja `AuditLog` sin datos personales.
+
+| Ruta | Uso | Notas |
+|---|---|---|
+| `GET /admin/tenants` | Lista con filtros (`status`, `planSlug`, `wave`, `emailDomainStatus`), búsqueda y orden | paginada |
+| `POST /admin/tenants` | Alta en `provisioning`; devuelve `onboardCommand` (`pnpm onboard <slug>`) | no recibe ni guarda al dueño (SEC-15); 409 por slug o dominio repetido |
+| `GET/PUT /admin/tenants/:id` | Detalle (salud, suscripción, features, sitio, último despliegue, onboarding) y edición de zona horaria, dominio, datos legales, tanda y remitente | el slug no cambia |
+| `POST /admin/tenants/:id/status` | Cambio de estado manual `{to, reason, note}` (matriz de `ADMIN_STATUS_CHANGES`) | 409 `INVALID_TRANSITION`; `provisioning → active` exige dominio, onboarding, checklist, dominio de email verificado (o ítem «no aplica» con nota) y smoke de onboarding: 409 `ACTIVATION_BLOCKED` con un error por bloqueo |
+| `GET /admin/tenants/:id/health` | Señales de salud técnica (`computeTenantHealth`) | |
+| `GET/PUT /admin/tenants/:id/features` | Add-ons y features a medida (lista completa); devuelve plan + overrides + efectivas | encola `revalidate` del sitio; 503 si las tablas de planes no están desplegadas |
+| `PUT /admin/tenants/:id/email-sender`, `PUT /admin/tenants/:id/email-domain-status` | Remitente (debe ser del dominio del tenant, 422 `EMAIL_OUTSIDE_DOMAIN`) y estado del dominio de email | solo superadmin (RT-09) |
+| `GET /admin/tenants/:id/onboarding`, `POST /admin/tenants/:id/onboarding/retry` | Corrida de `onboard` con su progreso por paso; deja los pasos fallidos listos para reintentar | la ejecución es del script |
+| `GET /admin/tenants/:id/checklist`, `PUT /admin/tenants/:id/checklist/:item` | Checklist guiada de DNS, email y Search Console | `not_applicable` exige nota |
+| `GET /admin/deployments`, `GET /admin/tenants/:id/deployment` | Despliegues (lista con filtros; último por tenant o `null`) | solo lectura: los escribe el script de platform |
+| `GET/PATCH /admin/tenants/:id/site/draft` | Borrador (o lo publicado si nunca se editó) y guardado con `expectedUpdatedAt` | 422 por campo (`TenantSiteSchema` y secciones/idiomas que el plan no habilita, código `FEATURE_NOT_AVAILABLE`); 409 si el borrador cambió |
+| `POST /admin/tenants/:id/site/publish` | `publishedConfig = draftConfig`, versión N+1, `AuditLog` y `OutboxJob(revalidate)` en una transacción | 409 sin borrador o sin cambios |
+| `POST /admin/tenants/:id/site/rollback/:version` | Publica una versión anterior como N+1 (`rolled_back`) | 409 `INVALID_TRANSITION` si no es anterior; 409 con cambios sin publicar salvo `discardDraft: true` |
+| `GET /admin/tenants/:id/site/versions[/:version]` | Historial (la vigente lleva `isCurrent`) y detalle con la configuración | |
+| `POST /admin/tenants/:id/site/preview` | Token de vista previa (300 s, `jti` de un solo uso) y URL `https://<siteUrl>/api/preview?token=…` | 409 sin `siteUrl` https o sin configuración |
+
+**Vista previa protegida (L07).** El sitio canjea el token con `POST /public/site/preview` `{token}` (firma HMAC del sitio: el tenant sale de la firma, nunca del token ni del body). Respuesta: `PublicSiteDto` del **borrador** más `preview: true`, con `Cache-Control: private, no-store` y `X-Robots-Tag: noindex, nofollow`. Cualquier fallo (firma, otro tenant, vencido, ya usado) es 401 sin distinguir el motivo. El borrador solo viaja al sitio por este canje.
+
+**Invalidación al publicar o revertir.** El superadmin encola, en la misma transacción, un `revalidate` del tenant con la etiqueta `site.published` o `site.rolled_back` (también `site.features_changed`); el worker llama a `<sitio>/api/revalidate` con los tags de `buildSiteRevalidationTags` (`tenant:<id>:site|sitemap|locations|listings`), con reintentos y aviso al superadmin al agotarlos.
 
 ### Webhooks e internos
 
