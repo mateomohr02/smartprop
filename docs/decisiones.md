@@ -892,3 +892,17 @@ Detalle en [`red-team.md`](red-team.md). Las 6 contradicciones (RT-01 a RT-06) y
 **Decisión.** El agente puede pausar y reactivar publicaciones, pero **no cerrarlas** (vendida, alquilada, archivada) ni eliminarlas: cerrar y eliminar son de owner y admin. Es la lectura estricta de D10 y es lo que implementa `checkTransition` en `packages/shared`.
 
 **Motivo.** Cerrar es irreversible ("una cerrada no se reabre"); pausar se deshace. UC-06 se alinea con esto.
+
+---
+
+## D23 — Particiones, sal diaria, retención de métricas y remitente de emails · Cerrada (confirmada por el alumno el 2026-11-14)
+
+**Contexto.** M5 y M6 mostraron cuatro puntos que el diseño no fijaba. El revisor de seguridad bloqueó dos implementaciones iniciales.
+
+**Decisión.**
+1. **Particiones de `MetricEvent` por día UTC:** se crean en cada despliegue con el rol de migraciones, con 365 días por delante (`pnpm db:ensure-partitions`, parte de `db:deploy`). El worker no tiene credencial de DDL; solo verifica el horizonte y alerta si quedan < 60 días (en producción no arranca con < 3 días). El despliegue debe usar `db:deploy`.
+2. **Sal diaria del `visitorDayHash`:** tabla global `DailySalt` con sal aleatoria de 32 bytes por día, conservando solo la de hoy (D3: se descarta a las 24 h). Sin secreto derivable.
+3. **Retención del crudo (30 días):** el rol `app` recibe `DELETE` sobre `MetricEvent` (acotado por tenant con RLS; `UPDATE` sigue denegado); solo lo usa el job de resumen y solo borra crudo ya cubierto por un día resumido (MET-07). Alternativa descartada: borrar particiones enteras (la partición es global y la regla es por tenant).
+4. **Remitente de emails (D17):** columnas `emailFromAddress`, `emailFromName`, `emailReplyTo` y `emailDomainStatus` en `Tenant`, que solo escribe el superadmin; el dominio propio solo se usa con `verified`, con respaldo al dominio de SmartProp. Destinatario de las alertas internas: variable `ADMIN_ALERT_EMAIL` (sin leer `User` ni nuevas políticas, D20 intacta).
+
+**Motivo.** Mantener mínimo privilegio en el worker, cumplir D3 y no perder avisos de leads.
