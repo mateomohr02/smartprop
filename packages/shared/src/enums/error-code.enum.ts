@@ -20,6 +20,10 @@ import { z } from "zod";
  * Sitio público (M4-01): `LISTING_GONE` (410) responde una publicación cerrada (vendida o alquilada, D1.3); una
  * pausada, borrador, sin traducción aprobada o de otro tenant responde 404 `NOT_FOUND` (no se distingue).
  *
+ * Backoffice (M9-01, expand): `ACTIVATION_BLOCKED` (409) un tenant en `provisioning` no puede pasar a `active`
+ * porque falta algo (dominio, pasos de `onboard`, checklist o smoke test); el sobre lleva `errors` con un
+ * `{ field, message, code }` por cada bloqueo (de `checkTenantActivation`).
+ *
  * Regla de aislamiento: un recurso de otro tenant responde 404 `NOT_FOUND`, nunca 403 (D15 punto 3).
  * Por eso no existe un código "recurso de otro tenant".
  */
@@ -35,6 +39,7 @@ export const ERROR_CODES = [
   "INVALID_TRANSITION",
   "LISTING_CLOSED",
   "LISTING_GONE",
+  "ACTIVATION_BLOCKED",
   "SUBSCRIPTION_BLOCKED",
   "FEATURE_NOT_AVAILABLE",
   "ACCOUNT_DISABLED",
