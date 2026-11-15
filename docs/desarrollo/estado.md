@@ -387,3 +387,16 @@ Decisión por recomendación, sin tocar seguridad ni dinero; se implementan tras
 
 - En main: billing/MP + L11 + D25 (f32b82b), D24.6 checkout de cualquier plan con suscripción vencida (8266691), D26 aprobada (8556614), P8 frontend (4c2bc98, E2E-06 escrito, sin correr).
 - Pendiente: M9-02 backoffice (rama `worktree-agent-ad04aa668b47e4876`, migraciones 042–049; compuertas del orquestador en curso), luego migración 042 de `CommercialInquiry` renumerada a 050, atribución de leads, M9-04 y M9-05 frontends.
+
+## Integración al 2026-11-15 (tarde)
+
+En main (local, sin push): billing/MP + L11 + D25 (+ contratos M9), D24.6, D26 y D27 aprobadas, backend y pantallas del backoffice (M9-02/M9-04), P8 con zona horaria y cambio programado, vista previa del sitio con revocación (M9-05), migración 050 (RLS de `CommercialInquiry`, tope global solo sobre consultas guardadas), atribución de leads por hash diario (revisada: aprueba), DEMO-01 (`pnpm demo`), QA de M7–M10 (E2E-10 flujo, E2E-06 billing, E2E-11 contacto) y matriz actualizada.
+
+Revisiones de seguridad con veredicto APRUEBA: M9-02 (ajustes aplicados, migración 049), migración 050, atribución de leads.
+
+**Deuda menor registrada por las revisiones (no bloquea):**
+- Atribución: `lock_timeout` en `lockVisitor`; `saltSequelize` obligatorio en producción o pool dimensionado; test de contrato en `apps/site` de que formulario e ingesta mandan el mismo user-agent; test con métricas apagadas.
+- Vista previa: iframe del backoffice sin decidir (hoy pestaña aparte); el 409 de `siteUrl` no https en entornos locales.
+- Handlers del worker de recuperación de contraseña e invitación (hoy el job reintenta sin enviar).
+- Sin cubrir: L07, L09, L10, parte de L11; anonimización a 180 días; mutaciones M7–M10; correr los E2E de backoffice, P8 y vista previa.
+- Pruebas frágiles bajo carga (timeouts de 5 s en `apps/smartprop`, `lookups-lint.test.ts`, `redos.sweep.test.ts`, `seed-geo`): la corrida completa se hace en serie con la máquina libre.
