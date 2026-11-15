@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { obj, requireBearer, str } from "../http.js";
-import type { FakeState } from "../state.js";
+import type { FakeState, VercelProject } from "../state.js";
 
 /**
  * Fake de la API de Vercel (proyectos, dominios, variables, deployments, rollback).
@@ -23,7 +23,13 @@ export function vercelRouter(state: FakeState): Router {
       return;
     }
     const id = state.nextId("prj");
-    const project = { id, name, env: [], productionDeploymentId: null };
+    const project: VercelProject = {
+      id,
+      name,
+      env: [],
+      productionDeploymentId: null,
+      settings: pickSettings(obj(req.body)),
+    };
     state.vercelProjects.set(id, project);
     res.status(200).json({ id, name });
   });
@@ -33,6 +39,21 @@ export function vercelRouter(state: FakeState): Router {
     if (!project) {
       res.status(404).json({ error: { code: "not_found", message: "project not found" } });
       return;
+    }
+    res.json({ id: project.id, name: project.name });
+  });
+
+  // Actualiza la configuracion del proyecto (idempotente: converge a lo pedido) y la proteccion de la vista previa.
+  router.patch("/v9/projects/:id", (req, res) => {
+    const project = findProject(state, req.params.id);
+    if (!project) {
+      res.status(404).json({ error: { code: "not_found", message: "project not found" } });
+      return;
+    }
+    const body = obj(req.body);
+    project.settings = { ...project.settings, ...pickSettings(body) };
+    if (typeof obj(body["passwordProtection"])["password"] === "string") {
+      project.previewPasswordProtected = true;
     }
     res.json({ id: project.id, name: project.name });
   });
@@ -131,6 +152,19 @@ export function vercelRouter(state: FakeState): Router {
   });
 
   return router;
+}
+
+const SETTING_KEYS = [
+  "framework",
+  "rootDirectory",
+  "productionBranch",
+  "commandForIgnoringBuildStep",
+  "gitRepository",
+] as const;
+
+/** Solo la configuracion del proyecto: nunca contrasenas ni valores secretos. */
+function pickSettings(body: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(SETTING_KEYS.filter((k) => k in body).map((k) => [k, body[k]]));
 }
 
 export function findProject(state: FakeState, idOrName: string) {

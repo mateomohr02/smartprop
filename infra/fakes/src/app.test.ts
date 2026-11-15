@@ -955,3 +955,41 @@ describe("control: faults, latency, reset", () => {
     expect(again.body.id).toBe("email_1");
   });
 });
+
+describe("onboard support (M9-03)", () => {
+  it("vercel: el proyecto guarda su configuracion, PATCH la converge y la contrasena nunca se guarda", async () => {
+    const created = await request(app)
+      .post("/vercel/v10/projects")
+      .set(AUTH)
+      .send({ name: "beta-site", rootDirectory: "apps/site", productionBranch: "release" });
+    const id = created.body.id as string;
+    const patched = await request(app)
+      .patch(`/vercel/v9/projects/${id}`)
+      .set(AUTH)
+      .send({
+        productionBranch: "main",
+        commandForIgnoringBuildStep: "npx turbo-ignore @smartprop/site",
+        passwordProtection: { deploymentType: "preview", password: "not-stored-anywhere" },
+      });
+    expect(patched.status).toBe(200);
+    const inspected = await request(app).get("/__inspect/vercel");
+    const project = inspected.body.projects[0];
+    expect(project.settings).toEqual({
+      rootDirectory: "apps/site",
+      productionBranch: "main",
+      commandForIgnoringBuildStep: "npx turbo-ignore @smartprop/site",
+    });
+    expect(project.previewPasswordProtected).toBe(true);
+    expect(JSON.stringify(inspected.body)).not.toContain("not-stored-anywhere");
+    expect((await request(app).patch("/vercel/v9/projects/nope").set(AUTH).send({})).status).toBe(
+      404,
+    );
+  });
+
+  it("resend: GET /domains lista los dominios registrados", async () => {
+    expect((await request(app).get("/resend/domains")).body).toEqual({ data: [] });
+    await request(app).post("/resend/domains").set(AUTH).send({ name: "inmo.com.ar" });
+    const list = await request(app).get("/resend/domains");
+    expect(list.body.data).toEqual([{ id: "dom_1", name: "inmo.com.ar", status: "not_started" }]);
+  });
+});
