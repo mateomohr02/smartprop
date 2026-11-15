@@ -287,7 +287,7 @@ test.describe("M9-05 · L07 · vista previa del sitio con draft mode", () => {
     );
   });
 
-  test("M9-05 · L07 · salir: cierra la sesion, apaga el draft mode y vuelve a lo publicado", async ({
+  test("M9-05 · L07 · salir: revoca la sesion en la API, apaga el draft mode y vuelve a lo publicado", async ({
     api,
     world,
     siteA,
@@ -296,10 +296,13 @@ test.describe("M9-05 · L07 · vista previa del sitio con draft mode", () => {
     await stubExternalImages(page);
     await page.goto(previewUrl(siteA.url, await previewToken(api, world.tenants.A.id)));
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(DRAFT_HEADLINE);
-    const oldSession = (await page.context().cookies(siteA.url)).find(
-      (c) => c.name === "sp_preview",
-    );
+    const before = await page.context().cookies(siteA.url);
+    const oldSession = before.find((c) => c.name === "sp_preview");
+    const oldBypass = before.find((c) => c.name === "__prerender_bypass");
+    expect(oldSession).toBeDefined();
+    expect(oldBypass).toBeDefined();
 
+    // "Salir" revoca la sesion en la API (DELETE firmado) y limpia las cookies.
     await page.locator("[data-preview-bar] a").click();
     await expect(page).toHaveURL(`${siteA.url}/`);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(SITE_EXPECTATIONS.A.headline);
@@ -307,16 +310,20 @@ test.describe("M9-05 · L07 · vista previa del sitio con draft mode", () => {
     const cookies = await page.context().cookies(siteA.url);
     expect(cookies.find((c) => c.name === "sp_preview")).toBeUndefined();
 
-    // La cookie de sesion sola (sin el draft mode de Next, que salir apago) no muestra el borrador.
-    expect(oldSession).toBeDefined();
+    // Reponer las dos cookies viejas (el draft mode de Next es sin estado): la sesion ya no existe en la API, asi que
+    // no se ve el borrador sino lo publicado con el aviso de sesion vencida.
     await page.context().clearCookies();
-    await page
-      .context()
-      .addCookies([
-        { name: "sp_preview", value: oldSession?.value ?? "", url: siteA.url, httpOnly: true },
-      ]);
+    await page.context().addCookies(
+      [oldSession, oldBypass].map((c) => ({
+        name: c?.name ?? "",
+        value: c?.value ?? "",
+        url: siteA.url,
+        httpOnly: true,
+      })),
+    );
     await page.goto(`${siteA.url}/`);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(SITE_EXPECTATIONS.A.headline);
+    await expect(page.locator('[data-preview-bar="expired"]')).toBeVisible();
   });
 
   test("M9-05 · L07 · movil a 335 px: la vista previa con su barra no desborda y pasa axe", async ({
