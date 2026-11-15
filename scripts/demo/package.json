@@ -1,0 +1,28 @@
+{
+  "name": "@smartprop/demo",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Demo local guiada: levanta todo (Docker Compose, API, worker, 2 sitios, smartprop) con datos ficticios. Sin servicios reales.",
+  "type": "module",
+  "scripts": {
+    "start": "tsx src/cli.ts",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@smartprop/shared": "workspace:*",
+    "bcryptjs": "^3.0.3",
+    "pg": "^8.23.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@smartprop/config": "workspace:*",
+    "@types/node": "^22.20.5",
+    "@types/pg": "^8.23.1",
+    "eslint": "^9.39.5",
+    "tsx": "^4.20.5",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.0"
+  }
+}

@@ -1,11 +1,11 @@
 import Link from "next/link";
 import { getLocale, getTranslations } from "next-intl/server";
 import { localizedPath } from "@/i18n/routing";
-import { getPublicSite } from "@/lib/api/public";
+import { getRequestSite } from "@/lib/preview/request-site";
 
 /** 404 generico (la pagina de S4 con su diseno final es de M4-04). Se renderiza dentro del layout del tenant. */
 export default async function NotFound() {
-  const [locale, site] = await Promise.all([getLocale(), getPublicSite()]);
+  const [locale, { site }] = await Promise.all([getLocale(), getRequestSite()]);
   const t = await getTranslations("notFound");
   const lang = site.locales.enabled.find((l) => l === locale) ?? site.locales.default;
   return (

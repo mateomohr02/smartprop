@@ -37,6 +37,8 @@ export interface ApiRequestOptions<S extends z.ZodType | undefined = undefined> 
   tags?: readonly string[];
   /** Segundos de revalidacion por tiempo (red de seguridad); `false` = hasta que un tag la invalide. */
   revalidate?: number | false;
+  /** `cache: "no-store"`: nunca entra a la Data Cache (datos privados por visitante, p. ej. la sesion de vista previa). */
+  noStore?: boolean;
   /** Schema de `packages/shared` del `data` de la respuesta. */
   schema?: S;
   timeoutMs?: number;
@@ -216,6 +218,7 @@ export function createApiClient(deps: ApiClientDeps) {
         ...(body ? { body } : {}),
         // Una redireccion de la API no se sigue: reenviaria los headers firmados a otro destino.
         redirect: "error",
+        ...(options.noStore ? { cache: "no-store" as const } : {}),
         signal: AbortSignal.timeout(options.timeoutMs ?? DEFAULT_TIMEOUT_MS),
         next,
       } as RequestInit);

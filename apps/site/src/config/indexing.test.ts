@@ -11,8 +11,13 @@ const NOINDEX = { key: "X-Robots-Tag", value: "noindex, nofollow" };
 
 async function emittedHeaders() {
   const rules = (await config.headers?.()) ?? [];
-  expect(rules).toHaveLength(1);
+  // La regla general (la primera) es la de siempre; las otras dos son de la vista previa (M9-05) y solo aplican con
+  // la cookie del draft mode o en `/api/preview`: no cambian lo que recibe un visitante normal.
+  expect(rules).toHaveLength(3);
   expect(rules[0]?.source).toBe("/:path*");
+  expect(rules[0]?.has).toBeUndefined();
+  expect(rules[1]?.has).toEqual([{ type: "cookie", key: "__prerender_bypass" }]);
+  expect(rules[2]?.source).toBe("/api/preview/:path*");
   return rules[0]?.headers ?? [];
 }
 

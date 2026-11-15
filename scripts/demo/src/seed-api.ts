@@ -1,0 +1,473 @@
+import { DemoError } from "./config.js";
+import { placeholderPng } from "./crypto.js";
+import { userEmail } from "./seed-db.js";
+
+/**
+ * Siembra de contenido POR LA API real (sesion del owner, como el panel): propiedades y publicaciones con fotos de
+ * placeholder subidas al Cloudinary FALSO, consultas de ejemplo y una nota del blog. Se usa la API y no SQL para que
+ * los datos pasen por las mismas validaciones, el guard del ORM, RLS y el outbox que en produccion.
+ */
+interface Envelope {
+  success?: boolean;
+  data?: unknown;
+}
+
+class Api {
+  constructor(private readonly base: string) {}
+
+  async call(
+    method: string,
+    path: string,
+    options: { token?: string; data?: unknown } = {},
+  ): Promise<{ status: number; body: Envelope; cookies: Record<string, string> }> {
+    const response = await fetch(`${this.base}${path}`, {
+      method,
+      headers: {
+        ...(options.data === undefined ? {} : { "content-type": "application/json" }),
+        ...(options.token ? { authorization: `Bearer ${options.token}` } : {}),
+      },
+      ...(options.data === undefined ? {} : { body: JSON.stringify(options.data) }),
+      signal: AbortSignal.timeout(30_000),
+    });
+    const cookies: Record<string, string> = {};
+    for (const line of response.headers.getSetCookie()) {
+      const [pair = ""] = line.split(";");
+      const index = pair.indexOf("=");
+      cookies[pair.slice(0, index)] = pair.slice(index + 1);
+    }
+    const text = await response.text();
+    let body: Envelope = {};
+    try {
+      body = text ? (JSON.parse(text) as Envelope) : {};
+    } catch {
+      body = {};
+    }
+    return { status: response.status, body, cookies };
+  }
+
+  async ok<T>(
+    method: string,
+    path: string,
+    expected: number,
+    options: { token?: string; data?: unknown } = {},
+  ): Promise<T> {
+    const r = await this.call(method, path, options);
+    if (r.status !== expected) {
+      throw new DemoError(
+        `${method} ${path} -> ${String(r.status)} (esperado ${String(expected)}): ${JSON.stringify(r.body).slice(0, 300)}`,
+      );
+    }
+    return r.body.data as T;
+  }
+}
+
+async function login(api: Api, email: string, password: string): Promise<string> {
+  const r = await api.call("POST", "/api/v1/auth/login", { data: { email, password } });
+  const token = r.cookies["sp_access"];
+  if (r.status !== 200 || !token)
+    throw new DemoError(`No se pudo iniciar sesion como ${email} (HTTP ${String(r.status)})`);
+  return token;
+}
+
+interface PropertySeed {
+  title: string;
+  description: string;
+  operation: "sale" | "rent";
+  /** En la unidad minima de USD o ARS (centavos). */
+  price: number;
+  currency: "USD" | "ARS";
+  typeSlug: "casa" | "departamento";
+  locality: [name: string, province: string];
+  address: string;
+  bedrooms: number;
+  coveredM2: number;
+  featured?: boolean;
+  color: [number, number, number];
+}
+
+const NORTE_PROPS: PropertySeed[] = [
+  {
+    title: "Casa con quincho y pileta en barrio residencial",
+    description:
+      "Amplia casa de tres dormitorios en un barrio tranquilo de Crespo, con pileta, quincho para reuniones y cochera para dos autos. Lista para mudarse.",
+    operation: "sale",
+    price: 14_500_000,
+    currency: "USD",
+    typeSlug: "casa",
+    locality: ["Crespo", "Entre Ríos"],
+    address: "San Martín 120",
+    bedrooms: 3,
+    coveredM2: 160,
+    featured: true,
+    color: [11, 61, 92],
+  },
+  {
+    title: "Departamento luminoso de dos ambientes cerca del centro",
+    description:
+      "Departamento al frente en segundo piso, con balcón, cocina separada y muy buena luz natural. A dos cuadras de la plaza principal.",
+    operation: "rent",
+    price: 45_000_000,
+    currency: "ARS",
+    typeSlug: "departamento",
+    locality: ["Paraná", "Entre Ríos"],
+    address: "Urquiza 845 2°B",
+    bedrooms: 1,
+    coveredM2: 52,
+    featured: true,
+    color: [58, 110, 140],
+  },
+  {
+    title: "Casa a refaccionar con terreno amplio",
+    description:
+      "Casa antigua de buena estructura sobre lote de 400 m2, ideal para refaccionar o desarrollar. Servicios completos en la puerta.",
+    operation: "sale",
+    price: 7_800_000,
+    currency: "USD",
+    typeSlug: "casa",
+    locality: ["Crespo", "Entre Ríos"],
+    address: "Belgrano 560",
+    bedrooms: 2,
+    coveredM2: 110,
+    color: [120, 90, 60],
+  },
+  {
+    title: "Departamento de tres ambientes con cochera",
+    description:
+      "Departamento moderno de tres ambientes, dos baños y cochera cubierta. Edificio con SUM y seguridad.",
+    operation: "sale",
+    price: 11_900_000,
+    currency: "USD",
+    typeSlug: "departamento",
+    locality: ["Paraná", "Entre Ríos"],
+    address: "Gualeguaychú 1020 5°A",
+    bedrooms: 2,
+    coveredM2: 78,
+    color: [80, 130, 100],
+  },
+];
+
+const SUR_PROPS: PropertySeed[] = [
+  {
+    title: "Casa moderna con jardín y parrilla",
+    description:
+      "Casa a estrenar de tres dormitorios en suite, jardín al frente y parrilla en el fondo. Zona de rápido acceso a la autopista.",
+    operation: "sale",
+    price: 19_800_000,
+    currency: "USD",
+    typeSlug: "casa",
+    locality: ["Rosario", "Santa Fe"],
+    address: "Bulevar Oroño 1500",
+    bedrooms: 3,
+    coveredM2: 190,
+    featured: true,
+    color: [122, 31, 43],
+  },
+  {
+    title: "Departamento de un dormitorio para inversión",
+    description:
+      "Departamento en pozo con entrega pactada, ideal para renta. Amenities y financiación en cuotas.",
+    operation: "sale",
+    price: 8_200_000,
+    currency: "USD",
+    typeSlug: "departamento",
+    locality: ["Rosario", "Santa Fe"],
+    address: "Pellegrini 2300 3°C",
+    bedrooms: 1,
+    coveredM2: 44,
+    color: [47, 143, 131],
+  },
+];
+
+const NORTE_LEADS: {
+  name: string;
+  phone: string;
+  email?: string;
+  source: "manual_whatsapp" | "manual_phone" | "manual_office";
+  message: string;
+  listing: number;
+  to?: "contacted" | "lost";
+}[] = [
+  {
+    name: "Carolina Méndez",
+    phone: "+5493434000201",
+    email: "carolina.mendez@example.com",
+    source: "manual_whatsapp",
+    message: "Hola, ¿la casa de San Martín acepta permuta por un departamento?",
+    listing: 0,
+  },
+  {
+    name: "Sebastián Rojas",
+    phone: "+5493434000202",
+    source: "manual_phone",
+    message: "Quiero coordinar una visita para el sábado a la mañana.",
+    listing: 0,
+    to: "contacted",
+  },
+  {
+    name: "Valeria Ortiz",
+    phone: "+5493434000203",
+    email: "valeria.ortiz@example.com",
+    source: "manual_office",
+    message: "Busco alquilar por un año, ¿aceptan garantía propietaria?",
+    listing: 1,
+    to: "contacted",
+  },
+  {
+    name: "Martín Giménez",
+    phone: "+5493434000204",
+    source: "manual_whatsapp",
+    message: "¿Cuánto son las expensas del departamento?",
+    listing: 3,
+  },
+  {
+    name: "Florencia Paz",
+    phone: "+5493434000205",
+    email: "florencia.paz@example.com",
+    source: "manual_whatsapp",
+    message: "Me interesa pero está fuera de mi presupuesto.",
+    listing: 2,
+    to: "lost",
+  },
+  {
+    name: "Ignacio Silva",
+    phone: "+5493434000206",
+    source: "manual_phone",
+    message: "¿El terreno de Belgrano tiene escritura?",
+    listing: 2,
+  },
+];
+
+const SUR_LEADS = [
+  {
+    name: "Paula Domínguez",
+    phone: "+5493410000301",
+    email: "paula.dominguez@example.com",
+    source: "manual_whatsapp" as const,
+    message: "¿Se puede visitar la casa de Oroño esta semana?",
+    listing: 0,
+  },
+  {
+    name: "Diego Castro",
+    phone: "+5493410000302",
+    source: "manual_phone" as const,
+    message: "Consulta por financiación del departamento en pozo.",
+    listing: 1,
+  },
+];
+
+export interface ApiSeedResult {
+  listingIds: Record<"norte" | "sur", string[]>;
+}
+
+async function seedTenantContent(
+  api: Api,
+  token: string,
+  props: PropertySeed[],
+  leads: typeof NORTE_LEADS,
+  withBlog: boolean,
+): Promise<string[]> {
+  const types = await api.ok<{ id: string; slug: string }[]>(
+    "GET",
+    "/api/v1/catalog/property-types",
+    200,
+    { token },
+  );
+  const listingIds: string[] = [];
+  for (const prop of props) {
+    const typeId = types.find((t) => t.slug === prop.typeSlug)?.id;
+    if (!typeId) throw new DemoError(`No existe el tipo de inmueble ${prop.typeSlug}`);
+    const hits = await api.ok<{ id: string; name: string; path: string[] }[]>(
+      "GET",
+      `/api/v1/catalog/locations?${new URLSearchParams({ q: prop.locality[0], kind: "locality", limit: "50" }).toString()}`,
+      200,
+      { token },
+    );
+    const locality =
+      hits.find((h) => h.name === prop.locality[0] && h.path[2] === prop.locality[1]) ?? hits[0];
+    if (!locality) throw new DemoError(`No existe la localidad ${prop.locality[0]} en el catalogo`);
+    const property = await api.ok<{ id: string }>("POST", "/api/v1/properties", 201, {
+      token,
+      data: {
+        propertyTypeId: typeId,
+        localityId: locality.id,
+        address: prop.address,
+        coveredM2: prop.coveredM2,
+        bedrooms: prop.bedrooms,
+      },
+    });
+    const listing = await api.ok<{ id: string }>("POST", "/api/v1/listings", 201, {
+      token,
+      data: {
+        propertyId: property.id,
+        operation: prop.operation,
+        priceCurrency: prop.currency,
+        priceAmount: prop.price,
+        ...(prop.featured ? { isFeatured: true } : {}),
+        translations: [{ locale: "es", title: prop.title, description: prop.description }],
+      },
+    });
+    await addPhoto(api, token, property.id, `Foto de ejemplo: ${prop.title}`, prop.color);
+    await api.ok("POST", `/api/v1/listings/${listing.id}/transition`, 200, {
+      token,
+      data: { to: "published" },
+    });
+    listingIds.push(listing.id);
+  }
+
+  for (const lead of leads) {
+    const listingId = listingIds[lead.listing];
+    const created = await api.ok<{ id: string }>("POST", "/api/v1/leads", 201, {
+      token,
+      data: {
+        source: lead.source,
+        name: lead.name,
+        phone: lead.phone,
+        ...(lead.email ? { email: lead.email } : {}),
+        message: lead.message,
+        ...(listingId ? { listingId } : {}),
+      },
+    });
+    if (lead.to === "contacted") {
+      await api.ok("POST", `/api/v1/leads/${created.id}/transition`, 200, {
+        token,
+        data: { to: "contacted" },
+      });
+    } else if (lead.to === "lost") {
+      await api.ok("POST", `/api/v1/leads/${created.id}/transition`, 200, {
+        token,
+        data: { to: "lost", lostReason: "price" },
+      });
+    }
+  }
+
+  if (withBlog) {
+    const body = {
+      type: "doc",
+      content: [
+        {
+          type: "paragraph",
+          content: [
+            {
+              type: "text",
+              text: "Cuando se decide vender una casa, la pregunta más frecuente es cuánto vale. La respuesta empieza por mirar propiedades comparables de la misma zona, revisar el estado de conservación, la antigüedad y la demanda real del barrio. Con esos datos se arma un precio de publicación competitivo.",
+            },
+          ],
+        },
+        {
+          type: "paragraph",
+          content: [
+            {
+              type: "text",
+              text: "Una buena tasación también tiene en cuenta los gastos de escrituración y el tiempo promedio de venta: un precio demasiado alto deja la publicación estancada, y uno demasiado bajo regala valor. Estamos para ayudarte a encontrar el punto justo.",
+            },
+          ],
+        },
+      ],
+    };
+    const post = await api.ok<{ id: string }>("POST", "/api/v1/posts", 201, {
+      token,
+      data: {
+        coverCloudinaryId: await uploadPlaceholder(
+          api,
+          token,
+          "/api/v1/posts/media/sign",
+          [11, 61, 92],
+        ),
+        listingIds: listingIds.slice(0, 1),
+        translations: [
+          {
+            locale: "es",
+            title: "Cómo calcular el valor de tu casa antes de venderla",
+            excerpt: "Tres pasos simples para fijar un precio de publicación realista.",
+            coverAlt: "Frente de una casa en venta",
+            status: "draft",
+            contentJson: body,
+          },
+        ],
+      },
+    });
+    await api.ok("POST", `/api/v1/posts/${post.id}/transition`, 200, {
+      token,
+      data: { to: "published" },
+    });
+  }
+  return listingIds;
+}
+
+async function addPhoto(
+  api: Api,
+  token: string,
+  propertyId: string,
+  alt: string,
+  color: [number, number, number],
+): Promise<void> {
+  const publicId = await uploadPlaceholder(
+    api,
+    token,
+    `/api/v1/properties/${propertyId}/media/sign`,
+    color,
+  );
+  await api.ok("POST", `/api/v1/properties/${propertyId}/media`, 201, {
+    token,
+    data: { type: "image", cloudinaryId: publicId, altByLocale: { es: alt } },
+  });
+}
+
+/** Firma con la API, sube un PNG de placeholder al Cloudinary FALSO y devuelve su `public_id`. */
+async function uploadPlaceholder(
+  api: Api,
+  token: string,
+  signPath: string,
+  color: [number, number, number],
+): Promise<string> {
+  const bytes = placeholderPng(color);
+  const signed = await api.ok<{
+    apiKey: string;
+    timestamp: number;
+    signature: string;
+    folder: string;
+    cloudName: string;
+    resourceType: string;
+    allowedFormats?: string;
+  }>("POST", signPath, 200, {
+    token,
+    data: { type: "image", contentType: "image/png", sizeBytes: bytes.length },
+  });
+  const form = new FormData();
+  form.set("file", new Blob([new Uint8Array(bytes)], { type: "image/png" }), "upload");
+  form.set("api_key", signed.apiKey);
+  form.set("timestamp", String(signed.timestamp));
+  form.set("signature", signed.signature);
+  form.set("folder", signed.folder);
+  if (signed.allowedFormats !== undefined) form.set("allowed_formats", signed.allowedFormats);
+  const uploaded = await fetch(
+    `${fakesBase}/cloudinary/v1_1/${encodeURIComponent(signed.cloudName)}/${signed.resourceType}/upload`,
+    { method: "POST", body: form },
+  );
+  const result = (await uploaded.json()) as { public_id?: string };
+  if (uploaded.status !== 200 || !result.public_id)
+    throw new DemoError(`El Cloudinary falso rechazo la foto (HTTP ${String(uploaded.status)})`);
+  return result.public_id;
+}
+
+let fakesBase = "";
+
+export async function seedContent(input: {
+  apiUrl: string;
+  fakesUrl: string;
+  password: string;
+}): Promise<ApiSeedResult> {
+  fakesBase = input.fakesUrl;
+  const api = new Api(input.apiUrl);
+  const norteToken = await login(api, userEmail("demo-norte", "owner"), input.password);
+  const surToken = await login(api, userEmail("demo-sur", "owner"), input.password);
+  const norte = await seedTenantContent(api, norteToken, NORTE_PROPS, NORTE_LEADS, true);
+  const sur = await seedTenantContent(
+    api,
+    surToken,
+    SUR_PROPS,
+    SUR_LEADS as typeof NORTE_LEADS,
+    false,
+  );
+  return { listingIds: { norte, sur } };
+}
