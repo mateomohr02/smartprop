@@ -3,7 +3,6 @@ import Link from "next/link";
 import { Alert } from "@/components/ui/alert";
 import { buttonVariants } from "@/components/ui/button";
 import { ROUTES } from "@/config/routes";
-import { getSessionView } from "@/lib/auth/session";
 import { cn } from "@/lib/utils";
 import { LeadFiltersForm } from "@/modules/lead/components/lead-filters";
 import { LeadPagination } from "@/modules/lead/components/lead-pagination";
@@ -17,8 +16,8 @@ import {
   parseLeadSearch,
 } from "@/modules/lead/lib/list-query";
 import { MESSAGES } from "@/modules/lead/messages";
-import { loadLeads, loadListingOptions } from "@/modules/lead/server/loaders";
-import { loadAgents } from "@/modules/property/server/loaders";
+import { loadLeads, loadListingOptions, loadUserLookup } from "@/modules/lead/server/loaders";
+import { loadPanelSession, sessionTimezone } from "@/modules/shell/server/loaders";
 
 export const metadata: Metadata = {
   title: "Leads",
@@ -38,14 +37,14 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
   const { filters, page, query, invalidRange } = parseLeadSearch(await searchParams);
   const returnTo = `${ROUTES.leads}${leadsHref(filters, page)}`;
 
-  const session = await getSessionView();
-  const role = session?.profile.role ?? "agent";
-  const timeZone = resolveTimezone(session?.profile.timezone);
-  const [leads, agents, listingOptions] = await Promise.all([
+  const [panelSession, leads, agents, listingOptions] = await Promise.all([
+    loadPanelSession(returnTo),
     loadLeads(apiLeadQuery(query), returnTo),
-    loadAgents(role, returnTo),
+    // Todos los compañeros del tenant, tambien para el rol agente (`GET /users/lookup`).
+    loadUserLookup(returnTo),
     loadListingOptions(returnTo),
   ]);
+  const timeZone = resolveTimezone(sessionTimezone(panelSession));
   const listings = listingOptions.filter((listing) => listing.status !== "draft");
   const filtered = hasLeadFilters(filters);
   const listingTitle = filters.listingId

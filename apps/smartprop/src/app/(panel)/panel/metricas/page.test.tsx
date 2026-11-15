@@ -170,20 +170,21 @@ describe("P6 · plan con todas las secciones", () => {
     );
   });
 
-  it("RT-12: cuando hiddenCells es 1 avisa que hay celdas ocultas por privacidad; con 0 no dice nada", async () => {
+  it("RT-12: con hasHiddenCells true avisa que hay celdas ocultas por privacidad (sin conteo); con false no dice nada", async () => {
     mockPremium();
-    mockTraffic(traffic(), geo({ hiddenCells: 1 }));
+    mockTraffic(traffic(), geo({ hasHiddenCells: true, hiddenCells: 7 }));
     await renderPage();
     const aviso = screen.getByTestId("hidden-cells-notice");
     expect(aviso.textContent).toContain("menos de 3 visitantes únicos");
     // No muestra cuantas ni cuales: solo que hay.
-    expect(aviso.textContent).not.toMatch(/\b1 celda/);
+    expect(aviso.textContent).not.toMatch(/\b[17] celdas?/);
+    expect(document.body.textContent).not.toMatch(/\b7 celdas?/);
     // La fila chica (BR, 12 unicos) llegaria de la API; la pagina no la inventa ni la oculta por su cuenta.
     expect(screen.getByText("Brasil")).toBeTruthy();
 
     vi.clearAllMocks();
     mockPremium();
-    mockTraffic(traffic(), geo({ hiddenCells: 0 }));
+    mockTraffic(traffic(), geo({ hasHiddenCells: false }));
     document.body.innerHTML = "";
     await renderPage();
     expect(screen.queryByTestId("hidden-cells-notice")).toBeNull();

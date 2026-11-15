@@ -10,7 +10,7 @@ import {
   type MetricsLeadsDto,
   type MetricsListingFunnelDto,
   type MetricsOverviewDto,
-  type MetricsTrafficDto,
+  type MetricsTrafficView,
   type UnmetDemandDto,
 } from "@smartprop/shared";
 import { ApiError } from "@/lib/api/errors";
@@ -64,7 +64,7 @@ export function loadTraffic(
   rangeQuery: string,
   groupBy: string,
   returnTo: string,
-): Promise<MetricLoaded<MetricsTrafficDto>> {
+): Promise<MetricLoaded<MetricsTrafficView>> {
   return load(() =>
     authedRequest(`/metrics/traffic?${rangeQuery}&groupBy=${groupBy}&limit=50`, {
       schema: MetricsTrafficDtoSchema,

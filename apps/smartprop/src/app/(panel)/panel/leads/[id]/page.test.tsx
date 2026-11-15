@@ -3,9 +3,10 @@ import { render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { detail, uuid } from "@/test/leads";
 
-const { loadLead, loadAgents, getSessionView, notFound } = vi.hoisted(() => ({
+const { loadLead, loadUserLookup, loadPanelSession, getSessionView, notFound } = vi.hoisted(() => ({
   loadLead: vi.fn(),
-  loadAgents: vi.fn(),
+  loadUserLookup: vi.fn(),
+  loadPanelSession: vi.fn(),
   getSessionView: vi.fn(),
   notFound: vi.fn(() => {
     throw new Error("NEXT_NOT_FOUND");
@@ -17,8 +18,12 @@ vi.mock("next/navigation", () => ({
   notFound,
 }));
 vi.mock("@/lib/auth/session", () => ({ getSessionView }));
-vi.mock("@/modules/lead/server/loaders", () => ({ loadLead }));
-vi.mock("@/modules/property/server/loaders", () => ({ loadAgents }));
+vi.mock("@/modules/lead/server/loaders", () => ({ loadLead, loadUserLookup }));
+vi.mock("@/modules/shell/server/loaders", () => ({
+  loadPanelSession,
+  sessionTimezone: (session: { tenant: { timezone: string } | null } | null) =>
+    session?.tenant?.timezone,
+}));
 vi.mock("@/modules/lead/actions/lead.actions", () => ({
   transitionLeadAction: vi.fn(),
   updateLeadAction: vi.fn(),
@@ -32,26 +37,20 @@ import LeadPage from "./page";
 afterEach(() => vi.clearAllMocks());
 
 async function renderPage(id: string, role = "owner", userId: string | null = uuid(99)) {
-  getSessionView.mockResolvedValue({
-    profile: { role, name: "Ana Pérez", timezone: "America/Argentina/Cordoba" },
-    userId,
-  });
+  getSessionView.mockResolvedValue({ profile: { role, name: "Ana Pérez" } });
+  // `GET /session`: el id y la zona salen de la API, no del token ni de la cookie de perfil.
+  loadPanelSession.mockResolvedValue(
+    userId === null
+      ? null
+      : { userId, role, tenantId: uuid(5), tenant: { timezone: "America/Argentina/Cordoba" } },
+  );
   return render(await LeadPage({ params: Promise.resolve({ id }) }));
 }
 
 describe("P5 · estados de la pantalla", () => {
   it("detalle: abre el lead con su contacto y la linea de tiempo", async () => {
     loadLead.mockResolvedValue({ ok: true, data: detail() });
-    loadAgents.mockResolvedValue([
-      {
-        id: uuid(90),
-        name: "Mateo",
-        role: "agent",
-        email: "m@example.com",
-        isActive: true,
-        tenantId: uuid(5),
-      },
-    ]);
+    loadUserLookup.mockResolvedValue([{ id: uuid(90), name: "Mateo" }]);
     await renderPage(uuid(1));
     expect(loadLead).toHaveBeenCalledWith(uuid(1), `/panel/leads/${uuid(1)}`);
     expect(screen.getByRole("heading", { level: 1, name: "Contacto 1" })).toBeTruthy();
@@ -60,7 +59,7 @@ describe("P5 · estados de la pantalla", () => {
 
   it("404 de la API (inexistente o de OTRA inmobiliaria): pagina 'no encontrado', sin distinguir", async () => {
     loadLead.mockResolvedValue({ ok: false, statusCode: 404 });
-    loadAgents.mockResolvedValue([]);
+    loadUserLookup.mockResolvedValue([]);
     await expect(renderPage(uuid(2))).rejects.toThrow("NEXT_NOT_FOUND");
     expect(notFound).toHaveBeenCalled();
   });
@@ -72,7 +71,7 @@ describe("P5 · estados de la pantalla", () => {
 
   it("403: mensaje claro del rol y vuelta a la lista, sin reintentar", async () => {
     loadLead.mockResolvedValue({ ok: false, statusCode: 403 });
-    loadAgents.mockResolvedValue([]);
+    loadUserLookup.mockResolvedValue([]);
     await renderPage(uuid(1));
     expect(screen.getByRole("alert").textContent).toContain("Tu rol no puede hacer esto");
     expect(screen.queryByRole("link", { name: "Reintentar" })).toBeNull();
@@ -81,7 +80,7 @@ describe("P5 · estados de la pantalla", () => {
 
   it("error de la API: reintentar, sin detalles tecnicos", async () => {
     loadLead.mockResolvedValue({ ok: false, statusCode: 503 });
-    loadAgents.mockResolvedValue([]);
+    loadUserLookup.mockResolvedValue([]);
     await renderPage(uuid(1));
     const alert = screen.getByRole("alert");
     expect(alert.textContent).toContain("No pudimos cargar el lead");
@@ -91,14 +90,35 @@ describe("P5 · estados de la pantalla", () => {
     );
   });
 
-  it("agente: no puede listar usuarios, asi que solo se ofrece a si mismo para asignar", async () => {
+  it("agente: ve a todos los compañeros del tenant (lookup), no solo a si mismo", async () => {
     loadLead.mockResolvedValue({ ok: true, data: detail() });
-    loadAgents.mockResolvedValue([]);
+    loadUserLookup.mockResolvedValue([
+      { id: uuid(99), name: "Ana Pérez" },
+      { id: uuid(90), name: "Mateo" },
+    ]);
     await renderPage(uuid(1), "agent", uuid(99));
     const options = screen
       .getAllByRole("option")
       .map((o) => o.textContent)
       .filter((text) => ["Ana Pérez", "Mateo", "Sin asignar"].includes(text ?? ""));
-    expect(options).toEqual(["Sin asignar", "Mateo", "Ana Pérez"]);
+    expect(options).toEqual(["Sin asignar", "Ana Pérez", "Mateo"]);
+  });
+
+  it("si el lookup falla pero la sesion de la API es valida, queda 'Asignármelo' con el id de la API", async () => {
+    loadLead.mockResolvedValue({ ok: true, data: detail() });
+    loadUserLookup.mockResolvedValue([]);
+    await renderPage(uuid(1), "agent", uuid(99));
+    const options = screen
+      .getAllByRole("option")
+      .map((o) => (o as HTMLOptionElement).value)
+      .filter((value) => value === uuid(99));
+    expect(options).toEqual([uuid(99)]);
+  });
+
+  it("sin sesion de la API (falla) ni lookup: no se ofrece asignar a nadie", async () => {
+    loadLead.mockResolvedValue({ ok: true, data: detail() });
+    loadUserLookup.mockResolvedValue([]);
+    await renderPage(uuid(1), "agent", null);
+    expect(screen.queryByRole("option", { name: "Ana Pérez" })).toBeNull();
   });
 });

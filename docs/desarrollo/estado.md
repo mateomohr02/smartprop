@@ -14,8 +14,8 @@
 | M6 | 🔄 en curso | — |
 | M7 | 🔄 en curso | — |
 | M8 | 🔄 en curso | — |
-| M9 | ⬜ pendiente | — |
-| M10 | ⬜ pendiente | — |
+| M9 | 🔄 en curso | — |
+| M10 | 🔄 en curso | — |
 | M11 | ⬜ pendiente | — |
 
 ## Tareas del hito en curso (M0)
@@ -307,3 +307,17 @@ Se avanza con M8 en paralelo con M7 (decisión del humano, 2026-11-14). Contrato
 
 ## Decisiones de contrato de M8 (2026-11-14)
 - **Contratos M8-01 en main:** `packages/shared/src/billing`. Decisiones del humano y del orquestador en **D24** (`docs/decisiones.md`): precios como datos del seed, webhook por ampliación de D20, gracia por tiempo, purga a 180 días desde el día 0.
+
+## Autonomía del orquestador (2026-11-15)
+- **Instrucción del humano:** cuando un agente termina, el orquestador analiza si puede avanzar otra tarea y lo hace; las decisiones necesarias se toman según su recomendación y quedan documentadas aquí (y en `decisiones.md` si cambian el diseño). Se sigue preguntando solo si toca seguridad/aislamiento, dinero o es irreversible.
+
+## Tareas del hito en curso (M9 · Backoffice, editor del sitio y despliegue)
+Contratos M9-01 en curso. Después: M9-02 backend (B1–B3 sobre tablas del backoffice con `app.role='superadmin'`, `TenantSite` con borrador/versiones/rollback, vista previa protegida, `Deployment`), M9-03 platform (script `onboard` idempotente con progreso por paso y fakes; configuración de despliegue: `db:deploy` en el release, Railway/Vercel como archivos sin crear recursos), M9-04 panel (B1–B3, editor del sitio, checklist guiada), M9-05 site (draft mode y vista previa), M9-06 QA (FUN-12, NF-06, E2E-05, ramas de L07, L09, L10). Migraciones M9 = 028+.
+
+## Tareas del hito en curso (M10 · Sitio comercial)
+Decisiones del orquestador (se aprueban con el hito), recomendadas: los planes Base y Premium se ofrecen; Pro y Full aparecen como "Próximamente" (D5); los precios de setup se leen de un archivo de configuración con **valores de prueba claramente falsos** (el humano carga los reales antes de publicar, como en D24); el sitio comercial vive en `apps/smartprop` (rutas públicas, indexable) y migra el HTML estático actual solo en estructura y mensajes ya definidos en `docs/` (no se inventa contenido comercial); el formulario de contacto comercial usa Turnstile, honeypot y rate limit, y envía a un endpoint propio que guarda la consulta en una tabla global `CommercialInquiry` (nombre, email, teléfono opcional, mensaje, sin tenant; retención 90 días y luego anonimización) y avisa por outbox a `ADMIN_ALERT_EMAIL`; solo el superadmin ve esa tabla (consultas de SmartProp, no de un tenant).
+| ID | Tarea | Rol | Depende de | Cierra con |
+|---|---|---|---|---|
+| M10-01 | Páginas comerciales (home, planes, cómo funciona, contacto) y formulario con sus estados, SEO, accesibilidad y Lighthouse | panel | M8-01 | E2E-11 parte sitio |
+| M10-02 | Contrato + backend de `POST /public/commercial-inquiries` (Turnstile fake, rate limit, tabla global, outbox, retención) | contracts → backend | M8-02 | E2E-11; SEC (sin PII en logs) |
+| M10-03 | QA: E2E-11, aislamiento, privacidad, matriz | qa | M10-01, M10-02 | E2E-11 |

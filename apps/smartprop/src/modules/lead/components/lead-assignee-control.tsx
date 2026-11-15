@@ -15,7 +15,7 @@ import { MESSAGES, failureText } from "../messages";
 export interface LeadAssigneeControlProps {
   leadId: string;
   assigned: UserRef | null;
-  /** Opciones: usuarios activos para owner y admin; para un agente, solo el y quien ya esta asignado. */
+  /** Opciones: compañeros activos del tenant (`GET /users/lookup`) y quien ya esta asignado. */
   options: readonly UserRef[];
 }
 

@@ -3,10 +3,12 @@ import {
   LeadDetailDtoSchema,
   LeadListDtoSchema,
   ListingListItemDtoSchema,
+  UserLookupListResponseSchema,
   paginatedSchema,
   type LeadDetailDto,
   type LeadListDto,
   type ListingListItemDto,
+  type UserLookupDto,
 } from "@smartprop/shared";
 import { ApiError } from "@/lib/api/errors";
 import { authedRequest } from "@/lib/api/server/authed";
@@ -57,4 +59,20 @@ export async function loadListingOptions(returnTo: string): Promise<ListingListI
     }),
   );
   return result.ok ? result.data.items : [];
+}
+
+/**
+ * Compañeros de la inmobiliaria para reasignar un lead y filtrar por "Asignado" (`GET /users/lookup`: solo `id` y
+ * `name` de los activos; lo leen owner, admin y agent). Si falla, el selector sigue sin esas opciones y la API
+ * decide en cada cambio.
+ */
+export async function loadUserLookup(returnTo: string): Promise<UserLookupDto[]> {
+  const result = await load(() =>
+    authedRequest("/users/lookup", {
+      schema: UserLookupListResponseSchema,
+      context: "render",
+      returnTo,
+    }),
+  );
+  return result.ok ? result.data : [];
 }

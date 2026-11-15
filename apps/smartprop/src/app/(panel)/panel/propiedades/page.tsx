@@ -14,8 +14,6 @@ import {
   listHref,
   parseListSearch,
 } from "@/modules/property/lib/list-query";
-import { loadOverview } from "@/modules/metric/server/loaders";
-import { listingViewsLabels } from "@/modules/property/lib/listing-views";
 import { MESSAGES } from "@/modules/property/messages";
 import { loadCatalogs, loadListings } from "@/modules/property/server/loaders";
 
@@ -38,12 +36,10 @@ export default async function PropertiesPage({
   const { filters, page, query } = parseListSearch(await searchParams);
   const returnTo = `${ROUTES.properties}${listHref(filters, page)}`;
 
-  const [session, listings, catalogs, overview] = await Promise.all([
+  const [session, listings, catalogs] = await Promise.all([
     getSessionView(),
     loadListings(apiListQuery(query), returnTo),
     loadCatalogs(returnTo),
-    // "Visitas 30d": si las metricas fallan, la columna queda con "—" y la lista sigue funcionando.
-    loadOverview("preset=last_30_days", "month", returnTo),
   ]);
   const role = session?.profile.role ?? "agent";
   const filtered = hasFilters(filters);
@@ -90,18 +86,7 @@ export default async function PropertiesPage({
               <p className="mt-1 text-sm text-muted-foreground">{t.noResultsText}</p>
             </div>
           ) : (
-            <>
-              <ListingsTable
-                items={listings.data.items}
-                role={role}
-                views={
-                  overview.ok
-                    ? listingViewsLabels(overview.data.topListings, listings.data.items)
-                    : null
-                }
-              />
-              {overview.ok ? <p className="text-xs text-muted-foreground">{t.viewsNote}</p> : null}
-            </>
+            <ListingsTable items={listings.data.items} role={role} />
           )}
           <ListPagination
             filters={filters}
