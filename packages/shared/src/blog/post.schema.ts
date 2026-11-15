@@ -112,7 +112,7 @@ export function makePostBodySchemas(tenantId?: string) {
    * borrador admite resumen vacío; para publicar rige `validatePostPublishable`. Sin traducción automática
    * (D1.4): todo el texto lo carga una persona.
    */
-  const translation = z.object({
+  const translationShape = {
     locale: ListingLocaleSchema,
     title: z
       .string("El título es obligatorio")
@@ -129,17 +129,28 @@ export function makePostBodySchemas(tenantId?: string) {
     metaDescription: optionalText("La descripción SEO", POST_META_DESCRIPTION_MAX).default(null),
     coverAlt: optionalText("El texto alternativo de la portada", ALT_TEXT_MAX).default(null),
     contentJson: content,
+  };
+
+  /** Alta: la traducción nace `draft` si no se indica el estado. */
+  const translation = z.object({
+    ...translationShape,
     status: TranslationStatusSchema.default("draft"),
   });
+  /** Actualización: `status` opcional y SIN default (omitirlo conserva el estado actual de la traducción). */
+  const translationUpdate = z.object({
+    ...translationShape,
+    status: TranslationStatusSchema.optional(),
+  });
 
-  const translations = z
-    .array(translation)
-    .min(1, "Cargá al menos una traducción")
-    .max(MAX_POST_TRANSLATIONS, "Hay demasiadas traducciones")
-    .refine(
-      (list) => new Set(list.map((t) => t.locale)).size === list.length,
-      "Hay idiomas repetidos",
-    );
+  const translationList = <T extends z.ZodType<{ locale: string }>>(item: T) =>
+    z
+      .array(item)
+      .min(1, "Cargá al menos una traducción")
+      .max(MAX_POST_TRANSLATIONS, "Hay demasiadas traducciones")
+      .refine(
+        (list) => new Set(list.map((t) => t.locale)).size === list.length,
+        "Hay idiomas repetidos",
+      );
 
   const listingIds = z
     .array(z.uuid("La publicación no es válida"))
@@ -154,7 +165,7 @@ export function makePostBodySchemas(tenantId?: string) {
   const create = z.object({
     coverCloudinaryId: cover.default(null),
     listingIds: listingIds.default([]),
-    translations: translations.refine(
+    translations: translationList(translation).refine(
       (list) => list.some((t) => t.locale === DEFAULT_LISTING_LOCALE),
       "Falta la traducción en español",
     ),
@@ -169,7 +180,7 @@ export function makePostBodySchemas(tenantId?: string) {
     .object({
       coverCloudinaryId: cover.optional(),
       listingIds: listingIds.optional(),
-      translations: translations.optional(),
+      translations: translationList(translationUpdate).optional(),
     })
     .refine(
       (v) =>
