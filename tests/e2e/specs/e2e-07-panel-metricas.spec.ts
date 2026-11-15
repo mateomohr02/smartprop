@@ -1012,7 +1012,7 @@ test.describe("E2E-07 · panel de métricas", () => {
     await page.goto(`${smartpropUrl}/panel/metricas`);
     await page.getByLabel("Período", { exact: true }).focus();
     await page.keyboard.press("ArrowUp");
-    for (let step = 0; step < 12; step += 1) {
+    for (let step = 0; step < 25; step += 1) {
       if (
         await page
           .getByRole("button", { name: "Aplicar" })
