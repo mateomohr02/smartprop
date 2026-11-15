@@ -13,6 +13,7 @@ export const ROUTES = {
   panelSubscription: "/panel/suscripcion",
   properties: "/panel/propiedades",
   propertyNew: "/panel/propiedades/nueva",
+  leads: "/panel/leads",
   adminHome: "/admin",
 } as const;
 
@@ -27,6 +28,11 @@ export function propertyEditPath(
   if (options.step) query.set("paso", String(options.step));
   const suffix = query.size > 0 ? `?${query.toString()}` : "";
   return `${ROUTES.properties}/${propertyId}/editar${suffix}`;
+}
+
+/** Detalle de un lead (P5). */
+export function leadPath(leadId: string): string {
+  return `${ROUTES.leads}/${leadId}`;
 }
 
 export type Area = "panel" | "admin";

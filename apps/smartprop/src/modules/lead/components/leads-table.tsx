@@ -1,0 +1,100 @@
+import type { LeadListItemDto } from "@smartprop/shared";
+import Link from "next/link";
+import { Badge } from "@/components/ui/badge";
+import { leadPath } from "@/config/routes";
+import { formatDateTime } from "../lib/datetime";
+import { MESSAGES, originLabel, statusText } from "../messages";
+
+const TONES = {
+  new: "ok",
+  contacted: "neutral",
+  visit_scheduled: "neutral",
+  visited: "neutral",
+  negotiating: "neutral",
+  won: "ok",
+  lost: "muted",
+} as const;
+
+export interface LeadsTableProps {
+  items: readonly LeadListItemDto[];
+  /** `Tenant.timezone`: las fechas se muestran en la zona de la inmobiliaria. */
+  timeZone: string;
+}
+
+/**
+ * Filas de P4. La lista no trae email ni telefono (`LeadListItemDto`): solo el nombre; el resto esta en el
+ * detalle. El punto de "no leido" lleva su texto para lectores de pantalla.
+ */
+export function LeadsTable({ items, timeZone }: LeadsTableProps) {
+  const columns = MESSAGES.list.columns;
+  return (
+    <div className="overflow-x-auto rounded-md border border-border">
+      <table className="w-full min-w-[46rem] border-collapse text-left text-sm">
+        <caption className="sr-only">{MESSAGES.list.title}</caption>
+        <thead className="bg-muted text-xs uppercase text-muted-foreground">
+          <tr>
+            <th scope="col" className="w-8 px-3 py-2 font-medium">
+              <span className="sr-only">{columns.unseen}</span>
+            </th>
+            <th scope="col" className="px-3 py-2 font-medium">
+              {columns.contact}
+            </th>
+            <th scope="col" className="px-3 py-2 font-medium">
+              {columns.property}
+            </th>
+            <th scope="col" className="px-3 py-2 font-medium">
+              {columns.origin}
+            </th>
+            <th scope="col" className="px-3 py-2 font-medium">
+              {columns.assigned}
+            </th>
+            <th scope="col" className="px-3 py-2 font-medium">
+              {columns.status}
+            </th>
+            <th scope="col" className="px-3 py-2 font-medium">
+              {columns.received}
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {items.map((item) => {
+            const unseen = item.seenAt === null;
+            return (
+              <tr key={item.id} className="border-t border-border align-top">
+                <td className="px-3 py-3">
+                  {unseen ? (
+                    <>
+                      <span aria-hidden="true" className="text-primary">
+                        ●
+                      </span>
+                      <span className="sr-only">{MESSAGES.list.unseenMark}</span>
+                    </>
+                  ) : null}
+                </td>
+                <th scope="row" className="px-3 py-3 font-normal">
+                  <Link
+                    href={leadPath(item.id)}
+                    className={`text-primary underline-offset-2 hover:underline ${unseen ? "font-semibold" : "font-medium"}`}
+                  >
+                    {item.contact.name}
+                  </Link>
+                </th>
+                <td className="px-3 py-3">{item.listing?.title ?? MESSAGES.list.noListing}</td>
+                <td className="px-3 py-3">{originLabel(item)}</td>
+                <td className="px-3 py-3">{item.assignedUser?.name ?? MESSAGES.list.noAssignee}</td>
+                <td className="px-3 py-3">
+                  <Badge tone={TONES[item.status]}>
+                    {statusText(item.status, item.lostReason)}
+                  </Badge>
+                </td>
+                <td className="px-3 py-3 whitespace-nowrap">
+                  <time dateTime={item.createdAt}>{formatDateTime(item.createdAt, timeZone)}</time>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
