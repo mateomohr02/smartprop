@@ -118,6 +118,8 @@ export const CATALOG_ADMIN_KEYS = [
   "inventario",
   "revalidacion",
   "barrio",
+  // M9-05 (vista previa protegida del sitio, L07): edita el borrador de A y pide tokens de vista previa.
+  "vistaprevia",
 ] as const;
 
 /** Superadmin: la fila exige un secreto TOTP al insertarse; se reemplaza por el cifrado con AAD = su id. */
