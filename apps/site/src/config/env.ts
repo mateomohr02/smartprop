@@ -166,6 +166,17 @@ export function parseVisitorEnv(source: Source): VisitorConfig {
   };
 }
 
+/**
+ * Aviso de arranque (sin el valor): `CF_ORIGIN_SECRET` existe pero es corto, asi que `parseVisitorEnv` lo ignora y
+ * `cf-connecting-ip` NUNCA se usara; sin el aviso la mala configuracion pasaria desapercibida.
+ */
+export function visitorEnvWarnings(source: Source): string[] {
+  const secret = source.CF_ORIGIN_SECRET?.trim();
+  return secret && secret.length < 32
+    ? ["CF_ORIGIN_SECRET tiene menos de 32 caracteres: se ignora y no se usara la IP de Cloudflare"]
+    : [];
+}
+
 export function getVisitorConfig(): VisitorConfig {
   return parseVisitorEnv(process.env);
 }

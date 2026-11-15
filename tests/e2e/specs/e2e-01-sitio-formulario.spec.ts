@@ -84,6 +84,9 @@ async function fill(
 }
 
 const submit = (page: Page) => slot(page).getByRole("button", { name: /Enviar consulta|Enviando/ });
+/** Telefono movil argentino valido y unico por corrida: no pisa el de otros contactos (la deduplicacion es por telefono). */
+const uniquePhone = (): string =>
+  `+54 9 343 ${String(4_000_000 + Math.floor(Math.random() * 5_000_000))}`;
 const uniqueEmail = (label: string): string => `${label}-${randomUUID().slice(0, 8)}@example.com`;
 
 async function leadsOf(db: TestDb, tenantId: string, email: string) {
@@ -267,7 +270,7 @@ test.describe("E2E-01 · L03 · el formulario del detalle", () => {
     expect(posts).toBe(0);
 
     // Corregir los errores deja enviar: el mismo formulario, sin recargar.
-    await fill(page, { name: "Ana", phone: "+54 9 343 412 3456", consent: true });
+    await fill(page, { name: "Ana", phone: uniquePhone(), consent: true });
     await submit(page).click();
     await expect(form.getByRole("status")).toContainText("¡Recibimos tu consulta!");
     expect(posts).toBe(1);

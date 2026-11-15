@@ -49,6 +49,45 @@ describe("readBodyText", () => {
     expect(await readBodyText(make({}, "a".repeat(50)), 10)).toBeNull();
   });
 
+  it("corta el stream al pasar el tope aunque no haya Content-Length (chunked) y no sigue leyendo", async () => {
+    let pulled = 0;
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        pulled += 1;
+        controller.enqueue(new TextEncoder().encode("a".repeat(10)));
+        if (pulled > 1000) controller.close();
+      },
+    });
+    const request = new Request("https://inmo.example/api/leads", {
+      method: "POST",
+      body: stream,
+      duplex: "half",
+    } as RequestInit);
+    expect(await readBodyText(request, 25)).toBeNull();
+    expect(pulled).toBeLessThan(10);
+  });
+
+  it("un cuerpo chunked dentro del tope se lee completo (incluye multibyte)", async () => {
+    const encoder = new TextEncoder();
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(encoder.encode("ni"));
+        controller.enqueue(encoder.encode("ño"));
+        controller.close();
+      },
+    });
+    const request = new Request("https://inmo.example/x", {
+      method: "POST",
+      body: stream,
+      duplex: "half",
+    } as RequestInit);
+    expect(await readBodyText(request, 100)).toBe("niño");
+  });
+
+  it("sin cuerpo devuelve texto vacio", async () => {
+    expect(await readBodyText(new Request("https://inmo.example/x"), 10)).toBe("");
+  });
+
   it("devuelve null si Content-Length ya declara mas que el tope", async () => {
     expect(await readBodyText(make({ "content-length": "5000" }, "a"), 10)).toBeNull();
   });
