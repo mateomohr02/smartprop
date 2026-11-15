@@ -55,6 +55,12 @@ export {
   type HealthSignal,
 } from "../enums/health-level.enum.js";
 export {
+  ERROR_LOG_STATUSES,
+  ErrorLogStatusSchema,
+  type ErrorLogStatus,
+} from "../enums/error-log-status.enum.js";
+export { ERROR_SOURCES, ErrorSourceSchema, type ErrorSource } from "../enums/error-source.enum.js";
+export {
   EMAIL_DOMAIN_STATUSES,
   EmailDomainStatusSchema,
   type EmailDomainStatus,
@@ -71,4 +77,5 @@ export * from "./deployment.js";
 export * from "./health.js";
 export * from "./site-versions.js";
 export * from "./tenant-admin.dto.js";
+export * from "./error-log.js";
 export * from "./audit.js";

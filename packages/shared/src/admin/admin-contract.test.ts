@@ -11,6 +11,8 @@ import {
   AdminTenantListItemDtoSchema,
   ApiFailSchema,
   ChecklistItemDtoSchema,
+  ErrorLogDetailDtoSchema,
+  ErrorLogListDtoSchema,
   CreateAdminTenantResultDtoSchema,
   DeployTargetDtoSchema,
   DeploymentDtoSchema,
@@ -111,6 +113,8 @@ const BACKOFFICE_DTOS: ReadonlyArray<readonly [string, z.ZodType]> = [
   ["DeployTargetDto", DeployTargetDtoSchema],
   ["ReleaseDto", ReleaseDtoSchema],
   ["SmokeResult", SmokeResultSchema],
+  ["ErrorLogListDto", ErrorLogListDtoSchema],
+  ["ErrorLogDetailDto", ErrorLogDetailDtoSchema],
 ];
 
 describe("D20: el backoffice no ve personas ni secretos", () => {
@@ -158,6 +162,7 @@ describe("D20: el backoffice no ve personas ni secretos", () => {
       "TenantFeature",
       "OnboardingRun",
       "Deployment",
+      "ErrorLog",
     ]);
     const actions = Object.values(ADMIN_AUDIT_ACTIONS);
     expect(new Set(actions).size).toBe(actions.length);
