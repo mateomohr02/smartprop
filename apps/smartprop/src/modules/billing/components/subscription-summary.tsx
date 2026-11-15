@@ -1,4 +1,9 @@
-import type { BillingSubscriptionDto, FeatureKey, PlanDto } from "@smartprop/shared";
+import {
+  PLAN_NAMES,
+  type BillingSubscriptionDto,
+  type FeatureKey,
+  type PlanDto,
+} from "@smartprop/shared";
 import { Badge } from "@/components/ui/badge";
 import { formatDay, formatPrice } from "../lib/format";
 import { MESSAGES, SUBSCRIPTION_STATUS_LABELS, TENANT_STATUS_LABELS } from "../messages";
@@ -27,6 +32,11 @@ export function featuresInOtherPlans(
 export function SubscriptionSummary({ subscription, catalog }: SubscriptionSummaryProps) {
   const t = MESSAGES.summary;
   const { plan, overdue, nextCharge } = subscription;
+  // Cambio programado real (downgrade diferido al fin del periodo, D24): lo informa la API, no se deduce.
+  const pendingPlan = subscription.pendingPlanSlug
+    ? (catalog?.find((candidate) => candidate.slug === subscription.pendingPlanSlug)?.name ??
+      PLAN_NAMES[subscription.pendingPlanSlug])
+    : null;
   const otherPlans = featuresInOtherPlans(plan, catalog);
   const warn =
     subscription.tenantStatus !== "active" && subscription.tenantStatus !== "provisioning";
@@ -72,6 +82,14 @@ export function SubscriptionSummary({ subscription, catalog }: SubscriptionSumma
           <div>
             <dt className="text-sm text-muted-foreground">{t.periodEnd}</dt>
             <dd>{formatDay(subscription.currentPeriodEnd)}</dd>
+          </div>
+        ) : null}
+        {pendingPlan && subscription.pendingStartsAt ? (
+          <div>
+            <dt className="text-sm text-muted-foreground">{t.pendingLabel}</dt>
+            <dd data-pending="true">
+              {t.pendingChange(pendingPlan, formatDay(subscription.pendingStartsAt))}
+            </dd>
           </div>
         ) : null}
         {overdue ? (

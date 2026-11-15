@@ -72,6 +72,9 @@ export function subscription(
       timezone: "America/Argentina/Cordoba",
     }),
     notices: buildBillingNotices({ status: tenantStatus, currentPeriodEnd }),
+    timezone: "America/Argentina/Cordoba",
+    pendingPlanSlug: null,
+    pendingStartsAt: null,
     availablePlans: [BASE],
     ...overrides,
   };

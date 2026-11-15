@@ -128,6 +128,12 @@ describe("PlanChooser · alta y cambio de plan", () => {
       "INVALID_TRANSITION",
       "Tu inmobiliaria está dada de baja: para reactivarla escribinos.",
     ],
+    ["validation", "PLAN_NOT_FOUND", "Ese plan ya no existe. Recargá la página y elegí otro."],
+    [
+      "validation",
+      "PLAN_NOT_SELLABLE",
+      "Ese plan todavía no se vende: elegí uno de los disponibles.",
+    ],
     ["validation", undefined, "Ese plan no está disponible para contratar en este momento."],
     [
       "unavailable",
