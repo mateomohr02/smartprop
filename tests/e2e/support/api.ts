@@ -34,10 +34,13 @@ export const envelope = (result: ApiResult): Envelope => result.body as Envelope
  * `Origin` y SIN jar de cookies (un contexto nuevo por llamada), de modo que ninguna cookie se reenvie sola
  * y cada prueba mande exactamente el access token o el `Cookie` que quiere ejercitar.
  */
-export function createApi(playwright: PlaywrightWorkerArgs["playwright"]) {
+export function createApi(
+  playwright: PlaywrightWorkerArgs["playwright"],
+  baseURL: string = URLS.api,
+) {
   async function call(method: string, path: string, options: ApiCall = {}): Promise<ApiResult> {
     const context: APIRequestContext = await playwright.request.newContext({
-      baseURL: URLS.api,
+      baseURL,
     });
     try {
       const headers: Record<string, string> = { ...options.headers };
