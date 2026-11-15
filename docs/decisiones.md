@@ -957,3 +957,16 @@ Detalle en [`red-team.md`](red-team.md). Las 6 contradicciones (RT-01 a RT-06) y
 Además: el rol `owner` en `Invitation` solo lo crea `migrator` (script de onboarding); ni `app` ni el superadmin pueden invitar o cambiar un `role` a `owner` (trigger). Las tablas `SitePreviewSession` y `SitePreviewUse` (sesión de vista previa de un solo uso, 300 s) son de tenant con RLS. `Deployment` es de solo lectura para el superadmin.
 
 **Motivo.** Mínimo privilegio con trazabilidad: cada escritura está acotada por columnas o tipo, ninguna toca datos personales y el aislamiento entre tenants no cambia.
+
+## D27 — Acceso a `CommercialInquiry` (consultas del sitio comercial) · **Propuesta, pendiente de aprobación del humano**
+
+**Contexto.** `CommercialInquiry` (formulario de contacto de smartbusiness.ar/smartprop) es una tabla **global de SmartProp**, sin `tenantId`, con datos personales de potenciales clientes (nombre, email, teléfono, mensaje). La migración 050 le aplica RLS `ENABLE` + `FORCE`. La revisión de seguridad de M10 señaló que ninguna decisión aprobaba el acceso del superadmin a esa tabla (hasta ahora lo daba un trigger de la migración 040).
+
+**Propuesta.**
+1. Son datos de SmartProp (no de un tenant): el **superadmin** puede leerlas y gestionarlas desde el backoffice (marcar leída, archivar; solo `readAt` y `archivedAt`); el detalle con datos personales queda en `AuditLog` (solo id).
+2. El rol **`system`** inserta (alta pública y outbox) y anonimiza a los 90 días (una sola vez, idempotente, con el reloj inyectado). Nadie borra filas.
+3. Ningún contexto de tenant (`app.tenant_id`), ni `aggregator`, ni la ausencia de contexto leen o escriben la tabla (0 filas).
+4. Sin funciones `SECURITY DEFINER`; el outbox guarda solo `inquiryId`; los datos personales no van a logs, `ErrorLog` ni `AuditLog`.
+5. Tope global del formulario (200 por hora, 1000 por día), contado solo para consultas que llegan a guardarse (después de honeypot, Turnstile, validación y límite por email).
+
+**Motivo.** Registrar el acceso real que ya existía, con el mínimo privilegio y sin ampliar la lectura del superadmin a datos de tenants (D20, D25.4).
