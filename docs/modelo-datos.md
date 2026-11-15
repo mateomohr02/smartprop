@@ -248,22 +248,32 @@ erDiagram
     POST {
         uuid id PK
         uuid tenantId FK
-        uuid authorId FK
+        uuid authorId FK "nulo si el usuario se elimina"
         text status "draft|published|archived"
-        text coverCloudinaryId
-        timestamptz publishedAt
+        text coverCloudinaryId "smartprop/tenantId/blog/..."
+        timestamptz publishedAt "primera publicación; no cambia"
     }
     POST_TRANSLATION {
-        uuid postId FK
+        uuid postId FK "PK (postId, locale)"
+        uuid tenantId FK
         text locale
-        text slug
+        text slug "único por tenant + idioma"
         text title
         text excerpt
-        text contentJson "documento del editor"
+        jsonb contentJson "documento del editor, ya normalizado"
         text metaTitle
         text metaDescription
+        text coverAlt "texto alternativo de la portada, por idioma"
+        text status "draft|approved"
+    }
+    POST_LISTING {
+        uuid postId FK "PK (postId, listingId)"
+        uuid listingId FK
+        uuid tenantId FK
     }
 ```
+
+Cambios de M7-02 respecto del diagrama original (decisiones de contrato de M7): `PostTranslation.coverAlt` (el texto alternativo depende del idioma) y `PostTranslation.status` (`draft`/`approved`: solo se publica el idioma con traducción aprobada, D1.4; el idioma principal no pasa por aprobación); `tenantId` propio en `PostTranslation` y `PostListing` (RLS por tabla y claves foráneas compuestas por tenant); `contentJson` es `jsonb` y guarda únicamente la salida normalizada de `parseTiptapDocument`; `PostTranslation` y `PostListing` tienen clave primaria compuesta (sin `id`).
 
 ### E04 · CRM: contactos, leads y visitas
 

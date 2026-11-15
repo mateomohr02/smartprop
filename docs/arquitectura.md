@@ -226,9 +226,9 @@ Prefijo `/api/v1`. Formato de respuesta único (skill de backend): `{ status, da
 | Auth | `POST /auth/login`, `/auth/refresh`, `/auth/logout`, `/auth/invitations/accept`, `/auth/password/forgot`, `/auth/password/reset` | — |
 | Propiedades | `GET/POST /properties`, `GET/PUT /properties/:id`, `POST /properties/:id/duplicate`, `POST /properties/:id/media/sign` (firma de subida a Cloudinary), `POST /properties/:id/media` (registrar el archivo subido), `PUT /properties/:id/media/:mediaId` (texto alternativo), `DELETE /properties/:id/media/:mediaId`, `PUT /properties/:id/media/order` | todos; `DELETE` owner/admin |
 | Publicaciones | `GET/POST /listings`, `PUT /listings/:id`, `POST /listings/:id/transition` `{to, reason?}` | todos; cerrar/eliminar owner/admin |
-| Blog | `GET/POST /posts`, `PUT /posts/:id`, `POST /posts/:id/transition` | todos |
+| Blog | `GET/POST /posts`, `GET/PUT /posts/:id`, `POST /posts/:id/transition`, `POST /posts/media/sign` (firma de subida de imágenes a `smartprop/<tenantId>/blog/`) | todos; feature `blog` |
 | CRM | `GET/POST /leads`, `GET/PUT /leads/:id`, `POST /leads/:id/activities`, `POST /leads/:id/transition`, `GET/POST /visits` | todos |
-| Métricas | `GET /metrics/overview`, `/metrics/traffic`, `/metrics/listings/:id/funnel`, `/metrics/searches/unmet`, `/metrics/leads` | según plan (`requireFeature`) |
+| Métricas | `GET /metrics/overview`, `/metrics/traffic`, `/metrics/listings/:id/funnel`, `/metrics/searches/unmet`, `/metrics/leads`, `GET /metrics/posts` (vistas, interacciones y compartidos por nota; todos los planes) | según plan (`requireFeature`) |
 | UTM | `POST /utm-links` | todos |
 | Catálogos | `GET /catalog/locations?q=`, `POST /catalog/neighborhoods` (queda en revisión), `GET /catalog/property-types`, `/catalog/amenities` | todos |
 | Usuarios | `GET/POST /users` (invitar), `PUT /users/:id`, `POST /users/:id/deactivate`, `POST /tenant/transfer-ownership` | owner/admin; transferir solo owner |

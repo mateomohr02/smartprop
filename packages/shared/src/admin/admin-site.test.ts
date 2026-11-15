@@ -105,20 +105,15 @@ describe("borrador del sitio (L07)", () => {
 });
 
 describe("versiones del sitio (TenantSiteVersion)", () => {
-  it("estados definidos una sola vez: draft, published, rolled_back", () => {
-    expect([...SITE_VERSION_STATUSES]).toEqual(["draft", "published", "rolled_back"]);
+  it("estados definidos una sola vez: published y rolled_back (el borrador no es una versión)", () => {
+    expect([...SITE_VERSION_STATUSES]).toEqual(["published", "rolled_back"]);
   });
 
-  it("válidas: publicada, rollback (con la versión restaurada) y borrador", () => {
+  it("válidas: publicada, rollback (con la versión restaurada)", () => {
     expect(TenantSiteVersionDtoSchema.safeParse(version()).success).toBe(true);
     expect(
       TenantSiteVersionDtoSchema.safeParse(
         version({ version: 9, status: "rolled_back", restoredFromVersion: 5 }),
-      ).success,
-    ).toBe(true);
-    expect(
-      TenantSiteVersionDtoSchema.safeParse(
-        version({ status: "draft", isCurrent: false, publishedAt: null }),
       ).success,
     ).toBe(true);
   });
@@ -131,8 +126,7 @@ describe("versiones del sitio (TenantSiteVersion)", () => {
     ],
     ["publicación normal que restaura otra", { restoredFromVersion: 3 }],
     ["publicada sin fecha de publicación", { publishedAt: null }],
-    ["borrador con fecha de publicación", { status: "draft", isCurrent: false }],
-    ["borrador marcado como vigente", { status: "draft", publishedAt: null, isCurrent: true }],
+    ["el borrador no es una versión", { status: "draft", isCurrent: false, publishedAt: null }],
     ["estado desconocido", { status: "archived" }],
     ["versión 0", { version: 0 }],
     ["versión decimal", { version: 1.5 }],
