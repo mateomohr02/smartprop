@@ -1,85 +1,80 @@
 import { describe, expect, it, vi } from "vitest";
+import { makeDraft, SESSION_ID } from "@/test-utils/preview-draft";
 import { makePublicSite } from "@/test-utils/site-dto";
-import { makeDraft } from "@/test-utils/preview-draft";
 import { resolveRequestSite, type RequestSiteDeps } from "./request-site";
-import { PreviewSessionStore } from "./session-store";
 
 const published = makePublicSite({ brand: { name: "Publicado Ejemplo" } });
 
-function setup(options: { draftMode: boolean; cookie?: string | undefined }) {
-  const store = new PreviewSessionStore();
+function setup(options: {
+  draftMode: boolean;
+  cookie?: string | undefined;
+  session?: ReturnType<typeof makeDraft> | null;
+}) {
   const sessionCookie = vi.fn(async () => options.cookie);
+  const loadSession = vi.fn(async (_id: string) => options.session ?? null);
   const deps: RequestSiteDeps = {
     isDraftMode: async () => options.draftMode,
     sessionCookie,
-    store,
+    loadSession,
     published: vi.fn(async () => published),
   };
-  return { deps, store, sessionCookie };
+  return { deps, sessionCookie, loadSession };
 }
 
 describe("resolveRequestSite: que TenantSite dibuja el request", () => {
-  it("visita normal: lo publicado y NO toca cookies (la pagina sigue siendo ISR)", async () => {
-    const { deps, store, sessionCookie } = setup({ draftMode: false });
-    store.create(makeDraft());
+  it("visita normal: lo publicado y NO toca cookies ni la API de sesiones (la pagina sigue siendo ISR)", async () => {
+    const { deps, sessionCookie, loadSession } = setup({
+      draftMode: false,
+      cookie: SESSION_ID,
+      session: makeDraft(),
+    });
     const result = await resolveRequestSite(deps);
     expect(result).toEqual({ site: published, preview: null });
     expect(sessionCookie).not.toHaveBeenCalled();
+    expect(loadSession).not.toHaveBeenCalled();
   });
 
-  it("una cookie de sesion valida SIN draft mode no muestra el borrador", async () => {
-    const { deps, store } = setup({ draftMode: false });
-    const id = store.create(makeDraft());
-    const result = await resolveRequestSite({ ...deps, sessionCookie: async () => id });
-    expect(result.preview).toBeNull();
-    expect(result.site).toBe(published);
-  });
-
-  it("draft mode con sesion vigente: el borrador de ESA sesion", async () => {
-    const { deps, store } = setup({ draftMode: true });
+  it("draft mode con sessionId y sesion vigente en la API: el borrador de ESA sesion", async () => {
     const draft = makeDraft("Borrador A");
-    const id = store.create(draft);
-    const result = await resolveRequestSite({ ...deps, sessionCookie: async () => id });
+    const { deps, loadSession } = setup({ draftMode: true, cookie: SESSION_ID, session: draft });
+    const result = await resolveRequestSite(deps);
     expect(result).toEqual({ site: draft, preview: "draft" });
+    expect(loadSession).toHaveBeenCalledExactlyOnceWith(SESSION_ID);
     expect(deps.published).not.toHaveBeenCalled();
   });
 
-  it("dos sesiones no se mezclan: cada cookie ve su propio borrador", async () => {
-    const { deps, store } = setup({ draftMode: true });
-    const a = store.create(makeDraft("Borrador A"));
-    const b = store.create(makeDraft("Borrador B"));
-    const siteA = await resolveRequestSite({ ...deps, sessionCookie: async () => a });
-    const siteB = await resolveRequestSite({ ...deps, sessionCookie: async () => b });
-    expect(siteA.site.brand.name).toBe("Borrador A");
-    expect(siteB.site.brand.name).toBe("Borrador B");
+  it("dos sesiones no se mezclan: cada sessionId trae su propio borrador", async () => {
+    const drafts = new Map([
+      ["A".repeat(43), makeDraft("Borrador A")],
+      ["B".repeat(43), makeDraft("Borrador B")],
+    ]);
+    const make = (cookie: string): RequestSiteDeps => ({
+      isDraftMode: async () => true,
+      sessionCookie: async () => cookie,
+      loadSession: async (id) => drafts.get(id) ?? null,
+      published: async () => published,
+    });
+    expect((await resolveRequestSite(make("A".repeat(43)))).site.brand.name).toBe("Borrador A");
+    expect((await resolveRequestSite(make("B".repeat(43)))).site.brand.name).toBe("Borrador B");
+  });
+
+  it("draft mode con la sesion vencida o inexistente (la API da 404): lo publicado marcado 'expired'", async () => {
+    const { deps, loadSession } = setup({ draftMode: true, cookie: SESSION_ID, session: null });
+    expect(await resolveRequestSite(deps)).toEqual({ site: published, preview: "expired" });
+    expect(loadSession).toHaveBeenCalledOnce();
   });
 
   it.each([
     ["sin cookie de sesion", undefined],
-    ["cookie inventada", "a".repeat(43)],
     ["cookie con otra forma", "../x"],
+    ["cookie demasiado corta", "a".repeat(10)],
+    ["cookie con caracteres ajenos", `${"a".repeat(43)}/..`],
   ])(
-    "draft mode sin sesion (%s): lo publicado marcado 'expired', nunca un borrador",
+    "draft mode sin un sessionId valido (%s): 'expired' sin llamar a la API",
     async (_name, cookie) => {
-      const { deps, store } = setup({ draftMode: true, cookie });
-      store.create(makeDraft("Otro borrador"));
-      const result = await resolveRequestSite(deps);
-      expect(result).toEqual({ site: published, preview: "expired" });
+      const { deps, loadSession } = setup({ draftMode: true, cookie, session: makeDraft() });
+      expect(await resolveRequestSite(deps)).toEqual({ site: published, preview: "expired" });
+      expect(loadSession).not.toHaveBeenCalled();
     },
   );
-
-  it("sesion vencida: lo publicado 'expired'", async () => {
-    const clock = { now: 0 };
-    const store = new PreviewSessionStore(() => clock.now, 1_000);
-    const id = store.create(makeDraft());
-    const deps: RequestSiteDeps = {
-      isDraftMode: async () => true,
-      sessionCookie: async () => id,
-      store,
-      published: async () => published,
-    };
-    expect((await resolveRequestSite(deps)).preview).toBe("draft");
-    clock.now = 1_000;
-    expect((await resolveRequestSite(deps)).preview).toBe("expired");
-  });
 });

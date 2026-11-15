@@ -1,25 +1,21 @@
 import { describe, expect, it, vi } from "vitest";
 import { ApiUnauthorizedError, ApiUnavailableError } from "@/lib/api/errors";
-import {
-  handlePreview,
-  handlePreviewExit,
-  readCookie,
-  type PreviewHandlerDeps,
-} from "./handle-preview";
-import { makeDraft, TOKEN } from "@/test-utils/preview-draft";
-import { PREVIEW_SESSION_COOKIE, PreviewSessionStore } from "./session-store";
+import { handlePreview, handlePreviewExit, type PreviewHandlerDeps } from "./handle-preview";
+import { makeExchange, SESSION_ID, TOKEN } from "@/test-utils/preview-draft";
+import { PREVIEW_SESSION_COOKIE } from "./session-cookie";
+
+const NOW = Date.parse("2026-11-15T12:00:00.000Z");
 
 function setup(overrides: Partial<PreviewHandlerDeps> = {}) {
-  const store = new PreviewSessionStore();
   const deps: PreviewHandlerDeps = {
-    exchange: vi.fn(async () => makeDraft()),
-    store,
+    exchange: vi.fn(async () => makeExchange(SESSION_ID, new Date(NOW + 900_000).toISOString())),
+    now: () => NOW,
     enableDraftMode: vi.fn(async () => undefined),
     disableDraftMode: vi.fn(async () => undefined),
     secureCookies: true,
     ...overrides,
   };
-  return { deps, store };
+  return { deps };
 }
 
 const rejecting = (error: unknown) =>
@@ -29,9 +25,6 @@ const rejecting = (error: unknown) =>
 
 const previewRequest = (query: string, headers: Record<string, string> = {}) =>
   new Request(`https://www.example.com/api/preview${query}`, { headers });
-
-const sessionIdOf = (res: Response) =>
-  /^sp_preview=([^;]+)/.exec(res.headers.getSetCookie()[0] ?? "")?.[1];
 
 function expectPrivate(res: Response): void {
   expect(res.headers.get("cache-control")).toBe("private, no-store");
@@ -48,18 +41,17 @@ describe("GET /api/preview: token invalido", () => {
     ["dos tokens", `?token=${TOKEN}&token=${TOKEN}`],
     ["token demasiado largo", `?token=${"A".repeat(2000)}.${"B".repeat(43)}`],
   ])("%s: 401 sin llamar a la API, sin cookies ni draft mode", async (_name, query) => {
-    const { deps, store } = setup();
+    const { deps } = setup();
     const res = await handlePreview(previewRequest(query), deps);
     expect(res.status).toBe(401);
     expect(deps.exchange).not.toHaveBeenCalled();
     expect(deps.enableDraftMode).not.toHaveBeenCalled();
     expect(res.headers.getSetCookie()).toEqual([]);
-    expect(store.size).toBe(0);
     expectPrivate(res);
   });
 
   it("la API lo rechaza (vencido, reusado, de otro tenant): 401 identico, sin cookies ni draft mode", async () => {
-    const { deps, store } = setup({ exchange: rejecting(new ApiUnauthorizedError(401)) });
+    const { deps } = setup({ exchange: rejecting(new ApiUnauthorizedError(401)) });
     const res = await handlePreview(previewRequest(`?token=${TOKEN}`), deps);
     expect(res.status).toBe(401);
     expect(await res.json()).toEqual({
@@ -69,7 +61,6 @@ describe("GET /api/preview: token invalido", () => {
     });
     expect(deps.enableDraftMode).not.toHaveBeenCalled();
     expect(res.headers.getSetCookie()).toEqual([]);
-    expect(store.size).toBe(0);
     expectPrivate(res);
   });
 
@@ -94,18 +85,18 @@ describe("GET /api/preview: token invalido", () => {
 });
 
 describe("GET /api/preview: canje correcto", () => {
-  it("canjea el token tal cual, guarda el borrador en la sesion y redirige a la home", async () => {
-    const { deps, store } = setup();
+  it("canjea el token tal cual, guarda SOLO el sessionId en la cookie y redirige a la home", async () => {
+    const { deps } = setup();
     const res = await handlePreview(previewRequest(`?token=${TOKEN}`), deps);
     expect(deps.exchange).toHaveBeenCalledExactlyOnceWith(TOKEN);
     expect(deps.enableDraftMode).toHaveBeenCalledOnce();
     expect(res.status).toBe(303);
     expect(res.headers.get("location")).toBe("/");
     expectPrivate(res);
-    expect(store.get(sessionIdOf(res))).toEqual(makeDraft());
+    expect(res.headers.getSetCookie()[0]).toMatch(new RegExp(`^sp_preview=${SESSION_ID};`));
   });
 
-  it("la cookie es httpOnly, de vida corta, sin datos: un identificador opaco", async () => {
+  it("la cookie es httpOnly, de vida corta (lo que le queda a la sesion de la API), sin datos", async () => {
     const { deps } = setup();
     const res = await handlePreview(previewRequest(`?token=${TOKEN}`), deps);
     const cookie = res.headers.getSetCookie()[0] ?? "";
@@ -116,7 +107,7 @@ describe("GET /api/preview: canje correcto", () => {
     expect(cookie).toMatch(/; Secure/);
     expect(cookie).not.toContain(TOKEN);
     expect(cookie).not.toContain("Borrador");
-    expect(/^sp_preview=[A-Za-z0-9_-]{43};/.test(cookie)).toBe(true);
+    expect(cookie).toMatch(new RegExp(`^sp_preview=${SESSION_ID};`));
   });
 
   it("sin https (local) la cookie no lleva Secure", async () => {
@@ -143,41 +134,41 @@ describe("GET /api/preview: canje correcto", () => {
     expect(deps.exchange).toHaveBeenCalledExactlyOnceWith(TOKEN);
   });
 
-  it("una visita nueva reemplaza la sesion anterior de ese navegador", async () => {
-    const { deps, store } = setup();
-    const first = await handlePreview(previewRequest(`?token=${TOKEN}`), deps);
-    const oldId = sessionIdOf(first);
-    const second = await handlePreview(
-      previewRequest(`?token=${TOKEN}`, { cookie: `${PREVIEW_SESSION_COOKIE}=${oldId ?? ""}` }),
-      deps,
-    );
-    expect(store.get(oldId)).toBeNull();
-    expect(store.get(sessionIdOf(second))).not.toBeNull();
+  it("la vida de la cookie es lo que queda de la sesion, con tope de 900 s y minimo de 1 s", async () => {
+    const maxAge = async (expiresInMs: number) => {
+      const { deps } = setup({
+        exchange: vi.fn(async () =>
+          makeExchange(SESSION_ID, new Date(NOW + expiresInMs).toISOString()),
+        ),
+      });
+      const res = await handlePreview(previewRequest(`?token=${TOKEN}`), deps);
+      return /Max-Age=(\d+)/.exec(res.headers.getSetCookie()[0] ?? "")?.[1];
+    };
+    expect(await maxAge(120_000)).toBe("120");
+    expect(await maxAge(5_000_000)).toBe("900");
+    expect(await maxAge(-10_000)).toBe("1");
   });
 
-  it("si no se puede abrir el draft mode, no queda sesion y responde 503", async () => {
-    const { deps, store } = setup({ enableDraftMode: rejecting(new Error("sin draft mode")) });
+  it("si no se puede abrir el draft mode: 503 y sin cookie", async () => {
+    const { deps } = setup({ enableDraftMode: rejecting(new Error("sin draft mode")) });
     const res = await handlePreview(previewRequest(`?token=${TOKEN}`), deps);
     expect(res.status).toBe(503);
     expect(res.headers.getSetCookie()).toEqual([]);
-    expect(store.size).toBe(0);
   });
 });
 
 describe("GET /api/preview/exit", () => {
-  it("apaga el draft mode, borra la sesion y la cookie, y vuelve a la home", async () => {
-    const { deps, store } = setup();
-    const id = store.create(makeDraft());
+  it("apaga el draft mode, borra la cookie de la sesion y vuelve a la home", async () => {
+    const { deps } = setup();
     const res = await handlePreviewExit(
       new Request("https://www.example.com/api/preview/exit", {
-        headers: { cookie: `a=1; ${PREVIEW_SESSION_COOKIE}=${id}` },
+        headers: { cookie: `a=1; ${PREVIEW_SESSION_COOKIE}=${SESSION_ID}` },
       }),
       deps,
     );
     expect(res.status).toBe(303);
     expect(res.headers.get("location")).toBe("/");
     expect(deps.disableDraftMode).toHaveBeenCalledOnce();
-    expect(store.get(id)).toBeNull();
     const cookie = res.headers.getSetCookie()[0] ?? "";
     expect(cookie).toMatch(/^sp_preview=;/);
     expect(cookie).toMatch(/Max-Age=0/);
@@ -193,16 +184,5 @@ describe("GET /api/preview/exit", () => {
     );
     expect(res.status).toBe(303);
     expect(res.headers.getSetCookie()[0]).toMatch(/Max-Age=0/);
-  });
-});
-
-describe("readCookie", () => {
-  const request = (cookie?: string) =>
-    new Request("https://www.example.com/", cookie ? { headers: { cookie } } : {});
-  it("lee por nombre exacto", () => {
-    expect(readCookie(request("a=1; sp_preview=xyz; b=2"), "sp_preview")).toBe("xyz");
-    expect(readCookie(request("not_sp_preview=xyz"), "sp_preview")).toBeUndefined();
-    expect(readCookie(request("sp_preview"), "sp_preview")).toBeUndefined();
-    expect(readCookie(request(), "sp_preview")).toBeUndefined();
   });
 });

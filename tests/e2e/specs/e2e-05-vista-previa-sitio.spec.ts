@@ -307,7 +307,7 @@ test.describe("M9-05 · L07 · vista previa del sitio con draft mode", () => {
     const cookies = await page.context().cookies(siteA.url);
     expect(cookies.find((c) => c.name === "sp_preview")).toBeUndefined();
 
-    // Reusar la cookie vieja (la sesion ya no existe en el servidor): no muestra el borrador.
+    // La cookie de sesion sola (sin el draft mode de Next, que salir apago) no muestra el borrador.
     expect(oldSession).toBeDefined();
     await page.context().clearCookies();
     await page

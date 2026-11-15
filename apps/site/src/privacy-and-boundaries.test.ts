@@ -243,7 +243,7 @@ describe("vista previa protegida (M9-05, L07)", () => {
     ).toEqual([]);
   });
 
-  it("el borrador nunca pasa por las caches compartidas ni por los tags: solo la sesion en memoria", () => {
+  it("el borrador nunca pasa por las caches compartidas ni por los tags: se lee de la sesion de la API, sin cache", () => {
     for (const file of files.filter((f) => f.path.startsWith("lib/preview/"))) {
       expect(code(file.text), file.path).not.toMatch(
         /unstable_cache|cachedApiCall|revalidateTag|revalidatePath|next:\s*\{/,
@@ -252,11 +252,17 @@ describe("vista previa protegida (M9-05, L07)", () => {
     expect(body("lib/api/public-preview.ts")).not.toMatch(
       /unstable_cache|cachedApiCall|tags|revalidate/,
     );
+    // Las dos llamadas de la vista previa piden `noStore` (cache: "no-store").
+    expect(body("lib/api/public-preview.ts").match(/noStore: true/g)).toHaveLength(2);
   });
 
   it("solo la resolucion del request lee `cookies()` y el draft mode se activa solo en los handlers de la vista previa", () => {
     expect(offenders(/\bcookies\(\)/)).toEqual(["lib/preview/request-site.ts"]);
     expect(offenders(/\.enable\(\)/)).toEqual(["lib/preview/preview-deps.ts"]);
+  });
+
+  it("el borrador ya no vive en el servidor del sitio: no hay almacen en memoria de sesiones", () => {
+    expect(offenders(/PreviewSessionStore|session-store|getPreviewStore/)).toEqual([]);
   });
 
   it("el token no se escribe en logs: ni la vista previa ni su canje usan console", () => {

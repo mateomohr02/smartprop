@@ -170,23 +170,23 @@ El backoffice pide un token (`POST /admin/tenants/:id/site/preview`, 300 s, `jti
 
 - **`GET /api/preview`** (`lib/preview/handle-preview.ts`): valida la forma del token (sin llamar a la API si no cumple),
   lo canjea con `POST /public/site/preview` firmado con la HMAC del sitio (`lib/api/public-preview.ts`; el token viaja en el
-  cuerpo firmado, nunca en la URL de la API ni en logs), y SOLO con el canje hecho: guarda el borrador en una **sesion en
-  memoria** (`lib/preview/session-store.ts`), activa el draft mode de Next, deja la cookie `sp_preview` (httpOnly, SameSite=Lax,
-  900 s; un identificador opaco de 256 bits, sin datos) y redirige a `/` (303). Cualquier fallo es 401 con el mismo cuerpo
-  (503 si la API no responde). Toda respuesta: `Cache-Control: private, no-store`, `X-Robots-Tag: noindex, nofollow`,
-  `Referrer-Policy: no-referrer`.
-- **`GET /api/preview/exit`**: apaga el draft mode, borra la sesion y la cookie, vuelve a `/`.
-- **Que se dibuja** (`lib/preview/request-site.ts`, usado por `loadRouteSite` y `not-found`): con draft mode Y sesion vigente,
-  el borrador de esa sesion; con draft mode sin sesion (otra instancia, vencida), lo publicado con una barra que avisa;
-  sin draft mode, lo publicado por el camino ISR de siempre (no se toca `cookies()`: el camino normal no cambia). El
+  cuerpo firmado, nunca en la URL de la API ni en logs) y SOLO con el canje hecho activa el draft mode de Next, deja la cookie
+  `sp_preview` (httpOnly, SameSite=Lax, vida = lo que le queda a la sesion, tope 900 s, `Secure` si `NEXT_PUBLIC_SITE_URL` es https)
+  con SOLO el `sessionId` que devolvio la API, y redirige a `/` (303). Cualquier fallo es 401 con el mismo cuerpo (503 si la
+  API no responde). Toda respuesta: `Cache-Control: private, no-store`, `X-Robots-Tag: noindex, nofollow`, `Referrer-Policy: no-referrer`.
+- **`GET /api/preview/exit`**: apaga el draft mode, borra la cookie y vuelve a `/` (la sesion de la API vence sola a los 15 min).
+- **Que se dibuja** (`lib/preview/request-site.ts`, usado por `loadRouteSite` y `not-found`): con draft mode Y un `sessionId` con
+  forma valida, el borrador de `GET /public/site/preview/:sessionId` (firmado, `cache: "no-store"`, sin `unstable_cache` ni
+  tags, una lectura por render); si la API responde 404 (vencida, inexistente, de otro tenant) o falla, lo publicado con una barra
+  que avisa; sin draft mode, lo publicado por el camino ISR de siempre (no se toca `cookies()` ni la API de sesiones). El
   borrador nunca pasa por `unstable_cache`, `fetch` con tags ni la ISR (Next no cachea una respuesta con draft mode).
 - **Barra** (`modules/preview`): componente de servidor, solo con vista previa; la salida es un `<a>` comun (no `next/link`:
   un prefetch cerraria la sesion). Los beacons de metricas no se montan con vista previa, y `/api/e*` ya descarta el draft mode.
 - **Cabeceras** (`next.config.ts` + `config/preview-headers.ts`): con la cookie `__prerender_bypass`, `no-store` y `noindex`; en
   `/api/preview/*`, `no-referrer` (la regla general de seguridad pisa a la del handler).
-- **Limites conocidos**: la sesion vive en la memoria de UNA instancia (el borrador puede pesar decenas de KiB: no entra
-  en una cookie). Embeber el sitio en un iframe del backoffice no funciona hoy (`frame-ancestors 'none'` y cookie
-  `SameSite=Lax`): hay que abrirlo en una pestana, o decidir lo contrario (ver el informe de M9-05).
+- **Limites conocidos**: salir solo limpia el navegador (no hay ruta para revocar la sesion en la API: vence a los 15 min).
+  Embeber el sitio en un iframe del backoffice no funciona hoy (`frame-ancestors 'none'` y cookie `SameSite=Lax`): hay que
+  abrirlo en una pestana, o decidir lo contrario.
 
 ## Comandos
 

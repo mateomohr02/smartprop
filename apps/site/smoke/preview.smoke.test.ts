@@ -112,8 +112,10 @@ describe("vista previa protegida (humo)", () => {
     const session = setCookie(res, "sp_preview");
     expect(session).toMatch(/HttpOnly/i);
     expect(session).toMatch(/SameSite=Lax/i);
-    expect(session).toMatch(/Max-Age=900/);
-    // La cookie lleva un identificador opaco: ni el token ni nada del borrador.
+    expect(session).toMatch(/Max-Age=(899|900)(;|$)/);
+    // La cookie lleva SOLO el sessionId que devolvio la API: ni el token ni nada del borrador.
+    const sessionId = /^sp_preview=([^;]+)/.exec(session ?? "")?.[1];
+    expect(api.sessionIds()).toContain(sessionId);
     expect(session).not.toContain(token);
     expect(session).not.toContain("Borrador");
     expect(setCookie(res, "__prerender_bypass")).toBeDefined();
@@ -208,7 +210,49 @@ describe("vista previa protegida (humo)", () => {
     expect(html).not.toContain(DRAFT_HEADLINE);
   });
 
-  it("salir: apaga el draft mode, borra la sesion y vuelve a lo publicado (tambien con la cookie vieja)", async () => {
+  it("el borrador se lee de la API en cada render (firmado, por sessionId): si la sesion vence, lo publicado y el aviso", async () => {
+    const { cookie } = await openPreview();
+    const sessionId = /sp_preview=([^;]+)/.exec(cookie)?.[1] ?? "";
+    const before = api.sessionReads.length;
+    expect(await (await get("/", cookie)).text()).toContain(DRAFT_HEADLINE);
+    const reads = api.sessionReads.slice(before);
+    expect(reads.length).toBeGreaterThan(0);
+    for (const read of reads) {
+      expect(read).toEqual({
+        url: `/api/v1/public/site/preview/${sessionId}`,
+        sessionId,
+        found: true,
+      });
+    }
+    // La API vence la sesion (404 identico): el sitio muestra lo publicado y avisa; nunca el borrador.
+    api.expireSession(sessionId);
+    const res = await get("/", cookie);
+    const html = await res.text();
+    expect(html).toContain(PUBLISHED_HEADLINE);
+    expect(html).not.toContain(DRAFT_HEADLINE);
+    expect(html).toContain('data-preview-bar="expired"');
+    expect(res.headers.get("cache-control")).toMatch(/no-store/);
+  });
+
+  it("el sessionId no se filtra: ni al log del sitio ni al HTML", async () => {
+    const { cookie } = await openPreview();
+    const sessionId = /sp_preview=([^;]+)/.exec(cookie)?.[1] ?? "";
+    const html = await (await get("/", cookie)).text();
+    expect(html).not.toContain(sessionId);
+    api.expireSession(sessionId);
+    await get("/", cookie);
+    expect(site.log()).not.toContain(sessionId);
+  });
+
+  it("una cookie con un sessionId que la API no conoce: 'expired' (404) sin mostrar nada", async () => {
+    const { cookie } = await openPreview();
+    const bypass = cookie.split("; ").find((c) => c.startsWith("__prerender_bypass="));
+    const html = await (await get("/", `${bypass ?? ""}; sp_preview=${"z".repeat(43)}`)).text();
+    expect(html).toContain('data-preview-bar="expired"');
+    expect(html).not.toContain(DRAFT_HEADLINE);
+  });
+
+  it("salir: apaga el draft mode, borra la cookie de la sesion y vuelve a lo publicado", async () => {
     const { cookie } = await openPreview();
     const out = await get("/api/preview/exit", cookie);
     expect(out.status).toBe(303);
@@ -216,8 +260,9 @@ describe("vista previa protegida (humo)", () => {
     expect(out.headers.get("cache-control")).toBe("private, no-store");
     expect(out.headers.get("referrer-policy")).toBe("no-referrer");
     expect(setCookie(out, "sp_preview")).toMatch(/Expires=Thu, 01 Jan 1970/);
-    // Reusar las cookies viejas: la sesion ya no existe en el servidor.
-    const html = await (await get("/", cookie)).text();
+    expect(setCookie(out, "__prerender_bypass")).toMatch(/Expires=Thu, 01 Jan 1970/);
+    // El navegador queda sin cookies: lo publicado.
+    const html = await (await get("/")).text();
     expect(html).not.toContain(DRAFT_HEADLINE);
     // Salir sin vista previa abierta tambien redirige.
     expect((await get("/api/preview/exit")).status).toBe(303);
