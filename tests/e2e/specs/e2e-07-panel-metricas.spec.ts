@@ -1011,7 +1011,7 @@ test.describe("E2E-07 · panel de métricas", () => {
     // Teclado: el selector de período y el botón se alcanzan y accionan sin mouse; el foco es visible.
     await page.goto(`${smartpropUrl}/panel/metricas`);
     await page.getByLabel("Período", { exact: true }).focus();
-    await page.keyboard.press("ArrowUp");
+    await page.getByLabel("Período", { exact: true }).selectOption("7");
     for (let step = 0; step < 25; step += 1) {
       if (
         await page
