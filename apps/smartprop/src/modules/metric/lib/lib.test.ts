@@ -12,8 +12,7 @@ import {
 import { dimensionLabel, OTHER_CAMPAIGNS } from "./labels";
 import { parseMetricsSearch, rangeHref } from "./range";
 import { unmetParts, unmetSummary } from "./unmet";
-import { listingViewsLabels } from "@/modules/property/lib/listing-views";
-import { unmet, uuid } from "@/test/metrics";
+import { unmet } from "@/test/metrics";
 
 describe("formato (es-AR)", () => {
   it("cantidades con punto de miles y porcentajes con coma", () => {
@@ -191,36 +190,5 @@ describe("demanda insatisfecha", () => {
   it("resumen corto de P1", () => {
     expect(unmetSummary(full)).toBe("Alquiler · Departamento · 2 dormitorios · Centro");
     expect(unmetSummary({ ...bare, operation: null })).toBe("Cualquier zona");
-  });
-});
-
-describe("Visitas 30d de P2", () => {
-  const listings = [
-    { id: uuid(1), status: "published" },
-    { id: uuid(2), status: "published" },
-    { id: uuid(3), status: "paused" },
-    { id: uuid(4), status: "draft" },
-    { id: uuid(5), status: "closed" },
-  ];
-
-  it("exacta si esta en el top; cero si el top no esta lleno; sin dato fuera de 'published'", () => {
-    const labels = listingViewsLabels([{ listingId: uuid(1), title: null, views: 1412 }], listings);
-    expect(labels).toEqual({ [uuid(1)]: "1.412", [uuid(2)]: "0" });
-  });
-
-  it("con el top lleno, las que no estan muestran un tope y no un numero inventado", () => {
-    const top = Array.from({ length: 10 }, (_, n) => ({
-      listingId: uuid(60 + n),
-      title: null,
-      views: 100 - n,
-    }));
-    expect(listingViewsLabels(top, listings)).toEqual({
-      [uuid(1)]: "hasta 91",
-      [uuid(2)]: "hasta 91",
-    });
-  });
-
-  it("sin top y sin publicaciones no rompe", () => {
-    expect(listingViewsLabels([], [])).toEqual({});
   });
 });

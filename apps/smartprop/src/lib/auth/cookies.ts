@@ -136,16 +136,12 @@ const ProfileSchema = z.object({
   n: z.string().max(200),
   r: UserRoleSchema,
   t: z.object({ s: z.string().max(100), st: TenantStatusSchema }).nullable(),
-  /** Zona horaria de la inmobiliaria (`Tenant.timezone`), para mostrar fechas. Opcional como `u`. */
-  z: z.string().max(64).optional(),
 });
 
 export interface SessionProfile {
   name: string;
   role: z.infer<typeof UserRoleSchema>;
   tenant: { slug: string; status: z.infer<typeof TenantStatusSchema> } | null;
-  /** `Tenant.timezone`, si la cookie lo trae. */
-  timezone?: string;
 }
 
 /**
@@ -158,7 +154,6 @@ export function profileCookie(session: SessionDto, maxAge: number): ParsedCookie
     n: session.user.name,
     r: session.role,
     t: session.tenant ? { s: session.tenant.slug, st: session.tenant.status } : null,
-    ...(session.tenant ? { z: session.tenant.timezone } : {}),
   };
   return {
     name: COOKIE.profile,
@@ -173,12 +168,11 @@ export function readProfile(raw: string | undefined): SessionProfile | null {
     const json: unknown = JSON.parse(Buffer.from(raw, "base64url").toString("utf8"));
     const parsed = ProfileSchema.safeParse(json);
     if (!parsed.success) return null;
-    const { n, r, t, z: timezone } = parsed.data;
+    const { n, r, t } = parsed.data;
     return {
       name: n,
       role: r,
       tenant: t ? { slug: t.s, status: t.st } : null,
-      ...(timezone ? { timezone } : {}),
     };
   } catch {
     return null;
@@ -196,7 +190,6 @@ export function blockedProfileCookie(profile: SessionProfile): ParsedCookie | nu
     n: profile.name,
     r: profile.role,
     t: { s: profile.tenant.slug, st: "blocked" },
-    ...(profile.timezone ? { z: profile.timezone } : {}),
   };
   return {
     name: COOKIE.profile,

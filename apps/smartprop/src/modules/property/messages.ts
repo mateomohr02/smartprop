@@ -75,12 +75,10 @@ export const MESSAGES = {
       views30d: "Visitas 30d",
       leads: "Leads",
     },
-    viewsNote:
-      "Visitas de los últimos 30 días ya resumidos (sin el día de hoy). Mostramos las 10 publicaciones más vistas; en las demás, un tope.",
     viewsNone: "Sin dato de visitas",
-    viewsAtMost: (n: string) => `hasta ${n}`,
-    leadsLink: "Ver leads",
-    leadsLinkFor: (title: string) => `Ver leads de ${title}`,
+    leadsNone: "Sin dato de leads",
+    leadsLinkFor: (title: string, count: number) =>
+      `Ver ${count === 1 ? "1 lead" : `${count} leads`} de ${title}`,
     actionsHeader: "Acciones",
     featured: "Destacada",
     page: (page: number, total: number) => `Página ${page} de ${total}`,

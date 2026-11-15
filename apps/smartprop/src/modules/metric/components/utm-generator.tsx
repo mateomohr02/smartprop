@@ -78,10 +78,10 @@ export function UtmGenerator({ listings }: UtmGeneratorProps) {
         const general = applyFieldErrors(result.fieldErrors, setFieldError, FIELDS, (field) =>
           field.startsWith("destination") ? "destination" : field,
         );
-        setError(general[0] ?? utmFailureText(result.kind, result.code));
+        setError(general[0] ?? utmFailureText(result.kind, result.code, result.message));
         return;
       }
-      setError(utmFailureText(result.kind, result.code));
+      setError(utmFailureText(result.kind, result.code, result.message));
     });
   });
 

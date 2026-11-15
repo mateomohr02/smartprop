@@ -1,19 +1,18 @@
 import "server-only";
 import { cookies } from "next/headers";
-import { decodeAccessClaims, decodeAccessSubject, type AccessClaims } from "./claims";
+import { decodeAccessClaims, type AccessClaims } from "./claims";
 import { COOKIE, readProfile, type SessionProfile } from "./cookies";
 import { EXPIRY_MARGIN_SECONDS } from "./guard";
 
 export interface SessionView {
   claims: AccessClaims;
   profile: SessionProfile;
-  /** Id del usuario segun el access token (solo pantalla: "Asignármelo"); no autoriza nada. */
-  userId: string | null;
 }
 
 /**
  * Lo que las pantallas necesitan mostrar de la sesion actual (solo lectura, solo servidor). El rol sale
- * del access token; el nombre y el estado de la inmobiliaria, de la cookie `sp_profile`. No autoriza:
+ * del access token; el nombre y el estado de la inmobiliaria, de la cookie `sp_profile` (sin ids ni zona horaria: el id del usuario y
+ * `Tenant.timezone` salen de `GET /session`, ver `modules/shell/server/loaders`). No autoriza:
  * la API decide en cada request. Devuelve `null` si no hay un access token legible.
  */
 export async function getSessionView(
@@ -32,6 +31,5 @@ export async function getSessionView(
   return {
     claims,
     profile: { ...profile, role: claims.role },
-    userId: decodeAccessSubject(jar.get(COOKIE.access)?.value),
   };
 }

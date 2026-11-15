@@ -14,8 +14,8 @@
 | M6 | 🔄 en curso | — |
 | M7 | 🔄 en curso | — |
 | M8 | 🔄 en curso | — |
-| M9 | ⬜ pendiente | — |
-| M10 | ⬜ pendiente | — |
+| M9 | 🔄 en curso | — |
+| M10 | 🔄 en curso | — |
 | M11 | ⬜ pendiente | — |
 
 ## Tareas del hito en curso (M0)
@@ -307,3 +307,37 @@ Se avanza con M8 en paralelo con M7 (decisión del humano, 2026-11-14). Contrato
 
 ## Decisiones de contrato de M8 (2026-11-14)
 - **Contratos M8-01 en main:** `packages/shared/src/billing`. Decisiones del humano y del orquestador en **D24** (`docs/decisiones.md`): precios como datos del seed, webhook por ampliación de D20, gracia por tiempo, purga a 180 días desde el día 0.
+
+## Autonomía del orquestador (2026-11-15)
+- **Instrucción del humano:** cuando un agente termina, el orquestador analiza si puede avanzar otra tarea y lo hace; las decisiones necesarias se toman según su recomendación y quedan documentadas aquí (y en `decisiones.md` si cambian el diseño). Se sigue preguntando solo si toca seguridad/aislamiento, dinero o es irreversible.
+
+## Tareas del hito en curso (M9 · Backoffice, editor del sitio y despliegue)
+Contratos M9-01 en curso. Después: M9-02 backend (B1–B3 sobre tablas del backoffice con `app.role='superadmin'`, `TenantSite` con borrador/versiones/rollback, vista previa protegida, `Deployment`), M9-03 platform (script `onboard` idempotente con progreso por paso y fakes; configuración de despliegue: `db:deploy` en el release, Railway/Vercel como archivos sin crear recursos), M9-04 panel (B1–B3, editor del sitio, checklist guiada), M9-05 site (draft mode y vista previa), M9-06 QA (FUN-12, NF-06, E2E-05, ramas de L07, L09, L10). Migraciones M9 = 028+.
+
+## Tareas del hito en curso (M10 · Sitio comercial)
+Decisiones del orquestador (se aprueban con el hito), recomendadas: los planes Base y Premium se ofrecen; Pro y Full aparecen como "Próximamente" (D5); los precios de setup se leen de un archivo de configuración con **valores de prueba claramente falsos** (el humano carga los reales antes de publicar, como en D24); el sitio comercial vive en `apps/smartprop` (rutas públicas, indexable) y migra el HTML estático actual solo en estructura y mensajes ya definidos en `docs/` (no se inventa contenido comercial); el formulario de contacto comercial usa Turnstile, honeypot y rate limit, y envía a un endpoint propio que guarda la consulta en una tabla global `CommercialInquiry` (nombre, email, teléfono opcional, mensaje, sin tenant; retención 90 días y luego anonimización) y avisa por outbox a `ADMIN_ALERT_EMAIL`; solo el superadmin ve esa tabla (consultas de SmartProp, no de un tenant).
+| ID | Tarea | Rol | Depende de | Cierra con |
+|---|---|---|---|---|
+| M10-01 | Páginas comerciales (home, planes, cómo funciona, contacto) y formulario con sus estados, SEO, accesibilidad y Lighthouse | panel | M8-01 | E2E-11 parte sitio |
+| M10-02 | Contrato + backend de `POST /public/commercial-inquiries` (Turnstile fake, rate limit, tabla global, outbox, retención) | contracts → backend | M8-02 | E2E-11; SEC (sin PII en logs) |
+| M10-03 | QA: E2E-11, aislamiento, privacidad, matriz | qa | M10-01, M10-02 | E2E-11 |
+
+## Decisiones de contrato de M9 (2026-11-15, del orquestador; se aprueban con el hito)
+- **Contratos M9-01 en main:** `packages/shared/src/admin` (backoffice, editor con borrador/versiones/rollback, vista previa, onboarding, despliegue).
+- **B1–B3 siguen el prototipo (fuente de las pantallas):** B1 Inmobiliarias (lista, detalle y alta/edición de tenants), B2 editor de configuración del sitio, B3 revisión de ubicaciones y errores (L13/D9, ErrorLog nativo). Falta el contrato de la parte "errores" de B3 (lista y resolución de `ErrorLog`, sin datos personales): M9-01b.
+- **Versiones del sitio:** el borrador vive en `TenantSite.draftConfig`; `rolled_back` es la versión creada por un rollback y lleva `restoredFromVersion`; se quita `draft` del enum de versiones y `isCurrent` indica la vigente; el rollback pisa el borrador solo con `discardDraft=true` (409 si hay cambios sin publicar); `expectedUpdatedAt` opcional evita pisar el guardado de otro superadmin.
+- **Vista previa:** token con TTL de 300 s (tope 600 s) y `jti` de un solo uso; el sitio lo canjea en la API (firma HMAC del sitio) y guarda el borrador en la sesión de draft mode.
+- **Cambio de estado manual:** columna `Tenant.statusReason` (motivo `admin_action`) y matriz de cambios permitidos del contrato; un pago registrado no desbloquea un tenant bloqueado a mano.
+- **Alta de tenants:** el alta no recibe datos del dueño (SEC-15); el email del dueño viaja solo como argumento del comando `onboard`, sin guardarse. Activación exige dominio de email verificado o ítem "no aplica" con nota. Dominio de cliente sin `*.vercel.app`, `smartbusiness.ar` ni TLD reservados; slug de tenants nuevos más estricto.
+- **Despliegue:** `wave` solo 0 (piloto, `main`) y 1 (resto, `release`); sin tandas ≥ 2 ni GitHub Actions (fuera del MVP-A); el script de platform escribe `Deployment` y `OnboardingRun` directamente con el rol de migraciones (sin endpoints de CI). Pasos de `onboard` incluyen `upload_assets` e `invite_owner`. Piloto exento: `subscription: null`.
+- **Documentación de modelo:** backend M9-02 escribe `TenantSiteVersion`, `Deployment`, `OnboardingRun` y `Tenant.statusReason` en `docs/modelo-datos.md` y los endpoints `/admin/*` nuevos en `docs/arquitectura.md`.
+
+## Avance de M7 (2026-11-15)
+- **M7-02 (backend del blog) en main** tras el merge de `worktree-agent-a4f889315a3fb1cee`. Decisiones del backend que se aprueban con el hito (del orquestador, por recomendación): sin `DELETE` de notas ni traducciones (se archivan); se puede editar una nota archivada (revalida solo si está publicada); toda `listingCard` del cuerpo debe estar entre las `listingIds` mencionadas; el slug se congela al publicar; `Post.authorId` admite NULL (si se elimina el usuario); sin evento `post.created`; cuerpo máximo efectivo 100 KB; portada validada solo por carpeta del tenant (sin verificar contra Cloudinary).
+- **Pedidos de contrato pendientes (contracts, cuando shared esté libre):** DTO de `GET /metrics/posts` a shared; `PostSchema.authorId` nullable; corregir `CLOUDINARY_ID_REGEX` (segmentos `..`); nota de `TIPTAP_MAX_BYTES`. **Docs pendientes:** `arquitectura.md` (`GET /posts/:id`, `POST /posts/media/sign`, `GET /metrics/posts`).
+- **Deuda:** `overview.blog.postInteractions` sin calcular; test flaky preexistente de `public-site` ("ubicación aproximada") por clave aleatoria cuya regex puede coincidir con la latitud real (a estabilizar en QA); `seed-geo` con timeout de 60 s bajo carga.
+- **Siguiente:** M7-03 (editor Tiptap en el panel) y M7-04 (S5 en el sitio) en paralelo.
+
+## Demo integral (pedido del humano, 2026-11-15)
+- **Pedido:** al terminar todos los módulos, preparar una demo del producto completo.
+- **Plan (orquestador):** tarea final **DEMO-01** (platform + qa) después de M9–M11 y el cierre de cada hito: comando `pnpm demo` que levanta todo en local con los fakes (Postgres, API, worker, sitio de 2 inmobiliarias con datos de ejemplo verosímiles pero ficticios, panel, backoffice, Mailpit) y siembra datos demo (propiedades con fotos de ejemplo, leads, métricas de varios días, un blog, un tenant con plan completo y otro Base); guion paso a paso en `docs/desarrollo/demo-final.md` que recorre: alta de inmobiliaria desde el backoffice, sitio público (listado, mapa, detalle, blog, idiomas), consulta → lead → email en Mailpit, panel (propiedades, leads, métricas, blog, suscripción), aislamiento entre tenants, y capturas/clip opcional. Sin servicios reales ni emails reales. Un demo parcial por hito sigue en `docs/desarrollo/demo-mN.md`.

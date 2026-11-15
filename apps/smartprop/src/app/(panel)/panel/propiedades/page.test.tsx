@@ -3,17 +3,15 @@ import { render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { seriousViolations } from "@/test/axe";
 
-const { loadListings, loadCatalogs, getSessionView, loadOverview } = vi.hoisted(() => ({
+const { loadListings, loadCatalogs, getSessionView } = vi.hoisted(() => ({
   loadListings: vi.fn(),
   loadCatalogs: vi.fn(),
   getSessionView: vi.fn(),
-  loadOverview: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
 vi.mock("@/lib/auth/session", () => ({ getSessionView }));
 vi.mock("@/modules/property/server/loaders", () => ({ loadListings, loadCatalogs }));
-vi.mock("@/modules/metric/server/loaders", () => ({ loadOverview }));
 vi.mock("@/modules/property/actions/listing.actions", () => ({
   transitionListingAction: vi.fn(),
   deleteListingAction: vi.fn(),
@@ -53,20 +51,8 @@ const page = (items: unknown[], total = items.length) => ({
 
 afterEach(() => vi.clearAllMocks());
 
-/** Resumen de 30 dias con las publicaciones mas vistas (`topListings`); por defecto, ninguna. */
-const overviewWith = (
-  topListings: { listingId: string; title: string | null; views: number }[],
-) => ({
-  ok: true,
-  data: { topListings },
-});
-
-async function renderPage(
-  search: Record<string, string> = {},
-  overview: unknown = overviewWith([]),
-) {
+async function renderPage(search: Record<string, string> = {}) {
   getSessionView.mockResolvedValue({ profile: { role: "owner" } });
-  loadOverview.mockResolvedValue(overview);
   loadCatalogs.mockResolvedValue({
     ok: true,
     data: { propertyTypes: [], amenities: [], roomTypes: [] },
@@ -124,42 +110,33 @@ describe("P2 · estados de la pantalla", () => {
     expect(loadListings).toHaveBeenCalledWith("", "/panel/propiedades");
   });
 
-  it("Visitas 30d: cantidad exacta si esta entre las mas vistas; 0 si nadie mas tuvo visitas; sin datos de otros estados", async () => {
+  it("Visitas 30d y Leads: el numero exacto de cada item de la API (sin pedir metricas aparte); null es guion, nunca 0", async () => {
     const paused = { ...item, id: uuid(3), title: "Depto pausado", status: "paused" };
-    const quiet = { ...item, id: uuid(4), title: "Casa sin visitas" };
-    loadListings.mockResolvedValue(page([item, paused, quiet]));
-    const view = await renderPage(
-      {},
-      overviewWith([{ listingId: uuid(1), title: item.title, views: 1412 }]),
+    const noData = {
+      ...item,
+      id: uuid(4),
+      title: "Casa sin dato",
+      visits30d: null,
+      leadCount: null,
+    };
+    const zero = { ...item, id: uuid(5), title: "Casa sin visitas", visits30d: 0, leadCount: 0 };
+    loadListings.mockResolvedValue(
+      page([{ ...item, visits30d: 1412, leadCount: 6 }, paused, noData, zero]),
     );
+    const view = await renderPage();
     expect(screen.getByRole("columnheader", { name: "Visitas 30d" })).toBeTruthy();
-    const cells = [...view.container.querySelectorAll('[data-column="views30d"]')].map(
-      (cell) => cell.textContent,
-    );
-    expect(cells[0]).toBe("1.412");
-    expect(cells[1]).toContain("—");
-    expect(cells[2]).toBe("0");
-    expect(screen.getByText("Visitas de los últimos 30 días", { exact: false })).toBeTruthy();
-  });
-
-  it("Visitas 30d con el top lleno: las que no estan muestran un tope, nunca un numero inventado", async () => {
-    const top = Array.from({ length: 10 }, (_, n) => ({
-      listingId: uuid(60 + n),
-      title: `Top ${n}`,
-      views: 500 - n * 10,
-    }));
-    loadListings.mockResolvedValue(page([item]));
-    const view = await renderPage({}, overviewWith(top));
-    expect(view.container.querySelector('[data-column="views30d"]')?.textContent).toBe("hasta 410");
-  });
-
-  it("Visitas 30d: si las metricas fallan la lista sigue y la columna queda con guion", async () => {
-    loadListings.mockResolvedValue(page([item]));
-    const view = await renderPage({}, { ok: false, locked: false, statusCode: 503 });
-    expect(screen.getByRole("link", { name: "Casa 3 dorm. con pileta" })).toBeTruthy();
-    expect(view.container.querySelector('[data-column="views30d"]')?.textContent).toContain("—");
-    expect(screen.queryByRole("alert")).toBeNull();
-    expect(screen.queryByText("Visitas de los últimos 30 días", { exact: false })).toBeNull();
+    const column = (name: string) =>
+      [...view.container.querySelectorAll(`[data-column="${name}"]`)].map((c) => c.textContent);
+    expect(column("views30d")[0]).toBe("1.412");
+    expect(column("views30d")[1]).toContain("—");
+    expect(column("views30d")[2]).toContain("—");
+    expect(column("views30d")[3]).toBe("0");
+    expect(column("leads")[0]).toBe("6");
+    expect(column("leads")[2]).toContain("—");
+    expect(column("leads")[3]).toBe("0");
+    expect(
+      screen.getByRole("link", { name: "Ver 6 leads de Casa 3 dorm. con pileta" }),
+    ).toBeTruthy();
   });
 
   it("cargando: esqueleto anunciado una sola vez", () => {

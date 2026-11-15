@@ -1,3 +1,4 @@
+import type { z } from "zod";
 import {
   MetricRejectionsDtoSchema,
   MetricsLeadsDtoSchema,
@@ -10,7 +11,7 @@ import {
   type MetricsLeadsDto,
   type MetricsListingFunnelDto,
   type MetricsOverviewDto,
-  type MetricsTrafficDto,
+  type MetricsTrafficView,
   type UnmetDemandDto,
 } from "@smartprop/shared";
 
@@ -43,7 +44,10 @@ export function overview(over: Partial<MetricsOverviewDto> = {}): MetricsOvervie
   });
 }
 
-export function traffic(over: Partial<MetricsTrafficDto> = {}): MetricsTrafficDto {
+/** Lo que manda la API (entrada del schema): `hasHiddenCells` es el contrato; `hiddenCells` es el conteo deprecated. */
+type TrafficInput = Partial<z.input<typeof MetricsTrafficDtoSchema>>;
+
+export function traffic(over: TrafficInput = {}): MetricsTrafficView {
   return MetricsTrafficDtoSchema.parse({
     range: { from: "2026-10-16", to: "2026-11-14", granularity: "day", timezone: TZ },
     groupBy: ["channel", "platform", "campaign"],
@@ -65,12 +69,12 @@ export function traffic(over: Partial<MetricsTrafficDto> = {}): MetricsTrafficDt
         won: 1,
       },
     ],
-    hiddenCells: 0,
+    hasHiddenCells: false,
     ...over,
   });
 }
 
-export function geo(over: Partial<MetricsTrafficDto> = {}): MetricsTrafficDto {
+export function geo(over: TrafficInput = {}): MetricsTrafficView {
   return traffic({
     groupBy: ["country", "device"],
     rows: [

@@ -1,4 +1,4 @@
-import type { MetricsTrafficDto } from "@smartprop/shared";
+import type { MetricsTrafficView } from "@smartprop/shared";
 import { dimensionLabel, OTHER_CAMPAIGNS } from "../lib/labels";
 import { formatCount } from "../lib/format";
 import { MESSAGES } from "../messages";
@@ -6,7 +6,7 @@ import { MESSAGES } from "../messages";
 const th = "px-3 py-2 font-medium";
 
 /** Origen del trafico: canal, plataforma y campana (P6, plan con `metrics.segmented`). */
-export function TrafficTable({ traffic }: { traffic: MetricsTrafficDto }) {
+export function TrafficTable({ traffic }: { traffic: MetricsTrafficView }) {
   const t = MESSAGES.report;
   const cols = t.trafficColumns;
   if (traffic.rows.length === 0) {
@@ -77,9 +77,9 @@ export function TrafficTable({ traffic }: { traffic: MetricsTrafficDto }) {
 
 /**
  * Visitas por pais y dispositivo. Cruza geografia con otra dimension, asi que rige RT-12: la API ya quito las celdas
- * con menos de 3 visitantes unicos por dia y avisa con `hiddenCells` (0 o 1: "hay celdas ocultas", no un conteo).
+ * con menos de 3 visitantes unicos por dia y avisa con `hasHiddenCells` (solo un si/no: nunca se muestra ni se deriva un conteo de celdas ocultas).
  */
-export function GeoTable({ traffic }: { traffic: MetricsTrafficDto }) {
+export function GeoTable({ traffic }: { traffic: MetricsTrafficView }) {
   const t = MESSAGES.report;
   const cols = t.geoColumns;
   return (
@@ -124,7 +124,7 @@ export function GeoTable({ traffic }: { traffic: MetricsTrafficDto }) {
           </table>
         </div>
       )}
-      {traffic.hiddenCells > 0 ? (
+      {traffic.hasHiddenCells ? (
         <p role="note" data-testid="hidden-cells-notice" className="text-xs text-muted-foreground">
           {t.hiddenCells}
         </p>

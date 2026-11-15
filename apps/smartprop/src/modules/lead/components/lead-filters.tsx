@@ -1,4 +1,4 @@
-import { LEAD_SOURCES, LEAD_STATUSES, type UserDto } from "@smartprop/shared";
+import { LEAD_SOURCES, LEAD_STATUSES, type UserLookupDto } from "@smartprop/shared";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,8 +9,8 @@ import { MESSAGES, SOURCE_LABELS, STATUS_LABELS } from "../messages";
 
 export interface LeadFiltersProps {
   filters: LeadFilters;
-  /** Usuarios activos (solo owner y admin pueden listarlos; para un agente va vacio). */
-  agents: readonly UserDto[];
+  /** Compañeros activos del tenant (`GET /users/lookup`, tambien para el rol agente). */
+  agents: readonly UserLookupDto[];
 }
 
 /**

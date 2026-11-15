@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   loadUnmet: vi.fn(),
   loadLeads: vi.fn(),
   loadListings: vi.fn(),
+  loadPanelSession: vi.fn(),
 }));
 
 vi.mock("@/lib/auth/session", () => ({ getSessionView: mocks.getSessionView }));
@@ -22,6 +23,11 @@ vi.mock("@/modules/metric/server/loaders", () => ({
 }));
 vi.mock("@/modules/lead/server/loaders", () => ({ loadLeads: mocks.loadLeads }));
 vi.mock("@/modules/property/server/loaders", () => ({ loadListings: mocks.loadListings }));
+vi.mock("@/modules/shell/server/loaders", () => ({
+  loadPanelSession: mocks.loadPanelSession,
+  sessionTimezone: (session: { tenant: { timezone: string } | null } | null) =>
+    session?.tenant?.timezone,
+}));
 
 import HomeError from "./error";
 import HomeLoading from "./loading";
@@ -32,7 +38,14 @@ const paged = (items: unknown[], total = items.length) =>
 
 function mockData() {
   mocks.getSessionView.mockResolvedValue({
-    profile: { name: "Mateo Mohr", role: "owner", timezone: "America/Argentina/Cordoba" },
+    profile: { name: "Mateo Mohr", role: "owner" },
+  });
+  // La zona sale de `GET /session`, no de la cookie de perfil.
+  mocks.loadPanelSession.mockResolvedValue({
+    userId: "00000000-0000-4000-8000-000000000099",
+    role: "owner",
+    tenantId: "00000000-0000-4000-8000-000000000005",
+    tenant: { timezone: "America/Argentina/Cordoba" },
   });
   mocks.loadOverview.mockResolvedValue(ok(overview({ access: PREMIUM })));
   mocks.loadLeadMetrics.mockResolvedValue(ok(leadMetrics()));
