@@ -18,10 +18,15 @@ import {
   reassignMergedNeighborhoods,
   type ReassignSummary,
 } from "../../../apps/api/src/worker/jobs/reassign-neighborhoods.js";
+import {
+  summarizeMetrics,
+  type SummarizeMetricsSummary,
+} from "../../../apps/api/src/worker/jobs/summarize-metrics.js";
 import { createRevalidateHandler } from "../../../apps/api/src/worker/handlers/revalidate.handler.js";
-import { FakeEmailSender } from "../../../apps/api/src/integrations/email/index.js";
+import { ResendEmailSender } from "../../../apps/api/src/integrations/email/index.js";
 import { registerEmailHandlers } from "../../../apps/api/src/worker/handlers/index.js";
 import { Client } from "pg";
+import { URLS } from "../environment";
 import type { World } from "./world";
 
 type Sequelize = ReturnType<typeof createSequelize>;
@@ -149,8 +154,17 @@ export interface RunOptions {
 export class WorkerHarness {
   readonly clock = new TestClock();
   readonly revalidator = new ControlledRevalidator();
-  /** Proveedor de email FALSO del worker de la prueba: los emails que el outbox "envio". */
-  readonly emails = new FakeEmailSender();
+  /**
+   * Proveedor de email del worker de la prueba (M5-06): la implementacion REAL (`ResendEmailSender`) contra el fake de
+   * Resend del servidor de fakes (`<fakes>/resend`), que reenvia cada correo a Mailpit; las pruebas lo leen con
+   * `support/mailpit.ts`. Ya no hay un envio falso en memoria. Los fallos del proveedor se inyectan en el fake
+   * (`POST <fakes>/__control/faults`), no en el codigo de la prueba.
+   */
+  readonly emailSender = new ResendEmailSender({
+    apiKey: "re_test_e2e_key",
+    baseUrl: `${URLS.fakes}/resend`,
+    timeoutMs: 10_000,
+  });
   private lockClient: Client | undefined;
   private readonly runner: ReturnType<typeof createOutboxRunner>;
   private readonly references = createDefaultCatalogReferenceRegistry();
@@ -170,11 +184,11 @@ export class WorkerHarness {
         maxAttempts: WORKER_DEFAULTS.maxAttempts,
       }),
     );
-    // M5-03: handlers reales de `email` y `admin_alert` con el envio FALSO en memoria (`worker.emails`). Ninguno sale a
-    // internet; E2E-01 (M5-06) puede sustituirlo por el Resend real contra el servidor de fakes y Mailpit.
+    // M5-03/M5-06: handlers reales de `email` y `admin_alert` con el Resend REAL contra el servidor de fakes (que lo
+    // reenvia a Mailpit). Nada sale a internet.
     registerEmailHandlers(registry, {
       sequelize,
-      sender: this.emails,
+      sender: this.emailSender,
       logger: SILENT,
       maxAttempts: WORKER_DEFAULTS.maxAttempts,
       fallbackFromAddress: "avisos@smartprop.example.com",
@@ -228,6 +242,16 @@ export class WorkerHarness {
       this.clock,
       { tenantIds: options.tenantIds },
     );
+  }
+
+  /**
+   * Una pasada del cron `metrics-summary` (L06: resumen nocturno + retencion del crudo + sales vencidas) con el reloj de la
+   * prueba y limitada a los tenants indicados. El mismo codigo del worker real; el dia que cierra depende de `advance`.
+   */
+  runMetricsSummary(options: RunOptions): Promise<SummarizeMetricsSummary> {
+    return summarizeMetrics({ sequelize: this.sequelize }, this.clock, {
+      tenantIds: options.tenantIds,
+    });
   }
 
   /** Mueve el reloj del worker (backoff de los reintentos, plazos). */

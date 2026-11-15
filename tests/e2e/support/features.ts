@@ -17,16 +17,18 @@ export function featuresFile(): string {
   return file;
 }
 
-/** Reemplaza las features de un tenant (escritura atomica: la API lee el archivo en cada consulta). */
+/** Reemplaza las features de un tenant (escritura atomica: la API lee el archivo del tenant en cada consulta). */
 export function writeFeatures(
   file: string,
   tenantId: string,
   features: readonly FeatureKey[],
 ): void {
   mkdirSync(dirname(file), { recursive: true });
-  const temp = `${file}.${String(process.pid)}.tmp`;
-  writeFileSync(temp, JSON.stringify({ [tenantId]: features }));
-  renameSync(temp, file);
+  // Un archivo por tenant (`<file>.<tenantId>`): los planes de tenants distintos se cambian en paralelo sin pisarse.
+  const target = `${file}.${tenantId}`;
+  const temp = `${target}.${String(process.pid)}.tmp`;
+  writeFileSync(temp, JSON.stringify(features));
+  renameSync(temp, target);
 }
 
 export const setFeatures = (tenantId: string, features: readonly FeatureKey[]): void =>

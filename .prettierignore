@@ -1,9 +1,7 @@
 node_modules
 dist
 .next
-.next-b
-.next-f
-.next-a
+.next-*
 .turbo
 coverage
 pnpm-lock.yaml
@@ -17,5 +15,5 @@ COWORK.md
 **/next-env.d.ts
 
 # artefactos de Playwright
-**/test-results/
+**/test-results*/
 **/playwright-report/

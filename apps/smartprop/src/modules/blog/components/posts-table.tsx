@@ -1,0 +1,90 @@
+import type { PostListItemDto } from "@smartprop/shared";
+import Link from "next/link";
+import { Badge } from "@/components/ui/badge";
+import { blogEditPath } from "@/config/routes";
+import { formatDate } from "@/modules/lead/lib/datetime";
+import { formatCount } from "@/modules/metric/lib/format";
+import { LOCALE_LABELS, MESSAGES, POST_STATUS_LABELS } from "../messages";
+import type { PostMetricsRow } from "../types/metrics";
+
+const TONES = { draft: "muted", published: "ok", archived: "muted" } as const;
+
+export interface PostsTableProps {
+  items: readonly PostListItemDto[];
+  /** Metricas por nota (`postId` -> fila). `null` = no se pudieron cargar: las columnas muestran "—", nunca 0. */
+  metrics: ReadonlyMap<string, PostMetricsRow> | null;
+  timeZone: string;
+}
+
+/**
+ * Lista de notas. Lecturas, interacciones y compartidos vienen de `GET /metrics/posts` (ultimos 30 dias, resumen
+ * diario): una nota sin eventos en el periodo muestra 0 solo si las metricas cargaron; si no cargaron, "—".
+ */
+export function PostsTable({ items, metrics, timeZone }: PostsTableProps) {
+  const t = MESSAGES.list;
+  const count = (value: number | undefined) =>
+    metrics === null ? t.noMetrics : formatCount(value ?? 0);
+  return (
+    <div className="relative overflow-x-auto rounded-md border border-border">
+      <table className="w-full min-w-[52rem] border-collapse text-left text-sm">
+        <caption className="sr-only">{t.tableCaption}</caption>
+        <thead className="bg-muted text-xs uppercase text-muted-foreground">
+          <tr>
+            {[
+              t.columns.title,
+              t.columns.status,
+              t.columns.locales,
+              t.columns.updatedAt,
+              t.columns.views,
+              t.columns.interactions,
+              t.columns.shares,
+            ].map((label) => (
+              <th key={label} scope="col" className="px-3 py-2 font-medium">
+                {label}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {items.map((post) => {
+            const row = metrics?.get(post.id);
+            const title = post.title ?? t.untitled;
+            return (
+              <tr key={post.id} className="border-t border-border align-top">
+                <th scope="row" className="px-3 py-3 font-normal">
+                  <Link
+                    href={blogEditPath(post.id)}
+                    className="font-medium text-primary underline underline-offset-2"
+                  >
+                    {title}
+                  </Link>
+                </th>
+                <td className="px-3 py-3">
+                  <Badge tone={TONES[post.status]}>{POST_STATUS_LABELS[post.status]}</Badge>
+                </td>
+                <td className="px-3 py-3">
+                  <ul className="flex flex-wrap gap-1">
+                    {post.locales.map((entry) => (
+                      <li key={entry.locale}>
+                        <Badge tone={entry.status === "approved" ? "ok" : "muted"}>
+                          {LOCALE_LABELS[entry.locale]}
+                          {entry.status === "approved" ? "" : " (borrador)"}
+                        </Badge>
+                      </li>
+                    ))}
+                  </ul>
+                </td>
+                <td className="px-3 py-3 whitespace-nowrap">
+                  {formatDate(post.updatedAt, timeZone)}
+                </td>
+                <td className="px-3 py-3">{count(row?.views)}</td>
+                <td className="px-3 py-3">{count(row?.interactions)}</td>
+                <td className="px-3 py-3">{count(row?.shares)}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}

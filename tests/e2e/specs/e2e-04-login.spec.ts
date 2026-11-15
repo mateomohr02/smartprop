@@ -360,7 +360,8 @@ test.describe("E2E-04 · login de usuarios de una inmobiliaria", () => {
     ]);
     await page.goto(`${smartpropUrl}/panel`);
     await expect(page).toHaveURL(/\/smartprop\/ingresar\?next=%2Fpanel$/);
-    expect(await liveSessionCookies(context)).toEqual([]);
+    // El borrado de las cookies llega con la respuesta que lleva al login; se espera esa CONDICION, no un instante.
+    await expect.poll(() => liveSessionCookies(context)).toEqual([]);
   });
 
   for (const key of ["blocked", "pastDue", "siteSuspended", "canceled"] as const) {

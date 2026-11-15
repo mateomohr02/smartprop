@@ -1,25 +1,14 @@
 import { TENANT_A, TENANT_B, type TestTenant } from "@smartprop/test-seed";
 import { TEST_KEYS } from "../../infra/fakes/src/services.js";
+import { HOST, PORTS } from "./support/ports";
 import { loadWorld } from "./support/world";
 
 /**
- * Entorno E2E: puertos fijos (distintos de los de desarrollo y del compose de pruebas) y
+ * Entorno E2E: puertos derivados de `E2E_PORT_BASE` (distintos de los de desarrollo y del compose de pruebas) y
  * variables de las 4 piezas. Se usa desde `playwright.config.ts` (webServer) y desde las fixtures.
  */
-export const HOST = "127.0.0.1";
-
-export const PORTS = {
-  api: 4100,
-  siteA: 4201,
-  siteB: 4202,
-  /** Segunda API (M4-05): mismo `dist/server.js` con la fuente de features leida de un archivo. */
-  apiFeatures: 4101,
-  /** Sitio de Omega (F): modo produccion, habla con `apiFeatures`. */
-  siteF: 4203,
-  smartprop: 4300,
-  /** Servidor de fakes HTTP (infra/fakes): hoy solo se usa su Cloudinary. */
-  fakes: 4400,
-} as const;
+// Los puertos salen de UNA base (`E2E_PORT_BASE`, por defecto 4100): ver `support/ports.ts` y tests/README.md.
+export { HOST, PORTS } from "./support/ports";
 
 export const URLS = {
   api: `http://${HOST}:${PORTS.api}`,
@@ -113,6 +102,12 @@ export function apiEnv(): Record<string, string> {
     MEDIA_RATE_LIMIT_TENANT_PER_HOUR: "5000",
     MEDIA_RATE_LIMIT_USER_PER_HOUR: "3000",
     MEDIA_GLOBAL_RATE_LIMIT_PER_HOUR: "20000",
+    // Y el CRM (M5-06): la matriz de L04 (42 combinaciones) y E2E-03 hacen cientos de altas y transiciones con la misma
+    // cuenta en pocos minutos. Solo los limites de ESCRITURA del panel; los de los formularios publicos (por contacto,
+    // por IP de visitante, por inmobiliaria) quedan en sus valores reales porque E2E-01 los ejercita. Los limites reales
+    // de escritura se prueban en `leads-public-limits.int` y `leads-panel.int`.
+    LEADS_WRITE_RATE_LIMIT_TENANT_PER_MINUTE: "20000",
+    LEADS_WRITE_RATE_LIMIT_USER_PER_MINUTE: "10000",
   };
 }
 
@@ -138,6 +133,12 @@ export function smartpropEnv(): Record<string, string> {
     NEXT_PUBLIC_APP_URL: URLS.smartpropBase,
     NEXT_TELEMETRY_DISABLED: "1",
     SMARTPROP_SERVER_SECRET: loadWorld().secrets.smartpropServer,
+    // Formulario de contacto comercial (M10-01): clave de sitio de PRUEBA de Cloudflare (el navegador de la prueba
+    // reemplaza el script por uno falso) y la API de consultas FALSA, porque `POST /public/commercial-inquiries` lo
+    // construye backend en M10-02. Cuando exista, E2E-11 (QA, M10-03) quita `COMMERCIAL_INQUIRY_DRIVER` y apunta a la real.
+    TURNSTILE_SITE_KEY: "1x00000000000000000000BB",
+    COMMERCIAL_INQUIRY_DRIVER: "fake",
+    CLIENT_IP_HEADER: "x-real-ip",
   };
 }
 

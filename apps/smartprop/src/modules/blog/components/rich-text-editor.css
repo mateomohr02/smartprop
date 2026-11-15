@@ -1,0 +1,62 @@
+/* Estilos del editor del blog. Se cargan junto con el editor (chunk diferido), no con el resto del panel. */
+.blog-editor .ProseMirror {
+  min-height: 14rem;
+  padding: 0.75rem;
+  white-space: pre-wrap;
+  word-wrap: break-word;
+  outline: none;
+  line-height: 1.6;
+}
+.blog-editor .ProseMirror > * + * {
+  margin-top: 0.75rem;
+}
+.blog-editor .ProseMirror h2 {
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+.blog-editor .ProseMirror h3 {
+  font-size: 1.1rem;
+  font-weight: 600;
+}
+.blog-editor .ProseMirror ul {
+  list-style: disc;
+  padding-left: 1.5rem;
+}
+.blog-editor .ProseMirror ol {
+  list-style: decimal;
+  padding-left: 1.5rem;
+}
+.blog-editor .ProseMirror blockquote {
+  border-left: 4px solid var(--border);
+  padding-left: 1rem;
+  font-style: italic;
+}
+.blog-editor .ProseMirror hr {
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+.blog-editor .ProseMirror a {
+  color: var(--primary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.blog-editor .ProseMirror .ProseMirror-selectednode {
+  outline: 2px solid var(--primary);
+}
+.blog-editor .ProseMirror-gapcursor {
+  display: none;
+  pointer-events: none;
+  position: absolute;
+  margin-top: 0.25rem;
+}
+.blog-editor .ProseMirror-gapcursor::after {
+  content: "";
+  display: block;
+  position: absolute;
+  top: -2px;
+  width: 20px;
+  border-top: 1px solid var(--foreground);
+}
+.blog-editor .ProseMirror-focused .ProseMirror-gapcursor {
+  display: block;
+}

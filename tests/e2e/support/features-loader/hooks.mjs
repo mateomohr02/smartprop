@@ -12,8 +12,13 @@
 const READ_FEATURES = `(tenantId) => {
         const file = process.env.E2E_FEATURES_FILE;
         if (!file) throw new Error("E2E_FEATURES_FILE no esta definido");
-        const all = JSON.parse(__e2eReadFileSync(file, "utf8"));
-        return Array.isArray(all[tenantId]) ? all[tenantId] : [];
+        // Un archivo POR tenant (\`<E2E_FEATURES_FILE>.<tenantId>\`): dos pruebas que cambian los planes de tenants distintos
+        // en paralelo no se pisan (un solo mapa compartido se reescribia entero en cada cambio).
+        let raw;
+        try { raw = __e2eReadFileSync(file + "." + tenantId, "utf8"); }
+        catch (error) { if (error && error.code === "ENOENT") return []; throw error; }
+        const list = JSON.parse(raw);
+        return Array.isArray(list) ? list : [];
     }`;
 
 const REPLACEMENTS = [
