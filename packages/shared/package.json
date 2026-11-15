@@ -54,6 +54,10 @@
     "./metrics": {
       "types": "./dist/metrics/index.d.ts",
       "default": "./dist/metrics/index.js"
+    },
+    "./blog": {
+      "types": "./dist/blog/index.d.ts",
+      "default": "./dist/blog/index.js"
     }
   },
   "scripts": {

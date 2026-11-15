@@ -68,7 +68,15 @@ export const MetricsOverviewDtoSchema = z.object({
   }),
   series: z.array(MetricsSeriesPointSchema),
   contactIntent: ContactIntentSchema,
-  blog: z.object({ postViews: count, postShares: count }),
+  blog: z.object({
+    postViews: count,
+    postShares: count,
+    /**
+     * Interacciones dentro de las notas (`post_interaction`, M7-01, expand): opcional para que una API que
+     * todavía no la calcula siga siendo válida durante un canary. Ausente = sin dato (no es cero).
+     */
+    postInteractions: count.optional(),
+  }),
   topListings: z.array(TopListingSchema).max(MAX_TOP_LISTINGS),
   /** Qué secciones de plan puede ver el tenant (el panel dibuja los bloqueos de Base sin probar y fallar). */
   access: MetricsAccessSchema,

@@ -13,9 +13,9 @@ import {
 const pageView = { type: "page_view", pageType: "home", locale: "es" };
 
 describe("tipos de evento de D3", () => {
-  it("son los 12 de D3; el beacon manda 11 (la búsqueda viaja aparte)", () => {
-    expect(METRIC_EVENT_TYPES).toHaveLength(12);
-    expect(BEACON_EVENT_TYPES).toHaveLength(11);
+  it("son los 12 de D3 más `post_interaction` (M7-01); el beacon manda 12 (la búsqueda viaja aparte)", () => {
+    expect(METRIC_EVENT_TYPES).toHaveLength(13);
+    expect(BEACON_EVENT_TYPES).toHaveLength(12);
     expect(BEACON_EVENT_TYPES).not.toContain("search");
     expect(BeaconEventSchema.safeParse({ ...pageView, type: "search" }).success).toBe(false);
   });
@@ -41,6 +41,7 @@ describe("BeaconEventSchema", () => {
       { type: "property_share", pageType: "property_detail", listingId: ID.a, locale: "pt" },
       { type: "post_view", pageType: "post_detail", postId: ID.b, locale: "es" },
       { type: "post_share", pageType: "post_detail", postId: ID.b, locale: "en" },
+      { type: "post_interaction", pageType: "post_detail", postId: ID.b, locale: "es" },
       { type: "whatsapp_click", pageType: "property_detail", listingId: ID.a, locale: "es" },
       { type: "whatsapp_click", pageType: "home", locale: "es" },
       { type: "phone_click", pageType: "contact", locale: "es" },
@@ -96,7 +97,7 @@ describe("BeaconEventSchema", () => {
   });
 
   it("los eventos de nota exigen la nota, no combinan con publicación y la nota no va en otros eventos", () => {
-    for (const type of ["post_view", "post_share"]) {
+    for (const type of ["post_view", "post_share", "post_interaction"]) {
       const r = BeaconEventSchema.safeParse({ type, pageType: "post_detail", locale: "es" });
       expect(r.success, type).toBe(false);
       expect(firstIssue(r)?.path).toBe("postId");
