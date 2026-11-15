@@ -935,7 +935,7 @@ test.describe("E2E-07 · panel de métricas", () => {
     const url = page.getByTestId("utm-url");
     await expect(url).toContainText("utm_source=tiktok");
     await expect(url).toContainText("utm_campaign=loteo-norte");
-    await expect(url).toContainText("alfa.example.com");
+    await expect(url).toContainText("metricasbase.example.com");
     await expect(page.locator("main").getByRole("alert")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Copiar" })).toBeVisible();
   });

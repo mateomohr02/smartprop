@@ -119,8 +119,13 @@ async function submitForm(
   await expect(inquirySlot(page).getByRole("status")).toContainText("¡Recibimos tu consulta!");
 }
 
-const bOutbox = (db: TestDb, tenantId: string): Promise<number> =>
-  db.count(`SELECT 1 FROM "OutboxJob" WHERE "tenantId" = $1`, [tenantId]);
+/** Leads de B cuyo contacto es este visitante (otros specs escriben en la cola de B en paralelo: solo se miran SUS datos). */
+const leadsOfVisitorInB = (db: TestDb, tenantId: string, email: string): Promise<number> =>
+  db.count(
+    `SELECT 1 FROM "Lead" l JOIN "Contact" c ON c."id" = l."contactId" AND c."tenantId" = l."tenantId"
+      WHERE l."tenantId" = $1 AND c."emailNorm" = $2`,
+    [tenantId, email.toLowerCase()],
+  );
 
 test.describe("E2E-01 · emails de la consulta (Mailpit)", () => {
   test.describe.configure({ timeout: 90_000 });
@@ -161,7 +166,6 @@ test.describe("E2E-01 · emails de la consulta (Mailpit)", () => {
     const name = `Ana <b>Perez</b> ${unique}`;
     const token = `msg${unique}`;
     const message = `Hola <script>alert(1)</script> mire https://evil.example.test/phish?x=1 y www.otro-sitio.test, "mailto:robo@example.com" ${token}`;
-    const bBefore = await bOutbox(db, B.id);
     const t0 = Date.now();
 
     await submitForm(page, detailUrl("A", listing), clientIp, { name, email: visitor, message });
@@ -228,7 +232,7 @@ test.describe("E2E-01 · emails de la consulta (Mailpit)", () => {
     expect(confirmation!.Text).not.toMatch(/[<>]|https?:|www\./);
 
     // B no cambio: sin trabajos nuevos y ningun correo de esta consulta llego a sus usuarios.
-    expect(await bOutbox(db, B.id), "B no cambio").toBe(bBefore);
+    expect(await leadsOfVisitorInB(db, B.id, visitor), "B no recibe la consulta de A").toBe(0);
     for (const user of [B.owner, B.admin!, B.agent!])
       expect(await mailsAbout(user.email, unique), `${user.email}: nada de A`).toEqual([]);
   });

@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { createServer } from "node:net";
+import { connect, createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import requireDocker from "../../apps/api/test-utils/require-docker";
@@ -9,12 +9,25 @@ import { FEATURES_FILE_ENV, writeFeatures } from "./support/features";
 import { provision, type Provisioned } from "./support/provision";
 import { WORLD_FILE_ENV } from "./support/world";
 
-/** `true` si el puerto se puede abrir en el loopback (nadie lo usa). */
-function isFree(port: number): Promise<boolean> {
+/**
+ * `true` si nadie usa el puerto. Doble comprobacion, porque en Windows abrir `127.0.0.1:<p>` tiene exito aunque otro
+ * proceso escuche en todas las interfaces (los servidores de la corrida lo hacen): (1) conectar al loopback (si responde,
+ * esta ocupado) y (2) abrirlo SIN host, como lo abren los servidores.
+ */
+async function isFree(port: number): Promise<boolean> {
+  const answers = await new Promise<boolean>((resolve) => {
+    const probe = connect({ port, host: "127.0.0.1" });
+    probe.once("connect", () => {
+      probe.destroy();
+      resolve(true);
+    });
+    probe.once("error", () => resolve(false));
+  });
+  if (answers) return false;
   return new Promise((resolve) => {
     const probe = createServer();
     probe.once("error", () => resolve(false));
-    probe.listen(port, "127.0.0.1", () => probe.close(() => resolve(true)));
+    probe.listen(port, () => probe.close(() => resolve(true)));
   });
 }
 

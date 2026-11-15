@@ -248,7 +248,12 @@ export async function provision(): Promise<Provisioned> {
       const C = await insertTenant(db, cipher, standardTenant("sigma"), passwordHash);
       // Tenant dedicado al panel de metricas (sin sitio; plan completo por la fuente de features inyectada).
       const M = await insertTenant(db, cipher, standardTenant("metricas"), passwordHash);
-      const N = await insertTenant(db, cipher, standardTenant("metricasbase"), passwordHash);
+      const N = await insertTenant(
+        db,
+        cipher,
+        { ...standardTenant("metricasbase"), domain: "metricasbase.example.com" },
+        passwordHash,
+      );
       // Omega (F): sitio propio en modo produccion, con su clave de sitio aleatoria en cada corrida.
       const omegaKey = rand(24);
       const omegaSpec = standardTenant(OMEGA.slug);

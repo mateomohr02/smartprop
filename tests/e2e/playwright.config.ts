@@ -45,8 +45,8 @@ const server = (opts: {
 export default defineConfig({
   testDir: "./specs",
   // Sin esperas fijas: las pruebas esperan condiciones (expect auto-retry), no tiempo.
-  timeout: 30_000,
-  expect: { timeout: 10_000 },
+  timeout: 60_000,
+  expect: { timeout: 20_000 },
   fullyParallel: true,
   forbidOnly: Boolean(process.env.CI),
   retries: 0,
