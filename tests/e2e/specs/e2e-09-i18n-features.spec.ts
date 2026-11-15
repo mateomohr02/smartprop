@@ -138,16 +138,29 @@ test.describe("RF-19 / E2E-09 · el plan decide el idioma y las secciones", () =
       omegaDetailUrl(approved, "pt"),
       omegaDetailUrl(closedApproved, "pt"),
     ]) {
-      expect((await request.get(url)).status(), url).toBe(404);
+      // La compuerta del proxy recuerda el estado del idioma unos segundos (OBS-M4-05-1): se espera la CONDICION.
+      await expect
+        .poll(async () => (await request.get(url)).status(), { message: url, timeout: 30_000 })
+        .toBe(404);
     }
     // El 410 del idioma principal no cambia.
     expect((await request.get(omegaDetailUrl(closedApproved, "es"))).status()).toBe(410);
 
     // El detalle en espanol ya no declara alternativas, y el sitemap no tiene ninguna URL pt ni `alternates`.
-    await page.goto(omegaDetailUrl(approved, "es"));
-    expect(await hreflangLinks(page)).toEqual({});
-    const xml = await (await request.get(`${omegaUrl()}/sitemap.xml`)).text();
-    expect(xml).not.toContain("/pt");
+    // La revalidacion de Next es «stale-while-revalidate»: la primera visita tras invalidar puede servir la pagina vieja
+    // mientras se regenera en segundo plano (mas lenta bajo carga). Se espera la CONDICION, no un tiempo.
+    await expect
+      .poll(
+        async () => {
+          await page.goto(omegaDetailUrl(approved, "es"));
+          return hreflangLinks(page);
+        },
+        { timeout: 30_000 },
+      )
+      .toEqual({});
+    const sitemap = async () => (await request.get(`${omegaUrl()}/sitemap.xml`)).text();
+    await expect.poll(sitemap, { timeout: 30_000 }).not.toContain("/pt");
+    const xml = await sitemap();
     expect(xml).not.toMatch(/hreflang/);
     expect(parseSitemap(xml).has(omegaDetailUrl(approved, "es"))).toBe(true);
   });
@@ -160,9 +173,16 @@ test.describe("RF-19 / E2E-09 · el plan decide el idioma y las secciones", () =
     setFeatures(world.tenants.F.id, ["i18n"]);
     await invalidateSite(request, world, "F");
     await stubExternalImages(page);
-    expect((await page.goto(`${omegaUrl()}/pt`))?.status()).toBe(200);
+    // La compuerta del proxy y la revalidacion tardan unos segundos en converger: se espera la CONDICION.
+    await expect
+      .poll(async () => (await page.goto(`${omegaUrl()}/pt`))?.status(), { timeout: 30_000 })
+      .toBe(200);
     await expect(page.getByRole("navigation", { name: "Idioma" })).toBeVisible();
-    expect((await request.get(omegaDetailUrl(approved, "pt"))).status()).toBe(200);
+    await expect
+      .poll(async () => (await request.get(omegaDetailUrl(approved, "pt"))).status(), {
+        timeout: 30_000,
+      })
+      .toBe(200);
     // El 410 lo da la compuerta del proxy, que recuerda "no cerrada" 5 s (pt acababa de ser 404): converge por condicion.
     // Hasta que converge, el sitio responde 200 con el AVISO de propiedad no disponible (ver observacion OBS-M4-05-1).
     await expect

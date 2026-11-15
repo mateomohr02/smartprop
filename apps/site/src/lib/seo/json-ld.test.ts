@@ -20,6 +20,16 @@ describe("serializeJsonLd: no se puede salir de la etiqueta <script>", () => {
     expect(text).toContain("\\u003c/script\\u003e");
   });
 
+  it("escapa U+2028 y U+2029 (separadores de linea) y el JSON se recupera igual", () => {
+    const original = { name: "a\u2028b\u2029c" };
+    const text = serializeJsonLd(original);
+    expect(text).not.toContain("\u2028");
+    expect(text).not.toContain("\u2029");
+    expect(text).toContain("\\u2028");
+    expect(text).toContain("\\u2029");
+    expect(JSON.parse(text)).toEqual(original);
+  });
+
   it("sigue siendo JSON valido y recupera el texto original", () => {
     const original = { name: "a </script> b & c", n: 1 };
     expect(JSON.parse(serializeJsonLd(original))).toEqual(original);
