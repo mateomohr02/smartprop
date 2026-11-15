@@ -346,7 +346,13 @@ test.describe("E2E-02 · panel · propiedades (P2 y P3)", () => {
     await expect(row).toContainText("Venta");
     await expect(row).toContainText("USD 145.000");
     await expect(row).toContainText("Publicada");
-    await expect(page.getByRole("columnheader", { name: /Visitas|Leads/ })).toHaveCount(0);
+    // M5-05: "Leads" enlaza a la bandeja filtrada por esta publicación. "Visitas 30d" llega con M6-05.
+    await expect(page.getByRole("columnheader", { name: /Visitas/ })).toHaveCount(0);
+    await expect(page.getByRole("columnheader", { name: "Leads" })).toHaveCount(1);
+    await expect(row.getByRole("link", { name: /^Ver leads de / })).toHaveAttribute(
+      "href",
+      /\/panel\/leads\?publicacion=[0-9a-f-]{36}$/,
+    );
 
     // Filtros en la URL: por estado y por texto.
     await page.getByLabel("Buscar").fill(UNIQUE);

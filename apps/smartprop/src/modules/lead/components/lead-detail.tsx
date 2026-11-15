@@ -37,7 +37,7 @@ export function LeadDetail({ lead, role, timeZone, assignees }: LeadDetailProps)
           <h1 id="titulo-lead" className="text-2xl font-semibold break-words">
             {lead.contact.name}
           </h1>
-          <Badge tone={lead.status === "lost" ? "muted" : "ok"}>
+          <Badge role="status" tone={lead.status === "lost" ? "muted" : "ok"}>
             {statusText(lead.status, lead.lostReason)}
           </Badge>
         </div>
