@@ -1,0 +1,51 @@
+{
+  "$comment": "Variables de entorno REQUERIDAS por servicio de Railway en produccion (solo nombres, nunca valores). Fuente de verdad: apps/api/src/config/env.ts (la prueba scripts/onboard/src/deploy-config.test.ts verifica que cada nombre exista alli). Los valores se cargan en Railway (variables del servicio), nunca en el repo. M8 (Mercado Pago) agrega sus variables al servicio web y al worker cuando entre.",
+  "services": {
+    "web": {
+      "config": "infra/railway/api-web.railway.json",
+      "role": "app (DATABASE_URL, sin DDL)",
+      "required": [
+        "NODE_ENV",
+        "DATABASE_URL",
+        "TRUST_PROXY_HOPS",
+        "CORS_ORIGINS",
+        "JWT_ACCESS_SECRET",
+        "DATA_ENCRYPTION_KEY",
+        "SMARTPROP_SERVER_SECRET",
+        "PUBLIC_LOCATION_SECRET",
+        "RATE_LIMIT_HASH_SALT",
+        "CLOUDINARY_CLOUD_NAME",
+        "CLOUDINARY_API_KEY",
+        "CLOUDINARY_API_SECRET",
+        "TURNSTILE_SECRET_KEY"
+      ]
+    },
+    "worker": {
+      "config": "infra/railway/api-worker.railway.json",
+      "role": "app (DATABASE_URL, sin DDL)",
+      "required": [
+        "NODE_ENV",
+        "DATABASE_URL",
+        "DATA_ENCRYPTION_KEY",
+        "CLOUDINARY_CLOUD_NAME",
+        "CLOUDINARY_API_KEY",
+        "CLOUDINARY_API_SECRET",
+        "RESEND_API_KEY",
+        "EMAIL_FALLBACK_FROM_ADDRESS",
+        "ADMIN_ALERT_EMAIL"
+      ]
+    },
+    "release": {
+      "config": "infra/railway/api-release.railway.json",
+      "role": "migrator (MIGRATOR_DATABASE_URL, con DDL): la UNICA credencial con DDL (D23); no esta en web ni en worker",
+      "required": ["MIGRATOR_DATABASE_URL"]
+    }
+  },
+  "neverInRuntimeServices": [
+    "MIGRATOR_DATABASE_URL",
+    "BOOTSTRAP_DATABASE_URL",
+    "MIGRATOR_DB_PASSWORD",
+    "APP_DB_PASSWORD",
+    "READONLY_DB_PASSWORD"
+  ]
+}
