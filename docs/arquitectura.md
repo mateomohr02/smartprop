@@ -216,6 +216,7 @@ Prefijo `/api/v1`. Formato de respuesta único (skill de backend): `{ status, da
 | `GET /public/posts`, `GET /public/posts/:locale/:slug` | Blog | |
 | `GET /public/sitemap` | Datos para `sitemap.ts` | |
 | `POST /public/leads` | Envío del formulario | Turnstile, honeypot, rate limit (L03) |
+| `POST /public/commercial-inquiries` | Contacto comercial de SmartProp (sitio comercial; sin tenant) | IP del visitante firmada con `SMARTPROP_SERVER_SECRET` (401 si falta), rate limit 5/h por IP y tope por email, honeypot y Turnstile (200 simulado), tabla global `CommercialInquiry`, aviso por outbox (M10-02) |
 | `POST /public/events` | Lote de eventos de métricas | L05 |
 | `POST /public/searches` | Búsqueda realizada + cantidad de resultados | D3 |
 
@@ -236,7 +237,7 @@ Prefijo `/api/v1`. Formato de respuesta único (skill de backend): `{ status, da
 
 ### Backoffice — superadmin (cookie + 2FA)
 
-`GET/POST /admin/tenants` · `PUT /admin/tenants/:id` · `GET/PATCH /admin/tenants/:id/site/draft` · `POST /admin/tenants/:id/site/publish` · `POST /admin/tenants/:id/site/rollback/:version` · `PUT /admin/tenants/:id/features` · `GET /admin/catalog/reviews` · `POST /admin/catalog/:id/approve|correct|merge` (409 `ALREADY_REVIEWED` si ya fue resuelto; 409 `MERGE_CONFLICT` si el destino no es válido o el nombre es ambiguo) · `GET /admin/outbox?status=failed` · `POST /admin/outbox/:id/retry` · `GET /admin/deploy-targets` · `GET /admin/audit` · `POST /admin/tenants/:id/export`
+`GET/POST /admin/tenants` · `PUT /admin/tenants/:id` · `GET/PATCH /admin/tenants/:id/site/draft` · `POST /admin/tenants/:id/site/publish` · `POST /admin/tenants/:id/site/rollback/:version` · `PUT /admin/tenants/:id/features` · `GET /admin/commercial-inquiries` · `GET /admin/commercial-inquiries/:id` (detalle con datos personales; deja `AuditLog`) · `POST /admin/commercial-inquiries/:id/read|archive|unarchive` (M10-02) · `GET /admin/catalog/reviews` · `POST /admin/catalog/:id/approve|correct|merge` (409 `ALREADY_REVIEWED` si ya fue resuelto; 409 `MERGE_CONFLICT` si el destino no es válido o el nombre es ambiguo) · `GET /admin/outbox?status=failed` · `POST /admin/outbox/:id/retry` · `GET /admin/deploy-targets` · `GET /admin/audit` · `POST /admin/tenants/:id/export`
 
 ### Webhooks e internos
 
