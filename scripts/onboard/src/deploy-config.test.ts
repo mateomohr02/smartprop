@@ -60,8 +60,10 @@ describe("Railway: web x2, worker x1 y release (mismo codigo)", () => {
     const apiDeploy = json<{ scripts: Record<string, string> }>("apps/api/package.json").scripts[
       "db:deploy"
     ]!;
-    expect(apiDeploy).toContain("migrate.ts up");
-    expect(apiDeploy).toContain("ensure-partitions.ts");
+    // Compilado (node dist/...): el servicio `release` de Railway puede no tener devDependencies (no hay `tsx`).
+    expect(apiDeploy).toContain("node dist/db/migrate.js up");
+    expect(apiDeploy).toContain("node dist/db/ensure-partitions.js");
+    expect(apiDeploy).not.toContain("tsx");
   });
 
   it("los tres compilan el mismo codigo y solo se reconstruyen cuando cambia lo que usan", () => {

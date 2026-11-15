@@ -88,6 +88,12 @@ const EnvSchema = z.object({
     .string()
     .refine((value) => Buffer.byteLength(value, "utf8") >= 32, "debe tener al menos 32 bytes")
     .optional(),
+  /**
+   * Clave PROPIA del token de la vista previa del sitio (M9-02, L07): firma los tokens que emite el backoffice y que el
+   * sitio canjea. >= 32 caracteres, distinta de los demas secretos. Obligatoria en produccion y fuera de NODE_ENV=test
+   * (no hay clave derivada de otro secreto): `requireSecurityEnv`.
+   */
+  SITE_PREVIEW_SECRET: z.string().min(32, "debe tener al menos 32 caracteres").optional(),
   /** Clave anterior: solo verifica durante una rotacion. */
   SMARTPROP_SERVER_SECRET_PREVIOUS: z
     .string()
@@ -249,6 +255,7 @@ function assertDistinctSecrets(env: Env): void {
     ["SMARTPROP_SERVER_SECRET", env.SMARTPROP_SERVER_SECRET],
     ["SMARTPROP_SERVER_SECRET_PREVIOUS", env.SMARTPROP_SERVER_SECRET_PREVIOUS],
     ["PUBLIC_LOCATION_SECRET", env.PUBLIC_LOCATION_SECRET],
+    ["SITE_PREVIEW_SECRET", env.SITE_PREVIEW_SECRET],
     ["CLOUDINARY_API_SECRET", env.CLOUDINARY_API_SECRET],
     ["TURNSTILE_SECRET_KEY", env.TURNSTILE_SECRET_KEY],
     ["MP_ACCESS_TOKEN", env.MP_ACCESS_TOKEN],
@@ -360,6 +367,11 @@ export function loadEnv(source: Record<string, string | undefined> = process.env
       }
     }
   }
+  if (env.NODE_ENV === "production" && !env.SITE_PREVIEW_SECRET) {
+    throw new EnvError(
+      "Configuracion de entorno invalida: SITE_PREVIEW_SECRET: es obligatoria en produccion",
+    );
+  }
   return env;
 }
 
@@ -390,6 +402,8 @@ export interface SecurityEnv {
    * circulos cambian al reiniciar); en produccion `loadEnv` lo exige.
    */
   publicLocationSecret: string;
+  /** Secreto de la vista previa del sitio. Fuera de NODE_ENV=test no hay valor por defecto: sin el no se arranca. */
+  sitePreviewSecret: string;
   /**
    * Cuenta de Cloudinary. `undefined` solo fuera de produccion (`loadEnv` la exige alli): la API usa
    * entonces el almacen de medios falso en memoria.
@@ -543,6 +557,17 @@ export function requireSecurityEnv(env: Env): SecurityEnv {
       );
     }
   }
+  // Vista previa del sitio: clave propia y obligatoria; solo `NODE_ENV=test` con base local admite una efimera.
+  const sitePreviewSecret =
+    env.SITE_PREVIEW_SECRET ??
+    (env.NODE_ENV === "test" && isLoopbackDatabaseUrl(env.DATABASE_URL)
+      ? randomBytes(32).toString("base64")
+      : "");
+  if (!sitePreviewSecret) {
+    throw new EnvError(
+      "Configuracion de entorno invalida: SITE_PREVIEW_SECRET: obligatoria para arrancar la API (solo NODE_ENV=test con una base de datos local admite una efimera)",
+    );
+  }
   // Mercado Pago: mismo criterio que Turnstile y los medios (el cliente falso solo con NODE_ENV=test o MERCADOPAGO=fake y base local).
   const mpToken = env.MERCADOPAGO === "fake" ? undefined : env.MP_ACCESS_TOKEN;
   if (!mpToken) {
@@ -572,6 +597,7 @@ export function requireSecurityEnv(env: Env): SecurityEnv {
       env.SMARTPROP_SERVER_SECRET_PREVIOUS,
     ),
     publicLocationSecret: env.PUBLIC_LOCATION_SECRET ?? randomBytes(32).toString("base64"),
+    sitePreviewSecret,
     cloudinary,
     turnstileSecret,
     mercadoPago: {
@@ -618,6 +644,8 @@ const WorkerEnvSchema = z
     WORKER_MEDIA_SWEEP_INTERVAL_MS: PositiveInt(86_400_000),
     /** Retencion de consultas comerciales (M10-02): cada cuanto corre la anonimizacion (idempotente). */
     WORKER_COMMERCIAL_RETENTION_INTERVAL_MS: PositiveInt(3_600_000),
+    /** Limpieza de sesiones de la vista previa del sitio vencidas (M9-02): cada cuanto corre (ms). */
+    WORKER_PREVIEW_SESSIONS_INTERVAL_MS: PositiveInt(86_400_000),
     MEDIA_ORPHAN_GRACE_HOURS: PositiveInt(24),
     /**
      * Horizonte de las particiones diarias de `MetricEvent` (M6-02): cada cuanto el worker, SOLO LEYENDO, mide los dias

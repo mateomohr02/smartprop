@@ -13,6 +13,7 @@ import {
 import { createMediaStorage } from "./integrations/cloudinary/index.js";
 import { createExportStorage } from "./integrations/export-storage/index.js";
 import { createMercadoPagoClient } from "./integrations/mercadopago/index.js";
+import { derivePreviewKey } from "./modules/site-editor/site-preview.token.js";
 import { createTurnstileVerifier } from "./integrations/turnstile/index.js";
 import { createRejectionRecorder } from "./modules/metrics/metrics.rejections.js";
 import { createErrorLogService } from "./shared/errorlog/index.js";
@@ -156,6 +157,8 @@ function main(): void {
         },
         // M8-02: sin `features` inyectadas, el sitio lee `Subscription.featuresSnapshot` + `TenantFeature` (falla cerrado).
       },
+      // Vista previa del sitio (M9-02): secreto PROPIO (SITE_PREVIEW_SECRET), del que se deriva la clave con HKDF.
+      sitePreview: { key: derivePreviewKey(secrets.sitePreviewSecret) },
       metrics: {
         rejections: rejectionRecorder,
         // Conexion aparte (la del rate limit): la sal se escribe fuera de la transaccion del request.
