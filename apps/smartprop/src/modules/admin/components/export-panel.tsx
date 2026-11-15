@@ -19,7 +19,6 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
-import { adminExportPath } from "@/config/routes";
 import { cn } from "@/lib/utils";
 import { downloadExportAction, requestExportAction } from "../actions/export.actions";
 import { formatDateTime } from "../lib/datetime";
@@ -36,8 +35,8 @@ const RequestResolver = RequestFormSchema.transform(
 export interface ExportPanelProps {
   tenantId: string;
   timeZone: string;
-  /** El pedido que se esta siguiendo (`?pedido=`); `null` si todavia no hay uno. */
-  current: ExportDto | null;
+  /** Los pedidos de la inmobiliaria (los 20 mas recientes, el mas nuevo primero). */
+  exports: readonly ExportDto[];
 }
 
 /**
@@ -45,13 +44,13 @@ export interface ExportPanelProps {
  * recuerda ni se reusa: la API lo rechaza si ya se uso), devuelve una direccion firmada de 15 minutos y la API limita las
  * descargas a 3 por pedido y a un pedido activo por inmobiliaria. La direccion vive solo en memoria de esta pantalla.
  */
-export function ExportPanel({ tenantId, timeZone, current }: ExportPanelProps) {
+export function ExportPanel({ tenantId, timeZone, exports }: ExportPanelProps) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [asking, setAsking] = useState(false);
-  const [link, setLink] = useState<ExportDownloadDto | null>(null);
+  const [asking, setAsking] = useState<ExportDto | null>(null);
+  const [links, setLinks] = useState<Record<string, ExportDownloadDto>>({});
 
   const request = useForm<RequestValues, unknown, ExportRequest>({
     resolver: zodResolver(RequestResolver),
@@ -69,11 +68,16 @@ export function ExportPanel({ tenantId, timeZone, current }: ExportPanelProps) {
       const result = await requestExportAction(tenantId, payload);
       if (result.ok) {
         setNotice(t.requested);
-        router.push(adminExportPath(tenantId, result.data.id));
+        router.refresh();
         return;
       }
-      if (result.kind === "conflict") {
-        setError(result.code === "INVALID_TRANSITION" ? t.notAllowed : t.activeConflict);
+      if (result.code === "EXPORT_ALREADY_ACTIVE") {
+        setError(t.activeConflict);
+        router.refresh();
+        return;
+      }
+      if (result.code === "INVALID_TRANSITION") {
+        setError(t.notAllowed);
         return;
       }
       setError(failureText(result.kind, result.code, result.message));
@@ -81,26 +85,28 @@ export function ExportPanel({ tenantId, timeZone, current }: ExportPanelProps) {
   });
 
   function closeDownload() {
-    setAsking(false);
+    setAsking(null);
     code.reset({ code: "" });
   }
 
   const onDownload = code.handleSubmit((payload) => {
-    if (current === null) return;
+    if (asking === null) return;
+    const target = asking;
     setError(null);
     startTransition(async () => {
-      const result = await downloadExportAction(tenantId, current.id, payload);
+      const result = await downloadExportAction(tenantId, target.id, payload);
       code.reset({ code: "" });
       if (result.ok) {
-        setLink(result.data);
-        setAsking(false);
+        setLinks((previous) => ({ ...previous, [target.id]: result.data }));
+        setAsking(null);
         router.refresh();
         return;
       }
       if (result.kind === "forbidden") code.setError("code", { message: t.badCode });
       else if (result.kind === "conflict") {
-        setAsking(false);
-        setError(t.unavailable);
+        setAsking(null);
+        setError(result.code === "EXPORT_DOWNLOAD_LIMIT_REACHED" ? t.limitReached : t.unavailable);
+        router.refresh();
       } else if (result.kind === "rate_limited") code.setError("code", { message: t.rateLimited });
       else
         code.setError("code", { message: failureText(result.kind, result.code, result.message) });
@@ -146,84 +152,107 @@ export function ExportPanel({ tenantId, timeZone, current }: ExportPanelProps) {
         </form>
       </section>
 
-      {current ? (
-        <section
-          aria-labelledby="export-status"
-          className="space-y-3 rounded-md border border-border p-4"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 id="export-status" className="text-base font-semibold">
-              {t.statusTitle}
-            </h2>
-            <Badge
-              tone={
-                current.status === "ready" ? "ok" : current.status === "failed" ? "err" : "muted"
-              }
-            >
-              {EXPORT_STATUS_LABELS[current.status]}
-            </Badge>
-          </div>
-          <dl className="space-y-1 text-sm">
-            <div className="flex flex-wrap justify-between gap-2">
-              <dt className="text-muted-foreground">{t.datasets}</dt>
-              <dd>{current.datasets.map((d) => EXPORT_DATASET_LABELS[d]).join(", ")}</dd>
-            </div>
-            <div className="flex flex-wrap justify-between gap-2">
-              <dt className="text-muted-foreground">{t.requestedAt}</dt>
-              <dd>{formatDateTime(current.requestedAt, timeZone)}</dd>
-            </div>
-            {current.readyAt ? (
-              <div className="flex flex-wrap justify-between gap-2">
-                <dt className="text-muted-foreground">{t.readyAt}</dt>
-                <dd>{formatDateTime(current.readyAt, timeZone)}</dd>
-              </div>
-            ) : null}
-            {current.expiresAt ? (
-              <div className="flex flex-wrap justify-between gap-2">
-                <dt className="text-muted-foreground">{t.expiresAt}</dt>
-                <dd>{formatDateTime(current.expiresAt, timeZone)}</dd>
-              </div>
-            ) : null}
-          </dl>
-          {current.status === "requested" || current.status === "processing" ? (
-            <div className="space-y-2">
-              <p className="text-sm">{t.waiting}</p>
-              <Button type="button" variant="outline" size="sm" onClick={() => router.refresh()}>
-                {t.refresh}
-              </Button>
-            </div>
-          ) : null}
-          {current.status === "failed" ? <Alert variant="error">{t.failedText}</Alert> : null}
-          {current.status === "expired" ? <Alert variant="warning">{t.expiredText}</Alert> : null}
-          {current.status === "ready" ? (
-            <div className="space-y-2">
-              <Button type="button" onClick={() => setAsking(true)} disabled={isPending}>
-                {t.download}
-              </Button>
-              {link ? (
-                <Alert variant="info" className="space-y-2">
-                  <p>
-                    {t.ready} ({formatDateTime(link.expiresAt, timeZone)})
+      <section
+        aria-labelledby="export-list"
+        className="space-y-3 rounded-md border border-border p-4"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 id="export-list" className="text-base font-semibold">
+            {t.listTitle}
+          </h2>
+          <Button type="button" variant="outline" size="sm" onClick={() => router.refresh()}>
+            {t.refresh}
+          </Button>
+        </div>
+        {exports.length === 0 ? (
+          <p className="text-sm text-muted-foreground">{t.empty}</p>
+        ) : (
+          <ul className="divide-y divide-border rounded-md border border-border">
+            {exports.map((item) => {
+              const label = formatDateTime(item.requestedAt, timeZone);
+              const remaining = item.downloadsRemaining;
+              const noneLeft = remaining === 0;
+              const link = links[item.id];
+              return (
+                <li key={item.id} className="space-y-2 px-3 py-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-sm font-medium">
+                      {t.requestedAt} {label}
+                    </p>
+                    <Badge
+                      tone={
+                        item.status === "ready" ? "ok" : item.status === "failed" ? "err" : "muted"
+                      }
+                    >
+                      {EXPORT_STATUS_LABELS[item.status]}
+                    </Badge>
+                  </div>
+                  <p className="text-sm text-muted-foreground">
+                    {item.datasets.map((d) => EXPORT_DATASET_LABELS[d]).join(", ")}
+                    {item.expiresAt
+                      ? ` · ${t.expiresAt} ${formatDateTime(item.expiresAt, timeZone)}`
+                      : ""}
                   </p>
-                  <a
-                    href={link.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className={cn(
-                      buttonVariants({ variant: "outline", size: "sm" }),
-                      "text-foreground",
-                    )}
-                  >
-                    {t.open}
-                  </a>
-                </Alert>
-              ) : null}
-            </div>
-          ) : null}
-        </section>
-      ) : null}
+                  {item.status === "requested" || item.status === "processing" ? (
+                    <p className="text-sm">{t.waiting}</p>
+                  ) : null}
+                  {item.status === "failed" ? (
+                    <p className="text-sm text-err">{t.failedText}</p>
+                  ) : null}
+                  {item.status === "expired" ? <p className="text-sm">{t.expiredText}</p> : null}
+                  {item.status === "ready" ? (
+                    <div className="space-y-2">
+                      {remaining !== undefined && item.downloadLimit !== undefined ? (
+                        <p className="text-sm">{t.remaining(remaining, item.downloadLimit)}</p>
+                      ) : null}
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled={isPending || noneLeft}
+                        aria-label={`${t.download}: ${label}`}
+                        onClick={() => {
+                          setError(null);
+                          setAsking(item);
+                        }}
+                      >
+                        {t.download}
+                      </Button>
+                      {noneLeft ? (
+                        <p className="text-sm text-muted-foreground">{t.limitReached}</p>
+                      ) : null}
+                      {link ? (
+                        <Alert variant="info" className="space-y-2">
+                          <p>
+                            {t.ready} ({formatDateTime(link.expiresAt, timeZone)})
+                          </p>
+                          <a
+                            href={link.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className={cn(
+                              buttonVariants({ variant: "outline", size: "sm" }),
+                              "text-foreground",
+                            )}
+                          >
+                            {t.open}
+                          </a>
+                        </Alert>
+                      ) : null}
+                    </div>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
 
-      <Modal open={asking} title={t.downloadTitle} onClose={closeDownload} busy={isPending}>
+      <Modal
+        open={asking !== null}
+        title={t.downloadTitle}
+        onClose={closeDownload}
+        busy={isPending}
+      >
         <form onSubmit={onDownload} noValidate className="space-y-3" aria-busy={isPending}>
           <p className="text-sm text-muted-foreground">{t.downloadIntro}</p>
           <FormField

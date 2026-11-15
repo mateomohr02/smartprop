@@ -32,6 +32,8 @@ export function OutboxFilters({ filters }: { filters: ReviewFilters }) {
       {filters.errorTenant ? (
         <input type="hidden" name="inmobiliaria" value={filters.errorTenant} />
       ) : null}
+      {filters.errorFrom ? <input type="hidden" name="desde" value={filters.errorFrom} /> : null}
+      {filters.errorTo ? <input type="hidden" name="hasta" value={filters.errorTo} /> : null}
       {filters.errorsPage > 1 ? (
         <input type="hidden" name="pagina" value={filters.errorsPage} />
       ) : null}

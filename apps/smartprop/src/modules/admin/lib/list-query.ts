@@ -28,6 +28,22 @@ type RawSearch = Record<string, string | string[] | undefined>;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+/** Argentina no tiene horario de verano: el dia local empieza a las 03:00 UTC (unica region del MVP-A). */
+const AR_OFFSET_HOURS = 3;
+
+function dayStartUtc(day: string): string | null {
+  const ms = Date.parse(`${day}T00:00:00.000Z`);
+  return Number.isNaN(ms) ? null : new Date(ms + AR_OFFSET_HOURS * 3_600_000).toISOString();
+}
+
+function dayEndUtc(day: string): string | null {
+  const ms = Date.parse(`${day}T00:00:00.000Z`);
+  return Number.isNaN(ms)
+    ? null
+    : new Date(ms + (24 + AR_OFFSET_HOURS) * 3_600_000 - 1).toISOString();
+}
+
 function first(value: string | string[] | undefined): string {
   const one = Array.isArray(value) ? value[0] : value;
   return typeof one === "string" ? one.trim() : "";
@@ -152,6 +168,9 @@ export interface ReviewFilters {
   errorSource: ErrorSource | "";
   /** `sin` = errores sin inmobiliaria; si no, el id de una inmobiliaria. */
   errorTenant: string;
+  /** Dias `AAAA-MM-DD` (zona de Argentina) que acotan la ultima vez del error. */
+  errorFrom: string;
+  errorTo: string;
   errorsPage: number;
   /** Envios fallidos. */
   outboxType: OutboxJobType | "";
@@ -176,6 +195,8 @@ export function parseReviewSearch(raw: RawSearch): ParsedReviewSearch {
     errorStatus: "open",
     errorSource: "",
     errorTenant: "",
+    errorFrom: "",
+    errorTo: "",
     errorsPage: pageNumber(first(raw.pagina)),
     outboxType: "",
     outboxPage: pageNumber(first(raw.env_pagina)),
@@ -206,6 +227,16 @@ export function parseReviewSearch(raw: RawSearch): ParsedReviewSearch {
     filters.errorTenant = tenant;
     errorInput.tenantId = tenant;
   }
+  const from = first(raw.desde);
+  const to = first(raw.hasta);
+  if (DAY.test(from) && dayStartUtc(from) !== null) {
+    filters.errorFrom = from;
+    errorInput.from = dayStartUtc(from) as string;
+  }
+  if (DAY.test(to) && dayEndUtc(to) !== null) {
+    filters.errorTo = to;
+    errorInput.to = dayEndUtc(to) as string;
+  }
   if (filters.errorsPage > 1) errorInput.page = String(filters.errorsPage);
 
   const type = first(raw.env_tipo);
@@ -215,7 +246,15 @@ export function parseReviewSearch(raw: RawSearch): ParsedReviewSearch {
   }
   if (filters.outboxPage > 1) outboxInput.page = String(filters.outboxPage);
 
-  const errorParsed = ErrorLogListQuerySchema.safeParse(errorInput);
+  let errorParsed = ErrorLogListQuerySchema.safeParse(errorInput);
+  if (!errorParsed.success && (errorInput.from || errorInput.to)) {
+    // Rango invertido o de mas de 90 dias: se descartan las fechas y se muestran los errores sin acotar.
+    delete errorInput.from;
+    delete errorInput.to;
+    filters.errorFrom = "";
+    filters.errorTo = "";
+    errorParsed = ErrorLogListQuerySchema.safeParse(errorInput);
+  }
   const outboxParsed = OutboxFailedListQuerySchema.safeParse(outboxInput);
   return {
     filters,
@@ -231,6 +270,8 @@ export function apiErrorQuery(query: ErrorLogListQuery): string {
   if (query.source) params.set("source", query.source);
   if (query.tenantId) params.set("tenantId", query.tenantId);
   if (query.withoutTenant === true) params.set("withoutTenant", "true");
+  if (query.from) params.set("from", query.from);
+  if (query.to) params.set("to", query.to);
   if (query.page > 1) params.set("page", String(query.page));
   return queryText(params);
 }
@@ -259,6 +300,8 @@ export function reviewHref(filters: Partial<ReviewFilters>): string {
   }
   if (filters.errorSource) params.set("app", filters.errorSource);
   if (filters.errorTenant) params.set("inmobiliaria", filters.errorTenant);
+  if (filters.errorFrom) params.set("desde", filters.errorFrom);
+  if (filters.errorTo) params.set("hasta", filters.errorTo);
   if (filters.errorsPage && filters.errorsPage > 1)
     params.set("pagina", String(filters.errorsPage));
   if (filters.outboxType) params.set("env_tipo", filters.outboxType);
@@ -273,7 +316,9 @@ export function hasErrorFilters(filters: ReviewFilters): boolean {
     filters.errorQ !== "" ||
     filters.errorStatus !== "open" ||
     filters.errorSource !== "" ||
-    filters.errorTenant !== ""
+    filters.errorTenant !== "" ||
+    filters.errorFrom !== "" ||
+    filters.errorTo !== ""
   );
 }
 

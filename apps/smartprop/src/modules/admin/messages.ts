@@ -193,8 +193,11 @@ export const MESSAGES = {
     activeConflict:
       "Ya hay una exportación en curso o lista para esta inmobiliaria. Seguí ese pedido antes de pedir otra.",
     notAllowed: "Esta inmobiliaria ya no admite exportaciones (datos anonimizados).",
-    statusTitle: "Pedido",
-    status: "Estado",
+    listTitle: "Pedidos",
+    empty: "Todavía no hay pedidos de exportación.",
+    remaining: (left: number, limit: number) =>
+      left === 1 ? `Queda 1 descarga de ${limit}` : `Quedan ${left} descargas de ${limit}`,
+    limitReached: "Se alcanzó el máximo de descargas de este pedido. Pedí una nueva exportación.",
     requestedAt: "Pedido",
     readyAt: "Lista desde",
     expiresAt: "El archivo vence",
@@ -202,8 +205,6 @@ export const MESSAGES = {
     waiting: "El archivo todavía se está preparando. Actualizá en unos instantes.",
     failedText: "La exportación falló. Pedí una nueva.",
     expiredText: "El archivo venció. Pedí una nueva exportación.",
-    notFoundTitle: "No encontramos ese pedido de exportación",
-    notFoundText: "Puede que sea de otra inmobiliaria o que ya no exista.",
     errorTitle: "No pudimos cargar la exportación",
     download: "Descargar",
     downloadTitle: "Descargar la exportación",
@@ -217,7 +218,7 @@ export const MESSAGES = {
     open: "Abrir la descarga",
     badCode: "El código es incorrecto o ya se usó. Esperá al próximo código y probá de nuevo.",
     unavailable:
-      "La exportación ya no está disponible para descargar: se alcanzó el máximo de 3 descargas o venció el archivo. Pedí una nueva.",
+      "La exportación ya no está disponible para descargar: venció el archivo o dejó de estar lista. Pedí una nueva.",
     rateLimited: "Demasiados intentos de código. Esperá un momento y probá de nuevo.",
   },
   common: {
@@ -676,6 +677,8 @@ export const MESSAGES = {
       allSources: "Todas",
       tenantLabel: "Inmobiliaria",
       allTenants: "Todas",
+      fromLabel: "Última vez desde",
+      toLabel: "Última vez hasta",
       noTenant: "Sin inmobiliaria",
       columns: {
         error: "Error",

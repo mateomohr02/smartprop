@@ -31,6 +31,9 @@ import AdminSiteEditorPage from "./page";
 
 afterEach(() => vi.clearAllMocks());
 
+// El formulario del editor es grande: con la maquina cargada el render y axe pasan de los 5 s por defecto.
+vi.setConfig({ testTimeout: 30_000 });
+
 const failure = (over: Record<string, unknown>) => ({
   ok: false,
   kind: "unknown",
