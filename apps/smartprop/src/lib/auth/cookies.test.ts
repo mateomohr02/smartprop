@@ -113,12 +113,28 @@ describe("perfil de pantalla", () => {
     const decoded = Buffer.from(cookie.value, "base64url").toString("utf8");
     expect(decoded).not.toContain("ana@example.test");
     expect(decoded).not.toContain("2222");
+    // La zona horaria sale de GET /session, no de la cookie de perfil.
+    expect(decoded).not.toContain("Buenos_Aires");
     expect(readProfile(cookie.value)).toEqual({
       name: "Ana Pérez",
       role: "owner",
       tenant: { slug: "inmobiliaria-mohr", status: "past_due" },
-      // M5-05: la zona horaria viaja en el perfil para mostrar las fechas del panel.
-      timezone: "America/Argentina/Buenos_Aires",
+    });
+  });
+
+  it("una cookie anterior con zona horaria (`z`) sigue siendo valida y la ignora", () => {
+    const old = Buffer.from(
+      JSON.stringify({
+        n: "Ana",
+        r: "owner",
+        t: { s: "mohr", st: "active" },
+        z: "America/Cordoba",
+      }),
+    ).toString("base64url");
+    expect(readProfile(old)).toEqual({
+      name: "Ana",
+      role: "owner",
+      tenant: { slug: "mohr", status: "active" },
     });
   });
 

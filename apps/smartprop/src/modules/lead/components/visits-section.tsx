@@ -22,7 +22,7 @@ import { VisitFormSchema, type VisitFormValues } from "../schemas/visit-form.sch
 export interface VisitsSectionProps {
   leadId: string;
   visits: readonly VisitDto[];
-  /** Agentes para elegir quien acompana (vacio para el rol agente: la API decide, por defecto el asignado). */
+  /** Compañeros para elegir quien acompana (si va vacio, la API decide: por defecto el asignado). */
   agents: readonly UserRef[];
   timeZone: string;
 }

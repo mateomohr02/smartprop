@@ -2,6 +2,7 @@ import type { ListingListItemDto, UserRole } from "@smartprop/shared";
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { ROUTES, propertyEditPath } from "@/config/routes";
+import { formatCount } from "@/modules/metric/lib/format";
 import { formatMoney } from "../lib/money";
 import { CLOSED_LABELS, MESSAGES, OPERATION_LABELS, STATUS_LABELS } from "../messages";
 import { ListingActions } from "./listing-actions";
@@ -16,18 +17,14 @@ const TONES = { draft: "muted", published: "ok", paused: "warn", closed: "muted"
 export interface ListingsTableProps {
   items: readonly ListingListItemDto[];
   role: UserRole;
-  /**
-   * "Visitas 30d" por publicacion, ya formateadas (ver `lib/listing-views`). `null` si las metricas no se pudieron
-   * cargar: la columna sigue, con "—", y la tabla no se rompe.
-   */
-  views?: Readonly<Record<string, string>> | null;
 }
 
 /**
- * Filas de P2: una por publicacion. "Leads" enlaza al listado de P4 filtrado por esa publicacion (M5-05); el
- * numero de leads no esta en `ListingListItemDto` (pedido de contrato). "Visitas 30d" sale del resumen de metricas.
+ * Filas de P2: una por publicacion. "Leads" (`leadCount`) y "Visitas 30d" (`visits30d`) vienen en cada item de la API,
+ * con el numero exacto; `null` (o ausente) se muestra como "—", nunca como 0. El numero de leads enlaza al listado de P4
+ * filtrado por esa publicacion.
  */
-export function ListingsTable({ items, role, views = null }: ListingsTableProps) {
+export function ListingsTable({ items, role }: ListingsTableProps) {
   const columns = MESSAGES.list.columns;
   return (
     <div className="relative overflow-x-auto rounded-md border border-border">
@@ -109,23 +106,30 @@ export function ListingsTable({ items, role, views = null }: ListingsTableProps)
                   ) : null}
                 </td>
                 <td className="px-3 py-3 whitespace-nowrap" data-column="views30d">
-                  {views?.[item.id] ?? (
+                  {item.visits30d === null || item.visits30d === undefined ? (
                     <>
                       <span aria-hidden="true">—</span>
                       <span className="sr-only">{MESSAGES.list.viewsNone}</span>
                     </>
+                  ) : (
+                    formatCount(item.visits30d)
                   )}
                 </td>
-                <td className="px-3 py-3">
-                  {item.status === "draft" ? (
-                    <span aria-hidden="true">—</span>
+                <td className="px-3 py-3 whitespace-nowrap" data-column="leads">
+                  {item.leadCount === null ||
+                  item.leadCount === undefined ||
+                  (item.status === "draft" && item.leadCount === 0) ? (
+                    <>
+                      <span aria-hidden="true">—</span>
+                      <span className="sr-only">{MESSAGES.list.leadsNone}</span>
+                    </>
                   ) : (
                     <Link
                       href={`${ROUTES.leads}?publicacion=${item.id}`}
-                      aria-label={MESSAGES.list.leadsLinkFor(title)}
+                      aria-label={MESSAGES.list.leadsLinkFor(title, item.leadCount)}
                       className="text-primary underline-offset-2 hover:underline"
                     >
-                      {MESSAGES.list.leadsLink}
+                      {formatCount(item.leadCount)}
                     </Link>
                   )}
                 </td>

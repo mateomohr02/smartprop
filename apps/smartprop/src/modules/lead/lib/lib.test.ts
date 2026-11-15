@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { decodeAccessSubject } from "@/lib/auth/claims";
 import { mailHref, telHref, whatsappHref } from "./contact-links";
 import { formatDateTime, localToIso, resolveTimezone } from "./datetime";
 import { apiLeadQuery, hasLeadFilters, leadsHref, parseLeadSearch } from "./list-query";
@@ -118,22 +117,5 @@ describe("fechas en la zona de la inmobiliaria", () => {
     expect(localToIso("2026-02-30T10:00", "America/Argentina/Cordoba")).toBeNull();
     expect(localToIso("2026-11-20", "America/Argentina/Cordoba")).toBeNull();
     expect(localToIso("", "America/Argentina/Cordoba")).toBeNull();
-  });
-});
-
-describe("decodeAccessSubject · solo para pantalla", () => {
-  const token = (payload: unknown) =>
-    `x.${Buffer.from(JSON.stringify(payload)).toString("base64url")}.y`;
-
-  it("lee `sub` si es un UUID", () => {
-    expect(decodeAccessSubject(token({ sub: UUID }))).toBe(UUID);
-  });
-
-  it("devuelve null si falta, no es UUID o el token no se puede leer", () => {
-    expect(decodeAccessSubject(token({}))).toBeNull();
-    expect(decodeAccessSubject(token({ sub: "admin" }))).toBeNull();
-    expect(decodeAccessSubject(undefined)).toBeNull();
-    expect(decodeAccessSubject("a.b")).toBeNull();
-    expect(decodeAccessSubject("a.%%%.c")).toBeNull();
   });
 });

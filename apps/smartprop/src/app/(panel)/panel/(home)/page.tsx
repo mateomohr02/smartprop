@@ -22,6 +22,7 @@ import { MESSAGES } from "@/modules/metric/messages";
 import { loadLeadMetrics, loadOverview, loadUnmet } from "@/modules/metric/server/loaders";
 import { resolveTimezone } from "@/modules/lead/lib/datetime";
 import { loadListings } from "@/modules/property/server/loaders";
+import { loadPanelSession, sessionTimezone } from "@/modules/shell/server/loaders";
 
 export const metadata: Metadata = {
   title: "Inicio",
@@ -52,9 +53,9 @@ export default async function PanelHomePage({
   const granularity = granularityOf((await searchParams).granularidad);
   const returnTo = `${ROUTES.panelHome}${granularity === "day" ? "" : `?granularidad=${granularity}`}`;
 
-  const session = await getSessionView();
+  const [session, panelSession] = await Promise.all([getSessionView(), loadPanelSession(returnTo)]);
   const name = session?.profile.name.split(" ")[0] ?? "";
-  const timeZone = resolveTimezone(session?.profile.timezone);
+  const timeZone = resolveTimezone(sessionTimezone(panelSession));
   const today = toDayKey(new Date(), timeZone);
   const chartFrom = addDays(today, 1 - HOME_CHART_DAYS[granularity]);
 

@@ -60,29 +60,37 @@ describe("ListingsTable · P2", () => {
     expect(within(rows[3]!).getByText("81 días en el mercado")).toBeTruthy();
   });
 
-  it("columna 'Leads': enlaza al listado de leads filtrado por esa publicacion (M5-05); 'Visitas 30d' (M6-05) existe y sin dato muestra guion", () => {
-    render(<ListingsTable items={items} role="owner" />);
+  it("columnas 'Leads' y 'Visitas 30d': numero exacto de la API; null o ausente es guion; el numero de leads enlaza a P4", () => {
+    const counted = [
+      item(1, { leadCount: 6, visits30d: 412 }),
+      item(2, { status: "paused", leadCount: 2, visits30d: null }),
+      item(3, { status: "draft", leadCount: 0, visits30d: null }),
+      item(4, { status: "closed", closedReason: "sold", leadCount: 11, visits30d: 0 }),
+      item(5, { leadCount: null, visits30d: null }),
+    ];
+    const { container } = render(<ListingsTable items={counted} role="owner" />);
     expect(screen.getByRole("columnheader", { name: "Visitas 30d" })).toBeTruthy();
     expect(screen.getByRole("columnheader", { name: "Leads" })).toBeTruthy();
+    const column = (name: string) =>
+      [...container.querySelectorAll(`[data-column="${name}"]`)].map((c) => c.textContent ?? "");
+    const leads = column("leads");
+    expect(leads[0]).toBe("6");
+    expect(leads[1]).toBe("2");
+    expect(leads[2]).toContain("—");
+    expect(leads[3]).toBe("11");
+    expect(leads[4]).toContain("—");
+    const visits = column("views30d");
+    expect(visits[0]).toBe("412");
+    expect(visits[1]).toContain("—");
+    expect(visits[3]).toBe("0");
+    expect(visits[4]).toContain("—");
     expect(
-      screen.getByRole("link", { name: "Ver leads de Propiedad 1" }).getAttribute("href"),
+      screen.getByRole("link", { name: "Ver 6 leads de Propiedad 1" }).getAttribute("href"),
     ).toBe(`/panel/leads?publicacion=${uuid(1)}`);
-    // El borrador no puede tener consultas: sin enlace.
-    expect(screen.queryByRole("link", { name: "Ver leads de Propiedad 3" })).toBeNull();
-    // Cerrada y pausada si: sus consultas siguen en el CRM.
-    expect(screen.getByRole("link", { name: "Ver leads de Propiedad 4" })).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Ver leads de Propiedad 2" })).toBeTruthy();
-  });
-
-  it("columna 'Visitas 30d': muestra el texto recibido solo donde hay dato", () => {
-    const { container } = render(
-      <ListingsTable items={items} role="owner" views={{ [uuid(1)]: "412" }} />,
-    );
-    const cells = [...container.querySelectorAll('[data-column="views30d"]')].map(
-      (cell) => cell.textContent,
-    );
-    expect(cells[0]).toBe("412");
-    expect(cells.slice(1).every((text) => text?.includes("—"))).toBe(true);
+    expect(screen.getByRole("link", { name: "Ver 2 leads de Propiedad 2" })).toBeTruthy();
+    // Sin dato o borrador sin consultas: sin enlace.
+    expect(screen.queryByRole("link", { name: /^Ver .* de Propiedad 3$/ })).toBeNull();
+    expect(screen.queryByRole("link", { name: /^Ver .* de Propiedad 5$/ })).toBeNull();
   });
 
   it("cada titulo lleva al editor de esa publicacion y el rol agente no ve cerrar", () => {
