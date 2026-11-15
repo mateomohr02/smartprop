@@ -20,6 +20,7 @@ import { buildPageAlternates } from "@/lib/seo/hreflang";
 import { buildListingJsonLd, plainSummary } from "@/lib/seo/json-ld";
 import { NOINDEX, openGraphLocale } from "@/lib/seo/page-metadata";
 import { loadRouteSite } from "@/lib/site/route-site";
+import { MetricsBeacon } from "@/modules/metrics/components/metrics-beacon";
 import { LazyMap } from "@/modules/map/components/lazy-map";
 import { ContactPanel } from "@/modules/property/components/contact-panel";
 import { GoneNotice } from "@/modules/property/components/gone-notice";
@@ -137,6 +138,9 @@ export default async function ListingDetailPage({ params }: PageProps) {
   return (
     <article className="mx-auto max-w-6xl px-4 py-6">
       <JsonLd data={buildListingJsonLd({ listing, url: pageUrl, images: imageUrls.slice(0, 6) })} />
+      {env.isProduction ? (
+        <MetricsBeacon pageType="property_detail" locale={locale} listingId={listing.id} />
+      ) : null}
       <Link
         href={listingsPath(locale, defaultLocale)}
         className="text-primary inline-flex min-h-11 items-center font-semibold underline"

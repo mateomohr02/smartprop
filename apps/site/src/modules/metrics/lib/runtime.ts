@@ -1,0 +1,182 @@
+import type { BeaconEvent } from "@smartprop/shared/metrics";
+import { TRACK_EVENT, type TrackRequest } from "./emit";
+import { readEntrySignals } from "./entry-signals";
+import { BeaconQueue } from "./queue";
+import { sendEvents, sendSearch } from "./transport";
+
+/**
+ * Beacon de metricas propias del navegador (D3, L05, RT-07): sin cookies, sin storage, sin IP ni identificadores.
+ * Se descarga DESPUES de que la pagina carga (`metrics-beacon.tsx`) para no tocar el LCP ni el TBT, y vive en un
+ * chunk aparte. Solo TIPOS de `@smartprop/shared` (nada de Zod en el navegador): el servidor valida cada lote.
+ *
+ *  - `page_view` cuando la pagina estuvo VISIBLE >= 1 s (una pestana en segundo plano no cuenta);
+ *  - `property_view` junto con la vista del detalle;
+ *  - `section_view` cuando un bloque (`[data-section]`) entra en pantalla, una vez por visita;
+ *  - clicks: cualquier elemento con `data-track="whatsapp_click|instagram_click|phone_click|contact_click|property_share"`;
+ *  - `lead_submit` cuando el formulario lo informa (`emit.ts`).
+ * Las senales de origen (UTM, tipo de click id, host del referrer) viajan SOLO en el primer `page_view` de la carga.
+ * Un fallo en cualquier punto se ignora: el beacon jamas rompe la pagina.
+ */
+export interface BeaconPage {
+  pageType: BeaconEvent["pageType"];
+  locale: BeaconEvent["locale"];
+  listingId?: string | undefined;
+}
+
+const CLICK_TYPES: ReadonlySet<string> = new Set([
+  "whatsapp_click",
+  "instagram_click",
+  "phone_click",
+  "contact_click",
+  "property_share",
+]);
+const VIEW_VISIBLE_MS = 1_000;
+const SECTION_VISIBLE_RATIO = 0.5;
+
+let queue: BeaconQueue<BeaconEvent> | null = null;
+let current: BeaconPage | null = null;
+let globalListeners = false;
+let entryRead = false;
+const sectionsSeen = new Set<string>();
+const searchesSent = new Set<string>();
+
+function enqueue(event: BeaconEvent, flushNow = false): void {
+  queue ??= new BeaconQueue<BeaconEvent>((batch) => sendEvents(batch));
+  queue.push(event);
+  if (flushNow) queue.flush();
+}
+
+function base(page: BeaconPage): Pick<BeaconEvent, "pageType" | "locale"> {
+  return { pageType: page.pageType, locale: page.locale };
+}
+
+function onClick(event: Event): void {
+  const page = current;
+  if (!page) return;
+  const target = event.target;
+  const element = target instanceof Element ? target.closest("[data-track]") : null;
+  const type = element?.getAttribute("data-track");
+  if (!type || !CLICK_TYPES.has(type)) return;
+  enqueue(
+    {
+      ...base(page),
+      type: type as BeaconEvent["type"],
+      ...(page.listingId ? { listingId: page.listingId } : {}),
+    },
+    // Un click puede abandonar la pagina (WhatsApp, llamada): se manda de inmediato.
+    true,
+  );
+}
+
+function onTrack(event: Event): void {
+  const page = current;
+  const detail = (event as CustomEvent<TrackRequest>).detail;
+  if (!page || detail?.type !== "lead_submit") return;
+  const listingId = detail.listingId ?? page.listingId;
+  enqueue({ ...base(page), type: "lead_submit", ...(listingId ? { listingId } : {}) }, true);
+}
+
+function attachGlobalListeners(): void {
+  if (globalListeners) return;
+  globalListeners = true;
+  document.addEventListener("click", onClick, { capture: true, passive: true });
+  window.addEventListener(TRACK_EVENT, onTrack);
+  const flush = () => queue?.flush();
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") flush();
+  });
+  window.addEventListener("pagehide", flush);
+}
+
+function viewEvents(page: BeaconPage): BeaconEvent[] {
+  const signals = entryRead
+    ? undefined
+    : readEntrySignals({
+        search: location.search,
+        referrer: document.referrer,
+        hostname: location.hostname,
+      });
+  entryRead = true;
+  const view: BeaconEvent = {
+    ...base(page),
+    type: "page_view",
+    ...(page.listingId ? { listingId: page.listingId } : {}),
+    ...(signals ? { signals } : {}),
+  };
+  const events = [view];
+  if (page.pageType === "property_detail" && page.listingId) {
+    events.push({ ...base(page), type: "property_view", listingId: page.listingId });
+  }
+  return events;
+}
+
+function observeSections(page: BeaconPage): () => void {
+  if (typeof IntersectionObserver === "undefined") return () => undefined;
+  const observer = new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries) {
+        const section = (entry.target as HTMLElement).dataset.section;
+        if (!section || sectionsSeen.has(section) || !entry.isIntersecting) continue;
+        // Un bloque mas alto que la pantalla nunca llega al 50 % de si mismo: cuenta tambien si ocupa la mitad del alto.
+        const enough =
+          entry.intersectionRatio >= SECTION_VISIBLE_RATIO ||
+          entry.intersectionRect.height >= window.innerHeight * SECTION_VISIBLE_RATIO;
+        if (!enough) continue;
+        sectionsSeen.add(section);
+        enqueue({
+          ...base(page),
+          type: "section_view",
+          section: section as BeaconEvent["section"],
+        });
+        observer.unobserve(entry.target);
+      }
+    },
+    { threshold: [0, 0.25, SECTION_VISIBLE_RATIO] },
+  );
+  for (const element of document.querySelectorAll("[data-section]")) observer.observe(element);
+  return () => observer.disconnect();
+}
+
+/**
+ * Arranca el beacon para la pagina que se acaba de montar y devuelve la funcion que lo detiene (al desmontar la
+ * pagina en una navegacion del cliente). Una pagina nueva en la misma carga reusa la cola y los listeners.
+ */
+export function startBeacon(page: BeaconPage): () => void {
+  current = page;
+  attachGlobalListeners();
+
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let sent = false;
+  const arm = () => {
+    if (sent || timer !== undefined || document.visibilityState !== "visible") return;
+    timer = setTimeout(() => {
+      timer = undefined;
+      sent = true;
+      for (const event of viewEvents(page)) enqueue(event);
+    }, VIEW_VISIBLE_MS);
+  };
+  const onVisibility = () => {
+    if (document.visibilityState === "hidden") {
+      clearTimeout(timer);
+      timer = undefined;
+    } else arm();
+  };
+  document.addEventListener("visibilitychange", onVisibility);
+  arm();
+  const stopSections = observeSections(page);
+
+  return () => {
+    clearTimeout(timer);
+    document.removeEventListener("visibilitychange", onVisibility);
+    stopSections();
+    if (current === page) current = null;
+  };
+}
+
+/** Una busqueda del listado (`PublicSearchEvent`): una vez por combinacion y por carga. */
+export function reportSearch(search: unknown): void {
+  const key = JSON.stringify(search);
+  if (searchesSent.has(key)) return;
+  searchesSent.add(key);
+  sendSearch(search);
+}

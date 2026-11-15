@@ -7,6 +7,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { Suspense } from "react";
+import { getPublicEnv } from "@/config/env";
 import { buildPageAlternates } from "@/lib/seo/hreflang";
 import { NOINDEX } from "@/lib/seo/page-metadata";
 import {
@@ -18,6 +19,7 @@ import {
 } from "@/lib/routes/site-routes";
 import { loadRouteSite } from "@/lib/site/route-site";
 import { LegalPage } from "@/modules/legal/components/legal-page";
+import { MetricsBeacon } from "@/modules/metrics/components/metrics-beacon";
 import { GoneNotice } from "@/modules/property/components/gone-notice";
 import {
   ListingsContent,
@@ -101,12 +103,18 @@ export default async function SegmentPage({ params, searchParams }: PageProps) {
   if (resolved.kind === "legal") {
     const doc = site.legal[resolved.doc];
     if (!doc) notFound();
-    return <LegalPage doc={doc} locale={locale} defaultLocale={defaultLocale} />;
+    return (
+      <>
+        {getPublicEnv().isProduction ? <MetricsBeacon pageType="legal" locale={locale} /> : null}
+        <LegalPage doc={doc} locale={locale} defaultLocale={defaultLocale} />
+      </>
+    );
   }
 
   const t = await getTranslations({ locale, namespace: "listings" });
   return (
     <>
+      {getPublicEnv().isProduction ? <MetricsBeacon pageType="listing" locale={locale} /> : null}
       <div className="mx-auto max-w-6xl px-4 pt-8">
         <h1 className="text-3xl font-bold">{t("title")}</h1>
       </div>

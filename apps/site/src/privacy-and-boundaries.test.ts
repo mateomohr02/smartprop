@@ -59,14 +59,20 @@ describe("privacidad: sin cookies ni storage para analitica", () => {
 });
 
 describe("proxy firmado: unico lugar que llama a la API", () => {
-  it("fetch solo en el cliente de la API (y la subpeticion al propio sitio del proxy)", () => {
-    expect(offenders(/\bfetch\(/, ["lib/api/client.ts", "proxy.ts"])).toEqual([]);
+  it("fetch solo en el cliente de la API, la subpeticion al propio sitio del proxy y el transporte del beacon (mismo origen)", () => {
+    expect(
+      offenders(/\bfetch\(/, ["lib/api/client.ts", "proxy.ts", "modules/metrics/lib/transport.ts"]),
+    ).toEqual([]);
   });
 
-  it("el navegador solo le habla al propio sitio: el destino del formulario es una ruta relativa /api/...", () => {
+  it("el navegador solo le habla al propio sitio: los destinos de formulario y beacon son rutas relativas /api/...", () => {
     const body = (path: string) => code(files.find((f) => f.path === path)!.text);
     for (const [path, endpoints] of [
       ["modules/inquiry/lib/submit.ts", ['LEADS_ENDPOINT = "/api/leads"']],
+      [
+        "modules/metrics/lib/transport.ts",
+        ['EVENTS_ENDPOINT = "/api/e"', 'SEARCH_ENDPOINT = "/api/e/s"'],
+      ],
     ] as const) {
       for (const endpoint of endpoints) expect(body(path), path).toContain(endpoint);
       expect(body(path), path).not.toMatch(/https?:\/\//);
@@ -185,6 +191,10 @@ describe("peso del JavaScript del navegador (NF-02, BUG-M4-05-1)", () => {
     "modules/inquiry/lib/turnstile.ts",
     "modules/metrics/lib/emit.ts",
     "modules/metrics/lib/entry-signals.ts",
+    "modules/metrics/lib/idle.ts",
+    "modules/metrics/lib/queue.ts",
+    "modules/metrics/lib/runtime.ts",
+    "modules/metrics/lib/transport.ts",
   ];
 
   it("los componentes de cliente y los modulos del consentimiento no importan valores de shared (solo tipos)", () => {
