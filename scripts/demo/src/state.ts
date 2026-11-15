@@ -1,0 +1,98 @@
+import { randomBytes, randomUUID } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { STATE_DIR } from "./config.js";
+import { demoPassword, encodeBase32 } from "./crypto.js";
+
+export interface DemoTenantState {
+  id: string;
+  siteApiKey: string;
+  revalidateSecret: string;
+}
+
+export interface DemoProc {
+  pid: number;
+  /** Texto que debe aparecer en la linea de comandos del proceso (para no matar un pid reciclado). */
+  match: string;
+}
+
+/**
+ * Estado local de la demo (`scripts/demo/.state/state.json`, ignorado por git, permisos 0600). Todo valor secreto es
+ * ALEATORIO y vive solo aca y en el Postgres local de la demo: nada de esto esta en el repo ni es una credencial real.
+ */
+export interface DemoState {
+  version: 1;
+  portBase: number;
+  secrets: {
+    pgPassword: string;
+    roleMigrator: string;
+    roleApp: string;
+    roleReadonly: string;
+    jwt: string;
+    encryption: string;
+    rateLimitSalt: string;
+    smartpropServer: string;
+  };
+  /** Contrasena de TODAS las cuentas de la demo (ficticia). */
+  password: string;
+  superadmin: { email: string; totpSecret: string };
+  tenants: { norte: DemoTenantState; sur: DemoTenantState };
+  steps: { roles: boolean; catalog: boolean; tenants: boolean; content: boolean };
+  procs: Record<string, DemoProc>;
+}
+
+const file = (): string => join(STATE_DIR, "state.json");
+export const logDir = (): string => join(STATE_DIR, "logs");
+
+const hex = (bytes: number): string => randomBytes(bytes).toString("hex");
+
+export function newState(portBase: number): DemoState {
+  const tenant = (): DemoTenantState => ({
+    id: randomUUID(),
+    siteApiKey: hex(24),
+    revalidateSecret: hex(24),
+  });
+  return {
+    version: 1,
+    portBase,
+    secrets: {
+      pgPassword: hex(12),
+      roleMigrator: hex(18),
+      roleApp: hex(18),
+      roleReadonly: hex(18),
+      jwt: randomBytes(48).toString("base64"),
+      encryption: randomBytes(32).toString("base64"),
+      rateLimitSalt: hex(24),
+      smartpropServer: hex(32),
+    },
+    password: demoPassword(),
+    superadmin: { email: "superadmin@demo.example.com", totpSecret: encodeBase32(randomBytes(20)) },
+    tenants: { norte: tenant(), sur: tenant() },
+    steps: { roles: false, catalog: false, tenants: false, content: false },
+    procs: {},
+  };
+}
+
+export function loadState(): DemoState | null {
+  if (!existsSync(file())) return null;
+  return JSON.parse(readFileSync(file(), "utf8")) as DemoState;
+}
+
+export function saveState(state: DemoState): void {
+  mkdirSync(STATE_DIR, { recursive: true });
+  writeFileSync(file(), JSON.stringify(state, null, 2), { mode: 0o600 });
+}
+
+export function clearState(): void {
+  rmSync(STATE_DIR, { recursive: true, force: true });
+}
+
+export function dbUrls(state: DemoState, pgPort: number) {
+  const url = (user: string, password: string): string =>
+    `postgresql://${user}:${password}@127.0.0.1:${String(pgPort)}/smartprop_demo`;
+  return {
+    superuser: url("smartprop", state.secrets.pgPassword),
+    migrator: url("migrator", state.secrets.roleMigrator),
+    app: url("app", state.secrets.roleApp),
+  };
+}

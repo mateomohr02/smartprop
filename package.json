@@ -29,6 +29,9 @@
     "onboard:smoke": "pnpm --filter @smartprop/onboard exec tsx src/smoke-cli.ts",
     "release": "pnpm --filter @smartprop/onboard exec tsx src/release-cli.ts",
     "db:deploy": "pnpm --filter @smartprop/api run db:deploy",
+    "demo": "pnpm --filter @smartprop/demo exec tsx src/cli.ts",
+    "demo:stop": "pnpm --filter @smartprop/demo exec tsx src/cli.ts stop",
+    "demo:reset": "pnpm --filter @smartprop/demo exec tsx src/cli.ts reset",
     "ci": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm check:test-fail && node --test scripts/check-test-fail.test.mjs && pnpm secrets && pnpm audit:deps",
     "ci:local": "pnpm run ci",
     "prepare": "husky"
