@@ -20,7 +20,7 @@ const ALONE_SPECS = /e2e-02-fun11[^/\\]*\.spec\.ts$/;
 
 // E2E-07 completo (M6-06) cambia el plan de features de Omega, mueve el reloj del worker 31 dias y deja el resumen diario de
 // Omega: ninguna otra prueba puede tocar a Omega mientras corre. Es el ultimo proyecto.
-const COMPLETE_SPECS = /e2e-07-completo\.spec\.ts$/;
+const COMPLETE_SPECS = /(e2e-07-completo|e2e-01-fun04-dos-tenants)\.spec\.ts$/;
 
 const nextStart = (port: number): string =>
   `pnpm exec next start --hostname ${HOST} --port ${port}`;

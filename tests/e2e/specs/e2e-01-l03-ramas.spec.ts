@@ -11,7 +11,7 @@ import type { World } from "../support/world";
 
 /**
  * E2E-01 · L03 · una prueba por RAMA del diagrama «Envío de una consulta desde el sitio» y por regla de deduplicación
- * (FUN-01, FUN-03, FUN-04), contra el sitio REAL de A (su `POST /api/leads` firma y reenvia a la API), la API real y
+ * (FUN-01, FUN-03; FUN-04 esta en `e2e-01-fun04-dos-tenants`, que escribe en B), contra el sitio REAL de A (su `POST /api/leads` firma y reenvia a la API), la API real y
  * Postgres con RLS. Verifica siempre el EFECTO EN DATOS (contacto, lead, actividad, consentimiento, outbox,
  * `MetricRejection`) y que el tenant B no cambio. Las ramas de email (aviso, confirmacion, remitente, XSS, reintento) estan
  * en `e2e-01-emails-mailpit`; el formulario en pantalla (5 estados, Turnstile diferido, axe, movil) en
@@ -603,39 +603,5 @@ test.describe("E2E-01 · L03 · ramas de la consulta", () => {
         `${table}: el email del visitante no esta en otro tenant`,
       ).toBe(0);
     }
-  });
-  // ULTIMA: escribe a proposito en B (la huella de B de las demas pruebas ya se comparo).
-  test("FUN-04 · el MISMO email consulta en A y en B: dos contactos, dos leads y dos consentimientos independientes (cada uno en su tenant); lo de uno no se ve en el otro", async ({
-    request,
-    db,
-    world,
-    clientIp,
-  }) => {
-    const email = uniqueEmail("dos-tenants");
-    const versionB = dataOf<{ legal: { privacy: { version: number } } }>(
-      await publicCall(request, world, { path: "/site", signWith: "B", declare: "B" }),
-    ).legal.privacy.version;
-    const toB = await request.post(`${siteUrlOf("B")}/api/leads`, {
-      headers: { "x-real-ip": clientIp },
-      data: form(versionB, { name: "Nombre en B", email }),
-    });
-    expect(toB.status()).toBe(200);
-    const toA = await submit(request, clientIp, form(version, { name: "Nombre en A", email }));
-    expect(toA.status).toBe(200);
-
-    const inA = await contactsOf(db, world.tenants.A.id, { email });
-    const inB = await contactsOf(db, world.tenants.B.id, { email });
-    expect([inA.length, inB.length]).toEqual([1, 1]);
-    expect(inA[0]!.id).not.toBe(inB[0]!.id);
-    expect([inA[0]!.name, inB[0]!.name]).toEqual(["Nombre en A", "Nombre en B"]);
-    expect((await leadsOf(db, world.tenants.A.id, { email })).length).toBe(1);
-    expect((await leadsOf(db, world.tenants.B.id, { email })).length).toBe(1);
-    for (const tenantId of [world.tenants.A.id, world.tenants.B.id])
-      expect(
-        await db.count(
-          `SELECT 1 FROM "Consent" WHERE "tenantId" = $1 AND "contactId" IN (SELECT "id" FROM "Contact" WHERE "tenantId" = $1 AND "emailNorm" = $2)`,
-          [tenantId, email],
-        ),
-      ).toBe(1);
   });
 });
