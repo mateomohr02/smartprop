@@ -24,6 +24,10 @@ import { z } from "zod";
  * porque falta algo (dominio, pasos de `onboard`, checklist o smoke test); el sobre lleva `errors` con un
  * `{ field, message, code }` por cada bloqueo (de `checkTenantActivation`).
  *
+ * `POST /utm-links` (409, expand): `SITE_DOMAIN_MISSING` el tenant no tiene dominio cargado; `SITE_NOT_PUBLISHED`
+ * el sitio nunca se publicó; `LISTING_NOT_PUBLISHED` la publicación destino no está publicada; `LISTING_NOT_PUBLIC`
+ * la publicación existe pero no se muestra en el sitio (p. ej. sin traducción aprobada).
+ *
  * Regla de aislamiento: un recurso de otro tenant responde 404 `NOT_FOUND`, nunca 403 (D15 punto 3).
  * Por eso no existe un código "recurso de otro tenant".
  */
@@ -39,6 +43,10 @@ export const ERROR_CODES = [
   "INVALID_TRANSITION",
   "LISTING_CLOSED",
   "LISTING_GONE",
+  "SITE_DOMAIN_MISSING",
+  "LISTING_NOT_PUBLISHED",
+  "SITE_NOT_PUBLISHED",
+  "LISTING_NOT_PUBLIC",
   "ACTIVATION_BLOCKED",
   "SUBSCRIPTION_BLOCKED",
   "FEATURE_NOT_AVAILABLE",

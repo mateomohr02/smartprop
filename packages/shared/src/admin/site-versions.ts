@@ -129,11 +129,6 @@ function refineVersion(v: VersionShape, ctx: z.RefinementCtx): void {
   const issue = (path: string, message: string) =>
     ctx.addIssue({ code: "custom", path: [path], message });
   switch (v.status) {
-    case "draft":
-      if (v.publishedAt !== null || v.isCurrent) issue("status", "Un borrador no está publicado");
-      if (v.restoredFromVersion !== null)
-        issue("restoredFromVersion", "Un borrador no es un rollback");
-      break;
     case "published":
       if (v.publishedAt === null) issue("publishedAt", "Una versión publicada debe tener fecha");
       if (v.restoredFromVersion !== null) {
