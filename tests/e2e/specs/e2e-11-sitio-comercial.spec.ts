@@ -139,7 +139,7 @@ test.describe("E2E-11 · sitio comercial (parte sitio)", () => {
     const turnstile = await stubTurnstile(page);
     await page.goto(`${smartpropUrl}/contacto`);
     await page.getByRole("button", { name: "Enviar consulta" }).click();
-    await expect(page.getByText("Ingresá tu nombre")).toBeVisible();
+    await expect(page.getByText("El nombre es obligatorio")).toBeVisible();
     await expect(page.getByText("Tenés que aceptarlo para poder enviar la consulta")).toBeVisible();
     // Solo se descargo por el toque; no se pidio ningun desafio ni se envio.
     expect(turnstile.requests()).toBeLessThanOrEqual(1);

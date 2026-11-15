@@ -1,6 +1,6 @@
 "use client";
 
-import { zodResolver } from "@hookform/resolvers/zod";
+import type { CommercialInquiryFormState, CommercialInquiryRequest } from "@smartprop/shared";
 import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { Alert } from "@/components/ui/alert";
@@ -9,26 +9,23 @@ import { FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
 import { mailtoUrl, whatsappUrl } from "../content/contact";
 import { useTurnstile, type TurnstileControllerFactory } from "../hooks/use-turnstile";
+import { INQUIRY_CONSENT_TEXT } from "../content/legal";
 import {
-  INQUIRY_CONSENT_TEXT,
-  InquiryFormSchema,
+  INQUIRY_FORM_FIELDS,
+  buildInquiryRequest,
+  inquiryResolver,
+  retryMinutes as toRetryMinutes,
   type InquiryFormValues,
-  type InquiryInput,
-} from "../schemas/inquiry.schema";
-import type { InquiryActionResult } from "../types/inquiry-result";
-
-type Status = "idle" | "submitting" | "success" | "error" | "limited";
+} from "../schemas/inquiry-form";
 
 export interface ContactFormProps {
   /** Server Action `submitInquiryAction`. */
-  action: (input: InquiryInput) => Promise<InquiryActionResult>;
+  action: (input: CommercialInquiryRequest) => Promise<CommercialInquiryFormState>;
   /** Clave de sitio de Turnstile; sin clave el formulario no se ofrece. */
   turnstileSiteKey: string | undefined;
   /** Solo para pruebas: reemplaza al controlador real de Turnstile. */
   createController?: TurnstileControllerFactory;
 }
-
-const FIELDS = ["name", "email", "phone", "message", "consent"] as const;
 
 function OtherWays() {
   return (
@@ -53,8 +50,7 @@ function OtherWays() {
 }
 
 export function ContactForm({ action, turnstileSiteKey, createController }: ContactFormProps) {
-  const [status, setStatus] = useState<Status>("idle");
-  const [retryMinutes, setRetryMinutes] = useState(1);
+  const [state, setState] = useState<CommercialInquiryFormState>({ status: "idle" });
   const { containerRef, prepare, getToken } = useTurnstile(turnstileSiteKey, createController);
   const successRef = useRef<HTMLDivElement>(null);
   const {
@@ -63,20 +59,23 @@ export function ContactForm({ action, turnstileSiteKey, createController }: Cont
     setError,
     formState: { errors },
   } = useForm<InquiryFormValues>({
-    resolver: zodResolver(InquiryFormSchema),
+    resolver: inquiryResolver,
     defaultValues: { name: "", email: "", phone: "", message: "", consent: false, website: "" },
   });
 
+  const retryAfter = state.status === "rate_limited" ? state.retryAfterSeconds : null;
+  const retryMinutes = toRetryMinutes(retryAfter);
+
   useEffect(() => {
-    if (status === "success") successRef.current?.focus();
-  }, [status]);
+    if (state.status === "success") successRef.current?.focus();
+  }, [state.status]);
 
   // Tras un 429 el boton queda bloqueado hasta que vence el plazo.
   useEffect(() => {
-    if (status !== "limited") return;
-    const timer = setTimeout(() => setStatus("idle"), retryMinutes * 60_000);
+    if (state.status !== "rate_limited") return;
+    const timer = setTimeout(() => setState({ status: "idle" }), retryMinutes * 60_000);
     return () => clearTimeout(timer);
-  }, [status, retryMinutes]);
+  }, [state.status, retryMinutes]);
 
   if (!turnstileSiteKey) {
     return (
@@ -87,7 +86,7 @@ export function ContactForm({ action, turnstileSiteKey, createController }: Cont
     );
   }
 
-  if (status === "success") {
+  if (state.status === "success") {
     return (
       <div ref={successRef} tabIndex={-1} className="space-y-2 outline-none">
         <Alert variant="success">
@@ -99,50 +98,42 @@ export function ContactForm({ action, turnstileSiteKey, createController }: Cont
   }
 
   const onSubmit = handleSubmit(async (values) => {
-    setStatus("submitting");
+    setState({ status: "sending" });
 
     let token: string;
     try {
       token = await getToken();
     } catch {
-      setStatus("error");
+      setState({ status: "error", reason: "unavailable" });
       return;
     }
 
-    let result: InquiryActionResult;
+    let result: CommercialInquiryFormState;
     try {
-      result = await action({ ...values, turnstileToken: token });
+      result = await action(buildInquiryRequest(values, token));
     } catch {
-      setStatus("error");
+      setState({ status: "error", reason: "unavailable" });
       return;
     }
 
-    if (result.ok) {
-      setStatus("success");
-      return;
-    }
-    if (result.kind === "limited") {
-      setRetryMinutes(Math.max(1, Math.ceil(result.retryAfterSeconds / 60)));
-      setStatus("limited");
-      return;
-    }
-    if (result.kind === "validation") {
+    if (result.status === "error" && result.reason === "validation") {
       let placed = false;
-      for (const field of FIELDS) {
-        const message = result.fieldErrors[field];
-        if (message) {
-          setError(field, { message });
+      for (const field of INQUIRY_FORM_FIELDS) {
+        const found = result.fieldErrors.find((e) => e.field === field);
+        if (found) {
+          setError(field, { message: found.message });
           placed = true;
         }
       }
-      setStatus(placed ? "idle" : "error");
+      // Un error que no es de un campo (p. ej. el token) se muestra como aviso general.
+      setState(placed ? { status: "idle" } : { status: "error", reason: "unavailable" });
       return;
     }
-    setStatus("error");
+    setState(result);
   });
 
-  const submitting = status === "submitting";
-  const limited = status === "limited";
+  const submitting = state.status === "sending";
+  const limited = state.status === "rate_limited";
 
   return (
     <form
@@ -153,7 +144,7 @@ export function ContactForm({ action, turnstileSiteKey, createController }: Cont
       className="relative space-y-4"
       aria-busy={submitting}
     >
-      {status === "error" ? (
+      {state.status === "error" ? (
         <Alert variant="error">
           No pudimos enviar tu consulta. Probá de nuevo en unos minutos.
           <OtherWays />

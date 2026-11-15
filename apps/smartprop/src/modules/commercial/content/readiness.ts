@@ -2,6 +2,7 @@ import { isProductionEnv } from "@/config/indexing";
 import { COMMERCIAL_CONTACT } from "./contact";
 import { HOME } from "./home";
 import { HOW_IT_WORKS } from "./how-it-works";
+import { COMMERCIAL_PRIVACY_POLICY_NOTE } from "./legal";
 import { PENDING } from "./pending";
 import { PLAN_CARDS } from "./plans";
 import { PRICING_COPY, PRICING_IS_PLACEHOLDER } from "./pricing";
@@ -21,7 +22,14 @@ export function pendingBeforePublishing(): string[] {
   if (PRICING_IS_PLACEHOLDER) {
     pending.push("Los precios son valores de prueba (content/pricing.ts)");
   }
-  const texts = collectStrings([HOME, HOW_IT_WORKS, PLAN_CARDS, PRICING_COPY, COMMERCIAL_CONTACT]);
+  const texts = collectStrings([
+    HOME,
+    HOW_IT_WORKS,
+    PLAN_CARDS,
+    PRICING_COPY,
+    COMMERCIAL_CONTACT,
+    COMMERCIAL_PRIVACY_POLICY_NOTE,
+  ]);
   for (const text of texts) {
     if (text.includes(PENDING)) pending.push(text);
   }

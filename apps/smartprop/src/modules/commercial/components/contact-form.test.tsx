@@ -4,13 +4,13 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { seriousViolations } from "@/test/axe";
 import type { TurnstileController } from "../lib/turnstile";
-import type { InquiryActionResult } from "../types/inquiry-result";
+import type { CommercialInquiryFormState as State } from "@smartprop/shared";
 import { ContactForm } from "./contact-form";
 
 type Action = React.ComponentProps<typeof ContactForm>["action"];
 
 function setup(
-  result: InquiryActionResult | Promise<InquiryActionResult> = { ok: true },
+  result: State | Promise<State> = { status: "success" },
   options: { token?: () => Promise<string>; siteKey?: string | undefined } = {},
 ) {
   const action = vi.fn<Action>(async () => result);
@@ -49,7 +49,7 @@ describe("ContactForm", { timeout: 30_000 }, () => {
   it("valida en español con el schema y no llama a la accion ni a Turnstile", async () => {
     const { action, controller, user } = setup();
     await user.click(screen.getByRole("button", { name: "Enviar consulta" }));
-    expect(await screen.findByText("Ingresá tu nombre")).toBeTruthy();
+    expect(await screen.findByText("El nombre es obligatorio")).toBeTruthy();
     expect(screen.getByText("Tenés que aceptarlo para poder enviar la consulta")).toBeTruthy();
     expect(screen.getByLabelText("Nombre").getAttribute("aria-invalid")).toBe("true");
     expect(action).not.toHaveBeenCalled();
@@ -64,8 +64,8 @@ describe("ContactForm", { timeout: 30_000 }, () => {
   });
 
   it("enviando: boton bloqueado y aria-busy; luego exito con foco en el mensaje", async () => {
-    let finish: (value: InquiryActionResult) => void = () => undefined;
-    const pending = new Promise<InquiryActionResult>((resolve) => (finish = resolve));
+    let finish: (value: State) => void = () => undefined;
+    const pending = new Promise<State>((resolve) => (finish = resolve));
     const { action, user, view } = setup(pending);
     await fill(user);
     await user.click(screen.getByRole("button", { name: "Enviar consulta" }));
@@ -80,11 +80,12 @@ describe("ContactForm", { timeout: 30_000 }, () => {
         email: "ana@example.com",
         consent: true,
         website: "",
+        consentTextVersion: 1,
         turnstileToken: "token-ok",
       }),
     );
 
-    await act(async () => finish({ ok: true }));
+    await act(async () => finish({ status: "success" }));
     expect(await screen.findByText("¡Gracias! Recibimos tu consulta.")).toBeTruthy();
     expect(screen.getByRole("status")).toBeTruthy();
     expect(document.activeElement?.contains(screen.getByRole("status"))).toBe(true);
@@ -92,7 +93,7 @@ describe("ContactForm", { timeout: 30_000 }, () => {
   });
 
   it("error de la API: avisa con role=alert y ofrece WhatsApp y email", async () => {
-    const { user, view } = setup({ ok: false, kind: "unavailable" });
+    const { user, view } = setup({ status: "error", reason: "unavailable" });
     await fill(user);
     await user.click(screen.getByRole("button", { name: "Enviar consulta" }));
 
@@ -109,7 +110,7 @@ describe("ContactForm", { timeout: 30_000 }, () => {
 
   it("Turnstile falla: mismo error, la accion no se llama", async () => {
     const { action, user } = setup(
-      { ok: true },
+      { status: "success" },
       { token: () => Promise.reject(new Error("turnstile")) },
     );
     await fill(user);
@@ -121,7 +122,7 @@ describe("ContactForm", { timeout: 30_000 }, () => {
   });
 
   it("limitado (429): avisa cuantos minutos esperar y bloquea el boton", async () => {
-    const { user } = setup({ ok: false, kind: "limited", retryAfterSeconds: 120 });
+    const { user } = setup({ status: "rate_limited", retryAfterSeconds: 120 });
     await fill(user);
     await user.click(screen.getByRole("button", { name: "Enviar consulta" }));
 
@@ -134,9 +135,9 @@ describe("ContactForm", { timeout: 30_000 }, () => {
 
   it("errores de campo de la API se muestran en el campo", async () => {
     const { user } = setup({
-      ok: false,
-      kind: "validation",
-      fieldErrors: { email: "El email no es válido" },
+      status: "error",
+      reason: "validation",
+      fieldErrors: [{ field: "email", message: "El email no es válido" }],
     });
     await fill(user);
     await user.click(screen.getByRole("button", { name: "Enviar consulta" }));
@@ -145,7 +146,7 @@ describe("ContactForm", { timeout: 30_000 }, () => {
   });
 
   it("sin clave de Turnstile no se ofrece el formulario, solo las otras vias", async () => {
-    const { view } = setup({ ok: true }, { siteKey: undefined });
+    const { view } = setup({ status: "success" }, { siteKey: undefined });
     expect(screen.queryByRole("button", { name: "Enviar consulta" })).toBeNull();
     expect(screen.getByRole("alert").textContent).toContain("no está disponible");
     expect(screen.getByRole("link", { name: "WhatsApp" })).toBeTruthy();

@@ -1,39 +1,36 @@
 import "server-only";
+import {
+  COMMERCIAL_INQUIRY_HTTP_STATUS,
+  type CommercialInquiryRequest,
+  type ContactFormOutcome,
+  type FieldError,
+} from "@smartprop/shared";
 import { isProductionEnv } from "@/config/indexing";
-import { callApi, type ServerApiResponse } from "@/lib/api/server/transport";
 import { ApiError } from "@/lib/api/errors";
-import type { InquiryRequestBody } from "../schemas/inquiry.schema";
+import { callApi, type ServerApiResponse } from "@/lib/api/server/transport";
 
-/** Endpoint (relativo a `NEXT_PUBLIC_API_URL`, que ya incluye `/api/v1`). Lo construye backend en M10-02. */
+/** Endpoint (relativo a `NEXT_PUBLIC_API_URL`, que ya incluye `/api/v1`): `POST /public/commercial-inquiries`. */
 export const COMMERCIAL_INQUIRY_ENDPOINT = "public/commercial-inquiries";
-
-export interface InquiryFieldError {
-  field: string;
-  message: string;
-}
-
-/** Resultado de dominio de enviar una consulta, ya sin detalles de HTTP. 201 y 200 simulado son iguales aca. */
-export type InquiryApiResult =
-  | { kind: "accepted" }
-  | { kind: "validation"; fieldErrors: InquiryFieldError[] }
-  | { kind: "rate_limited"; retryAfterSeconds: number }
-  | { kind: "unavailable" };
 
 export interface InquiryCallContext {
   /** Cabeceras `X-SP-Client-*` con la IP real del visitante, firmadas. */
   clientIp: Record<string, string>;
 }
 
-/** Puerto hacia la API: hay una implementacion HTTP y una falsa para pruebas. */
+/**
+ * Puerto hacia la API: devuelve el `ContactFormOutcome` del contrato (respuesta HTTP o red caida), que
+ * `commercialInquiryFormStateFromOutcome` convierte en el estado del formulario. Hay una implementacion HTTP y una
+ * falsa para pruebas.
+ */
 export interface CommercialInquiryApi {
-  submit(body: InquiryRequestBody, ctx: InquiryCallContext): Promise<InquiryApiResult>;
+  submit(body: CommercialInquiryRequest, ctx: InquiryCallContext): Promise<ContactFormOutcome>;
 }
 
-function readFieldErrors(body: unknown): InquiryFieldError[] {
+function readFieldErrors(body: unknown): FieldError[] {
   if (typeof body !== "object" || body === null || !("errors" in body)) return [];
   const { errors } = body;
   if (!Array.isArray(errors)) return [];
-  const out: InquiryFieldError[] = [];
+  const out: FieldError[] = [];
   for (const item of errors) {
     if (typeof item !== "object" || item === null) continue;
     const { field, message } = item as Record<string, unknown>;
@@ -42,16 +39,18 @@ function readFieldErrors(body: unknown): InquiryFieldError[] {
   return out;
 }
 
-export function resultFromResponse(response: ServerApiResponse): InquiryApiResult {
-  if (response.status === 200 || response.status === 201) return { kind: "accepted" };
-  if (response.status === 422) {
-    return { kind: "validation", fieldErrors: readFieldErrors(response.body) };
+export function outcomeFromResponse(response: ServerApiResponse): ContactFormOutcome {
+  const outcome: ContactFormOutcome & { kind: "response" } = {
+    kind: "response",
+    httpStatus: response.status,
+  };
+  if (response.status === COMMERCIAL_INQUIRY_HTTP_STATUS.validation) {
+    outcome.fieldErrors = readFieldErrors(response.body);
   }
-  if (response.status === 429) {
-    return { kind: "rate_limited", retryAfterSeconds: response.retryAfterSeconds ?? 900 };
+  if (response.status === COMMERCIAL_INQUIRY_HTTP_STATUS.rate_limited) {
+    if (response.retryAfterSeconds !== null) outcome.retryAfterSeconds = response.retryAfterSeconds;
   }
-  // 503, 5xx, 404 (endpoint aun no desplegado) y cualquier otro: no disponible.
-  return { kind: "unavailable" };
+  return outcome;
 }
 
 export const httpInquiryApi: CommercialInquiryApi = {
@@ -62,9 +61,9 @@ export const httpInquiryApi: CommercialInquiryApi = {
         body,
         clientIp: ctx.clientIp,
       });
-      return resultFromResponse(response);
+      return outcomeFromResponse(response);
     } catch (error) {
-      if (error instanceof ApiError && error.kind === "network") return { kind: "unavailable" };
+      if (error instanceof ApiError && error.kind === "network") return { kind: "network_error" };
       throw error;
     }
   },
@@ -79,32 +78,37 @@ export const FAKE_INQUIRY_TOKENS = {
   rejected: "fake-turnstile-rejected",
 } as const;
 
+const status = COMMERCIAL_INQUIRY_HTTP_STATUS;
+
 /**
  * API falsa: decide por el token de Turnstile, igual que la real decidiria por la verificacion. NO guarda nada.
- * Honeypot lleno o token invalido: exito simulado (200), como el endpoint real.
+ * Honeypot lleno o token invalido: 200 simulado, como el endpoint real.
  */
 export const fakeInquiryApi: CommercialInquiryApi = {
   submit(body) {
-    if (body.website !== "") return Promise.resolve({ kind: "accepted" });
+    const response = (httpStatus: number, extra: Partial<ContactFormOutcome> = {}) =>
+      Promise.resolve({ kind: "response", httpStatus, ...extra } as ContactFormOutcome);
+    if (body.website) return response(status.simulated);
     switch (body.turnstileToken) {
+      case FAKE_INQUIRY_TOKENS.invalid:
+        return response(status.simulated);
       case FAKE_INQUIRY_TOKENS.unavailable:
-        return Promise.resolve({ kind: "unavailable" });
+        return response(status.unavailable);
       case FAKE_INQUIRY_TOKENS.limited:
-        return Promise.resolve({ kind: "rate_limited", retryAfterSeconds: 120 });
+        return response(status.rate_limited, { retryAfterSeconds: 120 });
       case FAKE_INQUIRY_TOKENS.rejected:
-        return Promise.resolve({
-          kind: "validation",
+        return response(status.validation, {
           fieldErrors: [{ field: "email", message: "El email no es válido" }],
         });
       default:
-        return Promise.resolve({ kind: "accepted" });
+        return response(status.created);
     }
   },
 };
 
 /**
- * Elige la implementacion: `COMMERCIAL_INQUIRY_DRIVER=fake` usa el falso (pruebas E2E y desarrollo mientras no
- * exista el endpoint); cualquier otro valor, el HTTP. El falso jamas corre en produccion: falla cerrado.
+ * Elige la implementacion: `COMMERCIAL_INQUIRY_DRIVER=fake` usa el falso (pruebas E2E); cualquier otro valor, el
+ * HTTP. El falso jamas corre en produccion: falla cerrado.
  */
 export function getCommercialInquiryApi(
   env: Readonly<Record<string, string | undefined>> = process.env,
