@@ -250,6 +250,15 @@ describe("PublicSearchEventSchema (POST /public/searches)", () => {
     resultCount: 0,
   };
 
+  it("slugs: solo minúsculas, números y guiones, máx. 120", () => {
+    const slug = (v: string) => PublicSearchEventSchema.safeParse({ ...search, locality: v });
+    expect(slug("parana-entre-rios").success).toBe(true);
+    expect(slug("a".repeat(120)).success).toBe(true);
+    for (const bad of ["Parana", "pa rana", "paraná", "a_b", "a/b", "a".repeat(121), ""]) {
+      expect(slug(bad).success, bad).toBe(false);
+    }
+  });
+
   it("acepta los filtros del listado con la cantidad de resultados (incluida 0)", () => {
     expect(PublicSearchEventSchema.safeParse(search).success).toBe(true);
     expect(PublicSearchEventSchema.safeParse({ locale: "es", resultCount: 12 }).success).toBe(true);

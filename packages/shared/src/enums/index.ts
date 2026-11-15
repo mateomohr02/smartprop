@@ -31,3 +31,4 @@ export * from "./metric-page-type.enum.js";
 export * from "./metric-event-type.enum.js";
 export * from "./device-type.enum.js";
 export * from "./metric-rejection-reason.enum.js";
+export * from "./email-domain-status.enum.js";

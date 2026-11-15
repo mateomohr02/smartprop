@@ -5,6 +5,7 @@ import {
   DEVICE_TYPES,
   DeviceTypeSchema,
   METRIC_EVENT_TYPES,
+  METRIC_REJECTION_LAYER,
   METRIC_REJECTION_REASONS,
   MetricEventTypeSchema,
   MetricRejectionReasonSchema,
@@ -53,8 +54,17 @@ describe("enums de métricas (M6-01)", () => {
       "visitor_rate_exceeded",
       "spam_referrer",
       "duplicate",
+      "lead_honeypot",
+      "lead_turnstile",
+      "lead_rate_limited",
     ]);
     expect(MetricRejectionReasonSchema.safeParse("duplicate").success).toBe(true);
+    expect(MetricRejectionReasonSchema.safeParse("lead_honeypot").success).toBe(true);
+    expect(MetricRejectionReasonSchema.safeParse("lead_turnstile").success).toBe(true);
+    expect(MetricRejectionReasonSchema.safeParse("lead_rate_limited").success).toBe(true);
     expect(MetricRejectionReasonSchema.safeParse("captcha").success).toBe(false);
+    for (const reason of METRIC_REJECTION_REASONS) {
+      expect(METRIC_REJECTION_LAYER, reason).toHaveProperty(reason);
+    }
   });
 });
