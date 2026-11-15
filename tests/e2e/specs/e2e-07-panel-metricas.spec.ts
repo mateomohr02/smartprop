@@ -631,7 +631,7 @@ test.describe("E2E-07 · panel de métricas", () => {
 
     // Embudo de la publicación más vista: 412 → 37 → 2 → 0 → 0.
     const embudo = region(page, "Embudo por publicación");
-    await expect(embudo.getByLabel("Publicación")).toHaveValue(seeded.listingF);
+    await expect(embudo.getByLabel("Publicación", { exact: true })).toHaveValue(seeded.listingF);
     await expect(embudo.getByRole("row", { name: /^Vistas 412/ })).toBeVisible();
     await expect(embudo.getByRole("row", { name: /^Interacciones .* 37 9%/ })).toBeVisible();
     await expect(embudo.getByRole("row", { name: /^Leads 2 5,4%/ })).toBeVisible();
@@ -688,9 +688,9 @@ test.describe("E2E-07 · panel de métricas", () => {
 
     // Una publicación de otra inmobiliaria en la URL no se usa: queda el embudo de la publicación más vista de F.
     await page.goto(`${smartpropUrl}/panel/metricas?publicacion=${seeded.listingA}`);
-    await expect(region(page, "Embudo por publicación").getByLabel("Publicación")).toHaveValue(
-      seeded.listingF,
-    );
+    await expect(
+      region(page, "Embudo por publicación").getByLabel("Publicación", { exact: true }),
+    ).toHaveValue(seeded.listingF);
     await expect(page.locator("main")).not.toContainText(TITLE_A);
   });
 
