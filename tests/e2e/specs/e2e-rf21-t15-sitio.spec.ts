@@ -158,6 +158,9 @@ test.describe("RF-21 · consentimiento de cookies con GA4, Pixel y GTM (Omega)",
     expect(await cookieNames(context)).toEqual([]);
     expect(thirdParty, "tras revocar y recargar no se carga nada de terceros").toEqual([]);
     await banner(page).getByRole("button", { name: "Rechazar" }).click();
+    // Esperar a que el banner se vaya (la eleccion ya se aplico) antes de leer las cookies: leerlas justo despues del
+    // clic corria contra el manejador del boton (intermitencia de M5-06, ver la matriz).
+    await expect(banner(page)).toHaveCount(0);
     expect(await cookieNames(context)).toEqual(["sp_consent=rejected"]);
   });
 

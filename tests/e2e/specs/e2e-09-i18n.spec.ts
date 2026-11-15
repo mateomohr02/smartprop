@@ -54,6 +54,8 @@ test.describe("E2E-09 · sitio en portugues de Omega (feature i18n activa)", () 
     db,
     request,
   }) => {
+    // Siembra varias publicaciones con traducciones por la API: con la maquina cargada supera el tope por defecto (presupuesto, no espera).
+    test.setTimeout(180_000);
     bBefore = await siteConfigFingerprint(db, world.tenants.B.id);
     const titles = {
       approved: uniqueOmegaTitle("Casa con pt aprobado"),

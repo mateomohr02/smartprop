@@ -102,6 +102,12 @@ export function apiEnv(): Record<string, string> {
     MEDIA_RATE_LIMIT_TENANT_PER_HOUR: "5000",
     MEDIA_RATE_LIMIT_USER_PER_HOUR: "3000",
     MEDIA_GLOBAL_RATE_LIMIT_PER_HOUR: "20000",
+    // Y el CRM (M5-06): la matriz de L04 (42 combinaciones) y E2E-03 hacen cientos de altas y transiciones con la misma
+    // cuenta en pocos minutos. Solo los limites de ESCRITURA del panel; los de los formularios publicos (por contacto,
+    // por IP de visitante, por inmobiliaria) quedan en sus valores reales porque E2E-01 los ejercita. Los limites reales
+    // de escritura se prueban en `leads-public-limits.int` y `leads-panel.int`.
+    LEADS_WRITE_RATE_LIMIT_TENANT_PER_MINUTE: "20000",
+    LEADS_WRITE_RATE_LIMIT_USER_PER_MINUTE: "10000",
   };
 }
 
