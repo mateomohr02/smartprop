@@ -110,6 +110,10 @@ erDiagram
         text revalidateSecretEnc "cifrado"
         text vercelProjectId
         text wave
+        text emailFromAddress "remitente en el dominio del tenant (D17); solo el superadmin lo edita"
+        text emailFromName "nombre visible"
+        text emailReplyTo "direccion de respuesta"
+        text emailDomainStatus "unverified|verified; verified habilita enviar desde el dominio (L03)"
     }
     TENANT_SITE {
         uuid tenantId PK

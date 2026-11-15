@@ -1,6 +1,7 @@
 import request from "supertest";
 import { beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "./app.js";
+import { parseAddress } from "./routes/resend.js";
 import { TEST_KEYS } from "./services.js";
 import { signCloudinaryParams, verifyMercadoPagoSignature } from "./signing.js";
 import { FakeState } from "./state.js";
@@ -597,6 +598,123 @@ describe("resend", () => {
       .query({ to: "owner@example.com" });
     expect(filtered.body.emails).toHaveLength(1);
     expect(filtered.body.emails[0].from).toBe("avisos@alfa.example.com");
+  });
+
+  it("respects Idempotency-Key: same key and body returns the same id without a second email; another body is a 409", async () => {
+    const body = { from: "a@b.co", to: ["x@example.com"], subject: "s", text: "hola" };
+    const first = await request(app)
+      .post("/resend/emails")
+      .set(AUTH)
+      .set("Idempotency-Key", "k-1")
+      .send(body);
+    const again = await request(app)
+      .post("/resend/emails")
+      .set(AUTH)
+      .set("Idempotency-Key", "k-1")
+      .send(body);
+    expect(again.status).toBe(200);
+    expect(again.body.id).toBe(first.body.id);
+    expect(state.emails).toHaveLength(1);
+    const different = await request(app)
+      .post("/resend/emails")
+      .set(AUTH)
+      .set("Idempotency-Key", "k-1")
+      .send({ ...body, text: "otro" });
+    expect(different.status).toBe(409);
+    expect(state.emails).toHaveLength(1);
+    // Sin clave, cada envio cuenta.
+    await request(app).post("/resend/emails").set(AUTH).send(body);
+    await request(app).post("/resend/emails").set(AUTH).send(body);
+    expect(state.emails).toHaveLength(3);
+  });
+
+  describe("relay to Mailpit", () => {
+    const body = {
+      from: '"Inmobiliaria Mohr" <consultas@mohr.example.com>',
+      to: ["agente@example.com"],
+      subject: "Nueva consulta",
+      text: "Hola mundo",
+      reply_to: "hola@mohr.example.com",
+    };
+
+    it("forwards each accepted email to POST <mailpit>/api/v1/send in Mailpit's format", async () => {
+      const calls: { url: string; init: RequestInit }[] = [];
+      const fetchImpl = (async (url: string, init: RequestInit) => {
+        calls.push({ url, init });
+        return new Response("{}", { status: 200 });
+      }) as unknown as typeof fetch;
+      const relayed = createApp(state, { mailpit: { url: "http://mailpit:8025/", fetchImpl } });
+      const res = await request(relayed)
+        .post("/resend/emails")
+        .set(AUTH)
+        .set("Idempotency-Key", "k-1")
+        .send(body);
+      expect(res.status).toBe(200);
+      expect(calls).toHaveLength(1);
+      expect(calls[0]!.url).toBe("http://mailpit:8025/api/v1/send");
+      expect(calls[0]!.init.method).toBe("POST");
+      expect(JSON.parse(calls[0]!.init.body as string)).toEqual({
+        From: { Email: "consultas@mohr.example.com", Name: "Inmobiliaria Mohr" },
+        To: [{ Email: "agente@example.com" }],
+        Subject: "Nueva consulta",
+        Text: "Hola mundo",
+        ReplyTo: [{ Email: "hola@mohr.example.com" }],
+      });
+      // Un reintento con la misma clave no vuelve a reenviar.
+      await request(relayed)
+        .post("/resend/emails")
+        .set(AUTH)
+        .set("Idempotency-Key", "k-1")
+        .send(body);
+      expect(calls).toHaveLength(1);
+      expect(state.emails).toHaveLength(1);
+    });
+
+    it("answers 502 and records nothing when Mailpit is down, so a retry forwards it", async () => {
+      let up = false;
+      const fetchImpl = (async () => {
+        if (!up) throw new Error("ECONNREFUSED");
+        return new Response("{}", { status: 200 });
+      }) as unknown as typeof fetch;
+      const relayed = createApp(state, { mailpit: { url: "http://mailpit:8025", fetchImpl } });
+      const down = await request(relayed)
+        .post("/resend/emails")
+        .set(AUTH)
+        .set("Idempotency-Key", "k-2")
+        .send(body);
+      expect(down.status).toBe(502);
+      expect(state.emails).toHaveLength(0);
+      up = true;
+      const retry = await request(relayed)
+        .post("/resend/emails")
+        .set(AUTH)
+        .set("Idempotency-Key", "k-2")
+        .send(body);
+      expect(retry.status).toBe(200);
+      expect(state.emails).toHaveLength(1);
+    });
+
+    it("answers 502 when Mailpit rejects the email", async () => {
+      const fetchImpl = (async () =>
+        new Response("{}", { status: 400 })) as unknown as typeof fetch;
+      const relayed = createApp(state, { mailpit: { url: "http://mailpit:8025", fetchImpl } });
+      expect((await request(relayed).post("/resend/emails").set(AUTH).send(body)).status).toBe(502);
+    });
+
+    it("parseAddress handles a bare address and a display name", () => {
+      expect(parseAddress("a@b.co")).toEqual({ Email: "a@b.co" });
+      expect(parseAddress('"Mohr, Inmuebles" <a@b.co>')).toEqual({
+        Email: "a@b.co",
+        Name: "Mohr, Inmuebles",
+      });
+      expect(parseAddress("Mohr <a@b.co>")).toEqual({ Email: "a@b.co", Name: "Mohr" });
+      expect(parseAddress("<a@b.co>")).toEqual({ Email: "a@b.co" });
+    });
+
+    it("without a relay configured nothing is forwarded (default)", async () => {
+      const res = await request(app).post("/resend/emails").set(AUTH).send(body);
+      expect(res.status).toBe(200);
+    });
   });
 
   it("validates emails and requires auth", async () => {
