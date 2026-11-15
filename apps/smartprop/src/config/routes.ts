@@ -19,7 +19,34 @@ export const ROUTES = {
   blogNew: "/panel/blog/nueva",
   utmLinks: "/panel/links",
   adminHome: "/admin",
+  adminReview: "/admin/revision",
 } as const;
+
+/** Detalle de una inmobiliaria en el backoffice (B1). Se identifica por id: la API no resuelve por slug. */
+export function adminTenantPath(tenantId: string): string {
+  return `/admin/inmobiliarias/${tenantId}`;
+}
+
+/** Onboarding de una inmobiliaria (pasos de `onboard` y checklist guiada). */
+export function adminOnboardingPath(tenantId: string): string {
+  return `${adminTenantPath(tenantId)}/onboarding`;
+}
+
+/** Editor de configuracion del sitio de una inmobiliaria (B2). */
+export function adminSitePath(tenantId: string): string {
+  return `${adminTenantPath(tenantId)}/sitio`;
+}
+
+/** Exportacion de datos de una inmobiliaria (D25); `pedido` es el id del pedido a seguir. */
+export function adminExportPath(tenantId: string, exportId?: string): string {
+  const base = `${adminTenantPath(tenantId)}/exportacion`;
+  return exportId ? `${base}?pedido=${exportId}` : base;
+}
+
+/** Detalle de un error agrupado (B3). */
+export function adminErrorPath(errorId: string): string {
+  return `${ROUTES.adminReview}/errores/${errorId}`;
+}
 
 /** Editor de un inmueble (P3). `listing` es el id de la publicacion o `nueva`; `step` es 1, 2 o 3. */
 export function propertyEditPath(

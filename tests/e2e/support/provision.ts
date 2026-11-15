@@ -120,6 +120,12 @@ export const CATALOG_ADMIN_KEYS = [
   "barrio",
   // M9-05 (vista previa protegida del sitio, L07): edita el borrador de A y pide tokens de vista previa.
   "vistaprevia",
+  // M9-04 (backoffice): una cuenta por spec (E2E-05 editor del sitio, E2E-12 alta y detalle, B3 revision y errores).
+  "editor",
+  "alta",
+  "revision",
+  // Cuenta que solo usa la API (aprueba el barrio destino): el 2FA es monotono y la interfaz usa la de arriba.
+  "revisionapi",
 ] as const;
 
 /** Superadmin: la fila exige un secreto TOTP al insertarse; se reemplaza por el cifrado con AAD = su id. */

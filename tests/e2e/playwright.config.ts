@@ -35,6 +35,10 @@ const COMPLETE_SPECS = /(e2e-07-completo|e2e-01-fun04-dos-tenants)\.spec\.ts$/;
 // despues de todo lo demas, en su propio proyecto, para no pisar a las pruebas que suponen solo `i18n`.
 const BLOG_SPECS = /e2e-10-sitio[^/\\]*\.spec\.ts$/;
 
+// E2E-05 y E2E-12 (backoffice, M9-04) publican y revierten la configuracion del sitio de A y dan de alta una inmobiliaria
+// nueva (suma una fila a la lista de B1 y a las huellas globales): corren al final, solas, en su propio proyecto.
+const BACKOFFICE_SPECS = /e2e-(05|12)-backoffice[^/\\]*\.spec\.ts$/;
+
 const nextStart = (port: number): string =>
   `pnpm exec next start --hostname ${HOST} --port ${port}`;
 
@@ -72,7 +76,14 @@ export default defineConfig({
     {
       name: "chromium",
       use: { ...devices["Desktop Chrome"] },
-      testIgnore: [CATALOG_SPECS, ALONE_SPECS, EMAIL_SPECS, COMPLETE_SPECS, BLOG_SPECS],
+      testIgnore: [
+        CATALOG_SPECS,
+        ALONE_SPECS,
+        EMAIL_SPECS,
+        COMPLETE_SPECS,
+        BLOG_SPECS,
+        BACKOFFICE_SPECS,
+      ],
     },
     // E2E-08 y las pruebas de inventario de M3-07 escriben en el tenant B (barrios, auditoria, outbox e
     // inmuebles de B) y varias pruebas de E2E-04 comparan la huella de B antes y despues. Para que no se
@@ -106,6 +117,12 @@ export default defineConfig({
       use: { ...devices["Desktop Chrome"] },
       testMatch: BLOG_SPECS,
       dependencies: ["completo"],
+    },
+    {
+      name: "backoffice",
+      use: { ...devices["Desktop Chrome"] },
+      testMatch: BACKOFFICE_SPECS,
+      dependencies: ["blog"],
     },
   ],
   webServer: [
