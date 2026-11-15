@@ -1,4 +1,5 @@
 import type { APIRequestContext } from "@playwright/test";
+import { PLAN_FEATURES, buildFeaturesSnapshot } from "@smartprop/shared";
 import { TENANT_A } from "@smartprop/test-seed";
 import { URLS } from "../environment";
 import { exclusiveWorker, expect, test } from "../fixtures";
@@ -61,16 +62,57 @@ const home = async (request: APIRequestContext, url: string) => (await request.g
 
 let original: { config: unknown; version: number; siteUrl: string | null } | null = null;
 
-test.beforeAll(({ worker, world }) => {
+/**
+ * Plan de A al empezar, para devolverlo. Esta prueba NECESITA a A en el plan Base (sin segundo idioma: el portugues de su sitio
+ * es lo que la API rechaza y la interfaz avisa), pero otros specs (billing, planes, i18n) le dejan a A una suscripcion Premium o
+ * filas `TenantFeature`. Se fija de forma explicita al empezar y se restaura al terminar: no depende del orden de la corrida.
+ */
+let planOfA: {
+  snapshots: { id: string; featuresSnapshot: unknown }[];
+  features: { featureKey: string; enabled: boolean; source: string; config: unknown }[];
+} | null = null;
+
+test.beforeAll(async ({ worker, world, db }) => {
   const { A, B } = world.tenants;
   worker.revalidator.forwardTo({
     [A.domain ?? ""]: URLS.siteA,
     [B.domain ?? ""]: URLS.siteB,
   });
+  planOfA = {
+    snapshots: await db.rows(
+      `SELECT "id", "featuresSnapshot" FROM "Subscription" WHERE "tenantId" = $1`,
+      [A.id],
+    ),
+    features: await db.rows(
+      `SELECT "featureKey", "enabled", "source", "config" FROM "TenantFeature" WHERE "tenantId" = $1`,
+      [A.id],
+    ),
+  };
+  await db.exec(`UPDATE "Subscription" SET "featuresSnapshot" = $2::jsonb WHERE "tenantId" = $1`, [
+    A.id,
+    JSON.stringify(buildFeaturesSnapshot("base", PLAN_FEATURES.base)),
+  ]);
+  await db.exec(`DELETE FROM "TenantFeature" WHERE "tenantId" = $1`, [A.id]);
 });
 
 test.afterAll(async ({ worker, db, world, request }) => {
   worker.revalidator.clearForwarding();
+  const { A: tenantA } = world.tenants;
+  if (planOfA !== null) {
+    for (const row of planOfA.snapshots) {
+      await db.exec(`UPDATE "Subscription" SET "featuresSnapshot" = $2::jsonb WHERE "id" = $1`, [
+        row.id,
+        JSON.stringify(row.featuresSnapshot),
+      ]);
+    }
+    await db.exec(`DELETE FROM "TenantFeature" WHERE "tenantId" = $1`, [tenantA.id]);
+    for (const row of planOfA.features) {
+      await db.exec(
+        `INSERT INTO "TenantFeature" ("tenantId","featureKey","enabled","source","config") VALUES ($1,$2,$3,$4,$5::jsonb)`,
+        [tenantA.id, row.featureKey, row.enabled, row.source, JSON.stringify(row.config)],
+      );
+    }
+  }
   if (original === null) return;
   // Deja a A como estaba (lo publicado, el borrador, el contador y las versiones que creo esta prueba).
   const { A } = world.tenants;
