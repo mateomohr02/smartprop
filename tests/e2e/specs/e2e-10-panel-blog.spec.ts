@@ -383,6 +383,9 @@ test.describe("E2E-10 · panel del blog", () => {
     await expect(page).toHaveURL(/estado=archived/);
     await expect(page.getByText("No hay notas con esos filtros")).toBeVisible();
     await page.getByRole("link", { name: "Quitar filtros" }).click();
+    // Esperar la navegacion: si se escribe antes, la pagina nueva borra lo escrito.
+    await expect(page).toHaveURL(`${smartpropUrl}/panel/blog`);
+    await expect(page.getByLabel("Buscar por título")).toHaveValue("");
     // Texto sin distinguir mayusculas, sobre el titulo del español.
     await page.getByLabel("Buscar por título").fill("COMO CALCULAR EL VALOR");
     await page.getByRole("button", { name: "Filtrar" }).click();
