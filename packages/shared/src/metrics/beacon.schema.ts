@@ -31,7 +31,7 @@ export const MAX_EVENTS_PER_BATCH = 20;
 /** Tipos que cuentan una publicación: exigen `listingId`. */
 export const LISTING_EVENT_TYPES = ["property_view", "property_share"] as const;
 /** Tipos que cuentan una nota del blog: exigen `postId`. */
-export const POST_EVENT_TYPES = ["post_view", "post_share"] as const;
+export const POST_EVENT_TYPES = ["post_view", "post_share", "post_interaction"] as const;
 
 const isListingEvent = (t: BeaconEventType): boolean =>
   (LISTING_EVENT_TYPES as readonly string[]).includes(t);
@@ -43,7 +43,8 @@ const isPostEvent = (t: BeaconEventType): boolean =>
  *  - `section_view` exige `section` (el bloque de D1.1 que entró en pantalla); los demás tipos no la llevan.
  *  - `property_view` y `property_share` exigen `listingId`; el resto de los tipos puede llevarlo (por ejemplo
  *    un click en WhatsApp desde el detalle, que alimenta el embudo por propiedad).
- *  - `post_view` y `post_share` exigen `postId`; ningún otro tipo lo lleva y no combinan con `listingId`.
+ *  - `post_view`, `post_share` y `post_interaction` (clicks en tarjetas de propiedad y CTAs de la nota, D5/S5)
+ *    exigen `postId`; ningún otro tipo lo lleva y no combinan con `listingId`.
  * `signals` (UTM, tipo de click id, host del referrer) solo hace falta en la página de entrada.
  */
 export const BeaconEventSchema = z

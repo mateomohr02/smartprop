@@ -12,8 +12,8 @@ import {
 } from "./index.js";
 
 describe("enums de métricas (M6-01)", () => {
-  it("MetricEventType: los 12 tipos de D3", () => {
-    expect([...METRIC_EVENT_TYPES]).toEqual([
+  it("MetricEventType: los 12 tipos de D3 (siguen todos, en orden) más `post_interaction` (M7-01, expand)", () => {
+    const original = [
       "page_view",
       "section_view",
       "property_view",
@@ -26,7 +26,10 @@ describe("enums de métricas (M6-01)", () => {
       "post_share",
       "lead_submit",
       "search",
-    ]);
+    ];
+    expect([...METRIC_EVENT_TYPES].filter((t) => t !== "post_interaction")).toEqual(original);
+    expect(METRIC_EVENT_TYPES).toHaveLength(13);
+    expect(MetricEventTypeSchema.safeParse("post_interaction").success).toBe(true);
     expect(MetricEventTypeSchema.safeParse("search").success).toBe(true);
     const bad = MetricEventTypeSchema.safeParse("scroll");
     expect(bad.success).toBe(false);

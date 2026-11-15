@@ -19,7 +19,14 @@ import { LISTING_ID, LISTING_ID_2, OTHER_TENANT_ID, TENANT_ID } from "./site.fix
 
 describe("tags de caché (D8, L08)", () => {
   it("formato: tenant:<id>:site|listings|sitemap|locations y listing:<id>", () => {
-    expect([...TENANT_CACHE_TAG_KINDS]).toEqual(["site", "listings", "sitemap", "locations"]);
+    // `posts` se suma en M7-01 (expand): los cuatro originales siguen, en el mismo orden.
+    expect([...TENANT_CACHE_TAG_KINDS]).toEqual([
+      "site",
+      "listings",
+      "sitemap",
+      "locations",
+      "posts",
+    ]);
     expect(cacheTags.tenant(TENANT_ID, "site")).toBe(`tenant:${TENANT_ID}:site`);
     expect(cacheTags.listing(LISTING_ID)).toBe(`listing:${LISTING_ID}`);
   });
@@ -41,8 +48,10 @@ describe("tags de caché (D8, L08)", () => {
       "",
       "listing:1",
       `tenant:${TENANT_ID}`,
-      `tenant:${TENANT_ID}:posts`,
       `tenant:${TENANT_ID}:site:extra`,
+      `tenant:${TENANT_ID}:comments`,
+      "post:1",
+      `post:${LISTING_ID}:x`,
       `tenant:t1:listings`,
       `tenant:*:listings`,
       `listing:${LISTING_ID}\nx`,
