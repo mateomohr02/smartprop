@@ -14,6 +14,8 @@ export const ROUTES = {
   properties: "/panel/propiedades",
   propertyNew: "/panel/propiedades/nueva",
   leads: "/panel/leads",
+  metrics: "/panel/metricas",
+  utmLinks: "/panel/links",
   adminHome: "/admin",
 } as const;
 

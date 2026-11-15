@@ -130,7 +130,11 @@ export function apiFeaturesEnv(): Record<string, string> {
 export function smartpropEnv(): Record<string, string> {
   return {
     NODE_ENV: "production",
-    NEXT_PUBLIC_API_URL: `${URLS.api}/api/v1`,
+    // El panel habla con la API que toma las features de un archivo (`apiFeatures`, ver `support/features.ts`): es el mismo
+    // codigo y la misma base que `api`, y los tenants que no estan en el archivo (A, B, C...) quedan SIN features, igual que
+    // en la API real hasta M8. Asi las pruebas del panel (P6, M6-05) ejercitan el plan completo y el plan basico con el
+    // mismo servidor; los planes se cambian con `setFeatures`, no con codigo de prueba en la app.
+    NEXT_PUBLIC_API_URL: `${URLS.apiFeatures}/api/v1`,
     NEXT_PUBLIC_APP_URL: URLS.smartpropBase,
     NEXT_TELEMETRY_DISABLED: "1",
     SMARTPROP_SERVER_SECRET: loadWorld().secrets.smartpropServer,

@@ -16,17 +16,22 @@ const TONES = { draft: "muted", published: "ok", paused: "warn", closed: "muted"
 export interface ListingsTableProps {
   items: readonly ListingListItemDto[];
   role: UserRole;
+  /**
+   * "Visitas 30d" por publicacion, ya formateadas (ver `lib/listing-views`). `null` si las metricas no se pudieron
+   * cargar: la columna sigue, con "—", y la tabla no se rompe.
+   */
+  views?: Readonly<Record<string, string>> | null;
 }
 
 /**
  * Filas de P2: una por publicacion. "Leads" enlaza al listado de P4 filtrado por esa publicacion (M5-05); el
- * numero de leads no esta en `ListingListItemDto` (pedido de contrato). "Visitas 30d" llega con las metricas (M6-05).
+ * numero de leads no esta en `ListingListItemDto` (pedido de contrato). "Visitas 30d" sale del resumen de metricas.
  */
-export function ListingsTable({ items, role }: ListingsTableProps) {
+export function ListingsTable({ items, role, views = null }: ListingsTableProps) {
   const columns = MESSAGES.list.columns;
   return (
-    <div className="overflow-x-auto rounded-md border border-border">
-      <table className="w-full min-w-[48rem] border-collapse text-left text-sm">
+    <div className="relative overflow-x-auto rounded-md border border-border">
+      <table className="w-full min-w-[54rem] border-collapse text-left text-sm">
         <caption className="sr-only">{MESSAGES.list.title}</caption>
         <thead className="bg-muted text-xs uppercase text-muted-foreground">
           <tr>
@@ -41,6 +46,9 @@ export function ListingsTable({ items, role }: ListingsTableProps) {
             </th>
             <th scope="col" className="px-3 py-2 font-medium">
               {columns.status}
+            </th>
+            <th scope="col" className="px-3 py-2 font-medium">
+              {columns.views30d}
             </th>
             <th scope="col" className="px-3 py-2 font-medium">
               {columns.leads}
@@ -99,6 +107,14 @@ export function ListingsTable({ items, role }: ListingsTableProps) {
                       {MESSAGES.list.daysOnMarket(item.daysOnMarket)}
                     </p>
                   ) : null}
+                </td>
+                <td className="px-3 py-3 whitespace-nowrap" data-column="views30d">
+                  {views?.[item.id] ?? (
+                    <>
+                      <span aria-hidden="true">—</span>
+                      <span className="sr-only">{MESSAGES.list.viewsNone}</span>
+                    </>
+                  )}
                 </td>
                 <td className="px-3 py-3">
                   {item.status === "draft" ? (
