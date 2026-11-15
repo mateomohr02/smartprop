@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { seriousViolations } from "@/test/axe";
@@ -156,6 +156,74 @@ describe("P7 · generador de links con UTM", () => {
       expect(screen.queryByTestId("utm-url")).toBeNull();
     },
   );
+
+  it.each([
+    ["sin dominio", "El sitio todavía no tiene dominio propio: no se puede armar el link."],
+    ["publicacion no publicada", "Solo se pueden armar links de publicaciones publicadas."],
+    ["sitio sin publicar", "El sitio todavía no está publicado."],
+  ])("409 (%s): muestra el motivo en español y el paso siguiente", async (_name, message) => {
+    const user = userEvent.setup();
+    createUtmLinkAction.mockResolvedValue({
+      ok: false,
+      kind: "conflict",
+      statusCode: 409,
+      code: "CONFLICT",
+      message,
+      fieldErrors: [],
+    });
+    render(<UtmGenerator listings={listings} />);
+    await user.click(screen.getByRole("button", { name: "Generar link" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("No pudimos generar el link");
+    expect(alert.textContent).toContain(message);
+    expect(alert.textContent).toContain("Revisá el estado del sitio");
+    expect(alert.textContent).not.toMatch(/409|CONFLICT/);
+    expect(screen.queryByTestId("utm-url")).toBeNull();
+  });
+
+  it("409 con un mensaje que no es un texto de usuario: aviso general, sin rastros tecnicos", async () => {
+    const user = userEvent.setup();
+    createUtmLinkAction.mockResolvedValue({
+      ok: false,
+      kind: "conflict",
+      statusCode: 409,
+      message: "<script>alert(1)</script> Error: undefined at stack",
+      fieldErrors: [],
+    });
+    const view = render(<UtmGenerator listings={listings} />);
+    await user.click(screen.getByRole("button", { name: "Generar link" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("Todavía no se puede armar este link");
+    expect(alert.textContent).not.toMatch(/script|stack|undefined/);
+    expect(view.container.querySelector("script")).toBeNull();
+  });
+
+  it("mientras genera: boton deshabilitado con 'Generando…'; al fallar de nuevo no queda el link anterior", async () => {
+    const user = userEvent.setup();
+    let release: (value: unknown) => void = () => undefined;
+    createUtmLinkAction.mockReturnValueOnce(
+      new Promise((resolve) => {
+        release = resolve;
+      }),
+    );
+    render(<UtmGenerator listings={listings} />);
+    await user.click(screen.getByRole("button", { name: "Generar link" }));
+    expect(
+      (await screen.findByRole("button", { name: "Generando…" })).hasAttribute("disabled"),
+    ).toBe(true);
+    await act(async () => release({ ok: true, data: { url: "https://x.example/" } }));
+    await screen.findByTestId("utm-url");
+    createUtmLinkAction.mockResolvedValue({
+      ok: false,
+      kind: "unavailable",
+      statusCode: 503,
+      message: "x",
+      fieldErrors: [],
+    });
+    await user.click(screen.getByRole("button", { name: "Generar link" }));
+    await screen.findByRole("alert");
+    expect(screen.queryByTestId("utm-url")).toBeNull();
+  });
 
   it("error 422 de la API sobre la campana: se muestra en el campo", async () => {
     const user = userEvent.setup();

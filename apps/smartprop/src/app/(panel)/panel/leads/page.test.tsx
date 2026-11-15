@@ -5,17 +5,20 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { listItem, uuid } from "@/test/leads";
 import { seriousViolations } from "@/test/axe";
 
-const { loadLeads, loadListingOptions, loadAgents, getSessionView } = vi.hoisted(() => ({
+const { loadLeads, loadListingOptions, loadUserLookup, loadPanelSession } = vi.hoisted(() => ({
   loadLeads: vi.fn(),
   loadListingOptions: vi.fn(),
-  loadAgents: vi.fn(),
-  getSessionView: vi.fn(),
+  loadUserLookup: vi.fn(),
+  loadPanelSession: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
-vi.mock("@/lib/auth/session", () => ({ getSessionView }));
-vi.mock("@/modules/lead/server/loaders", () => ({ loadLeads, loadListingOptions }));
-vi.mock("@/modules/property/server/loaders", () => ({ loadAgents }));
+vi.mock("@/modules/lead/server/loaders", () => ({ loadLeads, loadListingOptions, loadUserLookup }));
+vi.mock("@/modules/shell/server/loaders", () => ({
+  loadPanelSession,
+  sessionTimezone: (session: { tenant: { timezone: string } | null } | null) =>
+    session?.tenant?.timezone,
+}));
 vi.mock("@/modules/lead/actions/lead.actions", () => ({ createManualLeadAction: vi.fn() }));
 
 import LeadsLoading from "./loading";
@@ -35,11 +38,14 @@ const listing = (n: number, status = "published") => ({
 
 afterEach(() => vi.clearAllMocks());
 
-async function renderPage(search: Record<string, string> = {}) {
-  getSessionView.mockResolvedValue({
-    profile: { role: "owner", timezone: "America/Argentina/Cordoba" },
+async function renderPage(search: Record<string, string> = {}, users: unknown[] = []) {
+  loadPanelSession.mockResolvedValue({
+    userId: uuid(99),
+    role: "agent",
+    tenantId: uuid(5),
+    tenant: { timezone: "America/Argentina/Cordoba" },
   });
-  loadAgents.mockResolvedValue([]);
+  loadUserLookup.mockResolvedValue(users);
   loadListingOptions.mockResolvedValue([listing(71), listing(72, "draft")]);
   return render(await LeadsPage({ searchParams: Promise.resolve(search) }));
 }
@@ -123,6 +129,22 @@ describe("P4 · estados de la pantalla", () => {
       .getAllByRole("option")
       .map((o) => o.textContent);
     expect(options).toEqual(["—", "Casa 71"]);
+  });
+
+  it("el filtro 'Asignado' y la carga manual ofrecen a todos los compañeros (lookup), tambien al agente", async () => {
+    loadLeads.mockResolvedValue(page([listItem(1)]));
+    await renderPage({}, [
+      { id: uuid(98), name: "Laura Gómez" },
+      { id: uuid(99), name: "Ana Pérez" },
+    ]);
+    const filter = within(screen.getByLabelText("Asignado")).getAllByRole("option");
+    expect(filter.map((o) => o.textContent)).toEqual(
+      expect.arrayContaining(["Laura Gómez", "Ana Pérez"]),
+    );
+    expect((filter.find((o) => o.textContent === "Laura Gómez") as HTMLOptionElement).value).toBe(
+      uuid(98),
+    );
+    expect(loadUserLookup).toHaveBeenCalledWith("/panel/leads");
   });
 
   it("cargando: esqueleto anunciado una sola vez", () => {

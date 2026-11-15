@@ -346,10 +346,10 @@ test.describe("E2E-02 · panel · propiedades (P2 y P3)", () => {
     await expect(row).toContainText("Venta");
     await expect(row).toContainText("USD 145.000");
     await expect(row).toContainText("Publicada");
-    // M5-05: "Leads" enlaza a la bandeja filtrada por esta publicación. "Visitas 30d" (M6-05) sale del resumen de métricas.
+    // M5-05: "Leads" enlaza a la bandeja filtrada por esta publicación. "Visitas 30d" (M6-05) y el número de leads vienen de `visits30d` y `leadCount` de la API.
     await expect(page.getByRole("columnheader", { name: "Visitas 30d" })).toHaveCount(1);
     await expect(page.getByRole("columnheader", { name: "Leads" })).toHaveCount(1);
-    await expect(row.getByRole("link", { name: /^Ver leads de / })).toHaveAttribute(
+    await expect(row.getByRole("link", { name: /^Ver \d+ leads? de / })).toHaveAttribute(
       "href",
       /\/panel\/leads\?publicacion=[0-9a-f-]{36}$/,
     );

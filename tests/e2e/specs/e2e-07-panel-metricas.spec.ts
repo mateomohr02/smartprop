@@ -892,7 +892,8 @@ test.describe("E2E-07 · panel de métricas", () => {
     await expect(page.getByRole("columnheader", { name: "Visitas 30d" })).toBeVisible();
     const row = page.getByRole("row", { name: new RegExp(TITLE_A) });
     await expect(row.locator('[data-column="views30d"]')).toHaveText("120");
-    await expect(page.getByText(/Visitas de los últimos 30 días ya resumidos/)).toBeVisible();
+    // La API manda `visits30d` exacto por publicacion: ya no hay nota de "las 10 mas vistas".
+    await expect(page.getByText(/Mostramos las 10 publicaciones más vistas/)).toHaveCount(0);
     await expect(page.locator("main")).not.toContainText("555");
   });
 
@@ -930,15 +931,15 @@ test.describe("E2E-07 · panel de métricas", () => {
     await expect(page.getByLabel("Campaña (opcional)")).toHaveAttribute("aria-invalid", "true");
     await expect(page.getByTestId("utm-url")).toHaveCount(0);
 
-    // Campaña válida: se llama a `POST /utm-links`. PEDIDO-API: esa ruta todavía no existe (M6-03 no la incluyó); la pantalla
-    // muestra el aviso en español, sin códigos ni detalles técnicos, y no se rompe. Cuando la API la implemente, esta
-    // prueba debe pasar a verificar el link generado (la lógica ya está probada con la acción simulada en las unitarias).
+    // Campaña válida: `POST /utm-links` arma el link con el dominio de A (home) y los UTM; se muestra como texto.
     await page.getByLabel("Campaña (opcional)").fill("loteo-norte");
     await page.getByRole("button", { name: "Generar link" }).click();
-    const alert = page.locator("main").getByRole("alert");
-    await expect(alert).toContainText("No pudimos generar el link");
-    await expect(alert).not.toContainText(/404|Not Found|utm-links/);
-    await expect(page.getByTestId("utm-url")).toHaveCount(0);
+    const url = page.getByTestId("utm-url");
+    await expect(url).toContainText("utm_source=tiktok");
+    await expect(url).toContainText("utm_campaign=loteo-norte");
+    await expect(url).toContainText("alfa.example.com");
+    await expect(page.locator("main").getByRole("alert")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Copiar" })).toBeVisible();
   });
 
   test("E2E-07 · prototipo P1, P2, P6 y P7 · textos del prototipo y diferencias declaradas", async ({

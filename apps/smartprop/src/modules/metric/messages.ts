@@ -247,10 +247,32 @@ export const MESSAGES = {
   },
 } as const;
 
+const UTM_CONFLICT_NEXT = "Revisá el estado del sitio y de la publicación y volvé a intentar.";
+const UTM_CONFLICT_FALLBACK =
+  "Todavía no se puede armar este link: el sitio necesita su dominio propio y estar publicado, y la publicación tiene que estar publicada.";
+
+function conflictText(apiMessage: string | undefined): string {
+  const reason = apiMessage?.trim() ?? "";
+  // Solo texto corto en español, sin rastros tecnicos: lo demas se reemplaza por el aviso general.
+  if (reason.length < 10 || reason.length > 200 || /[<>{}]|stack|error|undefined/i.test(reason)) {
+    return UTM_CONFLICT_FALLBACK;
+  }
+  return `${reason} ${UTM_CONFLICT_NEXT}`;
+}
+
 /** Texto de un fallo de la generacion de links (la API decide; el panel solo lo explica). */
-export function utmFailureText(kind: CallFailureKind, code: string | undefined): string {
+export function utmFailureText(
+  kind: CallFailureKind,
+  code: string | undefined,
+  apiMessage?: string,
+): string {
   if (code === "SUBSCRIPTION_BLOCKED") return "Tu suscripción está bloqueada.";
   switch (kind) {
+    case "conflict":
+      // 409: todavia no se puede armar el link (sitio sin dominio, sitio sin publicar, publicacion no publicada). La API
+      // distingue el motivo solo en el `message` (ya en español; los codigos propios son un pedido de contrato): se
+      // muestra ese motivo si es un texto razonable, con el paso siguiente; si no, un texto general.
+      return conflictText(apiMessage);
     case "validation":
       return "Revisá los datos ingresados.";
     case "forbidden":

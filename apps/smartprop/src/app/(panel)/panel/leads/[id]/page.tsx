@@ -8,8 +8,8 @@ import { getSessionView } from "@/lib/auth/session";
 import { LeadDetail } from "@/modules/lead/components/lead-detail";
 import { resolveTimezone } from "@/modules/lead/lib/datetime";
 import { MESSAGES, failureText } from "@/modules/lead/messages";
-import { loadLead } from "@/modules/lead/server/loaders";
-import { loadAgents } from "@/modules/property/server/loaders";
+import { loadLead, loadUserLookup } from "@/modules/lead/server/loaders";
+import { loadPanelSession, sessionTimezone } from "@/modules/shell/server/loaders";
 
 export const metadata: Metadata = {
   title: "Detalle del lead",
@@ -31,8 +31,12 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
 
   const session = await getSessionView();
   const role = session?.profile.role ?? "agent";
-  const timeZone = resolveTimezone(session?.profile.timezone);
-  const [lead, agents] = await Promise.all([loadLead(id, returnTo), loadAgents(role, returnTo)]);
+  const [panelSession, lead, agents] = await Promise.all([
+    loadPanelSession(returnTo),
+    loadLead(id, returnTo),
+    loadUserLookup(returnTo),
+  ]);
+  const timeZone = resolveTimezone(sessionTimezone(panelSession));
   if (!lead.ok && lead.statusCode === 404) notFound();
   if (!lead.ok) {
     const forbidden = lead.statusCode === 403;
@@ -54,12 +58,13 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
     );
   }
 
-  // Owner y admin eligen entre los usuarios activos; un agente solo puede asignarse a si mismo (la API no le deja listarlos).
+  // Todos los compañeros activos del tenant (tambien para el rol agente). Si el lookup fallo pero la sesion de la
+  // API es valida, queda al menos "Asignármelo" con el id verificado por la API.
   const assignees =
     agents.length > 0
-      ? agents.map((user) => ({ id: user.id, name: user.name }))
-      : session?.userId
-        ? [{ id: session.userId, name: session.profile.name }]
+      ? agents
+      : panelSession && session
+        ? [{ id: panelSession.userId, name: session.profile.name }]
         : [];
 
   return <LeadDetail lead={lead.data} role={role} timeZone={timeZone} assignees={assignees} />;

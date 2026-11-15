@@ -1,7 +1,11 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { MANUAL_LEAD_SOURCES, type ListingListItemDto, type UserDto } from "@smartprop/shared";
+import {
+  MANUAL_LEAD_SOURCES,
+  type ListingListItemDto,
+  type UserLookupDto,
+} from "@smartprop/shared";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
@@ -27,8 +31,8 @@ const FIELDS = ["name", "phone", "email", "source", "listingId", "assignedUserId
 
 export interface ManualLeadDialogProps {
   listings: readonly Pick<ListingListItemDto, "id" | "title">[];
-  /** Usuarios activos para asignar (vacio para el rol agente: la API no se lo deja listar y decide ella). */
-  agents: readonly UserDto[];
+  /** Compañeros activos para asignar (`GET /users/lookup`, tambien para el rol agente; la API decide si puede). */
+  agents: readonly UserLookupDto[];
   /** Texto del boton que abre el dialogo (el vacio de P4 usa otro). */
   triggerLabel?: string;
   triggerVariant?: "default" | "outline";

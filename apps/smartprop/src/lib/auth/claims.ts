@@ -54,26 +54,3 @@ export function decodeAccessClaims(token: string | undefined): AccessClaims | nu
   const { role, aud, mfa, exp } = parsed.data;
   return { role, aud, mfa: mfa === true, exp };
 }
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-/**
- * Id del usuario (`sub`) del access token, SIN verificar la firma: solo para pantalla (por ejemplo "Asignármelo").
- * Nunca se usa para autorizar ni se manda a la API como si fuera de confianza: la API toma al usuario de su
- * propia sesion. `null` si el token no se puede leer o `sub` no es un UUID.
- */
-export function decodeAccessSubject(token: string | undefined): string | null {
-  if (typeof token !== "string" || token.length === 0 || token.length > MAX_TOKEN_LENGTH) {
-    return null;
-  }
-  const parts = token.split(".");
-  if (parts.length !== 3) return null;
-  const payload = decodeBase64Url(parts[1] ?? "");
-  if (payload === null) return null;
-  try {
-    const sub: unknown = (JSON.parse(payload) as { sub?: unknown }).sub;
-    return typeof sub === "string" && UUID.test(sub) ? sub : null;
-  } catch {
-    return null;
-  }
-}
