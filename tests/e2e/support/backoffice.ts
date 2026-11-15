@@ -1,8 +1,37 @@
 import type { Page } from "@playwright/test";
 import { expect } from "../fixtures";
+import { totpStep } from "../../../apps/api/src/shared/crypto/index.js";
+import { TestDb } from "./db";
 import { totpFor } from "./totp";
 import { clickAndWaitAction, submitLogin, waitForHydration } from "./ui";
-import type { World } from "./world";
+import type { World, WorldSuperadmin } from "./world";
+
+const STEP_MS = 30_000;
+
+/**
+ * Codigo TOTP que la API va a aceptar. El 2FA es monotono (D21: cada codigo sirve una vez y el paso tiene que ser mayor que el
+ * ultimo aceptado, `User.totpLastStep`) y la API tolera +-1 paso. Si el paso actual ya se uso, se manda el del paso siguiente
+ * (dentro de la ventana); si tambien se uso, se espera al proximo paso. La proteccion contra reuso NO se toca.
+ */
+async function nextTotpCode(world: World, admin: WorldSuperadmin): Promise<string> {
+  const db = await TestDb.connect(world.db.migratorUri);
+  try {
+    for (;;) {
+      const now = Date.now();
+      const current = totpStep(now);
+      const row = await db.one<{ last: string | null }>(
+        `SELECT "totpLastStep"::text AS last FROM "User" WHERE "id" = $1`,
+        [admin.id],
+      );
+      const last = row.last === null ? -1 : Number(row.last);
+      const offset = Math.max(0, last + 1 - current);
+      if (offset <= 1) return totpFor(admin.totpSecretBase32, offset, now);
+      await new Promise((resolve) => setTimeout(resolve, (current + 1) * STEP_MS - now + 250));
+    }
+  } finally {
+    await db.end();
+  }
+}
 
 /**
  * Soporte de los E2E del backoffice (M9-04): login real del superadmin por la interfaz (contraseña + 2FA con el secreto
@@ -20,7 +49,7 @@ export async function loginBackoffice(
   await submitLogin(page, smartpropUrl, admin.email, world.password);
   await expect(page).toHaveURL(`${smartpropUrl}/ingresar/2fa`);
   await waitForHydration(page);
-  await page.getByLabel("Código de verificación").fill(totpFor(admin.totpSecretBase32));
+  await page.getByLabel("Código de verificación").fill(await nextTotpCode(world, admin));
   await clickAndWaitAction(page, page.getByRole("button", { name: "Verificar" }));
   await expect(page).toHaveURL(`${smartpropUrl}/admin`);
   await expect(page.getByRole("heading", { name: "Inmobiliarias", level: 1 })).toBeVisible();

@@ -37,9 +37,17 @@ const COMPLETE_SPECS = /(e2e-07-completo|e2e-01-fun04-dos-tenants)\.spec\.ts$/;
 const BLOGFLOW_SPECS = /e2e-10-flujo-panel-sitio\.spec\.ts$/;
 const BLOG_SPECS = /e2e-10-sitio[^/\\]*\.spec\.ts$/;
 
-// E2E-05 y E2E-12 (backoffice, M9-04) publican y revierten la configuracion del sitio de A y dan de alta una inmobiliaria
-// nueva (suma una fila a la lista de B1 y a las huellas globales): corren al final, solas, en su propio proyecto.
-const BACKOFFICE_SPECS = /e2e-(05|12)-backoffice[^/\\]*\.spec\.ts$/;
+// E2E-05 y E2E-12 (backoffice, M9-04) publican y revierten la configuracion del sitio de A, dan de alta una inmobiliaria nueva y
+// proponen barrios desde A (auditoria y outbox de A): cada uno compara las huellas de A y B, asi que corren al final, UNO DETRAS DE
+// OTRO (tres proyectos encadenados), nunca en paralelo entre si.
+const BACKOFFICE_EDITOR_SPECS = /e2e-05-backoffice[^/\\]*\.spec\.ts$/;
+const BACKOFFICE_ALTA_SPECS = /e2e-12-backoffice-alta[^/\\]*\.spec\.ts$/;
+const BACKOFFICE_REVISION_SPECS = /e2e-12-backoffice-revision[^/\\]*\.spec\.ts$/;
+const BACKOFFICE_SPECS = [
+  BACKOFFICE_EDITOR_SPECS,
+  BACKOFFICE_ALTA_SPECS,
+  BACKOFFICE_REVISION_SPECS,
+];
 
 const nextStart = (port: number): string =>
   `pnpm exec next start --hostname ${HOST} --port ${port}`;
@@ -85,7 +93,7 @@ export default defineConfig({
         COMPLETE_SPECS,
         BLOG_SPECS,
         BLOGFLOW_SPECS,
-        BACKOFFICE_SPECS,
+        ...BACKOFFICE_SPECS,
       ],
     },
     // E2E-08 y las pruebas de inventario de M3-07 escriben en el tenant B (barrios, auditoria, outbox e
@@ -128,10 +136,22 @@ export default defineConfig({
       dependencies: ["blog"],
     },
     {
-      name: "backoffice",
+      name: "backoffice-editor",
       use: { ...devices["Desktop Chrome"] },
-      testMatch: BACKOFFICE_SPECS,
-      dependencies: ["blogflujo"],
+      testMatch: BACKOFFICE_EDITOR_SPECS,
+      dependencies: ["blog"],
+    },
+    {
+      name: "backoffice-alta",
+      use: { ...devices["Desktop Chrome"] },
+      testMatch: BACKOFFICE_ALTA_SPECS,
+      dependencies: ["backoffice-editor"],
+    },
+    {
+      name: "backoffice-revision",
+      use: { ...devices["Desktop Chrome"] },
+      testMatch: BACKOFFICE_REVISION_SPECS,
+      dependencies: ["backoffice-alta"],
     },
   ],
   webServer: [
