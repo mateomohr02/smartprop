@@ -1,5 +1,18 @@
 # scripts
 
+## `onboard/` (paquete `@smartprop/onboard`)
+
+Script `onboard`, smoke test y registro de liberaciones (M9-03). Procedimiento completo, esquema que espera y
+checklist de puesta en produccion: `docs/desarrollo/despliegue.md`.
+
+- `pnpm onboard <slug> [--dry-run] [--real] ...` aprovisiona un tenant paso a paso, idempotente y reanudable
+  (progreso en `OnboardingRun`). Por defecto usa los fakes locales de `infra/fakes`; `--real` exige credenciales.
+- `pnpm onboard:smoke <slug>` smoke test (NF-06). `pnpm release record|update|gate` registra `Deployment` y decide
+  la promocion `main` -> `release`. `pnpm db:deploy` es el comando de release de la API (migraciones + particiones).
+- Escribe con el rol de migraciones (`MIGRATOR_DATABASE_URL`); nunca corre dentro de la API.
+- Pruebas: `pnpm --filter @smartprop/onboard test` (unitarias) y `test:integration` (Postgres real con
+  Testcontainers + servidor de fakes; Docker Desktop corriendo). Entran en `pnpm test` y `pnpm test:integration`.
+
 ## `secrets-scan.mjs`
 
 Escaneo de secretos (misma compuerta en local y en CI). Comando: `pnpm secrets`.
