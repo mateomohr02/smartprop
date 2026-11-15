@@ -1,4 +1,9 @@
 {
+  "preview": {
+    "label": "Vista previa del borrador. Esta versión todavía no es pública.",
+    "expired": "La sesión de vista previa venció: lo que ves es la versión publicada. Volvé a abrir la vista previa desde el panel.",
+    "exit": "Salir de la vista previa"
+  },
   "layout": {
     "skipToContent": "Ir al contenido",
     "mainNavigation": "Navegación principal",

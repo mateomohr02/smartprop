@@ -63,7 +63,7 @@ export async function generateMetadata({ params, searchParams }: PageProps): Pro
 
 /** Lista del blog (S5): notas publicadas con traduccion publica en el idioma de la pagina, de la mas reciente a la mas antigua. */
 export default async function BlogPage({ params, searchParams }: PageProps) {
-  const { locale, defaultLocale, page, data } = await load(params, searchParams);
+  const { locale, defaultLocale, preview, page, data } = await load(params, searchParams);
   const t = await getTranslations({ locale, namespace: "blog" });
   const base = blogPath(locale, defaultLocale);
   const href = (target: number) =>
@@ -73,7 +73,9 @@ export default async function BlogPage({ params, searchParams }: PageProps) {
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-8">
-      {getPublicEnv().isProduction ? <MetricsBeacon pageType="blog" locale={locale} /> : null}
+      {getPublicEnv().isProduction && preview === null ? (
+        <MetricsBeacon pageType="blog" locale={locale} />
+      ) : null}
       <h1 className="text-3xl font-bold">{t("title")}</h1>
       {data.items.length === 0 ? (
         <p className="mt-6">{t("empty")}</p>

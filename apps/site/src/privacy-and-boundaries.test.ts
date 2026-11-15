@@ -233,3 +233,51 @@ describe("dependencias prohibidas", () => {
     },
   );
 });
+
+describe("vista previa protegida (M9-05, L07)", () => {
+  const body = (path: string) => code(files.find((f) => f.path === path)!.text);
+
+  it("las paginas y el layout solo leen la config por el request (borrador o publicada), nunca `getPublicSite` directo", () => {
+    expect(
+      offenders(/\bgetPublicSite\b/, ["lib/api/", "lib/preview/request-site.ts", "app/sitemap.ts"]),
+    ).toEqual([]);
+  });
+
+  it("el borrador nunca pasa por las caches compartidas ni por los tags: solo la sesion en memoria", () => {
+    for (const file of files.filter((f) => f.path.startsWith("lib/preview/"))) {
+      expect(code(file.text), file.path).not.toMatch(
+        /unstable_cache|cachedApiCall|revalidateTag|revalidatePath|next:\s*\{/,
+      );
+    }
+    expect(body("lib/api/public-preview.ts")).not.toMatch(
+      /unstable_cache|cachedApiCall|tags|revalidate/,
+    );
+  });
+
+  it("solo la resolucion del request lee `cookies()` y el draft mode se activa solo en los handlers de la vista previa", () => {
+    expect(offenders(/\bcookies\(\)/)).toEqual(["lib/preview/request-site.ts"]);
+    expect(offenders(/\.enable\(\)/)).toEqual(["lib/preview/preview-deps.ts"]);
+  });
+
+  it("el token no se escribe en logs: ni la vista previa ni su canje usan console", () => {
+    const watched = files.filter(
+      (f) =>
+        f.path.startsWith("lib/preview/") ||
+        f.path === "lib/api/public-preview.ts" ||
+        f.path.startsWith("app/api/preview/"),
+    );
+    expect(watched.length).toBeGreaterThan(4);
+    for (const file of watched) expect(code(file.text), file.path).not.toMatch(/\bconsole\./);
+  });
+
+  it("las rutas /api/preview solo exponen GET y la barra de vista previa es un componente de servidor", () => {
+    for (const path of ["app/api/preview/route.ts", "app/api/preview/exit/route.ts"]) {
+      const text = body(path);
+      expect(text, path).toMatch(/export async function GET\b/);
+      expect(text, path).not.toMatch(/export (async )?function (POST|PUT|PATCH|DELETE)\b/);
+    }
+    const bar = body("modules/preview/components/preview-bar.tsx");
+    expect(bar).not.toMatch(/^\s*["']use client["']/);
+    expect(bar).not.toMatch(/next\/link/);
+  });
+});

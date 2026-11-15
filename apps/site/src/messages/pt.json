@@ -1,4 +1,9 @@
 {
+  "preview": {
+    "label": "Pré-visualização do rascunho. Esta versão ainda não é pública.",
+    "expired": "A sessão de pré-visualização expirou: você está vendo a versão publicada. Abra a pré-visualização novamente pelo painel.",
+    "exit": "Sair da pré-visualização"
+  },
   "layout": {
     "skipToContent": "Ir para o conteúdo",
     "mainNavigation": "Navegação principal",

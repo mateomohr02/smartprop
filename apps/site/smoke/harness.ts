@@ -97,20 +97,28 @@ export interface RawResponse {
 }
 
 /** GET con `Host` arbitrario (fetch no deja pisarlo). */
-export function getWithHost(port: number, path: string, host: string): Promise<RawResponse> {
+export function getWithHost(
+  port: number,
+  path: string,
+  host: string,
+  extraHeaders: Record<string, string> = {},
+): Promise<RawResponse> {
   return new Promise((resolve, reject) => {
-    const req = httpRequest({ host: "127.0.0.1", port, path, headers: { host } }, (res) => {
-      const chunks: Buffer[] = [];
-      res.on("data", (c: Buffer) => chunks.push(c));
-      res.on("end", () =>
-        resolve({
-          status: res.statusCode ?? 0,
-          location: res.headers.location,
-          headers: res.headers,
-          body: Buffer.concat(chunks).toString("utf8"),
-        }),
-      );
-    });
+    const req = httpRequest(
+      { host: "127.0.0.1", port, path, headers: { host, ...extraHeaders } },
+      (res) => {
+        const chunks: Buffer[] = [];
+        res.on("data", (c: Buffer) => chunks.push(c));
+        res.on("end", () =>
+          resolve({
+            status: res.statusCode ?? 0,
+            location: res.headers.location,
+            headers: res.headers,
+            body: Buffer.concat(chunks).toString("utf8"),
+          }),
+        );
+      },
+    );
     req.on("error", reject);
     req.end();
   });

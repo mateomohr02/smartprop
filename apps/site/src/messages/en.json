@@ -1,4 +1,9 @@
 {
+  "preview": {
+    "label": "Draft preview. This version is not public yet.",
+    "expired": "The preview session expired: you are seeing the published version. Open the preview again from the panel.",
+    "exit": "Exit preview"
+  },
   "layout": {
     "skipToContent": "Skip to content",
     "mainNavigation": "Main navigation",

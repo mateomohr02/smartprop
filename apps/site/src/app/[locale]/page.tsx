@@ -32,13 +32,15 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
  * destacadas, servicios, quienes somos). Incluye los datos estructurados `Organization` de la inmobiliaria.
  */
 export default async function HomePage({ params }: PageProps) {
-  const { site, locale, defaultLocale } = await loadRouteSite(params);
+  const { site, locale, defaultLocale, preview } = await loadRouteSite(params);
   const siteUrl = `${getPublicEnv().NEXT_PUBLIC_SITE_URL}${localizedPath("/", locale, defaultLocale)}`;
   const logo = site.brand.logo?.light;
   const logoUrl = logo ? mediaBaseUrl(logo.cloudinaryId) : null;
   return (
     <>
-      {getPublicEnv().isProduction ? <MetricsBeacon pageType="home" locale={locale} /> : null}
+      {getPublicEnv().isProduction && preview === null ? (
+        <MetricsBeacon pageType="home" locale={locale} />
+      ) : null}
       <JsonLd data={buildOrganizationJsonLd(site, siteUrl, logoUrl)} />
       <SectionRenderer sections={site.sections} locale={locale} defaultLocale={defaultLocale} />
     </>

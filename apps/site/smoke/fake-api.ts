@@ -1,4 +1,4 @@
-import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import type { PublicListingDetailDto } from "@smartprop/shared/site";
@@ -24,6 +24,14 @@ export interface FakeApi {
   setListings(listings: FakeListing[]): void;
   /** Si es verdadero, TODAS las rutas de listado responden 503 (API caida). */
   setListingsDown(down: boolean): void;
+  /**
+   * Vista previa (L07): emite un token con la FORMA del contrato (`<claims>.<firma>`) que vale para UN canje y devuelve
+   * `draft` marcado `preview: true`. Un token desconocido, vencido (`expireToken`) o ya usado responde 401.
+   */
+  issuePreviewToken(draft: unknown): string;
+  expireToken(token: string): void;
+  /** Canjes que llegaron con firma valida (`POST /public/site/preview`), con el cuerpo recibido. */
+  previewExchanges: Array<{ url: string; token: string | undefined }>;
   close(): Promise<void>;
 }
 
@@ -46,6 +54,8 @@ export async function startFakeApi(options: {
   const queries = new Map<string, string[]>();
   const rejected = { count: 0 };
   const seenNonces = new Set<string>();
+  const previewTokens = new Map<string, { draft: unknown; used: boolean; expired: boolean }>();
+  const previewExchanges: Array<{ url: string; token: string | undefined }> = [];
 
   function authenticated(
     method: string,
@@ -117,6 +127,27 @@ export async function startFakeApi(options: {
         send(200, { status: "success", data }, tagHeader(kind));
 
       if (path === "/api/v1/public/site") return ok(site, "site");
+
+      if (path === "/api/v1/public/site/preview" && req.method === "POST") {
+        let token: string | undefined;
+        try {
+          const parsed = JSON.parse(body) as { token?: unknown };
+          token = typeof parsed.token === "string" ? parsed.token : undefined;
+        } catch {
+          token = undefined;
+        }
+        previewExchanges.push({ url, token });
+        const entry = token === undefined ? undefined : previewTokens.get(token);
+        if (!entry || entry.used || entry.expired) {
+          return send(401, { status: "fail", message: "No autorizado", code: "UNAUTHORIZED" });
+        }
+        entry.used = true;
+        return send(
+          200,
+          { status: "success", data: { ...(entry.draft as object), preview: true } },
+          { "cache-control": "private, no-store", "x-robots-tag": "noindex, nofollow" },
+        );
+      }
 
       const isListingRoute =
         path.startsWith("/api/v1/public/listings") || path === "/api/v1/public/locations";
@@ -249,6 +280,16 @@ export async function startFakeApi(options: {
     },
     setListingsDown(down) {
       listingsDown = down;
+    },
+    previewExchanges,
+    issuePreviewToken(draft) {
+      const token = `${randomBytes(30).toString("base64url")}.${randomBytes(32).toString("base64url")}`;
+      previewTokens.set(token, { draft, used: false, expired: false });
+      return token;
+    },
+    expireToken(token) {
+      const entry = previewTokens.get(token);
+      if (entry) entry.expired = true;
     },
     close: () => new Promise<void>((resolve) => server.close(() => resolve())),
   };

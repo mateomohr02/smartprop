@@ -2,6 +2,7 @@ import type { NextConfig } from "next";
 import createNextIntlPlugin from "next-intl/plugin";
 import { localeRewrites } from "./src/i18n/locale-rewrites";
 import { robotsHeaderFor } from "./src/config/indexing";
+import { previewHeadersRule, previewRoutesHeadersRule } from "./src/config/preview-headers";
 import { securityHeaders } from "./src/config/security-headers";
 
 const withNextIntl = createNextIntlPlugin("./src/i18n/request.ts");
@@ -31,7 +32,12 @@ const config: NextConfig = {
       }),
       ...(robots ? [robots] : []),
     ];
-    return [{ source: "/:path*", headers }];
+    return [
+      { source: "/:path*", headers },
+      // Con el draft mode activo (vista previa del borrador): nunca cacheable ni indexable. Gana por ir despues.
+      previewHeadersRule(),
+      previewRoutesHeadersRule(),
+    ];
   },
 };
 
