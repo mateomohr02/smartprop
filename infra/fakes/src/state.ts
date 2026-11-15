@@ -48,6 +48,10 @@ export interface VercelProject {
   name: string;
   env: { key: string; value: string; target: string[] }[];
   productionDeploymentId: string | null;
+  /** Configuracion que el script `onboard` fija (Root Directory, rama de produccion, Ignored Build Step, repo...). */
+  settings?: Record<string, unknown>;
+  /** La vista previa esta protegida con contrasena (el valor nunca se guarda). */
+  previewPasswordProtected?: boolean;
 }
 
 export interface CloudinaryUpload {

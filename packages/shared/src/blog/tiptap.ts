@@ -167,7 +167,7 @@ export function isBlogCloudinaryId(id: unknown, tenantId?: string): id is string
 // eslint-disable-next-line no-control-regex
 const HREF_FORBIDDEN_CHARS = /[\s\u0000-\u001F\u007F-\u009F\u2028\u2029<>"\\`]/u;
 const HTTP_HREF = /^(https?):\/\/([^/?#]*)([/?#].*)?$/i;
-const HTTP_AUTHORITY = /^[\p{L}\p{N}][\p{L}\p{N}.-]*(?::\d{1,5})?$/u;
+const HTTP_AUTHORITY = /^[A-Za-z0-9][A-Za-z0-9.-]*(?::\d{1,5})?$/;
 const MAILTO_HREF = /^mailto:([^\s@?#<>"',;:%]+)@([^\s@?#<>"',;:%]+\.[^\s@?#<>"',;:%]+)$/i;
 
 /**

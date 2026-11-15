@@ -3,6 +3,8 @@ import type { z } from "zod";
 import { collectKeys } from "../collect-keys.fixtures.js";
 import * as shared from "../index.js";
 import {
+  OutboxFailedJobDtoSchema,
+  OutboxFailedListDtoSchema,
   ADMIN_AUDIT_ACTIONS,
   ADMIN_AUDIT_ENTITIES,
   AdminTenantDetailDtoSchema,
@@ -11,6 +13,8 @@ import {
   AdminTenantListItemDtoSchema,
   ApiFailSchema,
   ChecklistItemDtoSchema,
+  ErrorLogDetailDtoSchema,
+  ErrorLogListDtoSchema,
   CreateAdminTenantResultDtoSchema,
   DeployTargetDtoSchema,
   DeploymentDtoSchema,
@@ -85,6 +89,12 @@ const FORBIDDEN_FOR_SUPERADMIN = [
   "apiKey",
   "secret",
   "vercelToken",
+  // Outbox: nunca el payload ni destinatarios.
+  "payload",
+  "recipient",
+  "recipients",
+  "html",
+  "subject",
 ];
 
 const BACKOFFICE_DTOS: ReadonlyArray<readonly [string, z.ZodType]> = [
@@ -111,6 +121,10 @@ const BACKOFFICE_DTOS: ReadonlyArray<readonly [string, z.ZodType]> = [
   ["DeployTargetDto", DeployTargetDtoSchema],
   ["ReleaseDto", ReleaseDtoSchema],
   ["SmokeResult", SmokeResultSchema],
+  ["OutboxFailedJobDto", OutboxFailedJobDtoSchema],
+  ["OutboxFailedListDto", OutboxFailedListDtoSchema],
+  ["ErrorLogListDto", ErrorLogListDtoSchema],
+  ["ErrorLogDetailDto", ErrorLogDetailDtoSchema],
 ];
 
 describe("D20: el backoffice no ve personas ni secretos", () => {
@@ -158,6 +172,8 @@ describe("D20: el backoffice no ve personas ni secretos", () => {
       "TenantFeature",
       "OnboardingRun",
       "Deployment",
+      "ErrorLog",
+      "OutboxJob",
     ]);
     const actions = Object.values(ADMIN_AUDIT_ACTIONS);
     expect(new Set(actions).size).toBe(actions.length);
@@ -202,7 +218,15 @@ describe("compatibilidad hacia atrás (expand/contract, D4)", () => {
     ];
     expect(ERROR_CODES.filter((c) => previous.includes(c))).toEqual(previous);
     expect(ERROR_CODES).toContain("ACTIVATION_BLOCKED");
-    expect(ERROR_CODES.length).toBe(previous.length + 1);
+    for (const code of [
+      "SITE_DOMAIN_MISSING",
+      "LISTING_NOT_PUBLISHED",
+      "SITE_NOT_PUBLISHED",
+      "LISTING_NOT_PUBLIC",
+    ]) {
+      expect(ERROR_CODES).toContain(code);
+    }
+    expect(ERROR_CODES.length).toBe(previous.length + 5);
   });
 
   it("el código nuevo viaja en el sobre de error", () => {
