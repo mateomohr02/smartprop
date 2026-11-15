@@ -30,6 +30,10 @@ export function apiEnv(state: DemoState): Record<string, string> {
     CLOUDINARY_API_KEY: cloud.apiKey,
     CLOUDINARY_API_SECRET: cloud.apiSecret,
     CLOUDINARY_API_BASE_URL: `${u.fakes}/cloudinary`,
+    // Mercado Pago de la demo (scripts/demo/src/mp-server.ts): la API usa su cliente HTTP real contra este servidor local.
+    MP_API_BASE_URL: u.mp,
+    MP_ACCESS_TOKEN: state.secrets.mpToken,
+    MP_WEBHOOK_SECRET: state.secrets.mpWebhook,
     CLOUDINARY_DELIVERY_BASE_URL: "https://res.cloudinary.fake",
     // La demo hace decenas de altas seguidas con las mismas cuentas: se elevan los limites SOLO aca.
     INVENTORY_WRITE_RATE_LIMIT_TENANT_PER_MINUTE: "5000",
@@ -55,6 +59,9 @@ export function workerEnv(state: DemoState): Record<string, string> {
     CLOUDINARY_API_KEY: cloud.apiKey,
     CLOUDINARY_API_SECRET: cloud.apiSecret,
     CLOUDINARY_API_BASE_URL: `${u.fakes}/cloudinary`,
+    MP_API_BASE_URL: u.mp,
+    MP_ACCESS_TOKEN: state.secrets.mpToken,
+    MP_WEBHOOK_SECRET: state.secrets.mpWebhook,
     RESEND_API_KEY: "demo-resend-fake",
     RESEND_API_BASE_URL: `${u.fakes}/resend`,
     EMAIL_FALLBACK_FROM_ADDRESS: "demo@smartprop.demo.example.com",

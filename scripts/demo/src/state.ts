@@ -32,6 +32,8 @@ export interface DemoState {
     encryption: string;
     rateLimitSalt: string;
     smartpropServer: string;
+    mpWebhook: string;
+    mpToken: string;
   };
   /** Contrasena de TODAS las cuentas de la demo (ficticia). */
   password: string;
@@ -64,6 +66,8 @@ export function newState(portBase: number): DemoState {
       encryption: randomBytes(32).toString("base64"),
       rateLimitSalt: hex(24),
       smartpropServer: hex(32),
+      mpWebhook: hex(24),
+      mpToken: `demo-${hex(16)}`,
     },
     password: demoPassword(),
     superadmin: { email: "superadmin@demo.example.com", totpSecret: encodeBase32(randomBytes(20)) },

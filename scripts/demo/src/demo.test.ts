@@ -10,7 +10,7 @@ import {
   placeholderPng,
   totp,
 } from "./crypto.js";
-import { DEMO_TENANTS, userEmail } from "./seed-db.js";
+import { DEMO_PLAN_PRICES, DEMO_TENANTS, userEmail } from "./seed-db.js";
 import { NORTE_SITE, SUR_SITE, demoSiteConfig } from "./sitecfg.js";
 import { newState } from "./state.js";
 import { apiEnv, siteEnv, workerEnv } from "./env.js";
@@ -118,5 +118,18 @@ describe("datos de la demo", () => {
     );
     expect(workerEnv(state).RESEND_API_BASE_URL).toContain("127.0.0.1");
     expect(apiEnv(state).CLOUDINARY_API_BASE_URL).toContain("127.0.0.1");
+  });
+
+  it("Mercado Pago de la demo tiene su puerto y la API apunta a el (no a la API real)", () => {
+    const state = newState(7100);
+    expect(portsFor(7100).mp).toBe(7105);
+    expect(apiEnv(state).MP_API_BASE_URL).toBe("http://127.0.0.1:7105");
+    expect(apiEnv(state).MP_WEBHOOK_SECRET).toBe(state.secrets.mpWebhook);
+    expect(state.secrets.mpWebhook.length).toBeGreaterThanOrEqual(16);
+  });
+
+  it("los precios de la demo son de PRUEBA (enteros en centavos, repetidos)", () => {
+    expect(DEMO_PLAN_PRICES).toEqual({ base: 111_100, premium: 222_200 });
+    for (const price of Object.values(DEMO_PLAN_PRICES)) expect(Number.isInteger(price)).toBe(true);
   });
 });

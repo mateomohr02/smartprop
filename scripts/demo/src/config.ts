@@ -15,6 +15,7 @@ export const PORT_OFFSETS = {
   siteSur: 2,
   smartprop: 3,
   fakes: 4,
+  mp: 5,
   postgres: 10,
   mailpitHttp: 11,
   mailpitSmtp: 12,
@@ -99,6 +100,7 @@ export function urlsFor(base: number) {
     smartprop: `http://${HOST}:${String(p.smartprop)}/smartprop`,
     smartpropOrigin: `http://${HOST}:${String(p.smartprop)}`,
     fakes: `http://${HOST}:${String(p.fakes)}`,
+    mp: `http://${HOST}:${String(p.mp)}`,
     mailpit: `http://${HOST}:${String(p.mailpitHttp)}`,
   } as const;
 }
