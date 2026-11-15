@@ -1,5 +1,5 @@
 import type { BrowserContext, Page } from "@playwright/test";
-import { URLS } from "../environment";
+import { PORTS, URLS } from "../environment";
 import { expect, test } from "../fixtures";
 import { getWithHost } from "../support/http";
 import {
@@ -248,8 +248,8 @@ test.describe("T15 · indexacion: fuera de produccion nada se indexa; en producc
     request,
   }) => {
     for (const [name, base, port] of [
-      ["A", URLS.siteA, 4201],
-      ["B", URLS.siteB, 4202],
+      ["A", URLS.siteA, PORTS.siteA],
+      ["B", URLS.siteB, PORTS.siteB],
     ] as const) {
       const robots = await request.get(`${base}/robots.txt`);
       expect(robots.status(), name).toBe(200);
@@ -331,7 +331,7 @@ test.describe("T15 · indexacion: fuera de produccion nada se indexa; en producc
     ]) {
       const res = await getWithHost(`${omegaUrl()}/pt/venda/casa?x=1`, host);
       expect(res.status, host).toBe(301);
-      // Next entrega la ruta relativa cuando el origen canonico coincide con el del propio proceso (aca 127.0.0.1:4203);
+      // Next entrega la ruta relativa cuando el origen canonico coincide con el del propio proceso (aca el puerto de PORTS.siteF);
       // el valor ABSOLUTO contra un dominio distinto del proceso lo verifica el humo del sitio (`site.smoke.test.ts`).
       expect([`${canonical.origin}/pt/venda/casa?x=1`, "/pt/venda/casa?x=1"], host).toContain(
         res.location,
@@ -382,7 +382,7 @@ test.describe("T15 · indexacion: fuera de produccion nada se indexa; en producc
       }
       await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
         "href",
-        /^http:\/\/127\.0\.0\.1:4203/,
+        new RegExp(`^http://127[.]0[.]0[.]1:${String(PORTS.siteF)}`),
       );
     }
     // No se indexan: listado filtrado, vista de mapa, 404 y 410.
@@ -521,7 +521,7 @@ test.describe("schema.org del sitio (RF-01, SEO)", () => {
     );
     expect(org, "hay un bloque Organization").toBeTruthy();
     expect(org).toMatchObject({ name: OMEGA.brand });
-    expect(String(org?.url)).toMatch(/^http:\/\/127\.0\.0\.1:4203/);
+    expect(String(org?.url)).toMatch(new RegExp(`^http://127[.]0[.]0[.]1:${String(PORTS.siteF)}`));
     expect(JSON.stringify(org)).toContain(OMEGA.phone);
     for (const user of [world.tenants.F.owner, world.tenants.F.agent!]) {
       expect(html).not.toContain(user.email);

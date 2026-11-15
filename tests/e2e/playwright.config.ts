@@ -1,6 +1,12 @@
 import { fileURLToPath } from "node:url";
 import { defineConfig, devices } from "@playwright/test";
 import { apiEnv, apiFeaturesEnv, HOST, PORTS, SITE_ENVS, smartpropEnv, URLS } from "./environment";
+import { DEFAULT_PORT_BASE, PORT_BASE } from "./support/ports";
+
+// Carpeta de build (y de cache de ISR) de cada instancia del sitio. Con una base distinta de la por defecto lleva
+// el sufijo de la base: dos corridas simultaneas desde el mismo checkout no comparten `.next-a`, `.next-b` ni `.next-f`.
+const dist = (name: string): string =>
+  PORT_BASE === DEFAULT_PORT_BASE ? `.next-${name}` : `.next-${name}-${String(PORT_BASE)}`;
 
 /** Carpeta de una app del monorepo (relativa a este archivo: tests/e2e -> ../../apps/<app>). */
 const appDir = (name: string): string =>
@@ -39,6 +45,9 @@ const server = (opts: {
 
 export default defineConfig({
   testDir: "./specs",
+  // Playwright BORRA su carpeta de resultados al empezar: dos corridas simultaneas desde el mismo checkout no pueden
+  // compartirla (el trace de una se borraba bajo la otra). Con otra base, cada una usa la suya.
+  outputDir: PORT_BASE === DEFAULT_PORT_BASE ? "test-results" : `test-results-${String(PORT_BASE)}`,
   // Sin esperas fijas: las pruebas esperan condiciones (expect auto-retry), no tiempo.
   timeout: 30_000,
   expect: { timeout: 10_000 },
@@ -99,19 +108,19 @@ export default defineConfig({
       // Cada instancia (A, B y F) corre desde SU copia del build (`.next-a`, `.next-b`, `.next-f`) y `.next` queda
       // virgen: un `next start` escribe en disco las paginas de ISR que genera, y la copia de otra instancia las
       // heredaria (el sitio de B serviria la home de A de una corrida anterior).
-      command: `node ../../tests/e2e/support/clone-build.mjs .next .next-a && ${nextStart(PORTS.siteA)}`,
+      command: `node ../../tests/e2e/support/clone-build.mjs .next ${dist("a")} && ${nextStart(PORTS.siteA)}`,
       cwd: appDir("site"),
       // `/robots.txt` no consulta la API: el sitio esta "arriba" aunque la API aun no tenga su configuracion.
       url: `${URLS.siteA}/robots.txt`,
-      env: { ...SITE_ENVS.A, NEXT_DIST_DIR: ".next-a" },
+      env: { ...SITE_ENVS.A, NEXT_DIST_DIR: dist("a") },
     }),
     server({
       name: "site-b",
       // Cache de ISR propia: copia del build en `.next-b` (ver support/clone-build.mjs).
-      command: `node ../../tests/e2e/support/clone-build.mjs .next .next-b && ${nextStart(PORTS.siteB)}`,
+      command: `node ../../tests/e2e/support/clone-build.mjs .next ${dist("b")} && ${nextStart(PORTS.siteB)}`,
       cwd: appDir("site"),
       url: `${URLS.siteB}/robots.txt`,
-      env: { ...SITE_ENVS.B, NEXT_DIST_DIR: ".next-b" },
+      env: { ...SITE_ENVS.B, NEXT_DIST_DIR: dist("b") },
     }),
     server({
       name: "site-f",
@@ -119,10 +128,10 @@ export default defineConfig({
       // (sin `X-Robots-Tag`) y el origen canonico se fijan en el build, asi que no alcanza con la variable en runtime.
       // Sale en su propia carpeta (`.next-f`): es tambien su cache de ISR.
       // `next build` reescribe `next-env.d.ts` con esa carpeta: se restaura (ver `support/restore-next-env.mjs`).
-      command: `pnpm exec next build && node ../../tests/e2e/support/restore-next-env.mjs next-env.d.ts .next-f && ${nextStart(PORTS.siteF)}`,
+      command: `pnpm exec next build && node ../../tests/e2e/support/restore-next-env.mjs next-env.d.ts ${dist("f")} && ${nextStart(PORTS.siteF)}`,
       cwd: appDir("site"),
       url: `${URLS.siteF}/robots.txt`,
-      env: { ...SITE_ENVS.F, NEXT_DIST_DIR: ".next-f" },
+      env: { ...SITE_ENVS.F, NEXT_DIST_DIR: dist("f") },
     }),
     server({
       name: "smartprop",

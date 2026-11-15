@@ -1,25 +1,14 @@
 import { TENANT_A, TENANT_B, type TestTenant } from "@smartprop/test-seed";
 import { TEST_KEYS } from "../../infra/fakes/src/services.js";
+import { HOST, PORTS } from "./support/ports";
 import { loadWorld } from "./support/world";
 
 /**
- * Entorno E2E: puertos fijos (distintos de los de desarrollo y del compose de pruebas) y
+ * Entorno E2E: puertos derivados de `E2E_PORT_BASE` (distintos de los de desarrollo y del compose de pruebas) y
  * variables de las 4 piezas. Se usa desde `playwright.config.ts` (webServer) y desde las fixtures.
  */
-export const HOST = "127.0.0.1";
-
-export const PORTS = {
-  api: 4100,
-  siteA: 4201,
-  siteB: 4202,
-  /** Segunda API (M4-05): mismo `dist/server.js` con la fuente de features leida de un archivo. */
-  apiFeatures: 4101,
-  /** Sitio de Omega (F): modo produccion, habla con `apiFeatures`. */
-  siteF: 4203,
-  smartprop: 4300,
-  /** Servidor de fakes HTTP (infra/fakes): hoy solo se usa su Cloudinary. */
-  fakes: 4400,
-} as const;
+// Los puertos salen de UNA base (`E2E_PORT_BASE`, por defecto 4100): ver `support/ports.ts` y tests/README.md.
+export { HOST, PORTS } from "./support/ports";
 
 export const URLS = {
   api: `http://${HOST}:${PORTS.api}`,
