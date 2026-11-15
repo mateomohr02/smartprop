@@ -64,7 +64,8 @@ describe("frontera servidor / navegador", () => {
       "proxy.ts",
     ]);
     expect(files.filter((f) => /NEXT_PUBLIC_\w*SECRET/.test(text(f)))).toEqual([]);
-  });
+    // Lee todos los fuentes de la app: con la suite completa en paralelo supera los 5 s por defecto.
+  }, 30_000);
 
   it("los tokens no llegan al navegador: ningun componente de cliente nombra las cookies de sesion", () => {
     const offenders = clientFiles.filter((f) =>

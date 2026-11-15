@@ -1,4 +1,4 @@
-import { mkdirSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import type { FeatureKey } from "@smartprop/shared";
 
@@ -17,7 +17,12 @@ export function featuresFile(): string {
   return file;
 }
 
-/** Reemplaza las features de un tenant (escritura atomica: la API lee el archivo en cada consulta). */
+/**
+ * Reemplaza las features de UN tenant y conserva las de los demas (escritura atomica: la API lee el archivo en cada
+ * consulta). Antes el archivo se reescribia entero con un solo tenant: dos pruebas de tenants distintos que corren en
+ * paralelo (F en E2E-07/E2E-09, A en el blog) se borraban las features entre si. Leer-modificar-escribir no es atomico
+ * entre procesos (una ventana de milisegundos); las pruebas que dependen de sus features las vuelven a fijar en cada test.
+ */
 export function writeFeatures(
   file: string,
   tenantId: string,
@@ -25,7 +30,17 @@ export function writeFeatures(
 ): void {
   mkdirSync(dirname(file), { recursive: true });
   const temp = `${file}.${String(process.pid)}.tmp`;
-  writeFileSync(temp, JSON.stringify({ [tenantId]: features }));
+  let current: Record<string, unknown> = {};
+  if (existsSync(file)) {
+    try {
+      const parsed: unknown = JSON.parse(readFileSync(file, "utf8"));
+      if (typeof parsed === "object" && parsed !== null)
+        current = parsed as Record<string, unknown>;
+    } catch {
+      // Un archivo a medio escribir por otro proceso: se parte de cero para este tenant.
+    }
+  }
+  writeFileSync(temp, JSON.stringify({ ...current, [tenantId]: features }));
   renameSync(temp, file);
 }
 
