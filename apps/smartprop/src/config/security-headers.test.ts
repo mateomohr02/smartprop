@@ -38,7 +38,6 @@ describe("securityHeaderRules", () => {
   it("aplica las cabeceras de seguridad a todo el sitio", () => {
     const keys = rules.find((r) => r.source === "/:path*")?.headers.map((h) => h.key);
     expect(keys).toEqual([
-      "Content-Security-Policy",
       "Strict-Transport-Security",
       "X-Frame-Options",
       "X-Content-Type-Options",
@@ -49,6 +48,38 @@ describe("securityHeaderRules", () => {
     );
     expect(valueOf(rules, "/:path*", "X-Frame-Options")).toBe("DENY");
     expect(valueOf(rules, "/:path*", "X-Content-Type-Options")).toBe("nosniff");
+  });
+
+  it("la CSP se manda una sola vez por ruta y solo /contacto admite Turnstile", () => {
+    const cspRules = rules.filter((r) =>
+      r.headers.some((h) => h.key === "Content-Security-Policy"),
+    );
+    expect(cspRules).toHaveLength(2);
+    const contact = cspRules.find((r) => r.source === "/contacto");
+    const rest = cspRules.find((r) => r.source !== "/contacto");
+    const contactCsp = contact?.headers[0]?.value ?? "";
+    const restCsp = rest?.headers[0]?.value ?? "";
+
+    expect(contactCsp).toContain(
+      "script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com",
+    );
+    expect(contactCsp).toContain("frame-src https://challenges.cloudflare.com");
+    expect(contactCsp).toContain(
+      "connect-src 'self' https://api.cloudinary.com https://challenges.cloudflare.com",
+    );
+    // Ningun otro origen externo nuevo: solo Cloudinary y Turnstile.
+    expect(contactCsp.match(/https?:\/\/[^\s;]+/g)).toEqual([
+      "https://challenges.cloudflare.com",
+      "https://res.cloudinary.com",
+      "https://api.cloudinary.com",
+      "https://challenges.cloudflare.com",
+      "https://challenges.cloudflare.com",
+    ]);
+
+    expect(restCsp).not.toContain("challenges.cloudflare.com");
+    expect(restCsp).not.toContain("frame-src");
+    // La regla general excluye exactamente /contacto (no se solapan).
+    expect(rest?.source).toBe("/((?!contacto$).*)");
   });
 
   it("las rutas con token mandan Referrer-Policy: no-referrer", () => {

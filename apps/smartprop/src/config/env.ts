@@ -57,6 +57,17 @@ export function parseServerEnv(source: Record<string, string | undefined>): Serv
   return result.data;
 }
 
+/**
+ * Clave de SITIO de Cloudflare Turnstile (publica: va al navegador). Una por despliegue, leida en runtime por la
+ * pagina de contacto. Sin clave, el formulario no se ofrece y queda el contacto por WhatsApp y email.
+ */
+export function getTurnstileSiteKey(
+  source: Record<string, string | undefined> = process.env,
+): string | undefined {
+  const key = source.TURNSTILE_SITE_KEY?.trim();
+  return key ? key : undefined;
+}
+
 let cachedServer: ServerEnv | undefined;
 
 export function getServerEnv(): ServerEnv {

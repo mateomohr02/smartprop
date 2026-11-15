@@ -7,7 +7,7 @@
  * `'unsafe-inline'` por los estilos en linea de Next. `'unsafe-eval'` solo existe en desarrollo (React Refresh).
  * El navegador no llama a la API: todo va por Server Actions. El unico tercero es Cloudinary (P3: la foto
  * se sube directo con la firma de la API y se muestra desde su CDN). Cada pantalla que necesite otro origen
- * externo (teselas del mapa) lo agrega aca.
+ * externo (teselas del mapa) lo agrega aca. Cloudflare Turnstile (M10-01) solo se admite en `/contacto`.
  */
 export interface HeaderRule {
   source: string;
@@ -18,14 +18,25 @@ export interface HeaderRule {
 export const CLOUDINARY_UPLOAD_ORIGIN = "https://api.cloudinary.com";
 export const CLOUDINARY_DELIVERY_ORIGIN = "https://res.cloudinary.com";
 
-export function buildCsp(isDev: boolean): string {
+/**
+ * Cloudflare Turnstile (formulario de contacto comercial, M10-01): solo la ruta `/contacto` lo permite, en script,
+ * frame y conexion. El resto de la app (panel, backoffice, login) no abre ese origen.
+ */
+export const TURNSTILE_ORIGIN = "https://challenges.cloudflare.com";
+
+/** Ruta (relativa al basePath) cuya CSP admite Turnstile. */
+export const TURNSTILE_ROUTE = "/contacto";
+
+export function buildCsp(isDev: boolean, options: { turnstile?: boolean } = {}): string {
+  const turnstile = options.turnstile === true;
   const directives = [
     "default-src 'self'",
-    `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,
+    `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}${turnstile ? ` ${TURNSTILE_ORIGIN}` : ""}`,
     "style-src 'self' 'unsafe-inline'",
     `img-src 'self' data: blob: ${CLOUDINARY_DELIVERY_ORIGIN}`,
     "font-src 'self' data:",
-    `connect-src 'self' ${CLOUDINARY_UPLOAD_ORIGIN}${isDev ? " ws: wss:" : ""}`,
+    `connect-src 'self' ${CLOUDINARY_UPLOAD_ORIGIN}${turnstile ? ` ${TURNSTILE_ORIGIN}` : ""}${isDev ? " ws: wss:" : ""}`,
+    ...(turnstile ? [`frame-src ${TURNSTILE_ORIGIN}`] : []),
     "frame-ancestors 'none'",
     "base-uri 'self'",
     "form-action 'self'",
@@ -57,10 +68,18 @@ export const HSTS_VALUE = "max-age=63072000; includeSubDomains";
 
 export function securityHeaderRules(isDev: boolean): HeaderRule[] {
   return [
+    // CSP: reglas disjuntas (la de `/contacto` admite Turnstile; la otra, todo lo demas) para no mandarla dos veces.
+    {
+      source: TURNSTILE_ROUTE,
+      headers: [{ key: "Content-Security-Policy", value: buildCsp(isDev, { turnstile: true }) }],
+    },
+    {
+      source: `/((?!${TURNSTILE_ROUTE.slice(1)}$).*)`,
+      headers: [{ key: "Content-Security-Policy", value: buildCsp(isDev) }],
+    },
     {
       source: "/:path*",
       headers: [
-        { key: "Content-Security-Policy", value: buildCsp(isDev) },
         { key: "Strict-Transport-Security", value: HSTS_VALUE },
         { key: "X-Frame-Options", value: "DENY" },
         { key: "X-Content-Type-Options", value: "nosniff" },
