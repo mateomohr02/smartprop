@@ -194,11 +194,76 @@ describe("PayNowButton · pantalla de pago", () => {
     expect(action).toHaveBeenCalledWith({ planSlug: "premium" });
   });
 
-  it("409 (Mercado Pago ya tiene la suscripcion): explica que reintenta el cobro", async () => {
+  it("409 (repetir el plan actual con la suscripcion al dia): mensaje claro, sin el texto de la API", async () => {
     const action = vi.fn<CheckoutAction>().mockResolvedValue(failure("conflict"));
     const user = userEvent.setup();
     render(<PayNowButton planSlug="premium" action={action} redirect={vi.fn()} />);
     await user.click(screen.getByRole("button", { name: "Pagar con Mercado Pago" }));
-    expect((await screen.findByRole("alert")).textContent).toMatch(/va a reintentar el cobro/);
+    expect((await screen.findByRole("alert")).textContent).toBe("Ya tenés contratado ese plan.");
+  });
+});
+
+describe("PlanChooser · D24.6 y cambio diferido", () => {
+  it("vencida: se puede contratar el plan actual y la confirmacion habla de regularizar", async () => {
+    const action = vi.fn<CheckoutAction>().mockResolvedValue(success());
+    const redirect = vi.fn();
+    const user = userEvent.setup();
+    render(
+      <PlanChooser
+        plans={[BASE, PREMIUM]}
+        hasSubscription
+        overdue
+        current={{ slug: "premium", name: "Premium", periodEnd: "2026-11-10" }}
+        action={action}
+        redirect={redirect}
+      />,
+    );
+    expect(screen.getByText("Tu plan actual")).toBeTruthy();
+    await user.click(screen.getByRole("radio", { name: /Premium/ }));
+    await user.click(screen.getByRole("button", { name: "Cambiar de plan" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText(/para regularizar tu suscripción/)).toBeTruthy();
+    await user.click(within(dialog).getByRole("button", { name: "Ir a Mercado Pago" }));
+    await waitFor(() => expect(redirect).toHaveBeenCalled());
+    expect(action).toHaveBeenCalledWith({ planSlug: "premium" });
+  });
+
+  it("downgrade con la suscripcion al dia: rige al fin del periodo pagado (el dia siguiente)", async () => {
+    const user = userEvent.setup();
+    render(
+      <PlanChooser
+        plans={[BASE]}
+        hasSubscription
+        current={{ slug: "premium", name: "Premium", periodEnd: "2026-12-10" }}
+        action={vi.fn<CheckoutAction>()}
+      />,
+    );
+    await user.click(screen.getByRole("radio", { name: /Base/ }));
+    await user.click(screen.getByRole("button", { name: "Cambiar de plan" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(
+      within(dialog).getByText(
+        /Pasás al plan Base \(\$ 25\.000 por mes\) cuando termine tu período pagado, el 11\/12\/2026: hasta entonces seguís con Premium/,
+      ),
+    ).toBeTruthy();
+  });
+
+  it("upgrade con la suscripcion al dia: sin aviso de diferido", async () => {
+    const user = userEvent.setup();
+    render(
+      <PlanChooser
+        plans={[PREMIUM]}
+        hasSubscription
+        current={{ slug: "base", name: "Base", periodEnd: "2026-12-10" }}
+        action={vi.fn<CheckoutAction>()}
+      />,
+    );
+    await user.click(screen.getByRole("radio", { name: /Premium/ }));
+    await user.click(screen.getByRole("button", { name: "Cambiar de plan" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).queryByText(/cuando termine tu período pagado/)).toBeNull();
+    expect(
+      within(dialog).getByText(/rige cuando Mercado Pago confirma el primer pago/),
+    ).toBeTruthy();
   });
 });

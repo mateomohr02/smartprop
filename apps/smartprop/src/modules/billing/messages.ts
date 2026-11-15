@@ -149,6 +149,11 @@ export const MESSAGES = {
     continueChange: "Cambiar de plan",
     confirmSubscribeTitle: (plan: string) => `Contratar el plan ${plan}`,
     confirmChangeTitle: (plan: string) => `Cambiar al plan ${plan}`,
+    currentBadge: "Tu plan actual",
+    confirmOverdueText: (price: string) =>
+      `Vas a pagar ${price} por mes con Mercado Pago para regularizar tu suscripción. Cuando Mercado Pago confirma el pago se reactiva todo. Te llevamos a Mercado Pago para completarlo: nunca te pedimos los datos de tu tarjeta.`,
+    confirmDeferredText: (price: string, plan: string, current: string, day: string) =>
+      `Pasás al plan ${plan} (${price} por mes) cuando termine tu período pagado, el ${day}: hasta entonces seguís con ${current} y no se te cobra de más. Te llevamos a Mercado Pago para autorizarlo: nunca te pedimos los datos de tu tarjeta.`,
     confirmText: (price: string) =>
       `Vas a pagar ${price} por mes con Mercado Pago. El plan nuevo rige cuando Mercado Pago confirma el primer pago; hasta entonces seguís con el actual. Te llevamos a Mercado Pago para completarlo: nunca te pedimos los datos de tu tarjeta.`,
     confirmButton: "Ir a Mercado Pago",
@@ -163,9 +168,7 @@ export const MESSAGES = {
   overdue: {
     payNow: "Pagar con Mercado Pago",
     onlyAction: "Es la única acción disponible mientras el panel esté bloqueado.",
-    changeHint: "También podés elegir otro plan para iniciar una suscripción nueva.",
-    conflict:
-      "Mercado Pago ya tiene tu suscripción y va a reintentar el cobro. Revisá el medio de pago en tu cuenta de Mercado Pago o elegí otro plan.",
+    changeHint: "También podés contratar otro plan.",
   },
   canceled: {
     text: "Para reactivar tu cuenta escribinos: la reactivación la hace el equipo de SmartProp.",

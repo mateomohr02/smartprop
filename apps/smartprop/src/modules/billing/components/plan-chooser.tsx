@@ -1,14 +1,22 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { CheckoutRequestSchema, type CheckoutRequest, type PlanDto } from "@smartprop/shared";
+import {
+  CheckoutRequestSchema,
+  addDays,
+  comparePlans,
+  type CheckoutRequest,
+  type PlanDto,
+  type PlanSlug,
+} from "@smartprop/shared";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { Alert } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useCheckout, type CheckoutAction } from "../hooks/use-checkout";
-import { formatPrice } from "../lib/format";
+import { formatDay, formatPrice } from "../lib/format";
 import { MESSAGES, PLAN_TAGLINES } from "../messages";
 import { PlanFeatures } from "./plan-features";
 
@@ -20,6 +28,10 @@ export interface PlanChooserProps {
   /** Server action `checkoutAction`. */
   action: CheckoutAction;
   redirect?: (url: string) => void;
+  /** Plan actual y ultimo dia pagado (para el aviso del cambio diferido y para marcar "Tu plan actual"). */
+  current?: { slug: PlanSlug; name: string; periodEnd: string | null };
+  /** Suscripcion vencida (D24.6): se puede contratar cualquier plan vendible, el actual incluido, para regularizar. */
+  overdue?: boolean;
 }
 
 /**
@@ -27,7 +39,14 @@ export interface PlanChooserProps {
  * `CheckoutRequestSchema`; antes de salir hay una confirmacion con el precio. El cliente solo manda el `planSlug`.
  * El plan nuevo rige cuando Mercado Pago confirma el primer pago (D24): lo dice la confirmacion.
  */
-export function PlanChooser({ plans, hasSubscription, action, redirect }: PlanChooserProps) {
+export function PlanChooser({
+  plans,
+  hasSubscription,
+  action,
+  redirect,
+  current,
+  overdue = false,
+}: PlanChooserProps) {
   const t = MESSAGES.plans;
   const [confirming, setConfirming] = useState<PlanDto | null>(null);
   const checkout = useCheckout({ action, ...(redirect ? { redirect } : {}) });
@@ -45,6 +64,26 @@ export function PlanChooser({ plans, hasSubscription, action, redirect }: PlanCh
     const plan = plans.find((candidate) => candidate.slug === values.planSlug);
     if (plan) setConfirming(plan);
   });
+
+  const confirmationText = (plan: PlanDto): string => {
+    const price = formatPrice(plan.price);
+    if (overdue) return t.confirmOverdueText(price);
+    // Downgrade (D24): rige al fin del periodo pagado; el cobro nuevo empieza el dia siguiente.
+    if (
+      hasSubscription &&
+      current &&
+      current.periodEnd &&
+      comparePlans(plan.slug, current.slug) < 0
+    ) {
+      return t.confirmDeferredText(
+        price,
+        plan.name,
+        current.name,
+        formatDay(addDays(current.periodEnd, 1)),
+      );
+    }
+    return t.confirmText(price);
+  };
 
   const title = hasSubscription ? t.changeHeading : t.subscribeHeading;
   const submitLabel = hasSubscription ? t.continueChange : t.continueSubscribe;
@@ -66,6 +105,9 @@ export function PlanChooser({ plans, hasSubscription, action, redirect }: PlanCh
                       {...register("planSlug")}
                     />
                     <span className="font-semibold">{plan.name}</span>
+                    {current?.slug === plan.slug ? (
+                      <Badge tone="muted">{t.currentBadge}</Badge>
+                    ) : null}
                   </span>
                   <span id={`plan-${plan.slug}-info`} className="space-y-2 text-sm">
                     <span className="block text-base font-medium">
@@ -111,7 +153,7 @@ export function PlanChooser({ plans, hasSubscription, action, redirect }: PlanCh
           if (confirming) checkout.start(confirming.slug, () => setConfirming(null));
         }}
       >
-        {confirming ? <p>{t.confirmText(formatPrice(confirming.price))}</p> : null}
+        {confirming ? <p>{confirmationText(confirming)}</p> : null}
       </ConfirmDialog>
     </>
   );

@@ -14,9 +14,9 @@ export interface PayNowButtonProps {
 }
 
 /**
- * "Pagar con Mercado Pago" de la pantalla de pago (P8, D11): inicia el cobro del plan actual. El cliente solo manda el
- * `planSlug`. Si Mercado Pago ya tiene la suscripcion (409) se explica que reintenta el cobro (ver pedido de contrato:
- * la API hoy rechaza el checkout del mismo plan).
+ * "Pagar con Mercado Pago" de la pantalla de pago (P8, D11, D24.6): con la suscripcion vencida la API deja contratar
+ * cualquier plan vendible, el actual incluido; este boton inicia el cobro del plan actual. El cliente solo manda el
+ * `planSlug`: el precio sale del servidor.
  */
 export function PayNowButton({ planSlug, action, redirect }: PayNowButtonProps) {
   const checkout = useCheckout({ action, ...(redirect ? { redirect } : {}) });
@@ -25,11 +25,7 @@ export function PayNowButton({ planSlug, action, redirect }: PayNowButtonProps) 
       <Button type="button" disabled={checkout.pending} onClick={() => checkout.start(planSlug)}>
         {checkout.redirecting ? MESSAGES.plans.redirecting : MESSAGES.overdue.payNow}
       </Button>
-      {checkout.error ? (
-        <Alert variant="error">
-          {checkout.errorKind === "conflict" ? MESSAGES.overdue.conflict : checkout.error}
-        </Alert>
-      ) : null}
+      {checkout.error ? <Alert variant="error">{checkout.error}</Alert> : null}
     </div>
   );
 }

@@ -154,9 +154,12 @@ export function SubscriptionScreen({
   const status = sub.tenantStatus;
   const canceled = status === "canceled" || status === "purged";
   const overdue = status === "past_due" || status === "blocked" || status === "site_suspended";
+  // D24.6: con la suscripcion vencida se puede contratar CUALQUIER plan vendible (el actual incluido); al dia, no el actual.
   const choosable = plans.ok
-    ? sellable.filter((plan) => plan.slug !== sub.plan.slug)
-    : sub.availablePlans;
+    ? sellable.filter((plan) => overdue || plan.slug !== sub.plan.slug)
+    : overdue
+      ? [sub.plan, ...sub.availablePlans].filter((plan) => plan.isSellable)
+      : sub.availablePlans;
   const panelLocked = sub.access.panel !== "full";
 
   return (
@@ -183,7 +186,15 @@ export function SubscriptionScreen({
 
       <SubscriptionSummary subscription={sub} catalog={catalog} />
 
-      {canceled ? null : <PlanChooser plans={choosable} hasSubscription action={checkoutAction} />}
+      {canceled ? null : (
+        <PlanChooser
+          plans={choosable}
+          hasSubscription
+          overdue={overdue}
+          current={{ slug: sub.plan.slug, name: sub.plan.name, periodEnd: sub.currentPeriodEnd }}
+          action={checkoutAction}
+        />
+      )}
 
       <PaymentsSection payments={payments.ok ? payments.data : null} timeZone={timeZone} />
       <ComingSoonPlans plans={comingSoon} />

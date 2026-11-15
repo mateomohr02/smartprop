@@ -186,6 +186,49 @@ describe("P8 · pago vencido, bloqueo, suspension y baja (L11)", () => {
   });
 });
 
+describe("P8 · D24.6 y piloto exento", () => {
+  it.each(["past_due", "blocked", "site_suspended"] as const)(
+    "%s: se ofrecen TODOS los planes vendibles, el actual incluido",
+    (status) => {
+      screenWith({ profileStatus: status, subscription: ok(subscription(status)) });
+      const radios = screen.getAllByRole("radio") as HTMLInputElement[];
+      expect(radios.map((radio) => radio.value).sort()).toEqual(["base", "premium"]);
+      expect(screen.getByText("Tu plan actual")).toBeTruthy();
+    },
+  );
+
+  it("al dia: el plan actual no se ofrece (repetirlo es 409)", () => {
+    screenWith();
+    expect(screen.queryByText("Tu plan actual")).toBeNull();
+    expect((screen.getAllByRole("radio") as HTMLInputElement[]).map((r) => r.value)).toEqual([
+      "base",
+    ]);
+  });
+
+  it("si los planes no cargan y esta vencida, ofrece el actual y los de la suscripcion", () => {
+    screenWith({ subscription: ok(subscription("blocked")), plans: fail("error") });
+    expect((screen.getAllByRole("radio") as HTMLInputElement[]).map((r) => r.value).sort()).toEqual(
+      ["base", "premium"],
+    );
+  });
+
+  it("piloto exento (suscripcion sin ciclo ni costo): sin proximo cobro ni 'pagado hasta'", () => {
+    screenWith({
+      subscription: ok(
+        subscription("active", null, {
+          price: { amount: 0, currency: "ARS" },
+          nextCharge: null,
+        }),
+      ),
+    });
+    const plan = screen.getByRole("region", { name: "Tu plan" });
+    expect(within(plan).getByText("Sin cobro programado")).toBeTruthy();
+    expect(within(plan).queryByText("Pagado hasta")).toBeNull();
+    expect(within(plan).getByText(/^\$ 0\s*$/)).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+});
+
 describe("P8 · sin suscripcion confirmada (404)", () => {
   it("estado vacio con el CTA de contratar y los planes vendibles", async () => {
     const view = screenWith({
