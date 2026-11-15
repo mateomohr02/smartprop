@@ -25,9 +25,19 @@
     "test:integration": { "dependsOn": ["^build"], "outputs": [], "cache": false },
     "test:contract": { "dependsOn": ["^build"], "outputs": [], "cache": false },
     "test:isolation": { "dependsOn": ["^build"], "outputs": [], "cache": false },
-    "test:e2e": { "dependsOn": ["^build"], "outputs": [], "cache": false },
+    "test:e2e": {
+      "dependsOn": ["^build"],
+      "outputs": [],
+      "cache": false,
+      "passThroughEnv": ["E2E_PORT_BASE"]
+    },
     "test:load": { "outputs": [], "cache": false },
-    "test:lighthouse": { "dependsOn": ["^build"], "outputs": [], "cache": false },
+    "test:lighthouse": {
+      "dependsOn": ["^build"],
+      "outputs": [],
+      "cache": false,
+      "passThroughEnv": ["E2E_PORT_BASE"]
+    },
     "format": { "cache": false },
     "dev": { "cache": false, "persistent": true }
   }
