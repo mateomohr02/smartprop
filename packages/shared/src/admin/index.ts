@@ -78,4 +78,5 @@ export * from "./health.js";
 export * from "./site-versions.js";
 export * from "./tenant-admin.dto.js";
 export * from "./error-log.js";
+export * from "./outbox.js";
 export * from "./audit.js";
