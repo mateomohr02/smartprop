@@ -1,0 +1,186 @@
+import { z } from "zod";
+import { BillingCycleSchema } from "../enums/billing-cycle.enum.js";
+import {
+  BillingNoticeCodeSchema,
+  BillingNoticeSeveritySchema,
+  type BillingNoticeCode,
+} from "../enums/billing-notice-code.enum.js";
+import { BlockReasonSchema } from "../enums/block-reason.enum.js";
+import { PaymentProviderSchema } from "../enums/payment-provider.enum.js";
+import { PaymentStatusSchema } from "../enums/payment-status.enum.js";
+import { PlanSlugSchema } from "../enums/plan-slug.enum.js";
+import { SubscriptionStatusSchema } from "../enums/subscription-status.enum.js";
+import { TenantStatusSchema, type TenantStatus } from "../enums/tenant-status.enum.js";
+import { paginationShape } from "../common/pagination.schema.js";
+import { apiSuccessSchema } from "../http/api-response.schema.js";
+import { paginatedSchema } from "../inventory/paginated.dto.js";
+import { DayKeySchema, type DayKey } from "../metrics/day-key.js";
+import { overdueSchedule, daysSinceOverdue, tenantAccessFor } from "./lifecycle.js";
+import { BillingPriceSchema } from "./money.js";
+import { PlanDtoSchema } from "./plans.js";
+
+/**
+ * DTOs de la pantalla de suscripción del panel (P8, UC-12). Roles: owner y admin (D10). Sin `tenantId` (sale
+ * de la sesión), sin ids de MP, sin datos de pago. Las rutas (`GET /billing/subscription`, `GET /billing/payments`,
+ * `POST /billing/checkout`) están EXENTAS del bloqueo `SUBSCRIPTION_BLOCKED`: son la pantalla de pago.
+ */
+
+const UtcInstantSchema = z.iso.datetime("La fecha no es válida (UTC)");
+
+/** Fechas de los hitos de un cobro vencido, para el texto "tu sitio sigue online hasta el 26/11". */
+export const BillingOverdueDtoSchema = z.object({
+  /** Día 0: primer día sin cobertura. */
+  since: DayKeySchema,
+  daysOverdue: z.number().int().min(0),
+  panelBlockOn: DayKeySchema,
+  siteSuspensionOn: DayKeySchema,
+  cancellationOn: DayKeySchema,
+  purgeOn: DayKeySchema,
+});
+export type BillingOverdueDto = z.infer<typeof BillingOverdueDtoSchema>;
+
+/** Aviso de facturación: el código lo traduce el panel (i18n); `deadline` es la próxima fecha límite. */
+export const BillingNoticeDtoSchema = z.object({
+  code: BillingNoticeCodeSchema,
+  severity: BillingNoticeSeveritySchema,
+  since: DayKeySchema,
+  deadline: DayKeySchema,
+});
+export type BillingNoticeDto = z.infer<typeof BillingNoticeDtoSchema>;
+
+const NOTICE_BY_STATUS: Readonly<
+  Partial<Record<TenantStatus, { code: BillingNoticeCode; severity: "warning" | "error" }>>
+> = {
+  past_due: { code: "payment_past_due", severity: "warning" },
+  blocked: { code: "panel_blocked", severity: "error" },
+  site_suspended: { code: "site_suspended", severity: "error" },
+  canceled: { code: "subscription_canceled", severity: "error" },
+};
+
+/**
+ * Avisos que muestra el panel para el estado del tenant y su fecha de vencimiento. Función pura (reloj
+ * inyectado). `[]` si todo está al día o el tenant está exento (`currentPeriodEnd = null`).
+ * `deadline`: `past_due` -> bloqueo del panel; `blocked` -> suspensión del sitio; `site_suspended` -> baja;
+ * `canceled` -> borrado de datos personales (día 180).
+ */
+export function buildBillingNotices(input: {
+  status: TenantStatus;
+  currentPeriodEnd: DayKey | null;
+}): BillingNoticeDto[] {
+  const { status, currentPeriodEnd } = input;
+  const notice = NOTICE_BY_STATUS[status];
+  if (notice === undefined || currentPeriodEnd === null) return [];
+  const schedule = overdueSchedule(currentPeriodEnd);
+  const deadline: Record<string, DayKey> = {
+    past_due: schedule.panelBlockOn,
+    blocked: schedule.siteSuspensionOn,
+    site_suspended: schedule.cancellationOn,
+    canceled: schedule.purgeOn,
+  };
+  return [{ ...notice, since: schedule.overdueSince, deadline: deadline[status]! }];
+}
+
+/** Resumen de plazos de un cobro vencido (`null` si no hay deuda). */
+export function buildBillingOverdue(input: {
+  status: TenantStatus;
+  currentPeriodEnd: DayKey | null;
+  now: Date;
+  timezone: string;
+}): BillingOverdueDto | null {
+  const { status, currentPeriodEnd, now, timezone } = input;
+  if (currentPeriodEnd === null || NOTICE_BY_STATUS[status] === undefined) return null;
+  const schedule = overdueSchedule(currentPeriodEnd);
+  return {
+    since: schedule.overdueSince,
+    daysOverdue: Math.max(0, daysSinceOverdue(currentPeriodEnd, now, timezone)),
+    panelBlockOn: schedule.panelBlockOn,
+    siteSuspensionOn: schedule.siteSuspensionOn,
+    cancellationOn: schedule.cancellationOn,
+    purgeOn: schedule.purgeOn,
+  };
+}
+
+/** Acceso del tenant según su estado (lo que el panel y el sitio aplican); ver `TENANT_ACCESS`. */
+export const BillingAccessDtoSchema = z.object({
+  panel: z.enum(["full", "payment_only", "none"]),
+  site: z.enum(["online", "suspended", "not_live"]),
+  blockReason: BlockReasonSchema.nullable(),
+});
+export type BillingAccessDto = z.infer<typeof BillingAccessDtoSchema>;
+
+export function toBillingAccessDto(status: TenantStatus): BillingAccessDto {
+  const access = tenantAccessFor(status);
+  return { panel: access.panel, site: access.site, blockReason: access.blockReason };
+}
+
+/** Próximo cobro: fecha (día del calendario del tenant) y monto. `null` si no hay (cancelada o exenta). */
+export const NextChargeDtoSchema = z.object({
+  day: DayKeySchema,
+  price: BillingPriceSchema,
+});
+export type NextChargeDto = z.infer<typeof NextChargeDtoSchema>;
+
+/** `GET /billing/subscription`: plan actual, estado, próximo cobro, deuda, avisos y planes disponibles. */
+export const BillingSubscriptionDtoSchema = z.object({
+  plan: PlanDtoSchema,
+  /** `Subscription.status`. */
+  status: SubscriptionStatusSchema,
+  /** `Tenant.status` (L11): es el que decide la pantalla. */
+  tenantStatus: TenantStatusSchema,
+  access: BillingAccessDtoSchema,
+  price: BillingPriceSchema,
+  billingCycle: BillingCycleSchema,
+  paymentProvider: PaymentProviderSchema,
+  /** Último día cubierto; `null` = sin ciclo (piloto sin costo). */
+  currentPeriodEnd: DayKeySchema.nullable(),
+  nextCharge: NextChargeDtoSchema.nullable(),
+  overdue: BillingOverdueDtoSchema.nullable(),
+  notices: z.array(BillingNoticeDtoSchema),
+  /** Planes a los que puede cambiar (los vendibles, sin el actual). */
+  availablePlans: z.array(PlanDtoSchema),
+});
+export type BillingSubscriptionDto = z.infer<typeof BillingSubscriptionDtoSchema>;
+export const BillingSubscriptionResponseSchema = apiSuccessSchema(BillingSubscriptionDtoSchema);
+export type BillingSubscriptionResponse = z.infer<typeof BillingSubscriptionResponseSchema>;
+
+/** Una fila del historial de pagos. `reference` es el número de operación de MP, útil para consultas. */
+export const PaymentDtoSchema = z.object({
+  id: z.uuid(),
+  status: PaymentStatusSchema,
+  price: BillingPriceSchema,
+  reference: z.string().min(1).max(64),
+  paidAt: UtcInstantSchema.nullable(),
+  createdAt: UtcInstantSchema,
+});
+export type PaymentDto = z.infer<typeof PaymentDtoSchema>;
+
+/** `GET /billing/payments?page&pageSize&order` (paginado, más nuevo primero por defecto). */
+export const PaymentListQuerySchema = z.object({
+  page: paginationShape.page,
+  pageSize: paginationShape.pageSize,
+  order: paginationShape.order,
+});
+export type PaymentListQuery = z.infer<typeof PaymentListQuerySchema>;
+export const PaymentListDtoSchema = paginatedSchema(PaymentDtoSchema);
+export type PaymentListDto = z.infer<typeof PaymentListDtoSchema>;
+export const PaymentListResponseSchema = apiSuccessSchema(PaymentListDtoSchema);
+export type PaymentListResponse = z.infer<typeof PaymentListResponseSchema>;
+
+/**
+ * `POST /billing/checkout`: elegir plan (alta de la suscripción o cambio de plan). Estricto: cualquier campo
+ * de más (un `tenantId`, un precio) se rechaza; el precio y el tenant los decide la API. Que el plan sea
+ * vendible lo valida la API contra `Plan.isSellable` (422).
+ */
+export const CheckoutRequestSchema = z.strictObject({
+  planSlug: PlanSlugSchema,
+});
+export type CheckoutRequest = z.infer<typeof CheckoutRequestSchema>;
+
+/** Dirección de pago de Mercado Pago a la que el panel redirige. Solo `https`. */
+export const CheckoutDtoSchema = z.object({
+  provider: PaymentProviderSchema,
+  checkoutUrl: z.url({ protocol: /^https$/, message: "La dirección de pago debe ser https" }),
+});
+export type CheckoutDto = z.infer<typeof CheckoutDtoSchema>;
+export const CheckoutResponseSchema = apiSuccessSchema(CheckoutDtoSchema);
+export type CheckoutResponse = z.infer<typeof CheckoutResponseSchema>;

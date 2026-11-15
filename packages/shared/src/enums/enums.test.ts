@@ -153,6 +153,11 @@ describe("enums del sitio público (M4-01)", () => {
       "metrics.segmented",
       "metrics.funnel",
       "search.unmet.full",
+      "management",
+      "market.report",
+      "visitor.alerts",
+      "ai",
+      "custom.priority",
     ]);
     expect(FeatureKeySchema.safeParse("i18n").success).toBe(true);
     const bad = FeatureKeySchema.safeParse("ia.traduccion");
