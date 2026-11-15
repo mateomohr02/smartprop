@@ -23,6 +23,10 @@ const CATALOG_SPECS =
 // siembran publicaciones en B). Corre sola, al final.
 const ALONE_SPECS = /e2e-02-fun11[^/\\]*\.spec\.ts$/;
 
+// E2E-10 (blog en el sitio) prende y apaga la feature `blog` de Omega (archivo de features compartido con E2E-09): corre
+// despues de todo lo demas, en su propio proyecto, para no pisar a las pruebas que suponen solo `i18n`.
+const BLOG_SPECS = /e2e-10-sitio[^/\\]*\.spec\.ts$/;
+
 const nextStart = (port: number): string =>
   `pnpm exec next start --hostname ${HOST} --port ${port}`;
 
@@ -60,7 +64,7 @@ export default defineConfig({
     {
       name: "chromium",
       use: { ...devices["Desktop Chrome"] },
-      testIgnore: [CATALOG_SPECS, ALONE_SPECS],
+      testIgnore: [CATALOG_SPECS, ALONE_SPECS, BLOG_SPECS],
     },
     // E2E-08 y las pruebas de inventario de M3-07 escriben en el tenant B (barrios, auditoria, outbox e
     // inmuebles de B) y varias pruebas de E2E-04 comparan la huella de B antes y despues. Para que no se
@@ -76,6 +80,12 @@ export default defineConfig({
       use: { ...devices["Desktop Chrome"] },
       testMatch: ALONE_SPECS,
       dependencies: ["catalogo"],
+    },
+    {
+      name: "blog",
+      use: { ...devices["Desktop Chrome"] },
+      testMatch: BLOG_SPECS,
+      dependencies: ["aislado"],
     },
   ],
   webServer: [
