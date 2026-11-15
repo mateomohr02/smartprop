@@ -1,0 +1,30 @@
+{
+  "name": "@smartprop/onboard",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Script onboard (aprovisionamiento idempotente de un tenant) y registro de liberaciones (Deployment). Usa el rol de migraciones; nunca corre dentro de la API.",
+  "type": "module",
+  "scripts": {
+    "start": "tsx src/cli.ts",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:integration": "vitest run --config vitest.integration.config.ts"
+  },
+  "dependencies": {
+    "@smartprop/shared": "workspace:*",
+    "pg": "^8.23.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@smartprop/config": "workspace:*",
+    "@testcontainers/postgresql": "11.14.0",
+    "@types/node": "^22.20.5",
+    "@types/pg": "^8.23.1",
+    "eslint": "^9.39.5",
+    "testcontainers": "11.14.0",
+    "tsx": "^4.20.5",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.0"
+  }
+}

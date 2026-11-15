@@ -130,6 +130,22 @@ describe("alta y edición: POST /posts y PUT /posts/:id", () => {
     ...over,
   });
 
+  it("el update sin status no lo inventa; con status lo respeta; el create sin status es draft", () => {
+    const tr = { locale: "es", title: "Mi nota", contentJson: validDoc() };
+    const upd = UpdatePostSchema.safeParse({ translations: [tr] });
+    expect(upd.success, JSON.stringify(upd.error?.issues)).toBe(true);
+    if (upd.success) expect(upd.data.translations?.[0]).not.toHaveProperty("status");
+    const withStatus = UpdatePostSchema.safeParse({
+      translations: [{ ...tr, status: "approved" }],
+    });
+    expect(withStatus.success && withStatus.data.translations?.[0]?.status).toBe("approved");
+    expect(
+      UpdatePostSchema.safeParse({ translations: [{ ...tr, status: "published" }] }).success,
+    ).toBe(false);
+    const created = CreatePostSchema.parse({ translations: [tr] });
+    expect(created.translations[0]?.status).toBe("draft");
+  });
+
   it("alta válida; completa defaults (draft, sin SEO, sin menciones)", () => {
     const r = CreatePostSchema.safeParse({
       translations: [{ locale: "es", title: "Mi nota", contentJson: validDoc() }],
