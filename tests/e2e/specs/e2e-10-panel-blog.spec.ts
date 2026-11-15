@@ -200,7 +200,8 @@ test.describe("E2E-10 · panel del blog", () => {
     await page
       .locator("#cover-file")
       .setInputFiles({ name: "portada.png", mimeType: "image/png", buffer: PNG_1X1 });
-    await expect(page.getByRole("img", { name: /./ }).first()).toBeVisible();
+    // Con la portada cargada el campo pasa a "Cambiar portada" y aparece "Quitar portada".
+    await expect(page.getByRole("button", { name: "Quitar portada" })).toBeVisible();
     await expect(page.locator("#cover-file")).toBeEnabled();
     expect(sent).toHaveLength(1);
     expect(sent[0]?.folder).toBe(`smartprop/${A.id}/blog`);
