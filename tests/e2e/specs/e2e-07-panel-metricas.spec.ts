@@ -949,6 +949,8 @@ test.describe("E2E-07 · panel de métricas", () => {
     test.slow();
     await signIn(page, smartpropUrl, world, world.tenants.F.owner);
     // P1 con datos.
+    await page.goto(`${smartpropUrl}/panel`);
+    await expect(region(page, "Últimas consultas")).toBeVisible();
     const p1 = await visibleText(page);
     expectOnlyKnownDifferences(p1, P1_TEXT, P1_DIFFERENCES);
     // P6 plan completo y plan Base (A).
