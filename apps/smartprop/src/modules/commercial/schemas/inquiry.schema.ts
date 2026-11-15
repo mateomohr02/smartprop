@@ -1,4 +1,4 @@
-import { RawPhoneSchema } from "@smartprop/shared";
+import { RawPhoneSchema } from "@smartprop/shared/common";
 import { z } from "zod";
 
 /**

@@ -17,7 +17,8 @@ import { expect, test } from "../fixtures";
  * pruebas unitarias (`noindex.test`, `seo.test`).
  *
  * Alcance honesto: servidor local, sin red real ni CDN. Los numeros de un despliegue real se confirman en M11.
- * Se corre aparte (`pnpm --filter @smartprop/e2e test:lighthouse`); no forma parte de `pnpm test:e2e`.
+ * Se corre aparte (`pnpm --filter @smartprop/e2e test:lighthouse -- lighthouse-comercial.spec.ts`; `LIGHTHOUSE_ONLY=contacto` mide una
+ * sola pagina); no forma parte de `pnpm test:e2e`.
  */
 const RUNS = Number(process.env.LIGHTHOUSE_RUNS ?? 3);
 const PORT = 9342;
@@ -102,7 +103,8 @@ test("NF-02 / NF-03 · Lighthouse mobile en el sitio comercial (mediana de 3 cor
       ["como-funciona", `${smartpropUrl}/como-funciona`],
       ["contacto", `${smartpropUrl}/contacto`],
     ];
-    for (const [name, url] of pages) {
+    const only = process.env.LIGHTHOUSE_ONLY;
+    for (const [name, url] of pages.filter(([n]) => !only || n === only)) {
       const warm = await context.newPage();
       await warm.goto(url);
       await warm.close();
