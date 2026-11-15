@@ -99,7 +99,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
  * Sin datos del agente: el contacto es el de la inmobiliaria.
  */
 export default async function ListingDetailPage({ params }: PageProps) {
-  const { site, locale, defaultLocale, parsed } = await resolve(params);
+  const { site, locale, defaultLocale, preview, parsed } = await resolve(params);
   const lookup = await getListingDetail(locale, parsed.slug);
   if (lookup.kind === "not_found") notFound();
   if (lookup.kind === "gone") return <GoneNotice />;
@@ -138,7 +138,7 @@ export default async function ListingDetailPage({ params }: PageProps) {
   return (
     <article className="mx-auto max-w-6xl px-4 py-6">
       <JsonLd data={buildListingJsonLd({ listing, url: pageUrl, images: imageUrls.slice(0, 6) })} />
-      {env.isProduction ? (
+      {env.isProduction && preview === null ? (
         <MetricsBeacon pageType="property_detail" locale={locale} listingId={listing.id} />
       ) : null}
       <Link

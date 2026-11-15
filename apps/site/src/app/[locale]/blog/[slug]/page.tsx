@@ -98,7 +98,7 @@ const BODY_CLASS =
  * documento con lista blanca (`TiptapContent`); el autor no se muestra (decision de M7).
  */
 export default async function PostPage({ params }: PageProps) {
-  const { site, locale, defaultLocale, slug } = await resolve(params);
+  const { site, locale, defaultLocale, preview, slug } = await resolve(params);
   const lookup = await getPostDetail(locale, slug);
   if (lookup.kind === "not_found") notFound();
   const { post } = lookup;
@@ -146,7 +146,7 @@ export default async function PostPage({ params }: PageProps) {
           logoUrl: logoBase,
         })}
       />
-      {env.isProduction ? (
+      {env.isProduction && preview === null ? (
         <MetricsBeacon pageType="post_detail" locale={locale} postId={post.id} />
       ) : null}
       <Link
