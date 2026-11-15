@@ -13,7 +13,8 @@ import { isIP } from "node:net";
  *     `cf-connecting-ip` es una cabecera que el visitante puede escribir y se ignora.
  *  2. La cabecera que FIJA la plataforma (`x-vercel-forwarded-for`, o `x-real-ip` si se configura): Vercel la
  *     sobrescribe, el visitante no puede elegirla.
- * NUNCA `x-forwarded-for` (el primer valor puede venir del visitante).
+ * NUNCA `x-forwarded-for` (el primer valor puede venir del visitante). `x-real-ip` solo es de fiar detras de un proxy
+ * que SOBRESCRIBE la cabecera (Vercel lo hace); en un servidor expuesto directamente la escribe el visitante.
  */
 export const CF_SECRET_HEADER = "x-sp-cf-secret";
 export const CLIENT_IP_HEADERS = ["x-vercel-forwarded-for", "x-real-ip"] as const;
@@ -34,11 +35,15 @@ function safeEqual(a: string, b: string): boolean {
   return left.length === right.length && timingSafeEqual(left, right);
 }
 
-/** Una IP v4 o v6 valida (en minusculas) o `null`. Si la cabecera trae una lista, toma el primer valor. */
+/**
+ * Una IP v4 o v6 valida (en minusculas) o `null`. Una lista (con coma) es INVALIDA: las cabeceras de la plataforma
+ * traen un solo valor; una coma indica que algun proxy agrego o que el visitante escribio otros, y elegir el
+ * primero seria elegir el que el visitante controla. Falla cerrado.
+ */
 function parseIp(value: string | null): string | null {
-  const first = value?.split(",")[0]?.trim();
-  if (!first || first.length > 45 || isIP(first) === 0) return null;
-  return first.toLowerCase();
+  const text = value?.trim();
+  if (!text || text.length > 45 || text.includes(",") || isIP(text) === 0) return null;
+  return text.toLowerCase();
 }
 
 export function resolveClientIp(headers: HeaderReader, config: VisitorConfig): string | null {

@@ -75,7 +75,11 @@ Ambos hablan SOLO con el servidor del propio sitio (mismo origen); el servidor f
   cabecera que fija la plataforma (`x-vercel-forwarded-for`, o `x-real-ip` con `CLIENT_IP_HEADER`); `cf-connecting-ip` solo si
   el request trae el secreto de origen de Cloudflare (`CF_ORIGIN_SECRET` + `x-sp-cf-secret`). **Nunca `x-forwarded-for`**
   (`privacy-and-boundaries.test.ts` lo verifica). Sin IP no se firma ni se envia (el formulario cae al respaldo; el beacon
-  descarta). El user-agent se normaliza a ASCII imprimible para que la cabecera y la firma coincidan.
+  descarta). Una cabecera con **coma** (lista) es invalida y falla cerrado: no se elige "el primero". `x-real-ip` solo es
+  valido detras de un proxy que **sobrescribe** la cabecera (Vercel); en un servidor expuesto la escribe el visitante.
+  Si `CF_ORIGIN_SECRET` existe pero tiene < 32 caracteres se ignora y el arranque lo avisa (`src/instrumentation.ts`, sin
+  el valor). Los cuerpos se leen del stream con corte al superar el tope (32 KiB `/api/leads`, 16 KiB `/api/e*`), aunque
+  no haya `Content-Length`. El user-agent se normaliza a ASCII imprimible para que la cabecera y la firma coincidan.
 - **Firma**: `signer.ts` agrega `client-ip:<ip>` y `user-agent:<ua>` a la cadena (en ese orden, solo si estan); vectores de la
   API en `signer.test.ts`. `apiFetch.send` (y `apiSend`) devuelve el estado HTTP sin lanzar (el 429 trae `Retry-After`).
 - **Formulario** (`modules/inquiry`): cinco estados de `ContactFormState` (reposo, enviando, exito, error por campo o API
@@ -120,6 +124,10 @@ lento. Reglas que lo sostienen (las dos primeras las verifica `privacy-and-bound
 - No se usa `experimental.inlineCss` (experimental en Next 16.4).
 
 ## Despliegue (pendiente de M11)
+
+- **Reglas de rate limit del WAF de Vercel (recomendadas)** para las rutas que reenvian a la API: `/api/leads` (p. ej. 10
+  pedidos/min por IP, accion "denegar" o "challenge"), `/api/e` y `/api/e/s` (p. ej. 60 pedidos/min por IP). El limite
+  por visitante de la API protege los datos, pero el pedido ya consumio una invocacion del sitio; el WAF lo corta antes.
 
 - **No poner una CDN de HTML delante del sitio sin respetar `Vary`** (`rsc`, `next-router-*`, `Accept-Encoding`) y la clave de
   cache por `Host`: las respuestas RSC y HTML comparten URL, y el 410 y el 301 dependen de la ruta y la query.

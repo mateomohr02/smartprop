@@ -5,6 +5,7 @@ import {
   parseServerEnv,
   parseTurnstileSiteKey,
   parseVisitorEnv,
+  visitorEnvWarnings,
 } from "./env";
 
 const KEY = "k".repeat(40);
@@ -148,6 +149,21 @@ describe("parseVisitorEnv (de donde sale la IP del visitante)", () => {
       "c".repeat(32),
     );
     expect(parseVisitorEnv({ CF_ORIGIN_SECRET: "corto" }).cfOriginSecret).toBeUndefined();
+  });
+});
+
+describe("visitorEnvWarnings", () => {
+  it("avisa si CF_ORIGIN_SECRET es corto, sin incluir el valor", () => {
+    const warnings = visitorEnvWarnings({ CF_ORIGIN_SECRET: "secreto-corto" });
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain("CF_ORIGIN_SECRET");
+    expect(warnings.join(" ")).not.toContain("secreto-corto");
+  });
+
+  it("sin aviso si falta o tiene 32 caracteres o mas", () => {
+    expect(visitorEnvWarnings({})).toEqual([]);
+    expect(visitorEnvWarnings({ CF_ORIGIN_SECRET: "c".repeat(32) })).toEqual([]);
+    expect(visitorEnvWarnings({ CF_ORIGIN_SECRET: "  " })).toEqual([]);
   });
 });
 

@@ -51,10 +51,23 @@ describe("resolveClientIp: la IP sale de la cabecera que fija la plataforma", ()
     }
   });
 
-  it("con una lista toma el primer valor valido", () => {
-    expect(
-      resolveClientIp(h({ "x-vercel-forwarded-for": "203.0.113.7, 10.0.0.1" }), PLATFORM),
-    ).toBe("203.0.113.7");
+  it("una lista con coma es invalida (falla cerrado): no se elige ningun valor", () => {
+    for (const list of ["203.0.113.7, 10.0.0.1", "6.6.6.6,203.0.113.7", "203.0.113.7,"]) {
+      expect(resolveClientIp(h({ "x-vercel-forwarded-for": list }), PLATFORM), list).toBeNull();
+      expect(
+        resolveClientIp(h({ "x-real-ip": list }), { ...PLATFORM, clientIpHeader: "x-real-ip" }),
+        list,
+      ).toBeNull();
+    }
+  });
+
+  it("cf-connecting-ip con una lista tambien es invalida y cae a la cabecera de la plataforma", () => {
+    const headers = h({
+      "cf-connecting-ip": "6.6.6.6, 7.7.7.7",
+      [CF_SECRET_HEADER]: SECRET,
+      "x-vercel-forwarded-for": "203.0.113.7",
+    });
+    expect(resolveClientIp(headers, WITH_CF)).toBe("203.0.113.7");
   });
 });
 
