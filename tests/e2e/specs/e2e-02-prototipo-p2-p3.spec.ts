@@ -52,12 +52,9 @@ function missing(text: string, expected: readonly string[]): string[] {
 }
 
 /**
- * Diferencias conocidas P2 (prototipo -> app). Cada una es una decision de alcance del hito (M3 no incluye
- * visitas: llegan con M6; la columna "Leads" ya existe desde M5-05 y es un enlace a P4, sin el numero) o una diferencia de redaccion; el humano decide si se corrige.
+ * Diferencias conocidas P2 (prototipo -> app). Cada una es una decision de alcance del hito (la columna "Leads" existe desde M5-05 y es un enlace a P4, sin el numero; "Visitas 30d" existe desde M6-05) o una diferencia de redaccion; el humano decide si se corrige.
  */
-const P2_KNOWN_DIFFERENCES: Record<string, string> = {
-  "Visitas 30d": "M6 (métricas): la columna llega con las métricas; el prototipo la muestra.",
-};
+const P2_KNOWN_DIFFERENCES: Record<string, string> = {};
 
 test.describe("Q-prototipo · P2 y P3", () => {
   test("Q-prototipo · P2 · lista, vacío y confirmación de cierre coinciden con el prototipo salvo las diferencias declaradas", async ({

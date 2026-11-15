@@ -335,7 +335,7 @@ test.describe("E2E-02 · panel · propiedades (P2 y P3)", () => {
     expect(await db.fingerprint(B.id)).toBe(beforeB);
   });
 
-  test("E2E-02 · P2 · la lista muestra la publicación con filtros y sin las columnas de M5/M6", async ({
+  test("E2E-02 · P2 · la lista muestra la publicación con filtros y las columnas Visitas 30d (M6-05) y Leads (M5-05)", async ({
     page,
     world,
     smartpropUrl,
@@ -346,8 +346,8 @@ test.describe("E2E-02 · panel · propiedades (P2 y P3)", () => {
     await expect(row).toContainText("Venta");
     await expect(row).toContainText("USD 145.000");
     await expect(row).toContainText("Publicada");
-    // M5-05: "Leads" enlaza a la bandeja filtrada por esta publicación. "Visitas 30d" llega con M6-05.
-    await expect(page.getByRole("columnheader", { name: /Visitas/ })).toHaveCount(0);
+    // M5-05: "Leads" enlaza a la bandeja filtrada por esta publicación. "Visitas 30d" (M6-05) sale del resumen de métricas.
+    await expect(page.getByRole("columnheader", { name: "Visitas 30d" })).toHaveCount(1);
     await expect(page.getByRole("columnheader", { name: "Leads" })).toHaveCount(1);
     await expect(row.getByRole("link", { name: /^Ver leads de / })).toHaveAttribute(
       "href",

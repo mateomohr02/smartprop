@@ -1,35 +1,57 @@
 // Enlazador de modulos SOLO para la segunda API de la corrida E2E (`api-features`, puerto 4101).
 //
 // Hasta M8 (`Subscription`/`TenantFeature`) la API falla cerrado: `denyAllSiteFeatures` no devuelve ninguna feature y
-// el sitio solo tiene el idioma principal (ver `apps/api/src/modules/public-site/public-site.config.ts`). Para
-// probar de punta a punta el segundo idioma (E2E-09, FUN-07) y las secciones por plan (RF-19) sin tocar el codigo
-// de la app, esta API corre el MISMO `dist/server.js` pero con la fuente de features reemplazada por una que lee
-// un archivo JSON (`E2E_FEATURES_FILE`: `{ "<tenantId>": ["i18n", ...] }`) en cada consulta. Es el punto de
-// inyeccion que M8 conectara a la base: cambia el origen del dato, no el codigo que lo consume.
+// el sitio solo tiene el idioma principal (ver `apps/api/src/modules/public-site/public-site.config.ts`); y
+// `denyAllFeatureGate` (`shared/middlewares/validateSubscription.ts`) deja cerradas las rutas del panel con
+// `requireFeature` (metricas segmentadas, embudo, demanda completa; M6). Para probar de punta a punta el segundo idioma
+// (E2E-09, FUN-07), las secciones por plan (RF-19) y las metricas por plan (E2E-07) sin tocar el codigo de la app, esta
+// API corre el MISMO `dist/server.js` pero con las dos fuentes reemplazadas por otras que leen un archivo JSON
+// (`E2E_FEATURES_FILE`: `{ "<tenantId>": ["i18n", ...] }`) en cada consulta. Es el punto de inyeccion que M8 conectara a
+// la base: cambia el origen del dato, no el codigo que lo consume.
 //
-// Si el codigo compilado cambia de forma y el reemplazo no aplica, FALLA (no se degrada a "sin features").
-const TARGET = "/modules/public-site/public-site.config.js";
-const ORIGINAL = "enabledFeatures: () => Promise.resolve([]),";
-const REPLACEMENT = `enabledFeatures: (tenantId) => {
+// Si el codigo compilado cambia de forma y un reemplazo no aplica, FALLA (no se degrada a "sin features").
+const READ_FEATURES = `(tenantId) => {
         const file = process.env.E2E_FEATURES_FILE;
-        if (!file) return Promise.reject(new Error("E2E_FEATURES_FILE no esta definido"));
+        if (!file) throw new Error("E2E_FEATURES_FILE no esta definido");
         const all = JSON.parse(__e2eReadFileSync(file, "utf8"));
-        return Promise.resolve(Array.isArray(all[tenantId]) ? all[tenantId] : []);
-    },`;
+        return Array.isArray(all[tenantId]) ? all[tenantId] : [];
+    }`;
+
+const REPLACEMENTS = [
+  {
+    target: "/modules/public-site/public-site.config.js",
+    original: "enabledFeatures: () => Promise.resolve([]),",
+    replacement: `enabledFeatures: (tenantId) => {
+        const read = ${READ_FEATURES};
+        try { return Promise.resolve(read(tenantId)); } catch (error) { return Promise.reject(error); }
+    },`,
+  },
+  {
+    target: "/shared/middlewares/validateSubscription.js",
+    original: "export const denyAllFeatureGate = { isEnabled: () => Promise.resolve(false) };",
+    replacement: `export const denyAllFeatureGate = {
+    isEnabled: ({ tenantId, feature }) => {
+        const read = ${READ_FEATURES};
+        try { return Promise.resolve(read(tenantId).includes(feature)); } catch (error) { return Promise.reject(error); }
+    },
+};`,
+  },
+];
 
 export async function load(url, context, nextLoad) {
   const result = await nextLoad(url, context);
-  if (!url.endsWith(TARGET)) return result;
+  const rule = REPLACEMENTS.find((item) => url.endsWith(item.target));
+  if (!rule) return result;
   const source = String(result.source);
-  if (!source.includes(ORIGINAL)) {
+  if (!source.includes(rule.original)) {
     throw new Error(
-      `features-loader: no se encontro la fuente de features por defecto en ${TARGET}; actualizar tests/e2e/support/features-loader/hooks.mjs`,
+      `features-loader: no se encontro la fuente de features por defecto en ${rule.target}; actualizar tests/e2e/support/features-loader/hooks.mjs`,
     );
   }
   return {
     ...result,
     source:
       `import { readFileSync as __e2eReadFileSync } from "node:fs";\n` +
-      source.replace(ORIGINAL, REPLACEMENT),
+      source.replace(rule.original, rule.replacement),
   };
 }
