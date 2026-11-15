@@ -17,5 +17,5 @@ COWORK.md
 **/next-env.d.ts
 
 # artefactos de Playwright
-**/test-results/
+**/test-results*/
 **/playwright-report/
