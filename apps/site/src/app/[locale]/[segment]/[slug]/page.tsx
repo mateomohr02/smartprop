@@ -4,12 +4,18 @@ import { notFound, permanentRedirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { JsonLd } from "@/components/json-ld";
 import { loadMessages } from "@/i18n/messages";
-import { getMediaConfig, getPublicEnv } from "@/config/env";
+import { getMediaConfig, getPublicEnv, getTurnstileSiteKey } from "@/config/env";
 import { getListingDetail } from "@/lib/api/public-listings";
 import { formatExpenses, formatPublicPrice } from "@/lib/format/price";
 import { cloudinaryOgImage } from "@/lib/images/cloudinary";
 import { mediaBaseUrl } from "@/lib/images/media-url";
-import { detailPath, detailRoute, listingsPath, parseDetailParams } from "@/lib/routes/site-routes";
+import {
+  detailPath,
+  detailRoute,
+  legalPath,
+  listingsPath,
+  parseDetailParams,
+} from "@/lib/routes/site-routes";
 import { buildPageAlternates } from "@/lib/seo/hreflang";
 import { buildListingJsonLd, plainSummary } from "@/lib/seo/json-ld";
 import { NOINDEX, openGraphLocale } from "@/lib/seo/page-metadata";
@@ -255,7 +261,18 @@ export default async function ListingDetailPage({ params }: PageProps) {
         </div>
 
         <div className="lg:sticky lg:top-4 lg:self-start">
-          <ContactPanel contact={site.contact} listingTitle={listing.title} pageUrl={pageUrl} />
+          <ContactPanel
+            contact={site.contact}
+            listingTitle={listing.title}
+            pageUrl={pageUrl}
+            inquiry={{
+              listingId: listing.id,
+              locale,
+              consentTextVersion: site.legal.privacy.version,
+              privacyHref: legalPath("privacy", locale, defaultLocale),
+              turnstileSiteKey: getTurnstileSiteKey(),
+            }}
+          />
         </div>
       </div>
     </article>

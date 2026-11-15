@@ -9,12 +9,21 @@ import { createHash, createHmac, randomBytes } from "node:crypto";
  *
  * La clave vive solo en el closure del firmador: no se expone como propiedad, no se serializa y no aparece en
  * ningun error. El vector de prueba fijo (signer.test.ts) detecta cualquier divergencia con la API.
+ *
+ * Extension (M5-02/M6-02): si el request lleva la IP y/o el user-agent del visitante, entran como lineas finales
+ * `client-ip:<ip>` y `user-agent:<ua>` (en ese orden) y viajan en `x-sp-client-ip` / `x-sp-user-agent`. Sin ellos la
+ * cadena es la de siempre. La firma prueba que las mando este servidor; que sean las del visitante lo garantiza
+ * `lib/visitor/request-info.ts`.
  */
 export const SITE_HEADERS = {
   tenantId: "x-sp-tenant-id",
   timestamp: "x-sp-timestamp",
   nonce: "x-sp-nonce",
   signature: "x-sp-signature",
+  /** Opcional: IP del visitante. Entra en la firma solo si el request la lleva. */
+  clientIp: "x-sp-client-ip",
+  /** Opcional: user-agent del visitante. Entra en la firma solo si el request lo lleva (despues de la IP). */
+  userAgent: "x-sp-user-agent",
 } as const;
 
 export interface SignatureInput {
@@ -28,6 +37,10 @@ export interface SignatureInput {
   tenantId: string;
   /** Cuerpo serializado ("" si no hay). */
   body: string;
+  /** IP del visitante (v4 o v6): linea final `client-ip:<ip>` de la cadena, solo si esta. */
+  clientIp?: string | undefined;
+  /** User-agent del visitante: linea `user-agent:<ua>` (despues de la IP), solo si esta. */
+  userAgent?: string | undefined;
 }
 
 export function canonicalString(input: SignatureInput): string {
@@ -40,6 +53,8 @@ export function canonicalString(input: SignatureInput): string {
     input.nonce,
     input.tenantId.toLowerCase(),
     bodyHash,
+    ...(input.clientIp === undefined ? [] : [`client-ip:${input.clientIp.toLowerCase()}`]),
+    ...(input.userAgent === undefined ? [] : [`user-agent:${input.userAgent}`]),
   ].join("\n");
 }
 
@@ -53,6 +68,9 @@ export interface RequestToSign {
   method: string;
   url: string;
   body: string;
+  /** Solo `/public/leads`, `/public/events` y `/public/searches`: ver `ApiRequestOptions.visitor`. */
+  clientIp?: string | undefined;
+  userAgent?: string | undefined;
 }
 
 /** Devuelve los headers de autenticacion de un request. */
@@ -94,6 +112,8 @@ export function createHmacSigner(options: HmacSignerOptions): RequestSigner {
         [SITE_HEADERS.timestamp]: String(timestamp),
         [SITE_HEADERS.nonce]: requestNonce,
         [SITE_HEADERS.signature]: signature,
+        ...(request.clientIp === undefined ? {} : { [SITE_HEADERS.clientIp]: request.clientIp }),
+        ...(request.userAgent === undefined ? {} : { [SITE_HEADERS.userAgent]: request.userAgent }),
       };
     },
   };

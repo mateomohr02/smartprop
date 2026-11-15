@@ -48,6 +48,12 @@ function commonSiteEnv(): Record<string, string> {
     // teselas de prueba; la CSP se fija en el build, asi que el navegador no llega a pedirlas).
     CLOUDINARY_CLOUD_NAME: TEST_KEYS.cloudinaryCloudName,
     MAP_TILES_ORIGIN: "https://tiles.example.test",
+    // Formulario de consulta (M5-04): clave de sitio de PRUEBA de Cloudflare (siempre pasa; el navegador de la prueba
+    // reemplaza el script por uno falso, ver `e2e-01-sitio-formulario`). La IP del visitante la fija la plataforma en
+    // produccion (`x-vercel-forwarded-for`); en la prueba no hay plataforma, asi que se lee `x-real-ip`, que la prueba
+    // manda distinta por test para que los contadores por IP no se pisen.
+    TURNSTILE_SITE_KEY: "1x00000000000000000000BB",
+    CLIENT_IP_HEADER: "x-real-ip",
     NEXT_TELEMETRY_DISABLED: "1",
   };
 }

@@ -1,5 +1,6 @@
 import "server-only";
 import { z } from "zod";
+import { CLIENT_IP_HEADERS, type VisitorConfig } from "@/lib/visitor/request-info";
 import { isProductionEnv } from "./indexing";
 
 const VercelEnv = z.enum(["production", "preview", "development"]);
@@ -147,6 +148,39 @@ export function getServerEnv(): ServerEnv {
 
 export function getMediaConfig(): MediaConfig {
   return parseMediaEnv(process.env);
+}
+
+/**
+ * De donde sale la IP del visitante (formulario y beacon), de lectura en runtime. Un valor invalido o ausente cae
+ * al defecto seguro (la cabecera que fija Vercel, sin Cloudflare): nunca amplia la confianza.
+ *  - `CLIENT_IP_HEADER`: `x-vercel-forwarded-for` (defecto) o `x-real-ip`. NUNCA `x-forwarded-for`.
+ *  - `CF_ORIGIN_SECRET` (>= 32 caracteres): si Cloudflare hace de proxy delante del sitio, el secreto que su regla de
+ *    transformacion agrega en `x-sp-cf-secret`; solo con el, `cf-connecting-ip` es de fiar.
+ */
+export function parseVisitorEnv(source: Source): VisitorConfig {
+  const header = source.CLIENT_IP_HEADER?.trim().toLowerCase();
+  const secret = source.CF_ORIGIN_SECRET?.trim();
+  return {
+    clientIpHeader: CLIENT_IP_HEADERS.find((h) => h === header) ?? "x-vercel-forwarded-for",
+    cfOriginSecret: secret && secret.length >= 32 ? secret : undefined,
+  };
+}
+
+export function getVisitorConfig(): VisitorConfig {
+  return parseVisitorEnv(process.env);
+}
+
+/**
+ * Clave de SITIO de Cloudflare Turnstile (publica: va al navegador). Una por despliegue, de lectura en runtime. Sin
+ * ella el formulario no se ofrece (queda el respaldo de WhatsApp y telefono): no hay forma de pasar el control.
+ */
+export function parseTurnstileSiteKey(source: Source): string | undefined {
+  const key = source.TURNSTILE_SITE_KEY?.trim();
+  return key && /^[0-9A-Za-z_-]{10,64}$/.test(key) ? key : undefined;
+}
+
+export function getTurnstileSiteKey(): string | undefined {
+  return parseTurnstileSiteKey(process.env);
 }
 
 /** Entorno de la revalidacion, validado en cada llamada (el handler responde 500 generico si falta). */

@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { parseMediaEnv, parsePublicEnv, parseServerEnv } from "./env";
+import {
+  parseMediaEnv,
+  parsePublicEnv,
+  parseServerEnv,
+  parseTurnstileSiteKey,
+  parseVisitorEnv,
+} from "./env";
 
 const KEY = "k".repeat(40);
 const valid = {
@@ -118,4 +124,44 @@ describe("parseMediaEnv (fotos y mapa, lectura en runtime)", () => {
   it("un cloud name invalido se ignora", () => {
     expect(parseMediaEnv({ CLOUDINARY_CLOUD_NAME: "a/b" }).cloudinaryCloudName).toBeUndefined();
   });
+});
+
+describe("parseVisitorEnv (de donde sale la IP del visitante)", () => {
+  it("por defecto: la cabecera que fija Vercel y sin Cloudflare", () => {
+    expect(parseVisitorEnv({})).toEqual({
+      clientIpHeader: "x-vercel-forwarded-for",
+      cfOriginSecret: undefined,
+    });
+  });
+
+  it("acepta x-real-ip; nunca x-forwarded-for ni una cabecera cualquiera (cae al defecto)", () => {
+    expect(parseVisitorEnv({ CLIENT_IP_HEADER: "X-Real-IP" }).clientIpHeader).toBe("x-real-ip");
+    for (const bad of ["x-forwarded-for", "cf-connecting-ip", "x-otra", ""]) {
+      expect(parseVisitorEnv({ CLIENT_IP_HEADER: bad }).clientIpHeader, bad).toBe(
+        "x-vercel-forwarded-for",
+      );
+    }
+  });
+
+  it("el secreto de Cloudflare exige 32 caracteres; uno corto se ignora", () => {
+    expect(parseVisitorEnv({ CF_ORIGIN_SECRET: "c".repeat(32) }).cfOriginSecret).toBe(
+      "c".repeat(32),
+    );
+    expect(parseVisitorEnv({ CF_ORIGIN_SECRET: "corto" }).cfOriginSecret).toBeUndefined();
+  });
+});
+
+describe("parseTurnstileSiteKey", () => {
+  it("acepta una clave de sitio (incluidas las de prueba de Cloudflare)", () => {
+    expect(parseTurnstileSiteKey({ TURNSTILE_SITE_KEY: "1x00000000000000000000BB" })).toBe(
+      "1x00000000000000000000BB",
+    );
+  });
+
+  it.each(["", "corta", "con espacios y <marcado>", "a".repeat(100)])(
+    "una clave invalida (%j) deja el formulario sin Turnstile",
+    (value) => {
+      expect(parseTurnstileSiteKey({ TURNSTILE_SITE_KEY: value })).toBeUndefined();
+    },
+  );
 });

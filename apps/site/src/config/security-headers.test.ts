@@ -31,8 +31,8 @@ describe("buildCsp", () => {
     expect(img).not.toContain("https:");
   });
 
-  it("no permite frames, objetos ni ser embebido, y fija base y formularios", () => {
-    expect(directive(csp, "frame-src")).toEqual(["'none'"]);
+  it("no permite objetos ni ser embebido, fija base y formularios, y el unico frame es el de Turnstile", () => {
+    expect(directive(csp, "frame-src")).toEqual(["https://challenges.cloudflare.com"]);
     expect(directive(csp, "object-src")).toEqual(["'none'"]);
     expect(directive(csp, "frame-ancestors")).toEqual(["'none'"]);
     expect(directive(csp, "base-uri")).toEqual(["'self'"]);
@@ -40,11 +40,22 @@ describe("buildCsp", () => {
     expect(directive(csp, "default-src")).toEqual(["'self'"]);
   });
 
-  it("los scripts de terceros se limitan a Google Tag Manager y Meta (RT-07: su carga la decide el consentimiento)", () => {
+  it("los scripts de terceros se limitan a Google Tag Manager y Meta (RT-07: su carga la decide el consentimiento) y a Turnstile (control de seguridad del formulario)", () => {
     expect(directive(csp, "script-src").filter((v) => v.startsWith("https://"))).toEqual([
       "https://www.googletagmanager.com",
       "https://connect.facebook.net",
+      "https://challenges.cloudflare.com",
     ]);
+  });
+
+  it("Turnstile (M5-04) exige script, frame y conexion de challenges.cloudflare.com: solo ese origen, sin comodines", () => {
+    for (const name of ["script-src", "frame-src", "connect-src"]) {
+      expect(directive(csp, name), name).toContain("https://challenges.cloudflare.com");
+    }
+    for (const name of ["default-src", "style-src", "img-src", "font-src", "object-src"]) {
+      expect(directive(csp, name), name).not.toContain("https://challenges.cloudflare.com");
+    }
+    expect(csp).not.toMatch(/\*\.cloudflare\.com/);
   });
 
   it("agrega el origen de las teselas del mapa y descarta origenes invalidos", () => {
