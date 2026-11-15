@@ -419,7 +419,7 @@ test.describe("E2E-10 · panel del blog", () => {
     world,
   }) => {
     const agent = world.tenants.A.agent;
-    test.skip(agent === null, "el tenant A no tiene agente sembrado");
+    expect(agent, "el tenant A tiene un agente sembrado").not.toBeNull();
     if (agent === null) return;
     await signIn(page, smartpropUrl, world, agent);
     await page.goto(`${smartpropUrl}/panel/blog`);
