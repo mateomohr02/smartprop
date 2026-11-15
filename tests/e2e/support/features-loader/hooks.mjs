@@ -1,13 +1,12 @@
 // Enlazador de modulos SOLO para la segunda API de la corrida E2E (`api-features`, puerto 4101).
 //
-// Hasta M8 (`Subscription`/`TenantFeature`) la API falla cerrado: `denyAllSiteFeatures` no devuelve ninguna feature y
-// el sitio solo tiene el idioma principal (ver `apps/api/src/modules/public-site/public-site.config.ts`); y
-// `denyAllFeatureGate` (`shared/middlewares/validateSubscription.ts`) deja cerradas las rutas del panel con
-// `requireFeature` (metricas segmentadas, embudo, demanda completa; M6). Para probar de punta a punta el segundo idioma
-// (E2E-09, FUN-07), las secciones por plan (RF-19) y las metricas por plan (E2E-07) sin tocar el codigo de la app, esta
-// API corre el MISMO `dist/server.js` pero con las dos fuentes reemplazadas por otras que leen un archivo JSON
-// (`E2E_FEATURES_FILE`: `{ "<tenantId>": ["i18n", ...] }`) en cada consulta. Es el punto de inyeccion que M8 conectara a
-// la base: cambia el origen del dato, no el codigo que lo consume.
+// Desde M8-02 la API lee las features de la base (`Subscription.featuresSnapshot` + `TenantFeature`, ver
+// `apps/api/src/modules/billing/billing.features.ts`): un tenant sin suscripcion no tiene ninguna. Los tenants del mundo
+// E2E no tienen suscripcion, asi que para probar de punta a punta el segundo idioma (E2E-09, FUN-07), las secciones por plan
+// (RF-19) y las metricas por plan (E2E-07) esta API corre el MISMO `dist/server.js` pero con el cableado de features
+// (`createBillingFeatureWiring`: la compuerta de `requireFeature` y la fuente del sitio) reemplazado por otro que lee un
+// archivo JSON (`E2E_FEATURES_FILE`: `{ "<tenantId>": ["i18n", ...] }`) en cada consulta. El reemplazo de M8-06 es sembrar
+// suscripciones reales en el mundo E2E y retirar este enlazador.
 //
 // Si el codigo compilado cambia de forma y un reemplazo no aplica, FALLA (no se degrada a "sin features").
 const READ_FEATURES = `(tenantId) => {
@@ -19,22 +18,23 @@ const READ_FEATURES = `(tenantId) => {
 
 const REPLACEMENTS = [
   {
-    target: "/modules/public-site/public-site.config.js",
-    original: "enabledFeatures: () => Promise.resolve([]),",
-    replacement: `enabledFeatures: (tenantId) => {
-        const read = ${READ_FEATURES};
-        try { return Promise.resolve(read(tenantId)); } catch (error) { return Promise.reject(error); }
-    },`,
-  },
-  {
-    target: "/shared/middlewares/validateSubscription.js",
-    original: "export const denyAllFeatureGate = { isEnabled: () => Promise.resolve(false) };",
-    replacement: `export const denyAllFeatureGate = {
-    isEnabled: ({ tenantId, feature }) => {
-        const read = ${READ_FEATURES};
-        try { return Promise.resolve(read(tenantId).includes(feature)); } catch (error) { return Promise.reject(error); }
-    },
-};`,
+    target: "/modules/billing/billing.features.js",
+    original:
+      "return { gate: createDbFeatureGate(reader), site: createDbSiteFeatureSource(reader) };",
+    replacement: `void reader;
+    const read = ${READ_FEATURES};
+    return {
+        gate: {
+            isEnabled: ({ tenantId, feature }) => {
+                try { return Promise.resolve(read(tenantId).includes(feature)); } catch (error) { return Promise.reject(error); }
+            },
+        },
+        site: {
+            enabledFeatures: (tenantId) => {
+                try { return Promise.resolve(read(tenantId)); } catch (error) { return Promise.reject(error); }
+            },
+        },
+    };`,
   },
 ];
 
