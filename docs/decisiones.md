@@ -937,7 +937,7 @@ Detalle en [`red-team.md`](red-team.md). Las 6 contradicciones (RT-01 a RT-06) y
 
 **Motivo.** Permitir la portabilidad y la entrega de datos a tenants dados de baja o bloqueados, con trazabilidad y el menor acceso posible.
 
-## D26 — Escrituras del superadmin para el backoffice (M9, amplía D20) · **Propuesta, pendiente de aprobación del humano**
+## D26 — Escrituras del superadmin para el backoffice (M9, amplía D20) · Cerrada (aprobada por el humano el 2026-11-15)
 
 **Contexto.** El backoffice (editor del sitio de un tenant, onboarding, errores, reintento de jobs, vista previa) necesita escribir en tablas que D20 no listaba. La revisión de seguridad de M9-02 lo marcó como desalineación entre diseño y código (veredicto: aprueba, sujeto a registrar esta decisión). Ninguna de estas tablas contiene contactos, leads, actividades ni consentimientos; el superadmin sigue sin leerlos (D20, D25.4).
 
