@@ -23,6 +23,11 @@ import { migration as m022 } from "./022-tenant-email-sender.js";
 import { migration as m023 } from "./023-metric-summary.js";
 import { migration as m024 } from "./024-blog.js";
 import { migration as m025 } from "./025-metric-post-interaction.js";
+import { migration as m026 } from "./026-plans-subscriptions-features.js";
+import { migration as m027 } from "./027-payment-and-subscription-lookup.js";
+import { migration as m028 } from "./028-data-export.js";
+import { migration as m029 } from "./029-data-export-superadmin.js";
+import { migration as m030 } from "./030-data-export-safeguards.js";
 import { migration as m040 } from "./040-commercial-inquiry.js";
 import { migration as m041 } from "./041-commercial-inquiry-indexes.js";
 
@@ -52,6 +57,11 @@ export const MIGRATIONS: readonly Migration[] = [
   m023,
   m024,
   m025,
+  m026,
+  m027,
+  m028,
+  m029,
+  m030,
   m040,
   m041,
 ];

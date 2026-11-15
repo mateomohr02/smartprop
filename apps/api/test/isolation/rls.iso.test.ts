@@ -10,7 +10,17 @@ import { seedTwoTenants, type SeedResult } from "../../test-utils/seed.js";
 /** Tablas de datos personales de terceros (todavia no existen: D20 les prohibe politicas de superadmin). */
 const PII_TABLES = ["Contact", "Lead", "LeadActivity", "Visit", "Consent"];
 /** Unicas tablas donde D20 da acceso a superadmin (lectura; escritura solo en Tenant; TenantSite solo lectura hasta M9). */
-const SUPERADMIN_TABLES = ["AuditLog", "ErrorLog", "OutboxJob", "Tenant", "TenantSite"];
+const SUPERADMIN_TABLES = [
+  "AuditLog",
+  "DataExport",
+  "ErrorLog",
+  "OutboxJob",
+  "Payment",
+  "Subscription",
+  "Tenant",
+  "TenantFeature",
+  "TenantSite",
+];
 /** Catalogos globales de D9 (migracion 013): el superadmin los administra; son datos compartidos, no personales. */
 const CATALOG_ADMIN_TABLES = [
   "Amenity",
@@ -201,6 +211,7 @@ describe("aislamiento · roles, RLS y privilegios (Postgres real, rol app)", () 
           "AuditLog",
           "Consent",
           "Contact",
+          "DataExport",
           "ErrorLog",
           "Invitation",
           "Lead",
@@ -214,6 +225,7 @@ describe("aislamiento · roles, RLS y privilegios (Postgres real, rol app)", () 
           "MetricSummaryDay",
           "OutboxJob",
           "PasswordResetToken",
+          "Payment",
           "Post",
           "PostListing",
           "PostTranslation",
@@ -224,7 +236,9 @@ describe("aislamiento · roles, RLS y privilegios (Postgres real, rol app)", () 
           "RefreshToken",
           "SearchEvent",
           "SearchSummary",
+          "Subscription",
           "Tenant",
+          "TenantFeature",
           "TenantSite",
           "User",
           "Visit",
@@ -470,12 +484,19 @@ describe("aislamiento · roles, RLS y privilegios (Postgres real, rol app)", () 
           ...CATALOG_ADMIN_TABLES.map((table) => `${table}:ALL`), // superadmin_write / superadmin_all (D9)
           "AuditLog:INSERT", // superadmin_audit_insert
           "AuditLog:SELECT",
+          "DataExport:INSERT", // superadmin_audit_insert (M8-04: el pedido de exportacion, con app.audit_tenant_id)
+          "DataExport:SELECT",
+          "DataExport:UPDATE", // superadmin_audit_update (D25: contar una descarga; un disparador limita la columna)
           "ErrorLog:SELECT",
+          "OutboxJob:INSERT", // superadmin_export_insert (M8-04: solo el job `export`)
           "OutboxJob:SELECT",
+          "Payment:SELECT", // superadmin_read (D20: el backoffice lee pagos; M8-02)
           "RefreshToken:INSERT",
           "RefreshToken:SELECT",
           "RefreshToken:UPDATE",
+          "Subscription:SELECT", // superadmin_read (D20; M8-02)
           "Tenant:ALL",
+          "TenantFeature:SELECT", // superadmin_read (D20; M8-02: la escritura llega con el backoffice de M9)
           "TenantSite:SELECT", // superadmin_read (D20: la config del sitio; la escritura llega con el editor de M9)
           "User:SELECT",
           "User:UPDATE",
