@@ -32,6 +32,23 @@ export class TestDb {
     return rows[0]!;
   }
 
+  /**
+   * Escribe como lo hace el backoffice: en una transaccion con `app.role = 'superadmin'` (D20). El trigger de `Tenant`
+   * (`tenant_protect_columns`, migracion 042) deja cambiar columnas administrativas (`siteUrl`, `status`, ...) solo a ese
+   * contexto; la prueba lo usa con la conexion del migrador, sin tocar el trigger ni dar mas privilegios a `app`.
+   */
+  async execAsSuperadmin(sql: string, params: unknown[] = []): Promise<void> {
+    await this.client.query("BEGIN");
+    try {
+      await this.client.query("SELECT set_config('app.role', 'superadmin', true)");
+      await this.client.query(sql, params);
+      await this.client.query("COMMIT");
+    } catch (error) {
+      await this.client.query("ROLLBACK");
+      throw error;
+    }
+  }
+
   async count(sql: string, params: unknown[] = []): Promise<number> {
     const row = await this.one<{ n: string }>(`SELECT count(*)::text AS n FROM (${sql}) q`, params);
     return Number(row.n);
