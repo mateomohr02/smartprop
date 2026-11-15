@@ -366,3 +366,7 @@ Decisiones del orquestador (se aprueban con el hito), recomendadas: los planes B
 - **Pendiente de integrar:** M9-02 (backoffice, tras revisión), QA M5-06/M6-06 (rama `worktree-agent-af995752164d6783e`: ojo, duplica `E2E_PORT_BASE`; unificar con la versión de main al mergear), backend de planes M8 (con correcciones de seguridad y M8-04).
 - **Defectos reales hallados por QA:** BUG-M5-06-1 (la atribución del lead no se une por el hash diario del visitante: `channel=direct`, `visitorDayHash=null`), BUG-M6-06-1 (tope de 60 eventos/min evadible con lotes concurrentes). A corregir (backend M6/M5).
 - **Al volver Docker:** correr `pnpm test:integration`, `pnpm test:isolation` y `pnpm test:e2e` ×3 sobre main tras integrar todo; luego Lighthouse.
+
+## En espera de Docker (2026-11-15)
+- **Sin merge a main hasta verificar con Docker** (cambian RLS/migraciones y no se pueden probar): rama `worktree-agent-a4f889315a3fb1cee` (migración 042 de RLS de `CommercialInquiry` + tope global), `worktree-agent-ad04aa668b47e4876` (M9-02 backoffice: depende de M8 en main), `worktree-agent-ad101196e3ed63024` (M8 planes/MP + M8-04), `worktree-agent-a551a178e8f5f68f8` (correcciones BUG-M5-06-1/BUG-M6-06-1), `worktree-agent-af995752164d6783e` (QA, a unificar con los puertos de main).
+- **Orden de integración con Docker:** (1) M8, (2) M9-02, (3) 042 comercial, (4) correcciones de leads/métricas, (5) QA; tras cada una `pnpm test:integration` y `pnpm test:isolation`; al final `pnpm test:e2e` ×3 y Lighthouse.
