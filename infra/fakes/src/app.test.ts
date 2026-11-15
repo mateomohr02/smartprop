@@ -987,9 +987,9 @@ describe("onboard support (M9-03)", () => {
   });
 
   it("resend: GET /domains lista los dominios registrados", async () => {
-    expect((await request(app).get("/resend/domains")).body).toEqual({ data: [] });
+    expect((await request(app).get("/resend/domains").set(AUTH)).body).toEqual({ data: [] });
     await request(app).post("/resend/domains").set(AUTH).send({ name: "inmo.com.ar" });
-    const list = await request(app).get("/resend/domains");
+    const list = await request(app).get("/resend/domains").set(AUTH);
     expect(list.body.data).toEqual([{ id: "dom_1", name: "inmo.com.ar", status: "not_started" }]);
   });
 });
