@@ -921,3 +921,17 @@ Detalle en [`red-team.md`](red-team.md). Las 6 contradicciones (RT-01 a RT-06) y
 5. **Propuestas del orquestador, aprobadas con el hito:** el snapshot de features se regraba al cambiar de plan; una fila `TenantFeature` con `enabled=false` no quita una feature del plan (la visibilidad la decide `TenantSite.sections[].enabled`); alta y upgrade rigen al confirmarse el pago, el downgrade al fin del período; la exportación a pedido la solicita el superadmin (`POST /admin/tenants/:id/export`), con un job `export` nuevo (CHECK de `OutboxJob`), CSV, descarga firmada de 15 minutos y archivo conservado 7 días; contracargos y reembolsos no cambian estado; los pilotos exentos no tienen fila `Subscription`; claves de feature reservadas (`management`, `market.report`, `visitor.alerts`, `ai`, `custom.priority`) sin verificación hasta que existan.
 
 **Motivo.** Mantener mínimo privilegio, no cobrar ni bloquear por un único evento de pago, y no fijar precios en el repositorio.
+
+---
+
+## D25 — Exportación de datos de un tenant por el superadmin (excepción acotada a D20) · Cerrada (confirmada por el alumno el 2026-11-15)
+
+**Contexto.** La exportación a pedido de los datos de una inmobiliaria (D11, D24) incluye contactos y leads (nombre, email, teléfono). La revisión de seguridad de M8-04 la marcó como contradicción de D20 (el superadmin nunca lee esos datos). El alumno decidió mantener la descarga por el superadmin y ampliar D20 de forma acotada.
+
+**Decisión.**
+1. Solo el **superadmin** (con 2FA) solicita y descarga la exportación de un tenant. El archivo lo genera el worker en contexto del tenant (`app.tenant_id`); la API nunca devuelve su contenido.
+2. **Salvaguardas obligatorias:** reautenticación con 2FA en cada descarga; URL firmada de 15 minutos; **máximo 3 descargas por pedido**; un pedido activo por tenant; archivo conservado 7 días y luego borrado (también el de pedidos fallidos); `AuditLog` con el `tenantId` exportado y quién descargó (sin PII); `admin_alert` a `ADMIN_ALERT_EMAIL` en cada solicitud y cada descarga.
+3. **Base contractual:** SmartProp actúa como encargado del tratamiento de los datos de la inmobiliaria; el contrato de servicio debe prever la exportación y la entrega al titular. Responsabilidad del alumno con su asesor legal antes de lanzar.
+4. La excepción no amplía ninguna otra lectura del superadmin: sigue sin acceso interactivo a contactos, leads, actividades ni consentimientos fuera de este archivo.
+
+**Motivo.** Permitir la portabilidad y la entrega de datos a tenants dados de baja o bloqueados, con trazabilidad y el menor acceso posible.
