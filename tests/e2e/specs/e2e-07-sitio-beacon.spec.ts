@@ -224,7 +224,9 @@ test.describe("E2E-07 · L05 · el beacon del sitio (produccion)", () => {
     page,
     clientIp,
   }) => {
-    const price = 100_000 + Math.floor(Math.random() * 800_000);
+    // USD 5.000.000 a 9.000.000: por encima de cualquier publicacion sembrada (la mas cara de otros specs es de USD 145.000), asi el
+    // resultado esperado es siempre 0. Con un rango que incluia USD 100.000-145.000 coincidia con una publicacion ~5 % de las veces.
+    const price = 5_000_000 + Math.floor(Math.random() * 4_000_000);
     await asVisitor(page, clientIp);
     await stubExternalImages(page);
     await page.goto(`${omegaUrl()}/propiedades?operacion=venta&moneda=USD&min=${price}`);

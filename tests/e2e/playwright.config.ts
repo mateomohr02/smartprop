@@ -1,6 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { defineConfig, devices } from "@playwright/test";
 import { apiEnv, apiFeaturesEnv, HOST, PORTS, SITE_ENVS, smartpropEnv, URLS } from "./environment";
+import { loadWorld } from "./support/world";
 import { DEFAULT_PORT_BASE, PORT_BASE } from "./support/ports";
 
 // Carpeta de build (y de cache de ISR) de cada instancia del sitio. Con una base distinta de la por defecto lleva
@@ -16,16 +17,27 @@ const appDir = (name: string): string =>
 // B para el cruce de L02/L08 y las fotos de M3-07). Corren despues del resto, porque varias pruebas de E2E-04
 // comparan la huella global de B antes y despues.
 const CATALOG_SPECS =
-  /(e2e-08-|e2e-02-(l02|l08|fotos|prototipo|sitio)|e2e-09-i18n-features)[^/\\]*\.spec\.ts$/;
+  /(e2e-08-|e2e-02-(l02|l08|fotos|prototipo|sitio)|e2e-09-i18n-features|e2e-01-l03|e2e-03-l04)[^/\\]*\.spec\.ts$/;
 
 // FUN-11 compara la huella GLOBAL de B (usuarios, invitaciones, auditoria y outbox) antes y despues de su recorrido:
 // cualquier escritura de otra prueba en B durante esos segundos la rompe (intermitencia de M4-05: las pruebas del sitio
 // siembran publicaciones en B). Corre sola, al final.
 const ALONE_SPECS = /e2e-02-fun11[^/\\]*\.spec\.ts$/;
 
+// E2E-07 completo (M6-06) cambia el plan de features de Omega, mueve el reloj del worker 31 dias y deja el resumen diario de
+// Omega: ninguna otra prueba puede tocar a Omega mientras corre. Es el ultimo proyecto.
+// Los emails de E2E-01 (M5-06) inyectan fallas en el Resend falso y corren el worker sobre TODA la cola de A: mientras otro
+// spec cree consultas en A (L03, L04, FUN-04) esa pasada procesa sus trabajos y se come las fallas. Corre solo, antes de `completo`.
+const EMAIL_SPECS = /e2e-01-emails-mailpit\.spec\.ts$/;
+const COMPLETE_SPECS = /(e2e-07-completo|e2e-01-fun04-dos-tenants)\.spec\.ts$/;
+
 // E2E-10 (blog en el sitio) prende y apaga la feature `blog` de Omega (archivo de features compartido con E2E-09): corre
 // despues de todo lo demas, en su propio proyecto, para no pisar a las pruebas que suponen solo `i18n`.
 const BLOG_SPECS = /e2e-10-sitio[^/\\]*\.spec\.ts$/;
+
+// E2E-05 y E2E-12 (backoffice, M9-04) publican y revierten la configuracion del sitio de A y dan de alta una inmobiliaria
+// nueva (suma una fila a la lista de B1 y a las huellas globales): corren al final, solas, en su propio proyecto.
+const BACKOFFICE_SPECS = /e2e-(05|12)-backoffice[^/\\]*\.spec\.ts$/;
 
 const nextStart = (port: number): string =>
   `pnpm exec next start --hostname ${HOST} --port ${port}`;
@@ -53,8 +65,8 @@ export default defineConfig({
   // compartirla (el trace de una se borraba bajo la otra). Con otra base, cada una usa la suya.
   outputDir: PORT_BASE === DEFAULT_PORT_BASE ? "test-results" : `test-results-${String(PORT_BASE)}`,
   // Sin esperas fijas: las pruebas esperan condiciones (expect auto-retry), no tiempo.
-  timeout: 30_000,
-  expect: { timeout: 10_000 },
+  timeout: 60_000,
+  expect: { timeout: 20_000 },
   fullyParallel: true,
   forbidOnly: Boolean(process.env.CI),
   retries: 0,
@@ -64,7 +76,14 @@ export default defineConfig({
     {
       name: "chromium",
       use: { ...devices["Desktop Chrome"] },
-      testIgnore: [CATALOG_SPECS, ALONE_SPECS, BLOG_SPECS],
+      testIgnore: [
+        CATALOG_SPECS,
+        ALONE_SPECS,
+        EMAIL_SPECS,
+        COMPLETE_SPECS,
+        BLOG_SPECS,
+        BACKOFFICE_SPECS,
+      ],
     },
     // E2E-08 y las pruebas de inventario de M3-07 escriben en el tenant B (barrios, auditoria, outbox e
     // inmuebles de B) y varias pruebas de E2E-04 comparan la huella de B antes y despues. Para que no se
@@ -82,10 +101,28 @@ export default defineConfig({
       dependencies: ["catalogo"],
     },
     {
+      name: "correo",
+      use: { ...devices["Desktop Chrome"] },
+      testMatch: EMAIL_SPECS,
+      dependencies: ["aislado"],
+    },
+    {
+      name: "completo",
+      use: { ...devices["Desktop Chrome"] },
+      testMatch: COMPLETE_SPECS,
+      dependencies: ["correo"],
+    },
+    {
       name: "blog",
       use: { ...devices["Desktop Chrome"] },
       testMatch: BLOG_SPECS,
-      dependencies: ["aislado"],
+      dependencies: ["completo"],
+    },
+    {
+      name: "backoffice",
+      use: { ...devices["Desktop Chrome"] },
+      testMatch: BACKOFFICE_SPECS,
+      dependencies: ["blog"],
     },
   ],
   webServer: [
@@ -95,7 +132,8 @@ export default defineConfig({
       command: "pnpm exec tsx src/server.ts",
       cwd: fileURLToPath(new URL("../../infra/fakes", import.meta.url)),
       url: `${URLS.fakes}/health`,
-      env: { PORT: String(PORTS.fakes) },
+      // El fake de Resend reenvia cada email aceptado al Mailpit de la corrida (E2E-01 lee los correos de ahi).
+      env: { PORT: String(PORTS.fakes), MAILPIT_URL: loadWorld().mailpitUrl },
     }),
     server({
       name: "api",

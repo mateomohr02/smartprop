@@ -10,6 +10,7 @@ import {
 } from "../../../apps/api/src/shared/crypto/index.js";
 import { createSequelize } from "../../../apps/api/src/db/sequelize.js";
 import { seedTenantSite } from "../../../apps/api/src/db/seeds/seed-site.js";
+import { startMailpit, type TestMailpit } from "../../../apps/api/test-utils/mailpit.js";
 import { startPostgres, type TestPostgres } from "../../../apps/api/test-utils/postgres.js";
 import { seedGeo } from "../../../apps/api/test-utils/seed-geo.js";
 import { omegaSiteConfig, OMEGA } from "./omega-config";
@@ -117,6 +118,12 @@ export const CATALOG_ADMIN_KEYS = [
   "inventario",
   "revalidacion",
   "barrio",
+  // M9-04 (backoffice): una cuenta por spec (E2E-05 editor del sitio, E2E-12 alta y detalle, B3 revision y errores).
+  "editor",
+  "alta",
+  "revision",
+  // Cuenta que solo usa la API (aprueba el barrio destino): el 2FA es monotono y la interfaz usa la de arriba.
+  "revisionapi",
 ] as const;
 
 /** Superadmin: la fila exige un secreto TOTP al insertarse; se reemplaza por el cifrado con AAD = su id. */
@@ -172,7 +179,10 @@ export interface Provisioned {
  */
 export async function provision(): Promise<Provisioned> {
   const postgres = await startPostgres();
+  let mailpit: TestMailpit | undefined;
   try {
+    // Mailpit real: el servidor de fakes le reenvia cada email que el worker "envia" por Resend (E2E-01, M5-06).
+    mailpit = await startMailpit();
     const db = await postgres.connect("migrator");
     try {
       const secrets = {
@@ -242,6 +252,14 @@ export async function provision(): Promise<Provisioned> {
       );
 
       const C = await insertTenant(db, cipher, standardTenant("sigma"), passwordHash);
+      // Tenant dedicado al panel de metricas (sin sitio; plan completo por la fuente de features inyectada).
+      const M = await insertTenant(db, cipher, standardTenant("metricas"), passwordHash);
+      const N = await insertTenant(
+        db,
+        cipher,
+        { ...standardTenant("metricasbase"), domain: "metricasbase.example.com" },
+        passwordHash,
+      );
       // Omega (F): sitio propio en modo produccion, con su clave de sitio aleatoria en cada corrida.
       const omegaKey = rand(24);
       const omegaSpec = standardTenant(OMEGA.slug);
@@ -290,18 +308,26 @@ export async function provision(): Promise<Provisioned> {
 
       const world: World = {
         db: { appUri: postgres.appUri, migratorUri: postgres.migratorUri },
+        mailpitUrl: mailpit.httpUrl,
         secrets,
         password,
         superadmin,
         catalogAdmins,
-        tenants: { A, B, C, F, blocked, pastDue, siteSuspended, canceled },
+        tenants: { A, B, C, F, M, N, blocked, pastDue, siteSuspended, canceled },
       };
-      return { world, postgres, stop: () => postgres.stop() };
+      const started = mailpit;
+      return {
+        world,
+        postgres,
+        stop: async () => {
+          await Promise.all([postgres.stop(), started.stop()]);
+        },
+      };
     } finally {
       await db.end();
     }
   } catch (error) {
-    await postgres.stop();
+    await Promise.allSettled([postgres.stop(), mailpit?.stop()]);
     throw error;
   }
 }

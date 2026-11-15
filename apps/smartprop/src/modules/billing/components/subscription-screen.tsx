@@ -1,0 +1,203 @@
+import type {
+  BillingSubscriptionDto,
+  PaymentListDto,
+  PlanDto,
+  TenantStatus,
+  UserRole,
+} from "@smartprop/shared";
+import Link from "next/link";
+import { Alert } from "@/components/ui/alert";
+import { buttonVariants } from "@/components/ui/button";
+import { COMMERCIAL_PATHS } from "@/modules/commercial/content/site";
+import { ROUTES } from "@/config/routes";
+import { cn } from "@/lib/utils";
+import { checkoutAction } from "../actions/checkout.action";
+import { resolveNotices } from "../lib/notices";
+import { MESSAGES, TENANT_STATUS_LABELS } from "../messages";
+import type { BillingLoaded } from "../server/loaders";
+import { ComingSoonPlans } from "./coming-soon-plans";
+import { NoticeAlerts } from "./notice-alerts";
+import { PayNowButton } from "./pay-now-button";
+import { PaymentsSection } from "./payments-table";
+import { PlanChooser } from "./plan-chooser";
+import { SubscriptionSummary } from "./subscription-summary";
+
+export interface SubscriptionScreenProps {
+  role: UserRole;
+  /** Estado de la inmobiliaria segun la cookie de pantalla (solo se usa si la API no lo informa). */
+  profileStatus: TenantStatus | null;
+  subscription: BillingLoaded<BillingSubscriptionDto>;
+  payments: BillingLoaded<PaymentListDto>;
+  plans: BillingLoaded<PlanDto[]>;
+  timeZone: string;
+}
+
+/** Roles que cobran y cambian de plan (D10). La API decide igual en cada llamada. */
+export function canManageBilling(role: UserRole): boolean {
+  return role === "owner" || role === "admin";
+}
+
+function titleFor(status: TenantStatus): string {
+  switch (status) {
+    case "blocked":
+      return MESSAGES.blockedTitle;
+    case "site_suspended":
+      return MESSAGES.suspendedTitle;
+    case "canceled":
+      return MESSAGES.canceledTitle;
+    default:
+      return MESSAGES.title;
+  }
+}
+
+function ContactLink() {
+  return (
+    <Link
+      href={COMMERCIAL_PATHS.contact}
+      className="font-medium text-primary underline underline-offset-2"
+    >
+      {MESSAGES.contact}
+    </Link>
+  );
+}
+
+/** Lo que ve quien no cobra (agente) o no puede leer la suscripcion: solo el estado, sin montos ni acciones. */
+export function ReadOnlyStatus({ status }: { status: TenantStatus | null }) {
+  const t = MESSAGES.readOnly;
+  const notices = status === null ? [] : resolveNotices(null, status);
+  return (
+    <section aria-labelledby="titulo-suscripcion" className="max-w-2xl space-y-4">
+      <h1 id="titulo-suscripcion" className="text-2xl font-semibold">
+        {t.title}
+      </h1>
+      <p className="text-muted-foreground">{t.text}</p>
+      {status ? (
+        <p className="text-sm">
+          <span className="text-muted-foreground">{t.status}: </span>
+          <strong>{TENANT_STATUS_LABELS[status] ?? status}</strong>
+        </p>
+      ) : null}
+      <NoticeAlerts notices={notices} />
+    </section>
+  );
+}
+
+/**
+ * P8 · Suscripcion. Estados: sin suscripcion confirmada (vacio), plan al dia, pago vencido (gracia), panel bloqueado,
+ * sitio suspendido, dada de baja, error y solo lectura para el agente. Los montos son enteros en la unidad minima
+ * formateados sin `float`; no hay datos de tarjeta (el pago se hace en Mercado Pago). Cada seccion falla sola.
+ */
+export function SubscriptionScreen({
+  role,
+  profileStatus,
+  subscription,
+  payments,
+  plans,
+  timeZone,
+}: SubscriptionScreenProps) {
+  if (!canManageBilling(role)) return <ReadOnlyStatus status={profileStatus} />;
+  if (!subscription.ok && subscription.reason === "forbidden") {
+    return <ReadOnlyStatus status={profileStatus} />;
+  }
+
+  if (!subscription.ok && subscription.reason === "error") {
+    return (
+      <section aria-labelledby="titulo-suscripcion" className="max-w-2xl space-y-4">
+        <h1 id="titulo-suscripcion" className="text-2xl font-semibold">
+          {MESSAGES.title}
+        </h1>
+        <Alert variant="error" className="space-y-2">
+          <p className="font-medium">{MESSAGES.errorTitle}</p>
+          <p>{MESSAGES.errorText}</p>
+          <Link
+            href={ROUTES.panelSubscription}
+            className={cn(buttonVariants({ variant: "outline", size: "sm" }), "text-foreground")}
+          >
+            {MESSAGES.retry}
+          </Link>
+        </Alert>
+      </section>
+    );
+  }
+
+  const catalog = plans.ok ? plans.data : null;
+  const sellable = catalog?.filter((plan) => plan.isSellable) ?? [];
+  const comingSoon = catalog?.filter((plan) => !plan.isSellable) ?? [];
+
+  if (!subscription.ok) {
+    // 404: todavia no hay una suscripcion confirmada.
+    const notices = profileStatus === null ? [] : resolveNotices(null, profileStatus);
+    return (
+      <section aria-labelledby="titulo-suscripcion" className="space-y-6">
+        <h1 id="titulo-suscripcion" className="text-2xl font-semibold">
+          {MESSAGES.title}
+        </h1>
+        <NoticeAlerts notices={notices} />
+        <div
+          data-state="empty"
+          className="max-w-2xl space-y-1 rounded-md border border-dashed border-border p-6"
+        >
+          <p className="text-base font-semibold">{MESSAGES.empty.title}</p>
+          <p className="text-sm text-muted-foreground">{MESSAGES.empty.text}</p>
+        </div>
+        {plans.ok ? (
+          <PlanChooser plans={sellable} hasSubscription={false} action={checkoutAction} />
+        ) : (
+          <Alert variant="error">{MESSAGES.plans.plansError}</Alert>
+        )}
+        <ComingSoonPlans plans={comingSoon} />
+      </section>
+    );
+  }
+
+  const sub = subscription.data;
+  const status = sub.tenantStatus;
+  const canceled = status === "canceled" || status === "purged";
+  const overdue = status === "past_due" || status === "blocked" || status === "site_suspended";
+  // D24.6: con la suscripcion vencida se puede contratar CUALQUIER plan vendible (el actual incluido); al dia, no el actual.
+  const choosable = plans.ok
+    ? sellable.filter((plan) => overdue || plan.slug !== sub.plan.slug)
+    : overdue
+      ? [sub.plan, ...sub.availablePlans].filter((plan) => plan.isSellable)
+      : sub.availablePlans;
+  const panelLocked = sub.access.panel !== "full";
+
+  return (
+    <section aria-labelledby="titulo-suscripcion" className="space-y-6">
+      <h1 id="titulo-suscripcion" className="text-2xl font-semibold">
+        {titleFor(status)}
+      </h1>
+      <NoticeAlerts notices={resolveNotices(sub.notices, status)} />
+
+      {overdue ? (
+        <div className="max-w-2xl space-y-2">
+          <PayNowButton planSlug={sub.plan.slug} action={checkoutAction} />
+          <p className="text-sm text-muted-foreground">
+            {panelLocked ? `${MESSAGES.overdue.onlyAction} ` : ""}
+            {MESSAGES.overdue.changeHint} {MESSAGES.contactHint} <ContactLink />
+          </p>
+        </div>
+      ) : null}
+      {canceled ? (
+        <p className="max-w-2xl text-sm">
+          {MESSAGES.canceled.text} <ContactLink />
+        </p>
+      ) : null}
+
+      <SubscriptionSummary subscription={sub} catalog={catalog} />
+
+      {canceled ? null : (
+        <PlanChooser
+          plans={choosable}
+          hasSubscription
+          overdue={overdue}
+          current={{ slug: sub.plan.slug, name: sub.plan.name, periodEnd: sub.currentPeriodEnd }}
+          action={checkoutAction}
+        />
+      )}
+
+      <PaymentsSection payments={payments.ok ? payments.data : null} timeZone={timeZone} />
+      <ComingSoonPlans plans={comingSoon} />
+    </section>
+  );
+}

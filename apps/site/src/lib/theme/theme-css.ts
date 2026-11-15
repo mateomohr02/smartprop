@@ -1,4 +1,9 @@
-import { themeToCssVariables, type Theme, type ThemeFont } from "@smartprop/shared/site";
+import {
+  THEME_FONTS,
+  themeToCssVariables,
+  type Theme,
+  type ThemeFont,
+} from "@smartprop/shared/site";
 
 /**
  * CSS del tema del tenant: variables en `:root` (D1, D8). Los valores vienen de un conjunto cerrado (colores
@@ -30,6 +35,10 @@ const SERIF_FONTS: ReadonlySet<ThemeFont> = new Set(["lora", "playfair-display"]
 
 /** `font-family` de una fuente del tema: la de `next/font` con el respaldo del sistema. */
 export function fontFamilyFor(font: ThemeFont): string {
+  // Lista cerrada: una fuente desconocida nunca llega al CSS (ni como `var(undefined)` ni como texto libre).
+  if (!(THEME_FONTS as readonly string[]).includes(font)) {
+    throw new Error("El tema tiene una fuente que no es segura para CSS");
+  }
   const fallback = SERIF_FONTS.has(font) ? SYSTEM_SERIF : SYSTEM_SANS;
   return font === "system" ? fallback : `var(${NEXT_FONT_VARIABLE[font]}), ${fallback}`;
 }
