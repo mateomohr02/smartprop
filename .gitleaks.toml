@@ -13,7 +13,7 @@ description = "Lockfile, dependencias, caches y salidas de build (rutas ancladas
 paths = [
   '''^pnpm-lock\.yaml$''',
   '''^(node_modules|\.turbo)/''',
-  '''^(apps|packages|infra|tests)/[^/]+/(node_modules|\.next|\.next-b|\.next-f|\.next-a|\.turbo|dist|coverage)/''',
+  '''^(apps|packages|infra|tests)/[^/]+/(node_modules|\.next(-[a-z0-9-]+)?|\.turbo|dist|coverage)/''',
   '''^\.claude/worktrees/''',
 ]
 
