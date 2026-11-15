@@ -128,6 +128,11 @@ export function resendRouter(state: FakeState, mailpit?: MailpitRelay): Router {
     });
   });
 
+  // Lista de dominios (como la API real: `{ data: [...] }`); la usa el script `onboard` para leer el estado.
+  router.get("/domains", (_req, res) => {
+    res.json({ data: [...state.resendDomains.values()] });
+  });
+
   router.get("/domains/:id", (req, res) => {
     const found = state.resendDomains.get(req.params.id);
     if (!found) {
