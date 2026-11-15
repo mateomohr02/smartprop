@@ -1,11 +1,54 @@
 import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import requireDocker from "../../apps/api/test-utils/require-docker";
+import { PORT_OFFSETS } from "./ports";
 import { FEATURES_FILE_ENV, writeFeatures } from "./support/features";
 import { provision, type Provisioned } from "./support/provision";
 import { WORLD_FILE_ENV } from "./support/world";
+
+/** `true` si el puerto se puede abrir en el loopback (nadie lo usa). */
+function isFree(port: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const probe = createServer();
+    probe.once("error", () => resolve(false));
+    probe.listen(port, "127.0.0.1", () => probe.close(() => resolve(true)));
+  });
+}
+
+/**
+ * Base de puertos de ESTA corrida: la que dejo el usuario en `E2E_PORT_BASE` o la primera cuyos siete puertos esten libres
+ * (4100, la de siempre, y si otra corrida esta en curso, 5100, 6100...). Dos corridas a la vez ya no comparten servidores.
+ */
+async function pickPortBase(): Promise<{ base: number; release: () => void }> {
+  const forced = process.env.E2E_PORT_BASE;
+  if (forced) return { base: Number(forced), release: () => undefined };
+  for (let base = 4100; base <= 9100; base += 1000) {
+    // Reserva entre corridas que arrancan a la vez (los servidores se abren minutos despues, tras el build): un
+    // archivo por base con el pid de quien la tomo; si ese proceso ya no existe, la reserva esta vencida.
+    const lock = join(tmpdir(), `smartprop-e2e-ports-${String(base)}.lock`);
+    if (existsSync(lock)) {
+      const pid = Number(readFileSync(lock, "utf8"));
+      if (Number.isInteger(pid) && pid !== process.pid && isAlive(pid)) continue;
+    }
+    const ports = Object.values(PORT_OFFSETS).map((offset) => base + offset);
+    if (!(await Promise.all(ports.map(isFree))).every(Boolean)) continue;
+    writeFileSync(lock, String(process.pid));
+    return { base, release: () => rmSync(lock, { force: true }) };
+  }
+  throw new Error("No hay un juego de siete puertos libres para el E2E (bases 4100 a 9100)");
+}
+
+function isAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 /**
  * Compuerta E2E (`pnpm test:e2e`):
@@ -24,8 +67,10 @@ async function main(): Promise<number> {
   }
 
   let provisioned: Provisioned | undefined;
+  let releasePorts: () => void = () => undefined;
   const dir = mkdtempSync(join(tmpdir(), "smartprop-e2e-"));
   const cleanup = async (): Promise<void> => {
+    releasePorts();
     rmSync(dir, { recursive: true, force: true });
     await provisioned?.stop();
   };
@@ -36,6 +81,9 @@ async function main(): Promise<number> {
   process.once("SIGTERM", onSignal);
 
   try {
+    const ports = await pickPortBase();
+    releasePorts = ports.release;
+    const portBase = ports.base;
     provisioned = await provision();
     const worldFile = join(dir, "world.json");
     writeFileSync(worldFile, JSON.stringify(provisioned.world), { mode: 0o600 });
@@ -49,7 +97,12 @@ async function main(): Promise<number> {
       const child = spawn("pnpm", ["exec", "playwright", "test", ...extra], {
         stdio: "inherit",
         shell: process.platform === "win32",
-        env: { ...process.env, [WORLD_FILE_ENV]: worldFile, [FEATURES_FILE_ENV]: featuresFile },
+        env: {
+          ...process.env,
+          E2E_PORT_BASE: String(portBase),
+          [WORLD_FILE_ENV]: worldFile,
+          [FEATURES_FILE_ENV]: featuresFile,
+        },
       });
       child.once("error", reject);
       child.once("exit", (code) => resolve(code ?? 1));

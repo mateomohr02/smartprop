@@ -42,6 +42,8 @@ export interface WorldSuperadmin {
 
 export interface World {
   readonly db: { readonly appUri: string; readonly migratorUri: string };
+  /** URL base de la API HTTP del Mailpit de la corrida (los emails del fake de Resend llegan ahi; ver `support/mailpit.ts`). */
+  readonly mailpitUrl: string;
   readonly secrets: {
     readonly jwt: string;
     readonly encryption: string;
@@ -63,6 +65,12 @@ export interface World {
     readonly C: WorldTenant;
     /** Omega (M4-05): sitio en modo produccion con idioma secundario, tracking y features (ver `support/omega.ts`). */
     readonly F: WorldTenant;
+    /**
+     * Tenant dedicado a las pruebas del PANEL de metricas (M6-05/06): sin sitio, con plan completo por la fuente de
+     * features inyectada. Es propio para que ninguna otra prueba (p. ej. un formulario del sitio de Omega) le agregue
+     * consultas o cambie sus features mientras corre en paralelo.
+     */
+    readonly M: WorldTenant;
     /** Tenants en otros estados de suscripcion (rama H de L12 / A6 de L01). */
     readonly blocked: WorldTenant;
     readonly pastDue: WorldTenant;

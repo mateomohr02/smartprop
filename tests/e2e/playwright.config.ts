@@ -1,6 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { defineConfig, devices } from "@playwright/test";
 import { apiEnv, apiFeaturesEnv, HOST, PORTS, SITE_ENVS, smartpropEnv, URLS } from "./environment";
+import { loadWorld } from "./support/world";
 
 /** Carpeta de una app del monorepo (relativa a este archivo: tests/e2e -> ../../apps/<app>). */
 const appDir = (name: string): string =>
@@ -10,12 +11,16 @@ const appDir = (name: string): string =>
 // B para el cruce de L02/L08 y las fotos de M3-07). Corren despues del resto, porque varias pruebas de E2E-04
 // comparan la huella global de B antes y despues.
 const CATALOG_SPECS =
-  /(e2e-08-|e2e-02-(l02|l08|fotos|prototipo|sitio)|e2e-09-i18n-features)[^/\\]*\.spec\.ts$/;
+  /(e2e-08-|e2e-02-(l02|l08|fotos|prototipo|sitio)|e2e-09-i18n-features|e2e-01-(l03|emails)|e2e-03-l04)[^/\\]*\.spec\.ts$/;
 
 // FUN-11 compara la huella GLOBAL de B (usuarios, invitaciones, auditoria y outbox) antes y despues de su recorrido:
 // cualquier escritura de otra prueba en B durante esos segundos la rompe (intermitencia de M4-05: las pruebas del sitio
 // siembran publicaciones en B). Corre sola, al final.
 const ALONE_SPECS = /e2e-02-fun11[^/\\]*\.spec\.ts$/;
+
+// E2E-07 completo (M6-06) cambia el plan de features de Omega, mueve el reloj del worker 31 dias y deja el resumen diario de
+// Omega: ninguna otra prueba puede tocar a Omega mientras corre. Es el ultimo proyecto.
+const COMPLETE_SPECS = /e2e-07-completo\.spec\.ts$/;
 
 const nextStart = (port: number): string =>
   `pnpm exec next start --hostname ${HOST} --port ${port}`;
@@ -51,7 +56,7 @@ export default defineConfig({
     {
       name: "chromium",
       use: { ...devices["Desktop Chrome"] },
-      testIgnore: [CATALOG_SPECS, ALONE_SPECS],
+      testIgnore: [CATALOG_SPECS, ALONE_SPECS, COMPLETE_SPECS],
     },
     // E2E-08 y las pruebas de inventario de M3-07 escriben en el tenant B (barrios, auditoria, outbox e
     // inmuebles de B) y varias pruebas de E2E-04 comparan la huella de B antes y despues. Para que no se
@@ -68,6 +73,12 @@ export default defineConfig({
       testMatch: ALONE_SPECS,
       dependencies: ["catalogo"],
     },
+    {
+      name: "completo",
+      use: { ...devices["Desktop Chrome"] },
+      testMatch: COMPLETE_SPECS,
+      dependencies: ["aislado"],
+    },
   ],
   webServer: [
     // Fakes de integraciones (Cloudinary falso por HTTP). Sin build: corre con tsx desde el codigo fuente.
@@ -76,7 +87,8 @@ export default defineConfig({
       command: "pnpm exec tsx src/server.ts",
       cwd: fileURLToPath(new URL("../../infra/fakes", import.meta.url)),
       url: `${URLS.fakes}/health`,
-      env: { PORT: String(PORTS.fakes) },
+      // El fake de Resend reenvia cada email aceptado al Mailpit de la corrida (E2E-01 lee los correos de ahi).
+      env: { PORT: String(PORTS.fakes), MAILPIT_URL: loadWorld().mailpitUrl },
     }),
     server({
       name: "api",

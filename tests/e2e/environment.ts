@@ -1,5 +1,6 @@
 import { TENANT_A, TENANT_B, type TestTenant } from "@smartprop/test-seed";
 import { TEST_KEYS } from "../../infra/fakes/src/services.js";
+import { PORTS } from "./ports";
 import { loadWorld } from "./support/world";
 
 /**
@@ -8,18 +9,7 @@ import { loadWorld } from "./support/world";
  */
 export const HOST = "127.0.0.1";
 
-export const PORTS = {
-  api: 4100,
-  siteA: 4201,
-  siteB: 4202,
-  /** Segunda API (M4-05): mismo `dist/server.js` con la fuente de features leida de un archivo. */
-  apiFeatures: 4101,
-  /** Sitio de Omega (F): modo produccion, habla con `apiFeatures`. */
-  siteF: 4203,
-  smartprop: 4300,
-  /** Servidor de fakes HTTP (infra/fakes): hoy solo se usa su Cloudinary. */
-  fakes: 4400,
-} as const;
+export { PORTS };
 
 export const URLS = {
   api: `http://${HOST}:${PORTS.api}`,
@@ -113,6 +103,12 @@ export function apiEnv(): Record<string, string> {
     MEDIA_RATE_LIMIT_TENANT_PER_HOUR: "5000",
     MEDIA_RATE_LIMIT_USER_PER_HOUR: "3000",
     MEDIA_GLOBAL_RATE_LIMIT_PER_HOUR: "20000",
+    // Y el CRM (M5-06): la matriz de L04 (42 combinaciones) y E2E-03 hacen cientos de altas y transiciones con la misma
+    // cuenta en pocos minutos. Solo los limites de ESCRITURA del panel; los de los formularios publicos (por contacto,
+    // por IP de visitante, por inmobiliaria) quedan en sus valores reales porque E2E-01 los ejercita. Los limites reales
+    // de escritura se prueban en `leads-public-limits.int` y `leads-panel.int`.
+    LEADS_WRITE_RATE_LIMIT_TENANT_PER_MINUTE: "20000",
+    LEADS_WRITE_RATE_LIMIT_USER_PER_MINUTE: "10000",
   };
 }
 
