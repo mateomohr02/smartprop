@@ -6,7 +6,7 @@ import {
   type ExchangeSitePreviewDto,
 } from "@smartprop/shared/admin";
 import { ApiUnauthorizedError } from "@/lib/api/errors";
-import { cookieMaxAgeSeconds, PREVIEW_SESSION_COOKIE } from "./session-cookie";
+import { cookieMaxAgeSeconds, isPreviewSessionId, PREVIEW_SESSION_COOKIE } from "./session-cookie";
 
 /** A donde vuelve el visitante: SIEMPRE la home. Nada de la URL decide el destino (sin redireccion abierta). */
 const HOME = "/";
@@ -15,6 +15,8 @@ export interface PreviewHandlerDeps {
   /** Canje firmado del token en la API (`exchangePreviewToken`). Lanza `ApiUnauthorizedError` si no es valido. */
   exchange: (token: string) => Promise<ExchangeSitePreviewDto>;
   now: () => number;
+  /** Revoca la sesion en la API (`revokePreviewSession`). No debe lanzar; si lo hace, se ignora. */
+  revokeSession: (sessionId: string) => Promise<unknown>;
   /** `draftMode().enable()` / `.disable()` de Next (inyectables para las pruebas). */
   enableDraftMode: () => Promise<void> | void;
   disableDraftMode: () => Promise<void> | void;
@@ -59,6 +61,17 @@ function sessionCookie(value: string, maxAge: number, secure: boolean): string {
   ].join("; ");
 }
 
+/** Valor de una cookie del `Cookie` del request (formato `a=1; b=2`); `undefined` si no esta. */
+export function readCookie(request: Request, name: string): string | undefined {
+  const header = request.headers.get("cookie");
+  if (!header) return undefined;
+  for (const part of header.split(";")) {
+    const index = part.indexOf("=");
+    if (index > 0 && part.slice(0, index).trim() === name) return part.slice(index + 1).trim();
+  }
+  return undefined;
+}
+
 /**
  * `GET /api/preview?token=...` (L07 paso 6-8): canjea el token de la vista previa y abre el draft mode.
  *  1. Un solo `token` con la forma del contrato; si no, 401 sin llamar a la API.
@@ -100,13 +113,23 @@ export async function handlePreview(request: Request, deps: PreviewHandlerDeps):
 }
 
 /**
- * `GET /api/preview/exit`: cierra la vista previa. Apaga el draft mode, borra la cookie de la sesion (la sesion de la API vence sola) y
+ * `GET /api/preview/exit`: cierra la vista previa. Apaga el draft mode, revoca la sesion en la API (DELETE firmado; si falla igual sigue), borra la cookie y
  * vuelve a la home publicada. Idempotente: sin vista previa abierta tambien redirige.
  */
 export async function handlePreviewExit(
   request: Request,
   deps: PreviewHandlerDeps,
 ): Promise<Response> {
+  // Primero se revoca la sesion en la API (si el navegador trae una con forma valida); si falla o no responde, igual se
+  // limpia todo y se sigue, sin mostrar nada. El id no se registra en ningun lado.
+  const sessionId = readCookie(request, PREVIEW_SESSION_COOKIE);
+  if (isPreviewSessionId(sessionId)) {
+    try {
+      await deps.revokeSession(sessionId);
+    } catch {
+      // sin error visible
+    }
+  }
   try {
     await deps.disableDraftMode();
   } catch {

@@ -29,7 +29,7 @@ const SAFE_PATH = /^\/(?:[A-Za-z0-9\-._~!$&'()*+,;=:@]|%[0-9A-Fa-f]{2}|\/)*$/;
 const FORBIDDEN_QUERY_KEYS = /^(tenant|tenant_?id)$/i;
 
 export interface ApiRequestOptions<S extends z.ZodType | undefined = undefined> {
-  method?: "GET" | "POST";
+  method?: "GET" | "POST" | "DELETE";
   body?: unknown;
   /** Parametros de query; los valores `undefined` se omiten y las claves se ordenan (URL estable). */
   query?: Record<string, string | number | boolean | undefined>;

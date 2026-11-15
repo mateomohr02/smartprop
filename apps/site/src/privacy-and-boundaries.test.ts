@@ -252,8 +252,8 @@ describe("vista previa protegida (M9-05, L07)", () => {
     expect(body("lib/api/public-preview.ts")).not.toMatch(
       /unstable_cache|cachedApiCall|tags|revalidate/,
     );
-    // Las dos llamadas de la vista previa piden `noStore` (cache: "no-store").
-    expect(body("lib/api/public-preview.ts").match(/noStore: true/g)).toHaveLength(2);
+    // Las tres llamadas de la vista previa (canje, lectura, revocacion) piden `noStore` (cache: "no-store").
+    expect(body("lib/api/public-preview.ts").match(/noStore: true/g)).toHaveLength(3);
   });
 
   it("solo la resolucion del request lee `cookies()` y el draft mode se activa solo en los handlers de la vista previa", () => {
