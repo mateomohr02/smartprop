@@ -1,0 +1,45 @@
+{
+  "$comment": "Plantilla del proyecto de Vercel de CADA tenant (D4). Es documentacion verificable: la prueba scripts/onboard/src/deploy-config.test.ts la compara con scripts/onboard/src/vercel-template.ts, que es lo que ejecuta `pnpm onboard`. Aca NUNCA van valores: los secretos solo existen como variables de entorno del proyecto.",
+  "name": "smartprop-<slug>",
+  "framework": "nextjs",
+  "rootDirectory": "apps/site",
+  "commandForIgnoringBuildStep": "npx turbo-ignore @smartprop/site",
+  "productionBranchByWave": { "0": "main", "1": "release" },
+  "previewProtection": {
+    "passwordProtected": true,
+    "noindex": "las vistas previas de Vercel salen con X-Robots-Tag noindex; el sitio ademas decide robots por VERCEL_ENV",
+    "passwordSource": "variable PREVIEW_PASSWORD del script (nunca se guarda ni se imprime)"
+  },
+  "environmentVariables": [
+    {
+      "key": "TENANT_ID",
+      "type": "plain",
+      "target": ["production", "preview"],
+      "source": "Tenant.id"
+    },
+    {
+      "key": "API_URL",
+      "type": "plain",
+      "target": ["production", "preview"],
+      "source": "variable API_URL del script (https en --real)"
+    },
+    {
+      "key": "REVALIDATE_SECRET",
+      "type": "sensitive",
+      "target": ["production", "preview"],
+      "source": "Tenant.revalidateSecretEnc, descifrado (lo genera el script)"
+    },
+    {
+      "key": "SITE_API_KEY",
+      "type": "sensitive",
+      "target": ["production", "preview"],
+      "source": "Tenant.siteApiKeyEnc, descifrado (lo genera el script)"
+    },
+    {
+      "key": "NEXT_PUBLIC_SITE_URL",
+      "type": "plain",
+      "target": ["production"],
+      "source": "https://<Tenant.domain> (el sitio la exige en produccion)"
+    }
+  ]
+}

@@ -62,6 +62,10 @@
     "./billing": {
       "types": "./dist/billing/index.d.ts",
       "default": "./dist/billing/index.js"
+    },
+    "./admin": {
+      "types": "./dist/admin/index.d.ts",
+      "default": "./dist/admin/index.js"
     }
   },
   "scripts": {
