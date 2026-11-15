@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   DB_ROLES,
+  EMAIL_DOMAIN_STATUSES,
+  EmailDomainStatusSchema,
   DbRoleSchema,
   FEATURE_KEYS,
   FeatureKeySchema,
@@ -162,5 +164,13 @@ describe("enums del sitio público (M4-01)", () => {
     expect(ErrorCodeSchema.safeParse("LISTING_GONE").success).toBe(true);
     expect(ErrorCodeSchema.safeParse("GONE").success).toBe(false);
     expect(ERROR_CODES).toContain("NOT_FOUND");
+  });
+});
+
+describe("EmailDomainStatus", () => {
+  it("unverified | verified", () => {
+    expect([...EMAIL_DOMAIN_STATUSES]).toEqual(["unverified", "verified"]);
+    expect(EmailDomainStatusSchema.safeParse("verified").success).toBe(true);
+    expect(EmailDomainStatusSchema.safeParse("pending").success).toBe(false);
   });
 });

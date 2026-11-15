@@ -140,11 +140,25 @@ describe("señales de tráfico (UTM, click id, referrer)", () => {
     }
   });
 
-  it("acota los UTM: vacío, demasiado largo, con caracteres de control o clave desconocida", () => {
-    expect(UtmParamsSchema.safeParse({ source: "" }).success).toBe(false);
-    expect(UtmParamsSchema.safeParse({ campaign: "x".repeat(101) }).success).toBe(false);
-    expect(UtmParamsSchema.safeParse({ source: "a\nb" }).success).toBe(false);
-    expect(UtmParamsSchema.safeParse({ id: "x" }).success).toBe(false);
+  it("UTM: acepta el conjunto permitido y rechaza claves desconocidas", () => {
     expect(UtmParamsSchema.safeParse({ campaign: "x".repeat(100) }).success).toBe(true);
+    const ok = UtmParamsSchema.parse({ source: "News_letter-1.2~x y", campaign: " promo " });
+    expect(ok).toEqual({ source: "News_letter-1.2~x y", campaign: "promo" });
+    expect(UtmParamsSchema.safeParse({ id: "x" }).success).toBe(false);
+  });
+
+  it("UTM: un valor inválido se ignora sin invalidar el resto (como la API)", () => {
+    for (const bad of ["", "   ", "x".repeat(101), "a\nb", "a<b>", "ñandú", "a/b", "a%20b", 5]) {
+      const r = UtmParamsSchema.safeParse({ source: bad, medium: "email" });
+      expect(r.success, String(bad)).toBe(true);
+      expect(r.data?.source, String(bad)).toBeUndefined();
+      expect(r.data?.medium).toBe("email");
+    }
+    const t = TrafficSignalsSchema.safeParse({
+      utm: { campaign: "bad!", source: "g" },
+      clickId: "gclid",
+    });
+    expect(t.success).toBe(true);
+    expect(t.data).toMatchObject({ utm: { source: "g" }, clickId: "gclid" });
   });
 });

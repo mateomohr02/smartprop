@@ -109,7 +109,13 @@ describe("MetricRejection", () => {
       "visitor_rate_exceeded",
       "spam_referrer",
       "duplicate",
+      "lead_honeypot",
+      "lead_turnstile",
+      "lead_rate_limited",
     ]);
+    expect(METRIC_REJECTION_LAYER.lead_honeypot).toBeNull();
+    expect(METRIC_REJECTION_LAYER.lead_turnstile).toBeNull();
+    expect(METRIC_REJECTION_LAYER.lead_rate_limited).toBeNull();
     expect(METRIC_REJECTION_LAYER.bot_user_agent).toBe(3);
     expect(METRIC_REJECTION_LAYER.visitor_rate_exceeded).toBe(4);
     expect(METRIC_REJECTION_LAYER.spam_referrer).toBe(6);
@@ -121,6 +127,10 @@ describe("MetricRejection", () => {
   it("la fila es motivo + día + contador positivo, sin datos del visitante", () => {
     expect(
       MetricRejectionRowSchema.safeParse({ day: "2026-11-14", reason: "bot_user_agent", count: 12 })
+        .success,
+    ).toBe(true);
+    expect(
+      MetricRejectionRowSchema.safeParse({ day: "2026-11-14", reason: "lead_honeypot", count: 3 })
         .success,
     ).toBe(true);
     for (const bad of [

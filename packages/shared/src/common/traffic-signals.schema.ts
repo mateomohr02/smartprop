@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { CONTROL_CHARS } from "./text.schema.js";
 
 /**
  * Señales crudas de origen del tráfico que el navegador del visitante puede aportar (D3, "Atribución").
@@ -13,20 +12,29 @@ import { CONTROL_CHARS } from "./text.schema.js";
 /** Largo máximo de un parámetro UTM. */
 export const UTM_PARAM_MAX = 100;
 
+/** Valor admitido de un parámetro UTM: letras, números, `_`, `.`, `~`, espacio y `-` (1 a 100). */
+export const UTM_PARAM_REGEX = /^[A-Za-z0-9_.~ -]{1,100}$/;
+
+/**
+ * Un valor inválido (vacío, largo, con caracteres fuera del conjunto) se **ignora** (queda `undefined`) en vez de
+ * invalidar el evento: una etiqueta de marketing mal armada no debe costar una visita ni un lead. Es lo mismo que
+ * hace la API. Las claves desconocidas siguen siendo error.
+ */
 const utmParam = (label: string) =>
   z
     .string(`${label} debe ser un texto`)
     .trim()
-    .min(1, `${label} no puede estar vacío`)
     .max(UTM_PARAM_MAX, `${label} no puede superar los ${UTM_PARAM_MAX} caracteres`)
-    .refine((v) => !CONTROL_CHARS.test(v), `${label} contiene caracteres no permitidos`);
+    .regex(UTM_PARAM_REGEX, `${label} contiene caracteres no permitidos`)
+    .optional()
+    .catch(undefined);
 
 export const UtmParamsSchema = z.strictObject({
-  source: utmParam("utm_source").optional(),
-  medium: utmParam("utm_medium").optional(),
-  campaign: utmParam("utm_campaign").optional(),
-  content: utmParam("utm_content").optional(),
-  term: utmParam("utm_term").optional(),
+  source: utmParam("utm_source"),
+  medium: utmParam("utm_medium"),
+  campaign: utmParam("utm_campaign"),
+  content: utmParam("utm_content"),
+  term: utmParam("utm_term"),
 });
 export type UtmParams = z.infer<typeof UtmParamsSchema>;
 

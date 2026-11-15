@@ -10,6 +10,9 @@ import { z } from "zod";
  *  - `visitor_rate_exceeded`: capa 4, más de N eventos por minuto del mismo visitante.
  *  - `spam_referrer`: capa 6, dominio de la lista de bloqueo.
  *  - `duplicate`: ingesta, mismo visitante + tipo + entidad dentro de la ventana corta (≈10 s).
+ *  - `lead_honeypot`: el formulario de contacto llegó con el campo trampa completo (capa de lead, M5).
+ *  - `lead_turnstile`: el desafío de Turnstile del formulario falló o faltó.
+ *  - `lead_rate_limited`: el límite de envíos del formulario de contacto se superó.
  */
 export const METRIC_REJECTION_REASONS = [
   "invalid_payload",
@@ -17,6 +20,9 @@ export const METRIC_REJECTION_REASONS = [
   "visitor_rate_exceeded",
   "spam_referrer",
   "duplicate",
+  "lead_honeypot",
+  "lead_turnstile",
+  "lead_rate_limited",
 ] as const;
 export const MetricRejectionReasonSchema = z.enum(
   METRIC_REJECTION_REASONS,
@@ -31,4 +37,7 @@ export const METRIC_REJECTION_LAYER: Readonly<Record<MetricRejectionReason, numb
   visitor_rate_exceeded: 4,
   spam_referrer: 6,
   duplicate: null,
+  lead_honeypot: null,
+  lead_turnstile: null,
+  lead_rate_limited: null,
 };
