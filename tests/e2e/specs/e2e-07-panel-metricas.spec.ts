@@ -683,7 +683,7 @@ test.describe("E2E-07 · panel de métricas", () => {
     await page.goto(
       `${smartpropUrl}/panel/metricas?desde=${seeded.today.F}&hasta=${dayDelta(seeded.today.F, 3)}`,
     );
-    await expect(page.getByRole("alert")).toContainText("El período no es válido");
+    await expect(page.locator("main").getByRole("alert")).toContainText("El período no es válido");
     await expect(kpiValue(page, "Visitas")).toHaveText("206");
 
     // Una publicación de otra inmobiliaria en la URL no se usa: queda el embudo de la publicación más vista de F.
