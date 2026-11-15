@@ -118,6 +118,8 @@ export const MESSAGES = {
     periodEnd: "Pagado hasta",
     overdueSince: (days: number) =>
       days === 1 ? "Vencido hace 1 día" : `Vencido hace ${String(days)} días`,
+    pendingChange: (plan: string, day: string) => `Pasás al plan ${plan} el ${day}.`,
+    pendingLabel: "Cambio programado",
     includedHeading: "Incluido en tu plan",
     otherPlanHeading: "Disponible en otro plan",
     baseline:
@@ -185,6 +187,9 @@ export function checkoutErrorText(kind: CallFailureKind, code?: string): string 
   if (code === "INVALID_TRANSITION") {
     return "Tu inmobiliaria está dada de baja: para reactivarla escribinos.";
   }
+  if (code === "PLAN_NOT_FOUND") return "Ese plan ya no existe. Recargá la página y elegí otro.";
+  if (code === "PLAN_NOT_SELLABLE")
+    return "Ese plan todavía no se vende: elegí uno de los disponibles.";
   switch (kind) {
     case "conflict":
       return "Ya tenés contratado ese plan.";

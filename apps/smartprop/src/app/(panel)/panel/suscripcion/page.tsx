@@ -1,4 +1,3 @@
-import { isPanelBlocked } from "@smartprop/shared";
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
@@ -12,7 +11,6 @@ import {
   SubscriptionScreen,
 } from "@/modules/billing/components/subscription-screen";
 import { loadPayments, loadPlans, loadSubscription } from "@/modules/billing/server/loaders";
-import { loadPanelSession, sessionTimezone } from "@/modules/shell/server/loaders";
 
 export const metadata: Metadata = {
   title: "Suscripción",
@@ -33,8 +31,8 @@ function pageOf(raw: string | string[] | undefined): number {
 /**
  * P8 · Suscripcion (UC-12): plan y estado, proximo cobro, historial de pagos, planes y cambio de plan con Mercado Pago.
  * Es la UNICA pantalla del panel disponible con el panel bloqueado por falta de pago (D11, L12 H2): las rutas
- * `/billing/*` de la API estan exentas de `SUBSCRIPTION_BLOCKED`. Por eso NO llama a `/session` si el estado ya es
- * bloqueante (esa si responderia 403 y volveria aca). Dueño y admin cobran; el agente ve solo el estado.
+ * `/billing/*` de la API estan exentas de `SUBSCRIPTION_BLOCKED`. La zona horaria sale del DTO de la suscripcion (no llama a
+ * `/session`, que con el panel bloqueado responderia 403 y volveria aca). Dueño y admin cobran; el agente ve solo el estado.
  */
 export default async function SubscriptionPage({
   searchParams,
@@ -52,12 +50,10 @@ export default async function SubscriptionPage({
 
   if (!canManageBilling(profile.role)) return <ReadOnlyStatus status={profileStatus} />;
 
-  const locked = profileStatus !== null && isPanelBlocked(profileStatus);
-  const [subscription, payments, plans, panelSession] = await Promise.all([
+  const [subscription, payments, plans] = await Promise.all([
     loadSubscription(returnTo),
     loadPayments(`?page=${String(page)}&pageSize=${String(PAGE_SIZE)}`, returnTo),
     loadPlans(returnTo),
-    locked ? Promise.resolve(null) : loadPanelSession(returnTo),
   ]);
 
   // La cookie de pantalla (`sp_profile`) se fija al renovar la sesion: si el estado real cambio (se pago, o vencio), se
@@ -78,7 +74,7 @@ export default async function SubscriptionPage({
       subscription={subscription}
       payments={payments}
       plans={plans}
-      timeZone={resolveTimezone(sessionTimezone(panelSession))}
+      timeZone={resolveTimezone(subscription.ok ? subscription.data.timezone : undefined)}
     />
   );
 }

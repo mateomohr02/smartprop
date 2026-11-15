@@ -3,32 +3,21 @@ import { render, screen } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { CATALOG, payment, payments, subscription } from "@/test/billing";
 
-const {
-  loadSubscription,
-  loadPayments,
-  loadPlans,
-  loadPanelSession,
-  getSessionView,
-  cookieJar,
-  redirect,
-} = vi.hoisted(() => ({
-  loadSubscription: vi.fn(),
-  loadPayments: vi.fn(),
-  loadPlans: vi.fn(),
-  loadPanelSession: vi.fn(),
-  getSessionView: vi.fn(),
-  cookieJar: { has: vi.fn(() => false) },
-  redirect: vi.fn((to: string) => {
-    throw new Error(`REDIRECT:${to}`);
-  }),
-}));
+const { loadSubscription, loadPayments, loadPlans, getSessionView, cookieJar, redirect } =
+  vi.hoisted(() => ({
+    loadSubscription: vi.fn(),
+    loadPayments: vi.fn(),
+    loadPlans: vi.fn(),
+    loadPanelSession: vi.fn(),
+    getSessionView: vi.fn(),
+    cookieJar: { has: vi.fn(() => false) },
+    redirect: vi.fn((to: string) => {
+      throw new Error(`REDIRECT:${to}`);
+    }),
+  }));
 
 vi.mock("@/modules/billing/server/loaders", () => ({ loadSubscription, loadPayments, loadPlans }));
 vi.mock("@/modules/billing/actions/checkout.action", () => ({ checkoutAction: vi.fn() }));
-vi.mock("@/modules/shell/server/loaders", () => ({
-  loadPanelSession,
-  sessionTimezone: (s: { tenant: { timezone: string } } | null) => s?.tenant.timezone,
-}));
 vi.mock("@/lib/auth/session", () => ({ getSessionView }));
 vi.mock("next/headers", () => ({ cookies: async () => cookieJar }));
 vi.mock("next/navigation", () => ({ redirect }));
@@ -66,10 +55,21 @@ describe("P8 · pagina", () => {
     loadSubscription.mockResolvedValue(ok(subscription("active", "2026-12-10")));
     loadPayments.mockResolvedValue(ok(payments([payment({ paidAt: "2026-11-12T01:30:00.000Z" })])));
     loadPlans.mockResolvedValue(ok(CATALOG));
-    loadPanelSession.mockResolvedValue({ tenant: { timezone: "America/Argentina/Cordoba" } });
     await renderPage({ pagina: "2" });
     expect(loadPayments).toHaveBeenCalledWith("?page=2&pageSize=10", "/panel/suscripcion?pagina=2");
     expect(screen.getByText("11/11/2026")).toBeTruthy();
+  });
+
+  it("usa la zona horaria del DTO de la suscripcion, no una por defecto", async () => {
+    getSessionView.mockResolvedValue(session("owner", "active"));
+    loadSubscription.mockResolvedValue(
+      ok(subscription("active", "2026-12-10", { timezone: "Pacific/Auckland" })),
+    );
+    loadPayments.mockResolvedValue(ok(payments([payment({ paidAt: "2026-11-12T01:30:00.000Z" })])));
+    loadPlans.mockResolvedValue(ok(CATALOG));
+    await renderPage();
+    // 01:30 UTC del 12/11 es 12/11 en Auckland (y 11/11 en Cordoba).
+    expect(screen.getByText("12/11/2026")).toBeTruthy();
   });
 
   it("agente: no llama a la API de facturacion y ve solo el estado", async () => {
@@ -80,13 +80,12 @@ describe("P8 · pagina", () => {
     expect(screen.getByText(/Solo el dueño y los administradores/)).toBeTruthy();
   });
 
-  it("panel bloqueado: NO llama a /session (responderia SUBSCRIPTION_BLOCKED y volveria aca en bucle)", async () => {
+  it("panel bloqueado: la pantalla carga solo con /billing/* (no depende de /session)", async () => {
     getSessionView.mockResolvedValue(session("owner", "blocked"));
     loadSubscription.mockResolvedValue(ok(subscription("blocked")));
     loadPayments.mockResolvedValue(ok(payments([])));
     loadPlans.mockResolvedValue(ok(CATALOG));
     await renderPage();
-    expect(loadPanelSession).not.toHaveBeenCalled();
     expect(
       screen.getByRole("heading", { name: "Tu suscripción está vencida", level: 1 }),
     ).toBeTruthy();
@@ -98,7 +97,6 @@ describe("P8 · pagina", () => {
     loadSubscription.mockResolvedValue({ ok: false, reason: "empty", statusCode: 404 });
     loadPayments.mockResolvedValue({ ok: false, reason: "empty", statusCode: 404 });
     loadPlans.mockResolvedValue(ok(CATALOG));
-    loadPanelSession.mockResolvedValue(null);
     await renderPage();
     expect(screen.getByText("Todavía no tenés una suscripción activa")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Contratar con Mercado Pago" })).toBeTruthy();
