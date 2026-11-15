@@ -49,11 +49,21 @@ describe("BillingSubscriptionDto: timezone, pendingPlanSlug y pendingStartsAt (e
     availablePlans: [],
   };
 
-  it("una respuesta anterior (sin los campos nuevos) sigue siendo válida y los nuevos salen null/ausente", () => {
+  it("una respuesta anterior (sin los campos nuevos) sigue siendo válida y los nuevos salen ausentes (o null)", () => {
     const r = BillingSubscriptionDtoSchema.parse(base);
     expect(r.timezone).toBeUndefined();
-    expect(r.pendingPlanSlug).toBeNull();
-    expect(r.pendingStartsAt).toBeNull();
+    expect(r.pendingPlanSlug ?? null).toBeNull();
+    expect(r.pendingStartsAt ?? null).toBeNull();
+  });
+
+  it("null explícito también vale (sin cambio programado)", () => {
+    expect(
+      BillingSubscriptionDtoSchema.safeParse({
+        ...base,
+        pendingPlanSlug: null,
+        pendingStartsAt: null,
+      }).success,
+    ).toBe(true);
   });
 
   it("válido con cambio de plan programado", () => {

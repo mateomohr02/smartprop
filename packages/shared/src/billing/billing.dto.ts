@@ -144,10 +144,10 @@ export const BillingSubscriptionDtoSchema = z.object({
    * `pendingStartsAt`. Opcional: una API anterior no la manda.
    */
   timezone: TenantTimezoneSchema.optional(),
-  /** Expand: plan al que cambia al fin del período (downgrade, D24); `null` si no hay cambio programado. */
-  pendingPlanSlug: PlanSlugSchema.nullable().default(null),
+  /** Expand: plan al que cambia al fin del período (downgrade, D24); `null` o ausente si no hay cambio programado. */
+  pendingPlanSlug: PlanSlugSchema.nullable().optional(),
   /** Expand: día (calendario del tenant) desde el que rige `pendingPlanSlug`; `null` si no hay. */
-  pendingStartsAt: DayKeySchema.nullable().default(null),
+  pendingStartsAt: DayKeySchema.nullable().optional(),
 });
 export type BillingSubscriptionDto = z.infer<typeof BillingSubscriptionDtoSchema>;
 export const BillingSubscriptionResponseSchema = apiSuccessSchema(BillingSubscriptionDtoSchema);
