@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { apiSuccessSchema } from "../http/api-response.schema.js";
+import { TenantTimezoneSchema } from "../tenants/tenant-timezone.schema.js";
 import { UserRoleSchema } from "../enums/user-role.enum.js";
 import { TenantDtoSchema } from "../tenants/tenant.dto.js";
 import { UserDtoSchema } from "../users/user.dto.js";
@@ -23,3 +25,27 @@ export const SessionDtoSchema = z
     path: ["tenant"],
   });
 export type SessionDto = z.infer<typeof SessionDtoSchema>;
+
+/**
+ * `GET /session` (panel): lo mínimo para operar la UI, sin PII extra (nada de email ni nombre). `userId` sirve
+ * para "Asignármelo"; `tenant.timezone` para formatear fechas y cortes de día. `tenantId` y `tenant` faltan o
+ * son `null` solo para `superadmin`. Distinto de `SessionDto` (perfil completo de `/auth/me`).
+ */
+export const PanelSessionDtoSchema = z
+  .object({
+    userId: z.uuid(),
+    role: UserRoleSchema,
+    tenantId: z.uuid().optional(),
+    tenant: z.object({ timezone: TenantTimezoneSchema }).nullable(),
+  })
+  .refine((s) => (s.role === "superadmin") === (s.tenant === null), {
+    message: "Solo el superadmin carece de inmobiliaria",
+    path: ["tenant"],
+  })
+  .refine((s) => (s.role === "superadmin") === (s.tenantId === undefined), {
+    message: "Solo el superadmin carece de tenantId",
+    path: ["tenantId"],
+  });
+export type PanelSessionDto = z.infer<typeof PanelSessionDtoSchema>;
+export const PanelSessionResponseSchema = apiSuccessSchema(PanelSessionDtoSchema);
+export type PanelSessionResponse = z.infer<typeof PanelSessionResponseSchema>;

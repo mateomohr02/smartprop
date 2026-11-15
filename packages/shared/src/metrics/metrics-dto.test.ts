@@ -255,6 +255,29 @@ describe("DTOs del panel de métricas", () => {
     expect(MetricsTrafficDtoSchema.safeParse({ ...traffic, hiddenCells: -1 }).success).toBe(false);
   });
 
+  it("MetricsTrafficDto: hasHiddenCells (nuevo) y hiddenCells (deprecated) conviven (expand/contract)", () => {
+    const base = { range, groupBy: ["country"], rows: [] };
+    expect(MetricsTrafficDtoSchema.parse({ ...base, hasHiddenCells: true }).hasHiddenCells).toBe(
+      true,
+    );
+    // Compatibilidad hacia atrás: una API anterior manda solo hiddenCells y se deriva el booleano.
+    expect(MetricsTrafficDtoSchema.parse({ ...base, hiddenCells: 0 }).hasHiddenCells).toBe(false);
+    expect(MetricsTrafficDtoSchema.parse({ ...base, hiddenCells: 2 }).hasHiddenCells).toBe(true);
+    // Transición: la API emite ambos.
+    expect(
+      MetricsTrafficDtoSchema.parse({ ...base, hasHiddenCells: true, hiddenCells: 2 }),
+    ).toMatchObject({ hasHiddenCells: true, hiddenCells: 2 });
+    expect(MetricsTrafficDtoSchema.parse(base).hasHiddenCells).toBe(false);
+    // Inválidos: número o texto en el booleano, contradicción entre ambos.
+    expect(MetricsTrafficDtoSchema.safeParse({ ...base, hasHiddenCells: 1 }).success).toBe(false);
+    expect(MetricsTrafficDtoSchema.safeParse({ ...base, hasHiddenCells: "true" }).success).toBe(
+      false,
+    );
+    expect(
+      MetricsTrafficDtoSchema.safeParse({ ...base, hasHiddenCells: false, hiddenCells: 3 }).success,
+    ).toBe(false);
+  });
+
   it("MetricsListingFunnelDto: embudo con días en el mercado nulo si nunca se publicó", () => {
     const funnel = {
       range,
@@ -337,8 +360,9 @@ describe("DTOs del panel de métricas", () => {
   });
 
   it("los DTOs de métricas son agregados: sin datos personales, hash del visitante, IP ni tenant", () => {
+    // `hash(?!idden)`: no confundir `hasHiddenCells` (booleano RT-12) con un hash de visitante.
     const FORBIDDEN =
-      /mail|phone(?!Clicks)|(first|last|full|contact|person)name|cookie|visitor(?!s)|tenant|message|address|^ip|token|session|hash|contactId|^lead$|leadId/i;
+      /mail|phone(?!Clicks)|(first|last|full|contact|person)name|cookie|visitor(?!s)|tenant|message|address|^ip|token|session|hash(?!idden)|contactId|^lead$|leadId/i;
     for (const schema of [
       MetricsOverviewDtoSchema,
       MetricsTrafficDtoSchema,
@@ -424,6 +448,7 @@ describe("RT-12: celdas con menos de 3 visitantes únicos", () => {
         groupBy.join(),
       ).toEqual(["AR/E", "AR/S"]);
       expect(masked.hiddenCells).toBe(2);
+      expect(masked.hasHiddenCells).toBe(true);
     }
   });
 
@@ -434,6 +459,7 @@ describe("RT-12: celdas con menos de 3 visitantes únicos", () => {
     );
     expect(masked.rows).toEqual([{ uniqueVisitors: 3 }]);
     expect(masked.hiddenCells).toBe(1);
+    expect(masked.hasHiddenCells).toBe(true);
   });
 
   it("sin cruzar geografía no se oculta nada (solo geografía, o geografía no incluida)", () => {
@@ -447,6 +473,7 @@ describe("RT-12: celdas con menos de 3 visitantes únicos", () => {
       const masked = maskSmallCells(rows, groupBy);
       expect(masked.rows).toHaveLength(4);
       expect(masked.hiddenCells).toBe(0);
+      expect(masked.hasHiddenCells).toBe(false);
     }
   });
 

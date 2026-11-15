@@ -18,13 +18,14 @@ export function isGeoCrossed(groupBy: readonly MetricDimension[]): boolean {
 /**
  * Aplica RT-12 a las filas de una consulta segmentada. Las celdas con menos de
  * `MIN_UNIQUE_VISITORS_PER_CELL` visitantes únicos se QUITAN (no se muestran con un marcador, que ya revelaría
- * la combinación) y solo se informa cuántas fueron. Si el agrupamiento no cruza geografía, no toca nada.
+ * la combinación) y solo se informa si hubo (`hasHiddenCells`; `hiddenCells` es el conteo, deprecated para el panel). Si el agrupamiento no cruza geografía, no toca nada.
  */
 export function maskSmallCells<T extends { uniqueVisitors: number }>(
   rows: readonly T[],
   groupBy: readonly MetricDimension[],
-): { rows: T[]; hiddenCells: number } {
-  if (!isGeoCrossed(groupBy)) return { rows: [...rows], hiddenCells: 0 };
+): { rows: T[]; hasHiddenCells: boolean; hiddenCells: number } {
+  if (!isGeoCrossed(groupBy)) return { rows: [...rows], hasHiddenCells: false, hiddenCells: 0 };
   const visible = rows.filter((r) => r.uniqueVisitors >= MIN_UNIQUE_VISITORS_PER_CELL);
-  return { rows: visible, hiddenCells: rows.length - visible.length };
+  const hiddenCells = rows.length - visible.length;
+  return { rows: visible, hasHiddenCells: hiddenCells > 0, hiddenCells };
 }

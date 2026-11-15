@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { ID } from "../collect-keys.fixtures.js";
-import type { TrafficSignals } from "../common/traffic-signals.schema.js";
+import { UTM_PARAM_REGEX, type TrafficSignals } from "../common/traffic-signals.schema.js";
 import {
   TRAFFIC_CHANNELS,
   UTM_PLACEMENTS,
   UTM_PLACEMENT_LABELS,
   UtmLinkRequestSchema,
+  UtmLinkResponseSchema,
   appendUtmParams,
   buildUtmParams,
   classifyReferrerHost,
@@ -272,6 +273,40 @@ describe("generador de links con UTM (P7)", () => {
     ).toBe(false);
     for (const campaign of ["con espacios", "ñandú", "a&b=c", "x".repeat(65)]) {
       expect(UtmLinkRequestSchema.safeParse({ ...base, campaign }).success, campaign).toBe(false);
+    }
+  });
+
+  it("la respuesta del generador es { success, data: { url } } con una URL válida", () => {
+    const ok = { status: "success", data: { url: "https://mohr.com.ar/?utm_source=tiktok" } };
+    expect(UtmLinkResponseSchema.safeParse(ok).success).toBe(true);
+    expect(
+      UtmLinkResponseSchema.safeParse({ status: "success", data: { url: "no es url" } }).success,
+    ).toBe(false);
+    expect(UtmLinkResponseSchema.safeParse({ status: "success", data: {} }).success).toBe(false);
+  });
+
+  it("la campaña del generador es un subconjunto de la regla del evento (UTM_PARAM_REGEX)", () => {
+    // Todo lo que el generador acepta (ya normalizado) cumple la regla del evento: un link propio nunca se descarta.
+    for (const campaign of ["loteo-norte", "a", "0-9_x", "x".repeat(64), " Loteo-Norte "]) {
+      const r = UtmLinkRequestSchema.safeParse({
+        destination: { kind: "home" },
+        placement: "tiktok",
+        campaign,
+      });
+      expect(r.success, campaign).toBe(true);
+      if (r.success) expect(UTM_PARAM_REGEX.test(r.data.campaign ?? ""), campaign).toBe(true);
+    }
+    // La inversa no vale: el evento acepta valores externos que el generador rechaza.
+    for (const external of ["Loteo.Norte", "oferta~2026", "con espacios", "x".repeat(100)]) {
+      expect(UTM_PARAM_REGEX.test(external), external).toBe(true);
+      expect(
+        UtmLinkRequestSchema.safeParse({
+          destination: { kind: "home" },
+          placement: "tiktok",
+          campaign: external,
+        }).success,
+        external,
+      ).toBe(false);
     }
   });
 });
