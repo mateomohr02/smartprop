@@ -44,6 +44,8 @@ function draftConfigOfA(): TenantSite {
   const hero = config.sections.find((s) => s.type === "hero");
   if (!hero || hero.type !== "hero") throw new Error("El sitio de A no tiene hero");
   hero.props.headline = { es: DRAFT_HEADLINE };
+  // A no tiene la feature `i18n` en esta corrida (sin plan sembrado): el borrador solo habilita el idioma principal.
+  config.locales = { default: "es", enabled: ["es"] };
   return config;
 }
 
@@ -71,21 +73,39 @@ test.beforeAll(async ({ api, world, db, request }) => {
   const { A, B } = world.tenants;
   adminToken = await adminLogin(api, world, "vistaprevia");
   saved = await readState(db, world);
-  await db.exec(`UPDATE "Tenant" SET "siteUrl" = $1 WHERE "id" = $2`, [SITE_URL_A, A.id]);
-  await db.exec(`UPDATE "Tenant" SET "siteUrl" = $1 WHERE "id" = $2`, [SITE_URL_B, B.id]);
+  await db.execAsSuperadmin(`UPDATE "Tenant" SET "siteUrl" = $1 WHERE "id" = $2`, [
+    SITE_URL_A,
+    A.id,
+  ]);
+  await db.execAsSuperadmin(`UPDATE "Tenant" SET "siteUrl" = $1 WHERE "id" = $2`, [
+    SITE_URL_B,
+    B.id,
+  ]);
 
+  // El editor lee el borrador y manda su `updatedAt` (`expectedUpdatedAt`, obligatorio): no pisa el guardado de otro.
+  const current = await api.get(`/api/v1/admin/tenants/${A.id}/site/draft`, { token: adminToken });
+  expect(current.status, JSON.stringify(current.body)).toBe(200);
+  const expectedUpdatedAt = (envelope(current).data as { updatedAt: string }).updatedAt;
   const res = await api.call("PATCH", `/api/v1/admin/tenants/${A.id}/site/draft`, {
     token: adminToken,
-    data: { config: draftConfigOfA() },
+    data: { config: draftConfigOfA(), expectedUpdatedAt },
   });
   expect(res.status, JSON.stringify(res.body)).toBe(200);
   await invalidateSite(request, world, "A");
 });
 
 test.afterAll(async ({ db, world }) => {
+  // Si el setup fallo antes de leer el estado, no hay nada que restaurar.
+  if (saved === undefined) return;
   const { A, B } = world.tenants;
-  await db.exec(`UPDATE "Tenant" SET "siteUrl" = $1 WHERE "id" = $2`, [saved.siteUrlA, A.id]);
-  await db.exec(`UPDATE "Tenant" SET "siteUrl" = $1 WHERE "id" = $2`, [saved.siteUrlB, B.id]);
+  await db.execAsSuperadmin(`UPDATE "Tenant" SET "siteUrl" = $1 WHERE "id" = $2`, [
+    saved.siteUrlA,
+    A.id,
+  ]);
+  await db.execAsSuperadmin(`UPDATE "Tenant" SET "siteUrl" = $1 WHERE "id" = $2`, [
+    saved.siteUrlB,
+    B.id,
+  ]);
   await db.exec(`UPDATE "TenantSite" SET "draftConfig" = $1::jsonb WHERE "tenantId" = $2`, [
     saved.draftA === null ? null : JSON.stringify(saved.draftA),
     A.id,
