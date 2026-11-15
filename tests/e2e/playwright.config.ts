@@ -33,6 +33,8 @@ const COMPLETE_SPECS = /(e2e-07-completo|e2e-01-fun04-dos-tenants)\.spec\.ts$/;
 
 // E2E-10 (blog en el sitio) prende y apaga la feature `blog` de Omega (archivo de features compartido con E2E-09): corre
 // despues de todo lo demas, en su propio proyecto, para no pisar a las pruebas que suponen solo `i18n`.
+// El recorrido panel -> sitio del blog (QA M7) tambien prende `blog` en Omega: va despues de `blog`, solo.
+const BLOGFLOW_SPECS = /e2e-10-flujo-panel-sitio\.spec\.ts$/;
 const BLOG_SPECS = /e2e-10-sitio[^/\\]*\.spec\.ts$/;
 
 // E2E-05 y E2E-12 (backoffice, M9-04) publican y revierten la configuracion del sitio de A y dan de alta una inmobiliaria
@@ -82,6 +84,7 @@ export default defineConfig({
         EMAIL_SPECS,
         COMPLETE_SPECS,
         BLOG_SPECS,
+        BLOGFLOW_SPECS,
         BACKOFFICE_SPECS,
       ],
     },
@@ -119,10 +122,16 @@ export default defineConfig({
       dependencies: ["completo"],
     },
     {
+      name: "blogflujo",
+      use: { ...devices["Desktop Chrome"] },
+      testMatch: BLOGFLOW_SPECS,
+      dependencies: ["blog"],
+    },
+    {
       name: "backoffice",
       use: { ...devices["Desktop Chrome"] },
       testMatch: BACKOFFICE_SPECS,
-      dependencies: ["blog"],
+      dependencies: ["blogflujo"],
     },
   ],
   webServer: [
