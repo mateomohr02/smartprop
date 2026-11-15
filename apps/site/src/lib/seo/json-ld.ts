@@ -50,10 +50,15 @@ export function buildPostJsonLd({
  * (un `</script>` o `<!--` en un titulo no puede cerrar la etiqueta ni abrir HTML).
  */
 export function serializeJsonLd(data: unknown): string {
-  return JSON.stringify(data)
-    .replace(/</g, "\\u003c")
-    .replace(/>/g, "\\u003e")
-    .replace(/&/g, "\\u0026");
+  return (
+    JSON.stringify(data)
+      .replace(/</g, "\\u003c")
+      .replace(/>/g, "\\u003e")
+      .replace(/&/g, "\\u0026")
+      // U+2028 y U+2029 son validos en JSON pero cortan una cadena en JavaScript antiguo: se escapan como el resto.
+      .replace(/\u2028/g, "\\u2028")
+      .replace(/\u2029/g, "\\u2029")
+  );
 }
 
 /** Monto en unidad minima -> decimal de schema.org (`"145000"`, `"1450.50"`), sin pasar por `float`. */

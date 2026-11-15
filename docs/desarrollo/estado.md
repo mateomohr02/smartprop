@@ -366,3 +366,24 @@ Decisiones del orquestador (se aprueban con el hito), recomendadas: los planes B
 - **Pendiente de integrar:** M9-02 (backoffice, tras revisión), QA M5-06/M6-06 (rama `worktree-agent-af995752164d6783e`: ojo, duplica `E2E_PORT_BASE`; unificar con la versión de main al mergear), backend de planes M8 (con correcciones de seguridad y M8-04).
 - **Defectos reales hallados por QA:** BUG-M5-06-1 (la atribución del lead no se une por el hash diario del visitante: `channel=direct`, `visitorDayHash=null`), BUG-M6-06-1 (tope de 60 eventos/min evadible con lotes concurrentes). A corregir (backend M6/M5).
 - **Al volver Docker:** correr `pnpm test:integration`, `pnpm test:isolation` y `pnpm test:e2e` ×3 sobre main tras integrar todo; luego Lighthouse.
+
+## En espera de Docker (2026-11-15)
+- **Sin merge a main hasta verificar con Docker** (cambian RLS/migraciones y no se pueden probar): rama `worktree-agent-a4f889315a3fb1cee` (migración 042 de RLS de `CommercialInquiry` + tope global), `worktree-agent-ad04aa668b47e4876` (M9-02 backoffice: depende de M8 en main), `worktree-agent-ad101196e3ed63024` (M8 planes/MP + M8-04), `worktree-agent-a551a178e8f5f68f8` (correcciones BUG-M5-06-1/BUG-M6-06-1), `worktree-agent-af995752164d6783e` (QA, a unificar con los puertos de main).
+- **Orden de integración con Docker:** (1) M8, (2) M9-02, (3) 042 comercial, (4) correcciones de leads/métricas, (5) QA; tras cada una `pnpm test:integration` y `pnpm test:isolation`; al final `pnpm test:e2e` ×3 y Lighthouse.
+
+## Ramas listas para integrar al volver Docker (2026-11-15)
+Orden: (1) `worktree-agent-ad101196e3ed63024` (M8 planes/MP/ciclo/exportación D25; correr `gates2.sh` del scratchpad); (2) `worktree-agent-ad04aa668b47e4876` (M9-02 backoffice + sesión de vista previa; mergear main de nuevo tras M8 y reconciliar `rls.iso`/adaptador SQL); (3) `worktree-agent-a4f889315a3fb1cee` (042 RLS comercial + tope global); (4) `worktree-agent-a551a178e8f5f68f8` (atribución de leads y tope de eventos); (5) frontends: `worktree-agent-a087af807c84a6ae7` (M9-05 vista previa, usa la sesión de la API), `worktree-agent-a9c262d9e1959b966` (M9-04 backoffice), `worktree-agent-a4314856c8199d01a` (M8-05 P8; trae un merge manual del backend, rehacer tras (1)). Todas con revisión de seguridad aprobada salvo las correcciones posteriores (M8-04 con D25, 042, sesión de vista previa) que requieren re-revisión rápida. Luego: `pnpm test:integration`, `pnpm test:isolation`, `pnpm test:e2e` ×3, Lighthouse, y recién entonces QA de M7–M10 y M11.
+- **Deuda menor de revisiones:** host de Mercado Pago en el redirect del checkout; `Secure` de la cookie de vista previa por URL (hecho en M9-05); regla WAF para `/api/preview`; `DELETE` de la sesión de vista previa; anonimización a 180 días; timezone en `PublicSiteDto`; `GET /public/property-types`.
+
+## Pedidos de contrato de P8 (M8-05), decididos por el orquestador (2026-11-15)
+
+Decisión por recomendación, sin tocar seguridad ni dinero; se implementan tras integrar M9-02 (contracts → backend billing → P8):
+
+1. **Zona horaria con el panel bloqueado:** agregar `timezone` a `BillingSubscriptionDto` (no se exenta `/session` de `SUBSCRIPTION_BLOCKED`: menor superficie).
+2. **Cambio pendiente:** agregar `pendingPlanSlug` y `pendingStartsAt` (nullable) a `BillingSubscriptionDto`, para mostrar "pasás a Base el dd/mm".
+3. **Errores 422 del checkout:** distinguir `PLAN_NOT_FOUND` de `PLAN_NOT_SELLABLE` (mismo status 422, código distinto).
+
+## Integración (2026-11-15)
+
+- En main: billing/MP + L11 + D25 (f32b82b), D24.6 checkout de cualquier plan con suscripción vencida (8266691), D26 aprobada (8556614), P8 frontend (4c2bc98, E2E-06 escrito, sin correr).
+- Pendiente: M9-02 backoffice (rama `worktree-agent-ad04aa668b47e4876`, migraciones 042–049; compuertas del orquestador en curso), luego migración 042 de `CommercialInquiry` renumerada a 050, atribución de leads, M9-04 y M9-05 frontends.

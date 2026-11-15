@@ -21,7 +21,12 @@ export function ShellNav({ label, items, onlyHref }: ShellNavProps) {
         {items.map((item) => {
           const enabled =
             item.href !== undefined && (onlyHref === undefined || item.href === onlyHref);
-          const active = enabled && pathname === item.href;
+          const active =
+            enabled &&
+            (pathname === item.href ||
+              (item.activePrefixes ?? []).some(
+                (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
+              ));
           const base = "block rounded-md px-3 py-2 text-sm";
           return (
             <li key={`${item.label}-${item.screen}`}>

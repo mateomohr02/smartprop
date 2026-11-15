@@ -919,5 +919,54 @@ Detalle en [`red-team.md`](red-team.md). Las 6 contradicciones (RT-01 a RT-06) y
 3. **Gracia:** `past_due` y los plazos de D11 (7, 15, 30 y 180 días) se cuentan **por tiempo desde el vencimiento** (día 0 = día siguiente al fin del período pagado); un pago rechazado **no cambia estados** (SEC-03) y solo dispara avisos por email. Un pago aprobado no reactiva por sí solo a un tenant `canceled` (L11: `recontracted` + `onboard`).
 4. **Purga:** a los 180 días contados desde el día 0 del vencimiento (criterio de la tabla de D11, el más conservador).
 5. **Propuestas del orquestador, aprobadas con el hito:** el snapshot de features se regraba al cambiar de plan; una fila `TenantFeature` con `enabled=false` no quita una feature del plan (la visibilidad la decide `TenantSite.sections[].enabled`); alta y upgrade rigen al confirmarse el pago, el downgrade al fin del período; la exportación a pedido la solicita el superadmin (`POST /admin/tenants/:id/export`), con un job `export` nuevo (CHECK de `OutboxJob`), CSV, descarga firmada de 15 minutos y archivo conservado 7 días; contracargos y reembolsos no cambian estado; los pilotos exentos no tienen fila `Subscription`; claves de feature reservadas (`management`, `market.report`, `visitor.alerts`, `ai`, `custom.priority`) sin verificación hasta que existan.
+6. **Aclaración de la regla de checkout (decisión del humano, 2026-11-15):** con la suscripción vencida (`past_due` o `blocked`), `POST /billing/checkout` admite **cualquier plan vendible** (el actual, un upgrade o un cambio a otro plan) para regularizar; el precio es siempre el vigente de `Plan` en el servidor, nunca el del cuerpo, y el pago aprobado reactiva y deja el plan elegido (L11). Con la suscripción al día no cambia nada: repetir el plan actual es 409 y rigen las reglas de cambio de plan del punto 5. Un plan inexistente o no vendible sigue siendo 422.
 
 **Motivo.** Mantener mínimo privilegio, no cobrar ni bloquear por un único evento de pago, y no fijar precios en el repositorio.
+
+---
+
+## D25 — Exportación de datos de un tenant por el superadmin (excepción acotada a D20) · Cerrada (confirmada por el alumno el 2026-11-15)
+
+**Contexto.** La exportación a pedido de los datos de una inmobiliaria (D11, D24) incluye contactos y leads (nombre, email, teléfono). La revisión de seguridad de M8-04 la marcó como contradicción de D20 (el superadmin nunca lee esos datos). El alumno decidió mantener la descarga por el superadmin y ampliar D20 de forma acotada.
+
+**Decisión.**
+1. Solo el **superadmin** (con 2FA) solicita y descarga la exportación de un tenant. El archivo lo genera el worker en contexto del tenant (`app.tenant_id`); la API nunca devuelve su contenido.
+2. **Salvaguardas obligatorias:** reautenticación con 2FA en cada descarga; URL firmada de 15 minutos; **máximo 3 descargas por pedido**; un pedido activo por tenant; archivo conservado 7 días y luego borrado (también el de pedidos fallidos); `AuditLog` con el `tenantId` exportado y quién descargó (sin PII); `admin_alert` a `ADMIN_ALERT_EMAIL` en cada solicitud y cada descarga.
+3. **Base contractual:** SmartProp actúa como encargado del tratamiento de los datos de la inmobiliaria; el contrato de servicio debe prever la exportación y la entrega al titular. Responsabilidad del alumno con su asesor legal antes de lanzar.
+4. La excepción no amplía ninguna otra lectura del superadmin: sigue sin acceso interactivo a contactos, leads, actividades ni consentimientos fuera de este archivo.
+
+**Motivo.** Permitir la portabilidad y la entrega de datos a tenants dados de baja o bloqueados, con trazabilidad y el menor acceso posible.
+
+## D26 — Escrituras del superadmin para el backoffice (M9, amplía D20) · Cerrada (aprobada por el humano el 2026-11-15)
+
+**Contexto.** El backoffice (editor del sitio de un tenant, onboarding, errores, reintento de jobs, vista previa) necesita escribir en tablas que D20 no listaba. La revisión de seguridad de M9-02 lo marcó como desalineación entre diseño y código (veredicto: aprueba, sujeto a registrar esta decisión). Ninguna de estas tablas contiene contactos, leads, actividades ni consentimientos; el superadmin sigue sin leerlos (D20, D25.4).
+
+**Propuesta.** El superadmin (`app.role = 'superadmin'`, con 2FA) puede escribir **solo** lo siguiente, siempre con el límite indicado (trigger de columnas o política por tipo) y con `AuditLog` que lleva el tenant afectado:
+
+| Tabla | Comando | Límite |
+| --- | --- | --- |
+| `TenantSite` | INSERT, UPDATE | Solo `draftConfig`, `publishedConfig`, `publishedVersion`, `publishedAt`, `draftUpdatedAt`, `draftUpdatedBy`, `draftBasedOnVersion`, `updatedAt` (trigger); nunca `tenantId` ni PK |
+| `TenantSiteVersion` | INSERT | Inmutable: sin UPDATE ni DELETE |
+| `OnboardingRun` | UPDATE | Solo `steps`, `finishedAt`, `updatedAt` (trigger) |
+| `OnboardingChecklistItem` | INSERT, UPDATE | Solo `status`, `note`, `completedAt`, `completedBy`, `updatedAt` (trigger) |
+| `ErrorLog` | UPDATE | Solo `status` y `updatedAt` (trigger) |
+| `OutboxJob` | INSERT | Solo `type = 'revalidate'` y `tenantId = app.audit_tenant_id` (`withAuditTenant`); el payload no lleva datos personales |
+| `OutboxJob` | UPDATE | Solo `failed → pending`; columnas `status`, `attempts`, `nextRunAt`, `updatedAt` (trigger) |
+| `TenantFeature` | INSERT, UPDATE, DELETE | Solo filas con `source <> 'plan'`; el contexto de un tenant queda con SELECT |
+
+Además: el rol `owner` en `Invitation` solo lo crea `migrator` (script de onboarding); ni `app` ni el superadmin pueden invitar o cambiar un `role` a `owner` (trigger). Las tablas `SitePreviewSession` y `SitePreviewUse` (sesión de vista previa de un solo uso, 300 s) son de tenant con RLS. `Deployment` es de solo lectura para el superadmin.
+
+**Motivo.** Mínimo privilegio con trazabilidad: cada escritura está acotada por columnas o tipo, ninguna toca datos personales y el aislamiento entre tenants no cambia.
+
+## D27 — Acceso a `CommercialInquiry` (consultas del sitio comercial) · **Propuesta, pendiente de aprobación del humano**
+
+**Contexto.** `CommercialInquiry` (formulario de contacto de smartbusiness.ar/smartprop) es una tabla **global de SmartProp**, sin `tenantId`, con datos personales de potenciales clientes (nombre, email, teléfono, mensaje). La migración 050 le aplica RLS `ENABLE` + `FORCE`. La revisión de seguridad de M10 señaló que ninguna decisión aprobaba el acceso del superadmin a esa tabla (hasta ahora lo daba un trigger de la migración 040).
+
+**Propuesta.**
+1. Son datos de SmartProp (no de un tenant): el **superadmin** puede leerlas y gestionarlas desde el backoffice (marcar leída, archivar; solo `readAt` y `archivedAt`); el detalle con datos personales queda en `AuditLog` (solo id).
+2. El rol **`system`** inserta (alta pública y outbox) y anonimiza a los 90 días (una sola vez, idempotente, con el reloj inyectado). Nadie borra filas.
+3. Ningún contexto de tenant (`app.tenant_id`), ni `aggregator`, ni la ausencia de contexto leen o escriben la tabla (0 filas).
+4. Sin funciones `SECURITY DEFINER`; el outbox guarda solo `inquiryId`; los datos personales no van a logs, `ErrorLog` ni `AuditLog`.
+5. Tope global del formulario (200 por hora, 1000 por día), contado solo para consultas que llegan a guardarse (después de honeypot, Turnstile, validación y límite por email).
+
+**Motivo.** Registrar el acceso real que ya existía, con el mínimo privilegio y sin ampliar la lectura del superadmin a datos de tenants (D20, D25.4).

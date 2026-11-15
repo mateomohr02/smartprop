@@ -9,11 +9,13 @@ import type { PublicEnv } from "@/config/env";
 export function buildRootMetadata(
   env: Pick<PublicEnv, "NEXT_PUBLIC_SITE_URL" | "isProduction">,
   brandName: string,
+  /** Vista previa del borrador (draft mode): siempre `noindex, nofollow`, tambien en produccion. */
+  preview = false,
 ): Metadata {
   return {
     metadataBase: new URL(env.NEXT_PUBLIC_SITE_URL),
     title: { default: brandName, template: `%s | ${brandName}` },
     openGraph: { siteName: brandName, type: "website" },
-    ...(env.isProduction ? {} : { robots: { index: false, follow: false } }),
+    ...(env.isProduction && !preview ? {} : { robots: { index: false, follow: false } }),
   };
 }

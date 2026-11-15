@@ -1,0 +1,118 @@
+import {
+  PLAN_NAMES,
+  type BillingSubscriptionDto,
+  type FeatureKey,
+  type PlanDto,
+} from "@smartprop/shared";
+import { Badge } from "@/components/ui/badge";
+import { formatDay, formatPrice } from "../lib/format";
+import { MESSAGES, SUBSCRIPTION_STATUS_LABELS, TENANT_STATUS_LABELS } from "../messages";
+import { PlanFeatures } from "./plan-features";
+
+export interface SubscriptionSummaryProps {
+  subscription: BillingSubscriptionDto;
+  /** Todos los planes (para "Disponible en otro plan"); `null` si no se pudieron cargar. */
+  catalog: readonly PlanDto[] | null;
+}
+
+/** Features de otros planes que el actual no incluye ("Disponible en otro plan"), sin repetir. */
+export function featuresInOtherPlans(
+  current: PlanDto,
+  catalog: readonly PlanDto[] | null,
+): FeatureKey[] {
+  const own = new Set<FeatureKey>(current.features);
+  const missing = new Set<FeatureKey>();
+  for (const plan of catalog ?? []) {
+    for (const feature of plan.features) if (!own.has(feature)) missing.add(feature);
+  }
+  return [...missing];
+}
+
+/** Plan actual, estado, precio, proximo cobro y lo que incluye (P8). Los montos salen de enteros en la unidad minima. */
+export function SubscriptionSummary({ subscription, catalog }: SubscriptionSummaryProps) {
+  const t = MESSAGES.summary;
+  const { plan, overdue, nextCharge } = subscription;
+  // Cambio programado real (downgrade diferido al fin del periodo, D24): lo informa la API, no se deduce.
+  const pendingPlan = subscription.pendingPlanSlug
+    ? (catalog?.find((candidate) => candidate.slug === subscription.pendingPlanSlug)?.name ??
+      PLAN_NAMES[subscription.pendingPlanSlug])
+    : null;
+  const otherPlans = featuresInOtherPlans(plan, catalog);
+  const warn =
+    subscription.tenantStatus !== "active" && subscription.tenantStatus !== "provisioning";
+
+  return (
+    <section
+      aria-labelledby="resumen-plan"
+      className="space-y-4 rounded-md border border-border p-4"
+    >
+      <h2 id="resumen-plan" className="text-lg font-semibold">
+        {t.heading}
+      </h2>
+      <dl className="grid gap-3 sm:grid-cols-2">
+        <div>
+          <dt className="text-sm text-muted-foreground">{t.plan}</dt>
+          <dd className="text-base font-semibold">{plan.name}</dd>
+        </div>
+        <div>
+          <dt className="text-sm text-muted-foreground">{t.status}</dt>
+          <dd>
+            <Badge tone={warn ? "warn" : "ok"}>
+              {TENANT_STATUS_LABELS[subscription.tenantStatus] ??
+                SUBSCRIPTION_STATUS_LABELS[subscription.status]}
+            </Badge>
+          </dd>
+        </div>
+        <div>
+          <dt className="text-sm text-muted-foreground">{t.price}</dt>
+          <dd>
+            {formatPrice(subscription.price)}{" "}
+            <span className="text-sm text-muted-foreground">{t.perMonth}</span>
+          </dd>
+        </div>
+        <div>
+          <dt className="text-sm text-muted-foreground">{t.nextCharge}</dt>
+          <dd>
+            {nextCharge
+              ? `${formatDay(nextCharge.day)} · ${formatPrice(nextCharge.price)}`
+              : t.nextChargeNone}
+          </dd>
+        </div>
+        {subscription.currentPeriodEnd ? (
+          <div>
+            <dt className="text-sm text-muted-foreground">{t.periodEnd}</dt>
+            <dd>{formatDay(subscription.currentPeriodEnd)}</dd>
+          </div>
+        ) : null}
+        {pendingPlan && subscription.pendingStartsAt ? (
+          <div>
+            <dt className="text-sm text-muted-foreground">{t.pendingLabel}</dt>
+            <dd data-pending="true">
+              {t.pendingChange(pendingPlan, formatDay(subscription.pendingStartsAt))}
+            </dd>
+          </div>
+        ) : null}
+        {overdue ? (
+          <div>
+            <dt className="text-sm text-muted-foreground">{t.status}</dt>
+            <dd className="font-medium text-warn">{t.overdueSince(overdue.daysOverdue)}</dd>
+          </div>
+        ) : null}
+      </dl>
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="space-y-1 text-sm">
+          <h3 className="font-semibold">{t.includedHeading}</h3>
+          <p className="text-muted-foreground">{t.baseline}</p>
+          <PlanFeatures features={plan.features} />
+        </div>
+        {otherPlans.length > 0 ? (
+          <div className="space-y-1 text-sm" data-locked="true">
+            <h3 className="font-semibold">{t.otherPlanHeading}</h3>
+            <PlanFeatures features={otherPlans} />
+          </div>
+        ) : null}
+      </div>
+    </section>
+  );
+}

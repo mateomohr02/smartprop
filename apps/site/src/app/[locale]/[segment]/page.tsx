@@ -96,7 +96,7 @@ export async function generateMetadata({ params, searchParams }: PageProps): Pro
  * `proxy` muestra). El segmento se resuelve por idioma contra una tabla cerrada (`resolveSegment`).
  */
 export default async function SegmentPage({ params, searchParams }: PageProps) {
-  const { site, locale, defaultLocale, resolved } = await resolve(params);
+  const { site, locale, defaultLocale, preview, resolved } = await resolve(params);
 
   if (resolved.kind === GONE_NOTICE) return <GoneNotice />;
 
@@ -105,7 +105,9 @@ export default async function SegmentPage({ params, searchParams }: PageProps) {
     if (!doc) notFound();
     return (
       <>
-        {getPublicEnv().isProduction ? <MetricsBeacon pageType="legal" locale={locale} /> : null}
+        {getPublicEnv().isProduction && preview === null ? (
+          <MetricsBeacon pageType="legal" locale={locale} />
+        ) : null}
         <LegalPage doc={doc} locale={locale} defaultLocale={defaultLocale} />
       </>
     );
@@ -114,7 +116,9 @@ export default async function SegmentPage({ params, searchParams }: PageProps) {
   const t = await getTranslations({ locale, namespace: "listings" });
   return (
     <>
-      {getPublicEnv().isProduction ? <MetricsBeacon pageType="listing" locale={locale} /> : null}
+      {getPublicEnv().isProduction && preview === null ? (
+        <MetricsBeacon pageType="listing" locale={locale} />
+      ) : null}
       <div className="mx-auto max-w-6xl px-4 pt-8">
         <h1 className="text-3xl font-bold">{t("title")}</h1>
       </div>

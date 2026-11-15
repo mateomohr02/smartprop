@@ -470,9 +470,15 @@ Columnas: **Sensib.** = 🔴 dato personal (PII) · 🟠 secreto/credencial · �
 | `Tenant.slug` | text | `^[a-z0-9-]{3,40}$`, único | ⚪ | Permanente |
 | `Tenant.timezone` | text | zona IANA válida, obligatoria, definida en el onboarding. Corta los días de métricas, programa el cron y formatea fechas del panel | ⚪ | Mientras exista el tenant |
 | `Tenant.status` | text | ciclo de L11; lo cambia solo el job de suscripciones o el superadmin | ⚪ | — |
+| `Tenant.statusReason` | text | por qué el panel está bloqueado: `payment_overdue`, `subscription_canceled` o `admin_action` (cambio manual del superadmin, B1). Nulo en `active`. El job de suscripciones la escribe junto con `status`; un pago registrado **no** desbloquea un tenant con `admin_action` (M9-02) | ⚪ | — |
+| `Tenant.wave` | text | tanda de liberación: `0` piloto (rama `main`) o `1` resto (rama `release`); nulo = `1`. Lo valida el contrato (`WaveSchema`), no la base | ⚪ | — |
+| `Tenant.domain` | text | dominio propio del cliente (D1.5), único sin distinguir mayúsculas ni `www.` inicial (índice `Tenant_domain_key`); sin `*.vercel.app`, `smartbusiness.ar` ni TLD reservados | ⚪ | Mientras exista el tenant |
 | `Tenant.legalName`, `cuit`, `brokerLicense` | text | CUIT con dígito verificador; matrícula obligatoria para publicar | 🟡 | Mientras exista el tenant |
 | `Tenant.revalidateSecretEnc` | text | cifrado con clave de la API (AES-GCM); nunca se devuelve en respuestas | 🟠 | Rotable |
 | `TenantSite.draftConfig/publishedConfig` | jsonb | `TenantSiteSchema` (Zod, `packages/shared`); secciones solo si el plan las habilita | 🟡 | Versiones: permanentes |
+| `TenantSite.draftUpdatedAt/draftUpdatedBy/draftBasedOnVersion` | timestamptz, uuid, int | cuándo y quién (id del superadmin) guardó el borrador y sobre qué versión publicada se editó; `draftUpdatedAt` es la guarda de `expectedUpdatedAt` (M9-02) | ⚪ | — |
+| `TenantSiteVersion` | — | historial **inmutable** de lo publicado (PK `tenantId, version`; solo `INSERT`/`SELECT`): `version` ≥ 1, `status` `published` o `rolled_back`, `restoredFromVersion` (< `version`, solo en `rolled_back`), `authorId` (superadmin, sin email), `note` ≤ 200, `config` (`TenantSiteSchema`), `publishedAt`. La vigente es `TenantSite.publishedVersion`. Rollback = versión nueva que copia el contenido de una anterior; el borrador vive en `TenantSite`, no acá (M9-02, L07) | 🟡 | Permanente |
+| `SitePreviewUse` | — | `jti` ya canjeados de la vista previa (PK `tenantId, jti`, `expiresAt`): un token de vista previa (300 s, firmado por la API) se canjea una sola vez; las filas vencidas se borran en el siguiente canje | ⚪ | Hasta vencer el token |
 | `User.email` | text | email válido, único global, normalizado a minúsculas | 🔴 | Hasta baja + 180 días (D11) |
 | `User.name` | text | obligatorio, 1 a 120 caracteres; también en `Invitation.name` (segunda ampliación de D20) | 🔴 | Hasta baja + 180 días (D11) |
 | `User.passwordHash` | text | bcrypt costo ≥ 12; contraseña ≥ 10 caracteres | 🟠 | — |
@@ -529,8 +535,9 @@ Columnas: **Sensib.** = 🔴 dato personal (PII) · 🟠 secreto/credencial · �
 | `OutboxJob.idempotencyKey` | text | único (ej. `lead:<id>:notify-tenant`) | ⚪ | Jobs `done`: 30 días |
 | `OutboxJob.payload` | jsonb | **sin PII completa**: guarda IDs y el worker lee los datos al ejecutar | ⚪ | 30 días |
 | `AuditLog.before/after` | jsonb | se excluyen campos 🟠 | 🟡 | 2 años |
-| `Deployment` | — | versión (commit), tanda, estado, tiempos | ⚪ | Permanente |
-| `OnboardingRun.steps` | jsonb | progreso por paso del script (idempotencia, D15) | ⚪ | Permanente |
+| `Deployment` | — | tabla de tenant (RLS): `version` (commit, 7-40 hex; único por tenant), `wave` (0 piloto → rama `main`; 1 resto → rama `release`: la rama no se guarda, sale de la tanda), `status` (`pending → deploying → verifying → succeeded`, `failed`, `rolled_back`), `startedAt`/`finishedAt` (fin solo en estados finales), `smoke` (`SmokeResult` de liberación), `rolledBackTo`. **Lo escribe el script de platform con el rol `migrator`**; la API solo lo lee para el backoffice (lista y último por tenant) | ⚪ | Permanente |
+| `OnboardingRun` | — | una por tenant (`UNIQUE tenantId`), **sin columna de estado** (se deduce de `steps` con `summarizeOnboarding`): `steps` (jsonb: progreso por paso del script, idempotencia, D15, FUN-12), `smoke` (resultado del smoke test de onboarding), `runs` (veces que se lanzó), `startedAt`/`finishedAt`. La escribe el script (`migrator`); el superadmin la lee y solo reinicia pasos fallidos (`POST /admin/tenants/:id/onboarding/retry`). Sin datos del dueño (SEC-15: su email viaja solo como argumento del comando `onboard`) | ⚪ | Permanente |
+| `OnboardingChecklistItem` | — | checklist guiada de DNS, email y Search Console (RT-18): PK `tenantId, item`; `status` `pending`/`done`/`not_applicable` (con nota ≥ 5), `note`, `completedAt`, `completedBy` (superadmin). Sin fila = pendiente. Solo el superadmin la escribe | ⚪ | Permanente |
 
 ---
 

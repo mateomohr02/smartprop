@@ -23,6 +23,11 @@ export const EXPORT_DOWNLOAD_TTL_SECONDS = 900;
 /** Días que se conserva el archivo generado antes de pasar a `expired` (propuesta). */
 export const EXPORT_FILE_RETENTION_DAYS = 7;
 
+/** Descargas máximas de una exportación lista (cada descarga firmada cuenta). Superarlas: 409 `EXPORT_DOWNLOAD_LIMIT_REACHED`. */
+export const MAX_EXPORT_DOWNLOADS = 3;
+/** Pedidos de exportación que devuelve el listado de un tenant. */
+export const EXPORT_LIST_MAX = 20;
+
 const UtcInstantSchema = z.iso.datetime("La fecha no es válida (UTC)");
 
 /** `POST` de la solicitud: qué conjuntos y en qué formato. Estricto (sin `tenantId` en el body). */
@@ -47,6 +52,12 @@ export const ExportDtoSchema = z.object({
   requestedAt: UtcInstantSchema,
   readyAt: UtcInstantSchema.nullable(),
   expiresAt: UtcInstantSchema.nullable(),
+  /**
+   * Expand (M9): descargas que quedan y tope (`MAX_EXPORT_DOWNLOADS`). Opcionales: una API anterior no los manda;
+   * `downloadsRemaining` es 0..downloadLimit y solo tiene sentido con la exportación `ready`.
+   */
+  downloadsRemaining: z.number().int().min(0).max(MAX_EXPORT_DOWNLOADS).optional(),
+  downloadLimit: z.number().int().min(1).max(MAX_EXPORT_DOWNLOADS).optional(),
 });
 export type ExportDto = z.infer<typeof ExportDtoSchema>;
 export const ExportResponseSchema = apiSuccessSchema(ExportDtoSchema);
@@ -76,3 +87,18 @@ export function isExportAllowed(input: {
   if (status !== "canceled" || currentPeriodEnd === null) return true;
   return daysSinceOverdue(currentPeriodEnd, now, timezone) < SUBSCRIPTION_DEADLINE_DAYS.purge;
 }
+
+/**
+ * `GET /admin/tenants/:id/exports` (D25: el superadmin pide y ve las exportaciones del tenant): hasta
+ * `EXPORT_LIST_MAX` pedidos, el más reciente primero. Mismo `ExportDto`, sin URLs ni contenido.
+ */
+export const ExportListDtoSchema = z
+  .array(ExportDtoSchema)
+  .max(EXPORT_LIST_MAX, `Se devuelven hasta ${EXPORT_LIST_MAX} pedidos`)
+  .refine(
+    (list) => list.every((e, i) => i === 0 || e.requestedAt <= list[i - 1]!.requestedAt),
+    "Los pedidos van del más reciente al más antiguo",
+  );
+export type ExportListDto = z.infer<typeof ExportListDtoSchema>;
+export const ExportListResponseSchema = apiSuccessSchema(ExportListDtoSchema);
+export type ExportListResponse = z.infer<typeof ExportListResponseSchema>;

@@ -13,6 +13,7 @@ import {
   ConsentManager,
   CookiePreferencesButton,
 } from "@/modules/consent/components/consent-manager";
+import { PreviewBar } from "@/modules/preview/components/preview-bar";
 import { CONSENT_EARLY_SCRIPT } from "@/modules/consent/lib/consent-early-script";
 import { validatedTrackers } from "@/modules/consent/lib/trackers-config";
 import { SiteFooter } from "@/modules/site-shell/components/site-footer";
@@ -30,8 +31,8 @@ export function generateStaticParams(): Array<{ locale: string }> {
 type LayoutProps = { children: ReactNode; params: Promise<{ locale: string }> };
 
 export async function generateMetadata({ params }: Pick<LayoutProps, "params">): Promise<Metadata> {
-  const { site } = await loadRouteSite(params);
-  return buildRootMetadata(getPublicEnv(), site.brand.name);
+  const { site, preview } = await loadRouteSite(params);
+  return buildRootMetadata(getPublicEnv(), site.brand.name, preview !== null);
 }
 
 /**
@@ -40,7 +41,7 @@ export async function generateMetadata({ params }: Pick<LayoutProps, "params">):
  * solo si el tenant activa GA4/Pixel/GTM.
  */
 export default async function LocaleLayout({ children, params }: LayoutProps) {
-  const { site, locale } = await loadRouteSite(params);
+  const { site, locale, preview } = await loadRouteSite(params);
   const messages = await loadMessages(locale);
   const consentRequired = requiresCookieConsent(site.tracking);
   // Las fotos salen de Cloudinary (otro origen): abrir la conexion mientras llega el HTML, no al pedir la primera foto.
@@ -57,6 +58,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps) {
         ) : null}
       </head>
       <body className="bg-background text-foreground font-body flex min-h-screen flex-col antialiased">
+        {preview ? <PreviewBar state={preview} labels={messages.preview} /> : null}
         <a
           href="#contenido"
           className="bg-primary text-on-primary sr-only z-50 px-4 py-2 focus:not-sr-only focus:fixed focus:top-2 focus:left-2"
