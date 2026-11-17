@@ -9,12 +9,12 @@ export default async function NotFound() {
   const t = await getTranslations("notFound");
   const lang = site.locales.enabled.find((l) => l === locale) ?? site.locales.default;
   return (
-    <div className="mx-auto max-w-3xl px-4 py-16">
-      <h1 className="text-3xl font-semibold">{t("title")}</h1>
-      <p className="mt-3">{t("body")}</p>
+    <div className="mx-auto max-w-3xl px-4 py-20 sm:py-28">
+      <h1 className="text-3xl font-bold sm:text-4xl">{t("title")}</h1>
+      <p className="text-muted mt-3">{t("body")}</p>
       <Link
         href={localizedPath("/", lang, site.locales.default)}
-        className="bg-primary text-on-primary mt-6 inline-flex min-h-11 items-center rounded-md px-4"
+        className="bg-primary text-on-primary hover:bg-primary/90 mt-6 inline-flex min-h-11 items-center rounded-md px-5 font-semibold transition-colors"
       >
         {t("backHome")}
       </Link>

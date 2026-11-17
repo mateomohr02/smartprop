@@ -45,11 +45,11 @@ export async function SiteHeader({ site, locale }: { site: PublicSiteDto; locale
   const logoAlt = (logo && resolveLocalizedText(logo.alt, locale, def)) || site.brand.name;
 
   return (
-    <header className="bg-background text-foreground border-foreground/10 border-b">
-      <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3">
+    <header className="bg-background text-foreground border-line sticky top-0 z-40 border-b">
+      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4">
         <Link
           href={nav[0]!.href}
-          className="inline-flex min-h-11 items-center text-lg font-semibold"
+          className="font-heading inline-flex min-h-11 items-center text-lg font-bold tracking-tight"
         >
           {logoSrc ? (
             // SVG de marca: se entrega tal cual (sin transformaciones raster), con la altura fija del encabezado.
@@ -59,17 +59,20 @@ export async function SiteHeader({ site, locale }: { site: PublicSiteDto; locale
               width={160}
               height={40}
               unoptimized
-              className="h-10 w-auto"
+              className="h-9 w-auto"
             />
           ) : (
             site.brand.name
           )}
         </Link>
-        <nav aria-label={t("mainNavigation")} className="hidden md:block">
-          <ul className="flex items-center gap-6">
+        <nav aria-label={t("mainNavigation")} className="ml-auto hidden md:block">
+          <ul className="flex items-center gap-1">
             {nav.map((item) => (
               <li key={item.href}>
-                <Link href={item.href} className="inline-flex min-h-11 items-center">
+                <Link
+                  href={item.href}
+                  className="hover:bg-surface inline-flex min-h-11 items-center rounded-md px-3 font-medium transition-colors"
+                >
                   {item.label}
                 </Link>
               </li>
@@ -78,7 +81,7 @@ export async function SiteHeader({ site, locale }: { site: PublicSiteDto; locale
         </nav>
         {languages.length > 0 ? (
           <nav aria-label={t("languageNav")} className="hidden md:block">
-            <ul className="flex items-center gap-2">
+            <ul className="border-line flex items-center gap-1 border-l pl-3">
               {languages.map((language) => (
                 <li key={language.href}>
                   <Link
@@ -86,7 +89,7 @@ export async function SiteHeader({ site, locale }: { site: PublicSiteDto; locale
                     lang={language.lang}
                     hrefLang={language.lang}
                     aria-current={language.current ? "true" : undefined}
-                    className="inline-flex min-h-11 items-center px-2 aria-[current=true]:font-bold aria-[current=true]:underline"
+                    className="text-muted hover:text-foreground inline-flex min-h-11 items-center px-2 text-sm font-medium transition-colors aria-[current=true]:text-foreground aria-[current=true]:font-bold"
                   >
                     {language.label}
                   </Link>

@@ -65,8 +65,8 @@ export async function ListingsContent({
   const viewLink = (target: ListingView) =>
     listingsHref(filters, locale, def, target === "map" ? { [VIEW_PARAM]: "mapa" } : {});
   const viewClass = (active: boolean) =>
-    `inline-flex min-h-11 items-center rounded-md border px-4 font-semibold ${
-      active ? "bg-primary text-on-primary border-primary" : "border-foreground"
+    `inline-flex min-h-10 items-center rounded-md px-4 text-sm font-semibold transition-colors ${
+      active ? "bg-primary text-on-primary" : "text-foreground hover:bg-surface"
     }`;
 
   // Solo en produccion y con filtros activos (una busqueda): ver `toSearchEvent`.
@@ -74,11 +74,19 @@ export async function ListingsContent({
     ? toSearchEvent(filters, locale, page.total)
     : null;
 
+  const activeCount = Object.entries(filters).filter(
+    ([key, value]) => key !== "sort" && key !== "page" && value !== undefined,
+  ).length;
+
   return (
-    <div className="mx-auto grid max-w-6xl gap-6 px-4 py-8 md:grid-cols-[18rem_1fr]">
+    <div className="mx-auto grid max-w-6xl items-start gap-5 px-4 pt-5 pb-12 md:grid-cols-[18rem_1fr] md:gap-8 md:pt-6">
       {searchEvent ? <SearchBeacon event={searchEvent} /> : null}
       <aside aria-label={t("title")}>
-        <FiltersDisclosure label={ui.search.filters}>
+        <FiltersDisclosure
+          label={ui.search.filters}
+          closeLabel={ui.search.closeFilters}
+          activeCount={activeCount}
+        >
           <SearchForm
             variant="filters"
             filters={filters}
@@ -92,12 +100,15 @@ export async function ListingsContent({
       </aside>
 
       <div>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <p aria-live="polite" className="font-semibold">
+        <div className="flex flex-wrap items-center justify-between gap-3 md:min-h-11">
+          <p aria-live="polite" className="sp-num text-muted font-medium">
             {t("count", { count: page.total })}
           </p>
           {mapConfig ? (
-            <nav aria-label={t("viewLabel")} className="flex gap-2">
+            <nav
+              aria-label={t("viewLabel")}
+              className="border-line flex gap-0.5 rounded-md border p-0.5"
+            >
               <Link
                 href={viewLink("list")}
                 aria-current={view === "list" ? "page" : undefined}
@@ -120,17 +131,19 @@ export async function ListingsContent({
           {showMap && map && mapConfig ? (
             <>
               {map.truncated ? (
-                <p className="mb-2 text-sm">{t("mapTruncated", { count: map.points.length })}</p>
+                <p className="text-muted mb-2 text-sm">
+                  {t("mapTruncated", { count: map.points.length })}
+                </p>
               ) : null}
               {map.points.length === 0 ? (
-                <p role="status" className="bg-surface text-foreground rounded-md p-6 text-center">
+                <p role="status" className="bg-surface text-foreground rounded-lg p-6 text-center">
                   {t("mapEmpty")}
                 </p>
               ) : (
                 <LazyMap
                   eager
                   labels={ui.map}
-                  className="h-[28rem] w-full overflow-hidden rounded-md"
+                  className="border-line h-[28rem] w-full overflow-hidden rounded-lg border"
                   tileUrl={mapConfig.tileUrl}
                   attribution={mapConfig.attribution}
                   points={map.points.map((point) =>

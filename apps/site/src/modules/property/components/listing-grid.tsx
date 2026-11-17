@@ -18,7 +18,7 @@ export function ListingGrid({
   preloadFirst?: boolean;
 }) {
   return (
-    <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+    <ul className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
       {items.map((item, index) => (
         <li key={item.id} className="flex">
           <ListingCard
@@ -29,6 +29,27 @@ export function ListingGrid({
             heading={heading}
             preload={preloadFirst && index === 0}
           />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Esqueleto del listado: las mismas tarjetas con su forma final (sin salto de layout al llegar los datos). */
+export function ListingGridSkeleton({ count = 6 }: { count?: number }) {
+  return (
+    <ul aria-hidden="true" className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+      {Array.from({ length: count }, (_, i) => (
+        <li key={i} className="border-line flex flex-col overflow-hidden rounded-lg border">
+          <div className="sp-skeleton aspect-[4/3] rounded-none" />
+          <div className="flex flex-col gap-2 p-4">
+            <div className="sp-skeleton h-6 w-1/3" />
+            <div className="sp-skeleton h-5 w-4/5" />
+            <div className="sp-skeleton h-4 w-1/2" />
+            <div className="border-line mt-2 border-t pt-3">
+              <div className="sp-skeleton h-4 w-2/3" />
+            </div>
+          </div>
         </li>
       ))}
     </ul>

@@ -58,6 +58,7 @@
   "search": {
     "label": "Buscar imóveis",
     "filters": "Filtros",
+    "closeFilters": "Fechar filtros",
     "operation": "Operação",
     "anyOperation": "Todas",
     "type": "Tipo",

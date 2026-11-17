@@ -15,7 +15,7 @@ export interface ShareLabels {
 }
 
 const BUTTON =
-  "border-foreground inline-flex min-h-11 items-center rounded-md border px-4 font-semibold";
+  "border-line hover:bg-surface inline-flex min-h-11 items-center rounded-md border px-5 font-semibold transition-colors";
 
 /**
  * Compartir una nota (S5). Sin cookies ni storage: el beacon cuenta el clic por `data-track="post_share"` (ver

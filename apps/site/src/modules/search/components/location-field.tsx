@@ -13,19 +13,24 @@ export function LocationField({
   value,
   selectClassName,
   labels,
+  hideHint = false,
+  className,
 }: {
   options: readonly LocationOption[];
   /** `localidad` o `localidad/barrio` de la URL actual, o `""`. */
   value: string;
   selectClassName: string;
   labels: { location: string; anyLocation: string; locationHint: string };
+  /** Oculta el aviso a la vista (sigue disponible para lectores de pantalla): el buscador de la portada es compacto. */
+  hideHint?: boolean;
+  className?: string | undefined;
 }) {
   const id = useId();
   const [current, setCurrent] = useState(value);
   const [locality = "", neighborhood = ""] = current.split("/");
   return (
-    <div>
-      <label htmlFor={id} className="mb-1 block text-sm font-semibold">
+    <div className={className}>
+      <label htmlFor={id} className="mb-1.5 block text-sm font-semibold">
         {labels.location}
       </label>
       <select
@@ -44,7 +49,7 @@ export function LocationField({
       </select>
       <input type="hidden" name="localidad" value={locality} />
       <input type="hidden" name="barrio" value={neighborhood} />
-      <p id={`${id}-hint`} className="mt-1 text-xs">
+      <p id={`${id}-hint`} className={hideHint ? "sr-only" : "text-muted mt-1.5 text-xs"}>
         {labels.locationHint}
       </p>
     </div>

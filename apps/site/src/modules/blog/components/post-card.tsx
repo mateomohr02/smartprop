@@ -29,9 +29,9 @@ export function PostCard({
   return (
     <article
       data-post-card=""
-      className="border-foreground/15 bg-background text-foreground focus-within:ring-foreground relative flex w-full flex-col overflow-hidden rounded-md border focus-within:ring-2"
+      className="sp-card border-line bg-background text-foreground focus-within:ring-primary relative flex w-full flex-col overflow-hidden rounded-lg border transition-colors focus-within:ring-2 hover:border-foreground/30"
     >
-      <div className="bg-surface relative aspect-[16/9]">
+      <div className="sp-card-photo bg-surface relative aspect-[16/9] overflow-hidden">
         <ListingImage
           src={post.cover ? mediaBaseUrl(post.cover.cloudinaryId) : null}
           alt={post.cover?.alt ?? null}
@@ -39,8 +39,13 @@ export function PostCard({
           preload={preload}
         />
       </div>
-      <div className="flex flex-1 flex-col gap-2 p-4">
-        <Heading className="text-lg leading-snug font-semibold">
+      <div className="flex flex-1 flex-col gap-2 p-5">
+        <p className="text-muted text-sm">
+          <time dateTime={post.publishedAt}>{formatPostDate(post.publishedAt, locale)}</time>
+          {" · "}
+          {t("readingMinutes", { minutes: post.readingMinutes })}
+        </p>
+        <Heading className="text-lg leading-snug font-bold">
           <Link
             href={postPath(post.slug, locale, defaultLocale)}
             className="after:absolute after:inset-0 focus-visible:outline-none"
@@ -48,12 +53,7 @@ export function PostCard({
             {post.title}
           </Link>
         </Heading>
-        {post.excerpt ? <p>{post.excerpt}</p> : null}
-        <p className="mt-auto pt-2 text-sm">
-          <time dateTime={post.publishedAt}>{formatPostDate(post.publishedAt, locale)}</time>
-          {" · "}
-          {t("readingMinutes", { minutes: post.readingMinutes })}
-        </p>
+        {post.excerpt ? <p className="text-muted line-clamp-3">{post.excerpt}</p> : null}
       </div>
     </article>
   );
@@ -74,7 +74,7 @@ export function PostGrid({
   preloadFirst?: boolean;
 }) {
   return (
-    <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+    <ul className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
       {posts.map((post, index) => (
         <li key={post.id} className="flex">
           <PostCard

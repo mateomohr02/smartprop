@@ -29,7 +29,7 @@ export function Pagination({
   const href = (target: number) =>
     listingsHref({ ...filters, page: target }, locale, defaultLocale, extra);
   const link =
-    "border-foreground inline-flex min-h-11 items-center rounded-md border px-4 font-semibold";
+    "border-line hover:bg-surface inline-flex min-h-11 items-center rounded-md border px-5 font-semibold transition-colors";
   return (
     <nav aria-label={t("label")} className="mt-8 flex items-center justify-between gap-4">
       {page > 1 ? (
@@ -39,7 +39,7 @@ export function Pagination({
       ) : (
         <span />
       )}
-      <p>{t("page", { page, pages: totalPages })}</p>
+      <p className="sp-num text-muted text-sm">{t("page", { page, pages: totalPages })}</p>
       {page < totalPages ? (
         <Link href={href(page + 1)} rel="next" className={link}>
           {t("next")}

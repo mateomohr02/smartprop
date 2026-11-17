@@ -7,13 +7,17 @@
  * `text-on-primary`...) y para que una pagina sin tema siga siendo legible.
  */
 @theme {
-  --color-primary: #1d4ed8;
+  --color-primary: #004e98;
   --color-on-primary: #ffffff;
-  --color-secondary: #fde68a;
-  --color-on-secondary: #111827;
+  --color-secondary: #ebebeb;
+  --color-on-secondary: #070707;
   --color-background: #ffffff;
-  --color-foreground: #111827;
-  --color-surface: #f3f4f6;
+  --color-foreground: #070707;
+  --color-surface: #f4f4f2;
+  /* Derivados del tema (siguen al tenant): texto secundario, bordes de 1px y fondos tintados con su primario. */
+  --color-muted: color-mix(in srgb, var(--color-foreground) 68%, var(--color-background));
+  --color-line: color-mix(in srgb, var(--color-foreground) 16%, var(--color-background));
+  --color-primary-soft: color-mix(in srgb, var(--color-primary) 10%, var(--color-background));
 }
 
 :root {
@@ -40,10 +44,21 @@
       scroll-behavior: auto;
     }
   }
+  body {
+    line-height: 1.6;
+    accent-color: var(--color-primary);
+  }
   h1,
   h2,
   h3 {
     font-family: var(--font-heading);
+    letter-spacing: -0.02em;
+    line-height: 1.15;
+    text-wrap: balance;
+  }
+  ::selection {
+    background: color-mix(in srgb, var(--color-primary) 28%, var(--color-background));
+    color: var(--color-foreground);
   }
   /* Foco visible en todo el sitio (WCAG 2.4.7). `currentColor` cumple contraste sobre cualquier fondo del tema. */
   :focus-visible {
@@ -89,6 +104,73 @@ html[data-consent-set] [data-consent-banner] {
 .leaflet-popup-content .sp-map-popup-link {
   display: inline-block;
   min-height: 24px;
-  color: #1d4ed8;
+  color: var(--color-primary);
   text-decoration: underline;
+}
+
+/* Cifras alineadas en precios y datos. */
+.sp-num {
+  font-variant-numeric: tabular-nums;
+}
+
+/*
+ * Controles de formulario (selects, campos, areas de texto): un solo aspecto. El select usa su propia flecha
+ * (un SVG en gris neutro) para verse igual en todos los navegadores.
+ */
+.sp-control {
+  min-height: 2.75rem;
+  width: 100%;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius);
+  background-color: var(--color-background);
+  color: var(--color-foreground);
+  padding: 0 0.75rem;
+  font: inherit;
+  transition: border-color 150ms ease;
+}
+.sp-control:hover {
+  border-color: color-mix(in srgb, var(--color-foreground) 45%, var(--color-background));
+}
+.sp-control:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 1px;
+  border-color: var(--color-primary);
+}
+select.sp-control {
+  appearance: none;
+  padding-right: 2.25rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23666' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.75rem center;
+}
+textarea.sp-control {
+  padding-top: 0.625rem;
+  padding-bottom: 0.625rem;
+}
+
+/* Esqueletos de carga: la forma final, sin saltos de layout; quietos con `prefers-reduced-motion`. */
+.sp-skeleton {
+  background: color-mix(in srgb, var(--color-foreground) 8%, var(--color-background));
+  border-radius: var(--radius);
+  animation: sp-pulse 1.4s ease-in-out infinite;
+}
+@keyframes sp-pulse {
+  50% {
+    opacity: 0.55;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sp-skeleton {
+    animation: none;
+  }
+}
+
+/* Zoom suave de la foto de una tarjeta al pasar el puntero (solo punteros finos y sin `reduced-motion`). */
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .sp-card-photo img {
+    transition: transform 400ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .sp-card:hover .sp-card-photo img {
+    transform: scale(1.03);
+  }
 }

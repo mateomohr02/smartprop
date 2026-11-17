@@ -7,8 +7,8 @@ import { useTranslations } from "next-intl";
 export function GoneNotice() {
   const t = useTranslations("gone");
   return (
-    <div className="mx-auto max-w-3xl px-4 py-20 text-center">
-      <h1 className="text-3xl font-semibold">{t("title")}</h1>
+    <div className="mx-auto max-w-3xl px-4 py-24 text-center sm:py-32">
+      <h1 className="text-3xl font-bold sm:text-4xl">{t("title")}</h1>
     </div>
   );
 }

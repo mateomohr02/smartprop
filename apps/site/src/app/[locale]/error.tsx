@@ -15,14 +15,14 @@ export default function ErrorPage({
 }) {
   const t = useErrorLabels();
   return (
-    <div className="mx-auto max-w-3xl px-4 py-16 text-center">
+    <div className="mx-auto max-w-3xl px-4 py-20 text-center sm:py-28">
       <meta name="robots" content="noindex" />
-      <h1 className="text-3xl font-semibold">{t.title}</h1>
-      <p className="mt-3">{t.body}</p>
+      <h1 className="text-3xl font-bold sm:text-4xl">{t.title}</h1>
+      <p className="text-muted mt-3">{t.body}</p>
       <button
         type="button"
         onClick={reset}
-        className="bg-primary text-on-primary mt-6 inline-flex min-h-11 items-center rounded-md px-4 font-semibold"
+        className="bg-primary text-on-primary hover:bg-primary/90 mt-6 inline-flex min-h-11 items-center rounded-md px-5 font-semibold transition-colors"
       >
         {t.retry}
       </button>

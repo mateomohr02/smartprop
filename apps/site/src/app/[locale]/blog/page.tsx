@@ -69,16 +69,16 @@ export default async function BlogPage({ params, searchParams }: PageProps) {
   const href = (target: number) =>
     target <= 1 ? base : `${base}?${BLOG_PAGE_PARAM}=${String(target)}`;
   const link =
-    "border-foreground inline-flex min-h-11 items-center rounded-md border px-4 font-semibold";
+    "border-line hover:bg-surface inline-flex min-h-11 items-center rounded-md border px-5 font-semibold transition-colors";
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8">
+    <div className="mx-auto max-w-6xl px-4 pt-8 pb-12 sm:pt-12">
       {getPublicEnv().isProduction && preview === null ? (
         <MetricsBeacon pageType="blog" locale={locale} />
       ) : null}
-      <h1 className="text-3xl font-bold">{t("title")}</h1>
+      <h1 className="text-3xl font-bold sm:text-4xl">{t("title")}</h1>
       {data.items.length === 0 ? (
-        <p className="mt-6">{t("empty")}</p>
+        <p className="text-muted mt-6">{t("empty")}</p>
       ) : (
         <div className="mt-6">
           <PostGrid
@@ -99,7 +99,7 @@ export default async function BlogPage({ params, searchParams }: PageProps) {
           ) : (
             <span />
           )}
-          <p>{t("page", { page, pages: data.totalPages })}</p>
+          <p className="sp-num text-muted text-sm">{t("page", { page, pages: data.totalPages })}</p>
           {page < data.totalPages ? (
             <Link href={href(page + 1)} rel="next" className={link}>
               {t("next")}

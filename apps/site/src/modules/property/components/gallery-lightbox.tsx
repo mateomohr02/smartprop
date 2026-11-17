@@ -56,7 +56,7 @@ export default function GalleryLightbox({
           <p aria-hidden="true" className="ml-auto text-sm">
             {counter}
           </p>
-          <DialogClose className="min-h-11 min-w-11 rounded-md border border-white px-3">
+          <DialogClose className="min-h-11 min-w-11 rounded-md border border-white/40 px-4 transition-colors hover:bg-white/10">
             {labels.close}
           </DialogClose>
         </div>
@@ -75,14 +75,14 @@ export default function GalleryLightbox({
             <button
               type="button"
               onClick={() => onStep(-1)}
-              className="min-h-11 rounded-md border border-white px-4"
+              className="min-h-11 rounded-md border border-white/40 px-5 transition-colors hover:bg-white/10"
             >
               {labels.prev}
             </button>
             <button
               type="button"
               onClick={() => onStep(1)}
-              className="min-h-11 rounded-md border border-white px-4"
+              className="min-h-11 rounded-md border border-white/40 px-5 transition-colors hover:bg-white/10"
             >
               {labels.next}
             </button>
