@@ -56,7 +56,7 @@ export function ConfirmDialog({
         event.preventDefault();
         if (!pending) onCancel();
       }}
-      className="m-auto w-[min(32rem,calc(100vw-2rem))] rounded-lg border border-border bg-surface p-5 text-foreground shadow-lg backdrop:bg-black/50"
+      className="m-auto w-[min(32rem,calc(100vw-2rem))] rounded-lg border border-border bg-surface p-6 text-foreground shadow-xl backdrop:bg-black/50"
     >
       {open ? (
         <div className="space-y-3">
@@ -74,7 +74,7 @@ export function ConfirmDialog({
               type="button"
               onClick={onConfirm}
               disabled={pending}
-              className={danger ? "bg-err text-background" : undefined}
+              className={danger ? "bg-err text-white hover:bg-err" : undefined}
             >
               {confirmLabel}
             </Button>

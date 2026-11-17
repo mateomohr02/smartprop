@@ -1,36 +1,37 @@
 @import "tailwindcss";
 
-/* Tokens de diseno de la app (alineados con docs/prototipo). Los colores de estado cumplen contraste AA. */
+/*
+ * Tokens de diseno de apps/smartprop: fuente unica de verdad (ver DESIGN.md). Los usa el panel, el backoffice y el
+ * sitio comercial. Paleta de marca: Polynesian blue #004E98 (accion), Bice blue #3A6EA5 (secundario), Outer space
+ * #474747 (texto secundario), Black #070707, Anti-flash white #EBEBEB. Los colores de estado cumplen contraste AA
+ * sobre su fondo suave. Sin degradés ni modo oscuro automatico: la paleta es clara.
+ */
 :root {
-  --background: #ffffff;
-  --foreground: #0f172a;
+  color-scheme: light;
+  --background: #f4f3f0;
+  --foreground: #070707;
   --surface: #ffffff;
-  --muted: #f1f5f9;
-  --muted-foreground: #475569;
-  --border: #cbd5e1;
-  --primary: #1e3a8a;
+  --muted: #eeedea;
+  --muted-foreground: #474747;
+  --border: #e2e0db;
+  --input-border: #8f8c87;
+  --primary: #004e98;
   --primary-foreground: #ffffff;
-  --ring: #1d4ed8;
+  --primary-soft: #e6eef7;
+  --secondary: #3a6ea5;
+  --ring: #004e98;
   --err: #b3261e;
+  --err-soft: #fbe7e5;
   --warn: #8a5a00;
-  --ok: #2e7d4f;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #15181c;
-    --foreground: #e7eaee;
-    --surface: #1d2127;
-    --muted: #252a31;
-    --muted-foreground: #aab3bd;
-    --border: #3a414a;
-    --primary: #7fb0e0;
-    --primary-foreground: #0d1620;
-    --ring: #9cc4ee;
-    --err: #ff8a80;
-    --warn: #f2b84b;
-    --ok: #6fcf97;
-  }
+  --warn-soft: #fbf0d9;
+  --ok: #1e6b45;
+  --ok-soft: #e4f2ea;
+  --sidebar: #070707;
+  --sidebar-foreground: #ebebeb;
+  --sidebar-muted: #a8a8a8;
+  --sidebar-border: #262626;
+  --sidebar-active: #ebebeb;
+  --sidebar-active-foreground: #070707;
 }
 
 @theme inline {
@@ -40,20 +41,176 @@
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
   --color-border: var(--border);
+  --color-input: var(--input-border);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
+  --color-primary-soft: var(--primary-soft);
+  --color-secondary: var(--secondary);
   --color-ring: var(--ring);
   --color-err: var(--err);
+  --color-err-soft: var(--err-soft);
   --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
   --color-ok: var(--ok);
+  --color-ok-soft: var(--ok-soft);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-muted: var(--sidebar-muted);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-active: var(--sidebar-active);
+  --color-sidebar-active-foreground: var(--sidebar-active-foreground);
+  --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  /* Radios: controles y tarjetas 12 px, contenedores grandes 16 px. */
+  --radius-sm: 0.5rem;
+  --radius-md: 0.75rem;
+  --radius-lg: 1rem;
+  --radius-xl: 1.25rem;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
+  font-family: var(--font-sans);
+  font-size: 1rem;
+  line-height: 1.5;
+}
+
+h1,
+h2,
+h3 {
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+
+/* Cifras de datos: tabulares, para que las columnas alineen. */
+.num,
+table {
+  font-variant-numeric: tabular-nums;
+}
+
+::selection {
+  background: var(--primary);
+  color: var(--primary-foreground);
 }
 
 :focus-visible {
   outline: 3px solid var(--ring);
   outline-offset: 2px;
+}
+
+/* Sobre fondos oscuros (sidebar) el foco es claro. */
+.on-dark :focus-visible {
+  outline-color: #ffffff;
+}
+
+/* Esqueletos: pulso suave; sin movimiento si la persona lo pidio. */
+@keyframes skeleton-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
+  }
+}
+
+.skeleton {
+  background: var(--muted);
+  border-radius: var(--radius-sm);
+  animation: skeleton-pulse 1.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton {
+    animation: none;
+  }
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/*
+ * Tablas que en pantallas angostas pasan a tarjetas apiladas (nunca scroll horizontal de pagina).
+ * Uso: <div class="stack-wrap"><table class="stack-table">; cada <td> lleva `data-label` con el nombre de su columna.
+ * El corte (1180 px) es donde el contenedor deja de alojar la tabla completa junto a la barra lateral.
+ */
+@media (max-width: 1179px) {
+  .stack-wrap {
+    overflow: visible !important;
+    border: 0 !important;
+    background: transparent !important;
+    border-radius: 0 !important;
+  }
+
+  .stack-table {
+    display: block;
+    min-width: 0 !important;
+    width: 100%;
+  }
+
+  .stack-table caption {
+    display: none;
+  }
+
+  .stack-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .stack-table tbody {
+    display: grid;
+    gap: 0.75rem;
+  }
+
+  .stack-table tr {
+    display: block;
+    border: 1px solid var(--border) !important;
+    border-radius: var(--radius-md);
+    background: var(--surface);
+    padding: 0.5rem 1rem;
+  }
+
+  .stack-table th[scope="row"] {
+    display: block;
+    padding: 0.5rem 0 0.25rem !important;
+  }
+
+  .stack-table td {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.375rem 0 !important;
+    border: 0 !important;
+    text-align: right;
+  }
+
+  .stack-table td:empty {
+    display: none;
+  }
+
+  .stack-table td::before {
+    content: attr(data-label);
+    flex: none;
+    color: var(--muted-foreground);
+    font-size: 0.75rem;
+    text-align: left;
+  }
+
+  .stack-table td[data-label=""]::before,
+  .stack-table td:not([data-label])::before {
+    content: none;
+  }
+
+  .stack-table td[data-label=""],
+  .stack-table td:not([data-label]) {
+    justify-content: flex-start;
+    text-align: left;
+  }
 }
