@@ -9,6 +9,7 @@ import { resolveNotices, type NoticeView } from "@/modules/billing/lib/notices";
 import { BLOCKED_ALLOWED_HREF, NAV, ROLE_LABELS } from "../nav";
 import { BlockedGate } from "./blocked-gate";
 import { BlockedSubscription } from "./blocked-subscription";
+import { MobileMenu } from "./mobile-menu";
 import { ShellNav } from "./shell-nav";
 
 export interface AppShellProps {
@@ -33,64 +34,119 @@ export function AppShell({ area, profile, children, billingNotices = null }: App
   const canPay = profile.role === "owner" || profile.role === "admin";
   const notices = status === undefined ? [] : (billingNotices ?? resolveNotices(null, status));
   const title = area === "panel" ? "Panel" : "Backoffice";
+  const items = NAV[area];
+  const navLabel = area === "panel" ? "Menú del panel" : "Menú del backoffice";
+  const onlyHref = blocked ? { onlyHref: BLOCKED_ALLOWED_HREF } : {};
+  const displayName = profile.name || "Tu cuenta";
+
+  const brand = (
+    <span className="flex min-w-0 items-center gap-2.5">
+      <span
+        aria-hidden="true"
+        className="flex size-8 shrink-0 items-center justify-center rounded-md bg-primary text-sm font-bold text-primary-foreground"
+      >
+        S
+      </span>
+      <span className="min-w-0">
+        <span className="block text-base leading-tight font-semibold">SmartProp</span>
+        {area === "admin" ? (
+          <span className="mt-0.5 inline-block rounded-full bg-primary px-2 py-0.5 text-xs leading-tight font-medium text-primary-foreground">
+            {title}
+          </span>
+        ) : (
+          <span className="block truncate text-xs leading-tight">
+            {profile.tenant ? profile.tenant.slug : title}
+          </span>
+        )}
+      </span>
+    </span>
+  );
+
+  const account = (
+    <div className="space-y-3">
+      <div className="flex min-w-0 items-center gap-3">
+        <span
+          aria-hidden="true"
+          className="flex size-10 shrink-0 items-center justify-center rounded-full bg-white/10 text-sm font-semibold"
+        >
+          {displayName.charAt(0).toUpperCase()}
+        </span>
+        <p className="min-w-0 text-sm">
+          <span className="block truncate font-medium">{displayName}</span>
+          <span className="block text-xs text-sidebar-muted">{ROLE_LABELS[profile.role]}</span>
+        </p>
+      </div>
+      <form action={logoutAction}>
+        <Button
+          type="submit"
+          variant="outline"
+          size="sm"
+          className="w-full border-sidebar-border bg-transparent text-sidebar-foreground hover:bg-white/10"
+        >
+          Cerrar sesión
+        </Button>
+      </form>
+    </div>
+  );
 
   return (
-    <div className="min-h-screen md:grid md:grid-cols-[16rem_1fr] md:grid-rows-[auto_1fr]">
+    <div className="min-h-screen lg:grid lg:grid-cols-[15rem_minmax(0,1fr)]">
       <a
         href="#contenido"
-        className="sr-only rounded-md bg-primary px-3 py-2 text-primary-foreground focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-10"
+        className="sr-only rounded-md bg-primary px-3 py-2 text-primary-foreground focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50"
       >
         Saltar al contenido
       </a>
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-surface px-4 py-3 md:col-span-2">
-        <div className="min-w-0">
-          <p className="text-base font-semibold">SmartProp · {title}</p>
-          {profile.tenant ? (
-            <p className="truncate text-xs text-muted-foreground">{profile.tenant.slug}</p>
-          ) : null}
-        </div>
-        <div className="flex min-w-0 items-center gap-3">
-          <p className="min-w-0 text-right text-sm">
-            <span className="block truncate font-medium">{profile.name || "Tu cuenta"}</span>
-            <span className="block text-xs text-muted-foreground">{ROLE_LABELS[profile.role]}</span>
-          </p>
-          <form action={logoutAction}>
-            <Button type="submit" variant="outline" size="sm">
-              Cerrar sesión
-            </Button>
-          </form>
-        </div>
-      </header>
 
-      <aside className="border-b border-border p-2 md:border-r md:border-b-0 md:p-3">
-        <ShellNav
-          label={area === "panel" ? "Menú del panel" : "Menú del backoffice"}
-          items={NAV[area]}
-          {...(blocked ? { onlyHref: BLOCKED_ALLOWED_HREF } : {})}
-        />
+      {/* Escritorio: barra lateral oscura. */}
+      <aside className="on-dark hidden bg-sidebar text-sidebar-foreground lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col lg:gap-6 lg:overflow-y-auto lg:p-4">
+        <div className="px-1 pt-1">{brand}</div>
+        <div className="flex-1">
+          <ShellNav label={navLabel} items={items} {...onlyHref} />
+        </div>
+        <div className="border-t border-sidebar-border pt-4">{account}</div>
       </aside>
 
-      <main id="contenido" className="min-w-0 px-4 py-6 md:px-8">
-        {status === "past_due" ? (
-          <NoticeAlerts
-            notices={notices}
-            link={canPay}
-            className="mb-4"
-            extra={canPay ? undefined : BANNER.askOwner}
+      <div className="min-w-0">
+        {/* Movil y tablet: barra superior con el cajon de menu. */}
+        <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-border bg-surface px-4 lg:hidden">
+          <p className="min-w-0 text-foreground">{brand}</p>
+          <MobileMenu
+            navLabel={navLabel}
+            items={items}
+            {...onlyHref}
+            brand={brand}
+            account={account}
           />
-        ) : null}
-        <BlockedGate
-          blocked={blocked}
-          allowedPath={BLOCKED_ALLOWED_HREF}
-          fallback={
-            status === undefined ? null : (
-              <BlockedSubscription status={status} notices={notices} canPay={canPay} />
-            )
-          }
+        </header>
+
+        <main
+          id="contenido"
+          className="mx-auto w-full max-w-[75rem] min-w-0 px-4 py-5 pb-28 md:px-8 md:py-6 lg:px-10 lg:py-8 lg:pb-10"
         >
-          {children}
-        </BlockedGate>
-      </main>
+          {status === "past_due" ? (
+            <NoticeAlerts
+              notices={notices}
+              link={canPay}
+              className="mb-4"
+              extra={canPay ? undefined : BANNER.askOwner}
+            />
+          ) : null}
+          <BlockedGate
+            blocked={blocked}
+            allowedPath={BLOCKED_ALLOWED_HREF}
+            fallback={
+              status === undefined ? null : (
+                <BlockedSubscription status={status} notices={notices} canPay={canPay} />
+              )
+            }
+          >
+            {children}
+          </BlockedGate>
+        </main>
+      </div>
+
+      <ShellNav variant="bottom" label="Secciones principales" items={items} {...onlyHref} />
     </div>
   );
 }

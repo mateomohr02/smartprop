@@ -4,44 +4,123 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 import type { NavItem } from "../nav";
+import { NavIcon } from "./nav-icons";
 
 export interface ShellNavProps {
   label: string;
   items: readonly NavItem[];
   /** Solo estas rutas quedan activas (panel bloqueado por falta de pago). */
   onlyHref?: string;
+  /** `sidebar`: lista vertical oscura (escritorio y cajon). `bottom`: barra inferior del movil. */
+  variant?: "sidebar" | "bottom";
+}
+
+function useActive(onlyHref: string | undefined) {
+  const pathname = usePathname();
+  return (item: NavItem) => {
+    const enabled = item.href !== undefined && (onlyHref === undefined || item.href === onlyHref);
+    const active =
+      enabled &&
+      (pathname === item.href ||
+        (item.activePrefixes ?? []).some(
+          (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
+        ));
+    return { enabled, active };
+  };
 }
 
 /** Navegacion del shell: lista de datos. Lo que aun no existe o esta bloqueado se muestra deshabilitado. */
-export function ShellNav({ label, items, onlyHref }: ShellNavProps) {
-  const pathname = usePathname();
+export function ShellNav({ label, items, onlyHref, variant = "sidebar" }: ShellNavProps) {
+  const resolve = useActive(onlyHref);
+
+  if (variant === "bottom") {
+    // Con el panel bloqueado solo se ofrece lo que esta disponible; si no, las 4 secciones principales.
+    const visible =
+      onlyHref !== undefined
+        ? items.filter((i) => i.href === onlyHref)
+        : items.filter((i) => i.primary);
+    return (
+      <nav
+        aria-label={label}
+        className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden"
+      >
+        <ul className="mx-auto flex max-w-xl">
+          {visible.map((item) => {
+            const { enabled, active } = resolve(item);
+            const content = (
+              <>
+                <span
+                  className={cn(
+                    "flex h-8 w-14 items-center justify-center rounded-full transition-colors duration-150",
+                    active && "bg-primary-soft text-primary",
+                  )}
+                >
+                  <NavIcon name={item.icon} />
+                </span>
+                <span className={cn("text-xs", active ? "font-semibold text-primary" : "")}>
+                  {item.label}
+                </span>
+              </>
+            );
+            const base = "flex min-h-14 flex-col items-center justify-center gap-0.5 px-1 py-1.5";
+            return (
+              <li key={`${item.label}-${item.screen}`} className="min-w-0 flex-1">
+                {enabled ? (
+                  <Link
+                    href={item.href as string}
+                    aria-current={active ? "page" : undefined}
+                    // El nombre contiene el texto visible (WCAG 2.5.3) y se distingue del enlace de la barra lateral.
+                    aria-label={`Ir a ${item.label}`}
+                    className={cn(base, "text-muted-foreground hover:text-foreground")}
+                  >
+                    {content}
+                  </Link>
+                ) : (
+                  <span
+                    aria-disabled="true"
+                    className={cn(base, "text-muted-foreground opacity-60")}
+                  >
+                    {content}
+                  </span>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </nav>
+    );
+  }
+
   return (
     <nav aria-label={label}>
-      <ul className="flex flex-wrap gap-1 md:flex-col">
+      <ul className="flex flex-col gap-1">
         {items.map((item) => {
-          const enabled =
-            item.href !== undefined && (onlyHref === undefined || item.href === onlyHref);
-          const active =
-            enabled &&
-            (pathname === item.href ||
-              (item.activePrefixes ?? []).some(
-                (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
-              ));
-          const base = "block rounded-md px-3 py-2 text-sm";
+          const { enabled, active } = resolve(item);
+          const base = "flex min-h-11 items-center gap-3 rounded-md px-3 py-2 text-sm";
           return (
             <li key={`${item.label}-${item.screen}`}>
               {enabled ? (
                 <Link
                   href={item.href as string}
                   aria-current={active ? "page" : undefined}
-                  className={cn(base, "hover:bg-muted", active && "bg-muted font-semibold")}
+                  className={cn(
+                    base,
+                    "transition-colors duration-150",
+                    active
+                      ? "bg-sidebar-active font-semibold text-sidebar-active-foreground"
+                      : "text-sidebar-foreground hover:bg-white/10",
+                  )}
                 >
+                  <NavIcon name={item.icon} />
                   {item.label}
                 </Link>
               ) : (
-                <span aria-disabled="true" className={cn(base, "text-muted-foreground")}>
-                  {item.label}
-                  <span className="ml-2 text-xs">Próximamente</span>
+                <span aria-disabled="true" className={cn(base, "text-sidebar-muted")}>
+                  <NavIcon name={item.icon} />
+                  <span>
+                    {item.label}
+                    <span className="ml-2 text-xs">Próximamente</span>
+                  </span>
                 </span>
               )}
             </li>
