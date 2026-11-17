@@ -62,30 +62,43 @@ export function AppShell({ area, profile, children, billingNotices = null }: App
     </span>
   );
 
+  const userChip = (dark: boolean) => (
+    <div className="flex min-w-0 items-center gap-3">
+      <span
+        aria-hidden="true"
+        className={`flex size-10 shrink-0 items-center justify-center rounded-full text-sm font-semibold ${
+          dark ? "bg-white/10" : "bg-primary-soft text-primary"
+        }`}
+      >
+        {displayName.charAt(0).toUpperCase()}
+      </span>
+      <p className="min-w-0 text-sm">
+        <span className="block truncate font-medium">{displayName}</span>
+        <span className={`block text-xs ${dark ? "text-sidebar-muted" : "text-muted-foreground"}`}>
+          {ROLE_LABELS[profile.role]}
+        </span>
+      </p>
+    </div>
+  );
+
+  const logout = (
+    <form action={logoutAction}>
+      <Button
+        type="submit"
+        variant="outline"
+        size="sm"
+        className="w-full border-sidebar-border bg-transparent text-sidebar-foreground hover:bg-white/10"
+      >
+        Cerrar sesión
+      </Button>
+    </form>
+  );
+
+  // Cajon del movil: usuario, rol y cierre de sesion (solo existe con el cajon abierto).
   const account = (
     <div className="space-y-3">
-      <div className="flex min-w-0 items-center gap-3">
-        <span
-          aria-hidden="true"
-          className="flex size-10 shrink-0 items-center justify-center rounded-full bg-white/10 text-sm font-semibold"
-        >
-          {displayName.charAt(0).toUpperCase()}
-        </span>
-        <p className="min-w-0 text-sm">
-          <span className="block truncate font-medium">{displayName}</span>
-          <span className="block text-xs text-sidebar-muted">{ROLE_LABELS[profile.role]}</span>
-        </p>
-      </div>
-      <form action={logoutAction}>
-        <Button
-          type="submit"
-          variant="outline"
-          size="sm"
-          className="w-full border-sidebar-border bg-transparent text-sidebar-foreground hover:bg-white/10"
-        >
-          Cerrar sesión
-        </Button>
-      </form>
+      {userChip(true)}
+      {logout}
     </div>
   );
 
@@ -104,20 +117,24 @@ export function AppShell({ area, profile, children, billingNotices = null }: App
         <div className="flex-1">
           <ShellNav label={navLabel} items={items} {...onlyHref} />
         </div>
-        <div className="border-t border-sidebar-border pt-4">{account}</div>
+        <div className="border-t border-sidebar-border pt-4">{logout}</div>
       </aside>
 
       <div className="min-w-0">
         {/* Movil y tablet: barra superior con el cajon de menu. */}
-        <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-border bg-surface px-4 lg:hidden">
-          <p className="min-w-0 text-foreground">{brand}</p>
-          <MobileMenu
-            navLabel={navLabel}
-            items={items}
-            {...onlyHref}
-            brand={brand}
-            account={account}
-          />
+        {/* Encabezado: en movil y tablet lleva la marca y el cajon de menu; en escritorio, el usuario y su rol. */}
+        <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-border bg-surface px-4 lg:h-16 lg:justify-end lg:px-10">
+          <p className="min-w-0 text-foreground lg:hidden">{brand}</p>
+          <div className="hidden min-w-0 lg:block">{userChip(false)}</div>
+          <div className="lg:hidden">
+            <MobileMenu
+              navLabel={navLabel}
+              items={items}
+              {...onlyHref}
+              brand={brand}
+              account={account}
+            />
+          </div>
         </header>
 
         <main
