@@ -1,19 +1,18 @@
 import { MESSAGES } from "@/modules/admin/messages";
+import {
+  LoadingRegion,
+  SkeletonFilters,
+  SkeletonHeader,
+  SkeletonRows,
+} from "@/components/ui/skeleton";
 
-/** Estado "cargando" del backoffice: esqueleto, anunciado una sola vez. */
+/** Estado "cargando" del backoffice: titulo, filtros y filas. */
 export default function AdminLoading() {
   return (
-    <section aria-busy="true" className="space-y-4">
-      <p role="status" className="sr-only">
-        {MESSAGES.common.loading}
-      </p>
-      <div className="h-8 w-48 animate-pulse rounded bg-muted" />
-      <div className="h-24 animate-pulse rounded bg-muted" />
-      <div className="space-y-2">
-        {[0, 1, 2, 3].map((row) => (
-          <div key={row} className="h-14 animate-pulse rounded bg-muted" />
-        ))}
-      </div>
-    </section>
+    <LoadingRegion label={MESSAGES.common.loading}>
+      <SkeletonHeader action />
+      <SkeletonFilters />
+      <SkeletonRows />
+    </LoadingRegion>
   );
 }

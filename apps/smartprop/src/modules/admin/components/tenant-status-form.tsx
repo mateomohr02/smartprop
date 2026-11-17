@@ -91,7 +91,7 @@ export function TenantStatusForm({ tenantId, status }: TenantStatusFormProps) {
   return (
     <section
       aria-labelledby="status-title"
-      className="space-y-3 rounded-md border border-border p-4"
+      className="space-y-3 rounded-md border border-border bg-surface p-4"
     >
       <h2 id="status-title" className="text-base font-semibold">
         {t.title}

@@ -17,8 +17,8 @@ export function TenantsTable({ items }: TenantsTableProps) {
   const t = MESSAGES.tenants;
   const columns = t.columns;
   return (
-    <div className="overflow-x-auto rounded-md border border-border">
-      <table className="w-full min-w-[56rem] border-collapse text-left text-sm">
+    <div className="stack-wrap bg-surface overflow-x-auto rounded-md border border-border">
+      <table className="stack-table w-full min-w-[56rem] border-collapse text-left text-sm">
         <caption className="sr-only">{t.title}</caption>
         <thead className="bg-muted text-xs uppercase text-muted-foreground">
           <tr>
@@ -50,26 +50,26 @@ export function TenantsTable({ items }: TenantsTableProps) {
                 </Link>
                 <span className="block text-xs text-muted-foreground">{item.slug}</span>
               </th>
-              <td className="px-3 py-3">
+              <td data-label={columns.plan} className="px-3 py-3">
                 {item.planSlug ? (
                   PLAN_LABELS[item.planSlug]
                 ) : (
                   <span className="text-muted-foreground">{t.noPlan}</span>
                 )}
               </td>
-              <td className="px-3 py-3">
+              <td data-label={columns.status} className="px-3 py-3">
                 <div className="flex flex-wrap items-center gap-1">
                   <TenantStatusBadge status={item.status} />
                   {item.healthLevel !== "ok" ? <HealthBadge level={item.healthLevel} /> : null}
                 </div>
               </td>
-              <td className="px-3 py-3 break-words">
+              <td data-label={columns.domain} className="px-3 py-3 break-words">
                 {item.domain ?? <span className="text-muted-foreground">{t.noDomain}</span>}
               </td>
-              <td className="px-3 py-3">
+              <td data-label={columns.email} className="px-3 py-3">
                 <EmailDomainBadge status={item.emailDomainStatus} />
               </td>
-              <td className="px-3 py-3">
+              <td data-label={columns.version} className="px-3 py-3">
                 {item.deployedVersion ? (
                   <span className="font-mono text-xs">{item.deployedVersion.slice(0, 7)}</span>
                 ) : (
@@ -81,8 +81,10 @@ export function TenantsTable({ items }: TenantsTableProps) {
                   </span>
                 ) : null}
               </td>
-              <td className="px-3 py-3">{item.wave === 0 ? <Badge>{t.wave0}</Badge> : t.wave1}</td>
-              <td className="px-3 py-3">
+              <td data-label={columns.wave} className="px-3 py-3">
+                {item.wave === 0 ? <Badge>{t.wave0}</Badge> : t.wave1}
+              </td>
+              <td data-label={""} className="px-3 py-3">
                 <div className="flex flex-col gap-1">
                   {item.status === "provisioning" ? (
                     <Link

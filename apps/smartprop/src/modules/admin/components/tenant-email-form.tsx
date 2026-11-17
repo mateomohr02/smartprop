@@ -87,7 +87,7 @@ export function TenantEmailForm({ tenantId, sender }: TenantEmailFormProps) {
   return (
     <section
       aria-labelledby="email-title"
-      className="space-y-3 rounded-md border border-border p-4"
+      className="space-y-3 rounded-md border border-border bg-surface p-4"
     >
       <h2 id="email-title" className="text-base font-semibold">
         {t.title}

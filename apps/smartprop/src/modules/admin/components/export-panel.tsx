@@ -121,7 +121,7 @@ export function ExportPanel({ tenantId, timeZone, exports }: ExportPanelProps) {
 
       <section
         aria-labelledby="export-request"
-        className="space-y-3 rounded-md border border-border p-4"
+        className="space-y-3 rounded-md border border-border bg-surface p-4"
       >
         <h2 id="export-request" className="text-base font-semibold">
           {t.requestTitle}
@@ -154,7 +154,7 @@ export function ExportPanel({ tenantId, timeZone, exports }: ExportPanelProps) {
 
       <section
         aria-labelledby="export-list"
-        className="space-y-3 rounded-md border border-border p-4"
+        className="space-y-3 rounded-md border border-border bg-surface p-4"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 id="export-list" className="text-base font-semibold">
@@ -167,7 +167,7 @@ export function ExportPanel({ tenantId, timeZone, exports }: ExportPanelProps) {
         {exports.length === 0 ? (
           <p className="text-sm text-muted-foreground">{t.empty}</p>
         ) : (
-          <ul className="divide-y divide-border rounded-md border border-border">
+          <ul className="divide-y divide-border rounded-md border border-border bg-surface">
             {exports.map((item) => {
               const label = formatDateTime(item.requestedAt, timeZone);
               const remaining = item.downloadsRemaining;

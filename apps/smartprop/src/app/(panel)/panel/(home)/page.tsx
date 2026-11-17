@@ -22,6 +22,7 @@ import { MESSAGES } from "@/modules/metric/messages";
 import { loadLeadMetrics, loadOverview, loadUnmet } from "@/modules/metric/server/loaders";
 import { resolveTimezone } from "@/modules/lead/lib/datetime";
 import { loadListings } from "@/modules/property/server/loaders";
+import { NavIcon } from "@/modules/shell/components/nav-icons";
 import { loadPanelSession, sessionTimezone } from "@/modules/shell/server/loaders";
 
 export const metadata: Metadata = {
@@ -59,14 +60,29 @@ export default async function PanelHomePage({
   const today = toDayKey(new Date(), timeZone);
   const chartFrom = addDays(today, 1 - HOME_CHART_DAYS[granularity]);
 
-  const [kpi, chart, leadMetrics, unmet, recent, active] = await Promise.all([
+  // Periodo anterior (los 7 dias previos) para la variacion de los KPI.
+  const prevTo = addDays(today, -7);
+  const prevFrom = addDays(today, -13);
+
+  const [kpi, chart, leadMetrics, unmet, recent, active, previous] = await Promise.all([
     loadOverview("preset=last_7_days", "day", returnTo),
     loadOverview(`from=${chartFrom}&to=${today}`, granularity, returnTo),
     loadLeadMetrics("preset=last_7_days", returnTo),
     loadUnmet("preset=last_30_days", 1, 5, returnTo),
     loadLeads("?pageSize=5", returnTo),
     loadListings("?status=published&pageSize=1", returnTo),
+    loadOverview(`from=${prevFrom}&to=${prevTo}`, "day", returnTo),
   ]);
+  const variation = (current: number | undefined, before: number | undefined): number | null =>
+    current === undefined || before === undefined || before <= 0
+      ? null
+      : ((current - before) / before) * 100;
+  const visitsDelta =
+    kpi.ok && previous.ok
+      ? variation(kpi.data.totals.pageViews, previous.data.totals.pageViews)
+      : null;
+  const leadsDelta =
+    kpi.ok && previous.ok ? variation(kpi.data.totals.leads, previous.data.totals.leads) : null;
 
   const retry = (
     <Link
@@ -106,12 +122,12 @@ export default async function PanelHomePage({
 
   return (
     <section className="space-y-4" aria-labelledby="titulo-inicio">
-      <h1 id="titulo-inicio" className="text-2xl font-semibold">
+      <h1 id="titulo-inicio" className="text-2xl font-semibold md:text-3xl">
         {t.greeting(name)}
       </h1>
 
       {isNew ? (
-        <div className="rounded-md border border-dashed border-border p-8 text-center">
+        <div className="rounded-lg border border-dashed border-input bg-surface p-8 text-center">
           <p className="text-base font-semibold">{t.emptyTitle}</p>
           <p className="mx-auto mt-1 max-w-prose text-sm text-muted-foreground">{t.emptyText}</p>
           <div className="mt-4 flex flex-wrap justify-center gap-2">
@@ -128,10 +144,14 @@ export default async function PanelHomePage({
           <p className="text-sm text-muted-foreground">{MESSAGES.shared.delayNotice}</p>
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <KpiCard
+              icon={<NavIcon name="building" />}
               label={t.kpiListings}
               value={active.ok ? formatCount(active.data.total) : MESSAGES.shared.dash}
             />
             <KpiCard
+              icon={<NavIcon name="chart" />}
+              delta={visitsDelta}
+              deltaLabel={t.deltaLabel}
               label={t.kpiVisits}
               value={kpi.ok ? formatCount(kpi.data.totals.pageViews) : MESSAGES.shared.dash}
               hint={
@@ -141,10 +161,18 @@ export default async function PanelHomePage({
               }
             />
             <KpiCard
+              icon={<NavIcon name="users" />}
+              delta={leadsDelta}
+              deltaLabel={t.deltaLabel}
               label={t.kpiLeads}
               value={kpi.ok ? formatCount(kpi.data.totals.leads) : MESSAGES.shared.dash}
             />
-            <KpiCard label={t.kpiResponse} value={responseValue} hint={responseHint} />
+            <KpiCard
+              icon={<NavIcon name="clock" />}
+              label={t.kpiResponse}
+              value={responseValue}
+              hint={responseHint}
+            />
           </div>
 
           <div className="grid gap-4 lg:grid-cols-2">
@@ -152,7 +180,10 @@ export default async function PanelHomePage({
               id="visitas"
               title={t.visitsTitle}
               aside={
-                <nav aria-label={t.granularityLabel} className="flex gap-3 text-sm">
+                <nav
+                  aria-label={t.granularityLabel}
+                  className="flex gap-1 rounded-full bg-muted p-1 text-sm"
+                >
                   {(["day", "week", "month"] as const).map((option) => (
                     <Link
                       key={option}
@@ -163,8 +194,10 @@ export default async function PanelHomePage({
                       }
                       aria-current={option === granularity ? "true" : undefined}
                       className={cn(
-                        "rounded-sm underline-offset-2 hover:underline",
-                        option === granularity ? "font-semibold" : "text-primary",
+                        "flex min-h-9 items-center rounded-full px-3 transition-colors duration-150",
+                        option === granularity
+                          ? "bg-surface font-semibold text-foreground shadow-sm"
+                          : "text-muted-foreground hover:text-foreground",
                       )}
                     >
                       {t.granularity[option]}

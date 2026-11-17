@@ -428,7 +428,10 @@ export function PostEditor({ post: initialPost, role, timeZone }: PostEditorProp
           </div>
 
           {current ? (
-            <fieldset key={current.id} className="space-y-4 rounded-md border border-border p-4">
+            <fieldset
+              key={current.id}
+              className="space-y-4 rounded-md border border-border bg-surface p-4"
+            >
               <legend className="px-1 text-base font-semibold">{LOCALE_LABELS[locale]}</legend>
               {isPrimary ? (
                 <p className="text-xs text-muted-foreground">{t.primaryHint}</p>
@@ -538,7 +541,7 @@ export function PostEditor({ post: initialPost, role, timeZone }: PostEditorProp
                 </p>
               </div>
 
-              <fieldset className="space-y-3 rounded-md border border-border p-3">
+              <fieldset className="space-y-3 rounded-md border border-border bg-surface p-3">
                 <legend className="px-1 text-sm font-semibold">{t.seoTitle}</legend>
                 <p className="text-xs text-muted-foreground">{t.seoHint}</p>
                 <FormField
@@ -623,7 +626,7 @@ export function PostEditor({ post: initialPost, role, timeZone }: PostEditorProp
         {status !== "published" ? (
           <section
             aria-labelledby="checklist-titulo"
-            className="space-y-2 rounded-md border border-border p-4"
+            className="space-y-2 rounded-md border border-border bg-surface p-4"
           >
             <h2 id="checklist-titulo" className="text-base font-semibold">
               Para publicar

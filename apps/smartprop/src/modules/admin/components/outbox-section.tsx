@@ -78,8 +78,8 @@ export function OutboxTable({
   if (jobs.items.length === 0) return <EmptyState title={t.emptyTitle} text={t.emptyText} />;
   return (
     <div className="space-y-3">
-      <div className="overflow-x-auto rounded-md border border-border">
-        <table className="w-full min-w-[48rem] border-collapse text-left text-sm">
+      <div className="stack-wrap bg-surface overflow-x-auto rounded-md border border-border">
+        <table className="stack-table w-full min-w-[48rem] border-collapse text-left text-sm">
           <caption className="sr-only">{t.title}</caption>
           <thead className="bg-muted text-xs uppercase text-muted-foreground">
             <tr>
@@ -106,13 +106,19 @@ export function OutboxTable({
                     {job.idempotencyKey}
                   </span>
                 </th>
-                <td className="px-3 py-3">{job.tenant?.slug ?? t.globalJob}</td>
-                <td className="px-3 py-3">{job.attempts}</td>
-                <td className="max-w-xs px-3 py-3 break-words">
+                <td data-label={t.columns.tenant} className="px-3 py-3">
+                  {job.tenant?.slug ?? t.globalJob}
+                </td>
+                <td data-label={t.columns.attempts} className="px-3 py-3">
+                  {job.attempts}
+                </td>
+                <td data-label={t.columns.error} className="max-w-xs px-3 py-3 break-words">
                   {job.lastError ?? MESSAGES.common.none}
                 </td>
-                <td className="px-3 py-3">{formatDateTime(job.failedAt, ADMIN_TIMEZONE)}</td>
-                <td className="px-3 py-3">
+                <td data-label={t.columns.failedAt} className="px-3 py-3">
+                  {formatDateTime(job.failedAt, ADMIN_TIMEZONE)}
+                </td>
+                <td data-label={""} className="px-3 py-3">
                   <RetryJobButton
                     jobId={job.id}
                     label={`${OUTBOX_TYPE_LABELS[job.type]} ${job.idempotencyKey}`}

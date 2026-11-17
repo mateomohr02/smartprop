@@ -28,8 +28,8 @@ export interface LeadsTableProps {
 export function LeadsTable({ items, timeZone }: LeadsTableProps) {
   const columns = MESSAGES.list.columns;
   return (
-    <div className="overflow-x-auto rounded-md border border-border">
-      <table className="w-full min-w-[46rem] border-collapse text-left text-sm">
+    <div className="stack-wrap overflow-x-auto rounded-md border border-border bg-surface">
+      <table className="stack-table w-full min-w-[46rem] border-collapse text-left text-sm">
         <caption className="sr-only">{MESSAGES.list.title}</caption>
         <thead className="bg-muted text-xs uppercase text-muted-foreground">
           <tr>
@@ -79,15 +79,21 @@ export function LeadsTable({ items, timeZone }: LeadsTableProps) {
                     {item.contact.name}
                   </Link>
                 </th>
-                <td className="px-3 py-3">{item.listing?.title ?? MESSAGES.list.noListing}</td>
-                <td className="px-3 py-3">{originLabel(item)}</td>
-                <td className="px-3 py-3">{item.assignedUser?.name ?? MESSAGES.list.noAssignee}</td>
-                <td className="px-3 py-3">
+                <td className="px-3 py-3" data-label={columns.property}>
+                  {item.listing?.title ?? MESSAGES.list.noListing}
+                </td>
+                <td className="px-3 py-3" data-label={columns.origin}>
+                  {originLabel(item)}
+                </td>
+                <td className="px-3 py-3" data-label={columns.assigned}>
+                  {item.assignedUser?.name ?? MESSAGES.list.noAssignee}
+                </td>
+                <td className="px-3 py-3" data-label={columns.status}>
                   <Badge tone={TONES[item.status]}>
                     {statusText(item.status, item.lostReason)}
                   </Badge>
                 </td>
-                <td className="px-3 py-3 whitespace-nowrap">
+                <td className="px-3 py-3 whitespace-nowrap" data-label={columns.received}>
                   <time dateTime={item.createdAt}>{formatDateTime(item.createdAt, timeZone)}</time>
                 </td>
               </tr>

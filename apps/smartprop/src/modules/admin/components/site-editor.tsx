@@ -386,7 +386,7 @@ function SiteEditorForm({
             {(["terms", "privacy"] as const).map((doc) => (
               <div
                 key={doc}
-                className="space-y-3 rounded-md border border-dashed border-border p-3"
+                className="space-y-3 rounded-md border border-dashed border-border bg-surface p-3"
               >
                 <h4 className="text-sm font-semibold">
                   {doc === "terms" ? t.fields.termsTitle : t.fields.privacyTitle}
@@ -467,7 +467,10 @@ function Group({
   children: React.ReactNode;
 }) {
   return (
-    <section aria-labelledby={id} className="space-y-3 rounded-md border border-border p-4">
+    <section
+      aria-labelledby={id}
+      className="space-y-3 rounded-md border border-border bg-surface p-4"
+    >
       <h2 id={id} className="text-base font-semibold">
         {title}
       </h2>

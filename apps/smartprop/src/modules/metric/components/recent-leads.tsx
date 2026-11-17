@@ -23,9 +23,9 @@ export function RecentLeads({ items }: { items: readonly LeadListItemDto[] }) {
       role="region"
       tabIndex={0}
       aria-label={MESSAGES.shared.tableOf(t.recentTitle)}
-      className="relative overflow-x-auto rounded-md border border-border"
+      className="relative stack-wrap bg-surface overflow-x-auto rounded-md border border-border"
     >
-      <table className="w-full min-w-[32rem] border-collapse text-left text-sm">
+      <table className="stack-table w-full min-w-[32rem] border-collapse text-left text-sm">
         <caption className="sr-only">{t.recentTitle}</caption>
         <thead className="bg-muted text-xs uppercase text-muted-foreground">
           <tr>
@@ -54,9 +54,13 @@ export function RecentLeads({ items }: { items: readonly LeadListItemDto[] }) {
                   {item.contact.name}
                 </Link>
               </th>
-              <td className="px-3 py-2 break-words">{item.listing?.title ?? t.noListing}</td>
-              <td className="px-3 py-2">{originLabel(item)}</td>
-              <td className="px-3 py-2">
+              <td data-label={t.columns.property} className="px-3 py-2 break-words">
+                {item.listing?.title ?? t.noListing}
+              </td>
+              <td data-label={t.columns.origin} className="px-3 py-2">
+                {originLabel(item)}
+              </td>
+              <td data-label={t.columns.status} className="px-3 py-2">
                 <Badge tone={TONES[item.status]}>{statusText(item.status, item.lostReason)}</Badge>
               </td>
             </tr>

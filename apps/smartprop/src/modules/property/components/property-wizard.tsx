@@ -327,7 +327,7 @@ export function PropertyWizard({
             <Link
               key={operation}
               href={propertyEditPath(property.id, { listing: "nueva", operation, step: 2 })}
-              className="rounded-md border border-dashed border-border px-3 py-1.5 text-primary"
+              className="rounded-md border border-dashed border-border bg-surface px-3 py-1.5 text-primary"
             >
               + Publicar en {OPERATION_LABELS[operation].toLowerCase()}
             </Link>

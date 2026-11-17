@@ -47,9 +47,9 @@ export function UnmetTable({
         role="region"
         tabIndex={0}
         aria-label={MESSAGES.shared.tableOf(t.unmetTitle)}
-        className="relative overflow-x-auto rounded-md border border-border"
+        className="relative stack-wrap bg-surface overflow-x-auto rounded-md border border-border"
       >
-        <table className="w-full min-w-[40rem] border-collapse text-left text-sm">
+        <table className="stack-table w-full min-w-[40rem] border-collapse text-left text-sm">
           <caption className="sr-only">{t.unmetTitle}</caption>
           <thead className="bg-muted text-xs uppercase text-muted-foreground">
             <tr>
@@ -81,13 +81,25 @@ export function UnmetTable({
               const parts = unmetParts(item);
               return (
                 <tr key={index} className="border-t border-border">
-                  <td className="px-3 py-2">{parts.operation}</td>
-                  <td className="px-3 py-2">{parts.type}</td>
-                  <td className="px-3 py-2">{parts.zone}</td>
-                  <td className="px-3 py-2">{parts.bedrooms}</td>
-                  <td className="px-3 py-2">{parts.price}</td>
-                  <td className="px-3 py-2 text-right">{formatCount(item.searches)}</td>
-                  <td className="px-3 py-2 text-right font-medium">
+                  <td data-label={cols.operation} className="px-3 py-2">
+                    {parts.operation}
+                  </td>
+                  <td data-label={cols.type} className="px-3 py-2">
+                    {parts.type}
+                  </td>
+                  <td data-label={cols.zone} className="px-3 py-2">
+                    {parts.zone}
+                  </td>
+                  <td data-label={cols.bedrooms} className="px-3 py-2">
+                    {parts.bedrooms}
+                  </td>
+                  <td data-label={cols.price} className="px-3 py-2">
+                    {parts.price}
+                  </td>
+                  <td data-label={cols.searches} className="px-3 py-2 text-right">
+                    {formatCount(item.searches)}
+                  </td>
+                  <td data-label={cols.zero} className="px-3 py-2 text-right font-medium">
                     {formatCount(item.zeroResults)}
                   </td>
                 </tr>

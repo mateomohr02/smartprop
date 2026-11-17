@@ -1,15 +1,22 @@
 import { MESSAGES } from "@/modules/billing/messages";
+import {
+  LoadingRegion,
+  SkeletonCard,
+  SkeletonHeader,
+  SkeletonRows,
+} from "@/components/ui/skeleton";
 
-/** Estado "cargando" de P8: esqueleto anunciado una sola vez. */
+/** Estado "cargando" de P8: resumen del plan, planes y pagos. */
 export default function SubscriptionLoading() {
   return (
-    <section aria-busy="true" className="space-y-4">
-      <p role="status" className="sr-only">
-        {MESSAGES.loading}
-      </p>
-      <div className="h-8 w-48 animate-pulse rounded bg-muted" />
-      <div className="h-40 animate-pulse rounded bg-muted" />
-      <div className="h-32 animate-pulse rounded bg-muted" />
-    </section>
+    <LoadingRegion label={MESSAGES.loading}>
+      <SkeletonHeader />
+      <SkeletonCard height="h-28" />
+      <div className="grid gap-4 md:grid-cols-2">
+        <SkeletonCard height="h-44" />
+        <SkeletonCard height="h-44" />
+      </div>
+      <SkeletonRows rows={3} />
+    </LoadingRegion>
   );
 }

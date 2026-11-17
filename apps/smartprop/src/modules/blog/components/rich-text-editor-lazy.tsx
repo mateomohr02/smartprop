@@ -11,7 +11,10 @@ import { MESSAGES } from "../messages";
 export const RichTextEditor = dynamic(() => import("./rich-text-editor"), {
   ssr: false,
   loading: () => (
-    <p role="status" className="rounded-md border border-border p-3 text-sm text-muted-foreground">
+    <p
+      role="status"
+      className="rounded-md border border-border bg-surface p-3 text-sm text-muted-foreground"
+    >
       {MESSAGES.editor.editorLoading}
     </p>
   ),

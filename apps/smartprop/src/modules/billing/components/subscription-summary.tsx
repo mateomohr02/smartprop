@@ -44,7 +44,7 @@ export function SubscriptionSummary({ subscription, catalog }: SubscriptionSumma
   return (
     <section
       aria-labelledby="resumen-plan"
-      className="space-y-4 rounded-md border border-border p-4"
+      className="space-y-4 rounded-md border border-border bg-surface p-4"
     >
       <h2 id="resumen-plan" className="text-lg font-semibold">
         {t.heading}

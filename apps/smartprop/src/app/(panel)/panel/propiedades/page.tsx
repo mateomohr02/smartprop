@@ -67,7 +67,7 @@ export default async function PropertiesPage({
           </Link>
         </Alert>
       ) : listings.data.total === 0 && !filtered ? (
-        <div className="rounded-md border border-dashed border-border p-8 text-center">
+        <div className="rounded-md border border-dashed border-border bg-surface p-8 text-center">
           <p className="text-base font-semibold">{t.emptyTitle}</p>
           <p className="mt-1 text-sm text-muted-foreground">{t.emptyText}</p>
           <Link href={ROUTES.propertyNew} className={cn(buttonVariants(), "mt-4")}>
@@ -81,7 +81,7 @@ export default async function PropertiesPage({
             propertyTypes={catalogs.ok ? catalogs.data.propertyTypes : []}
           />
           {listings.data.items.length === 0 ? (
-            <div className="rounded-md border border-dashed border-border p-8 text-center">
+            <div className="rounded-md border border-dashed border-border bg-surface p-8 text-center">
               <p className="text-base font-semibold">{t.noResultsTitle}</p>
               <p className="mt-1 text-sm text-muted-foreground">{t.noResultsText}</p>
             </div>

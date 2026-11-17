@@ -147,8 +147,8 @@ export function ErrorsTable({ errors, filters, nowMs }: ErrorsTableProps) {
   }
   return (
     <div className="space-y-3">
-      <div className="overflow-x-auto rounded-md border border-border">
-        <table className="w-full min-w-[52rem] border-collapse text-left text-sm">
+      <div className="stack-wrap bg-surface overflow-x-auto rounded-md border border-border">
+        <table className="stack-table w-full min-w-[52rem] border-collapse text-left text-sm">
           <caption className="sr-only">{t.title}</caption>
           <thead className="bg-muted text-xs uppercase text-muted-foreground">
             <tr>
@@ -180,10 +180,16 @@ export function ErrorsTable({ errors, filters, nowMs }: ErrorsTableProps) {
                       <Badge tone="ok">{ERROR_STATUS_LABELS.resolved}</Badge>
                     ) : null}
                   </th>
-                  <td className="px-3 py-3">{ERROR_SOURCE_LABELS[item.source]}</td>
-                  <td className="px-3 py-3">{item.tenant?.slug ?? t.noTenant}</td>
-                  <td className="px-3 py-3">{item.countKnown ? item.count : t.noCount}</td>
-                  <td className="px-3 py-3">
+                  <td data-label={t.columns.app} className="px-3 py-3">
+                    {ERROR_SOURCE_LABELS[item.source]}
+                  </td>
+                  <td data-label={t.columns.tenant} className="px-3 py-3">
+                    {item.tenant?.slug ?? t.noTenant}
+                  </td>
+                  <td data-label={t.columns.count} className="px-3 py-3">
+                    {item.countKnown ? item.count : t.noCount}
+                  </td>
+                  <td data-label={t.columns.last} className="px-3 py-3">
                     <time
                       dateTime={item.lastSeenAt}
                       title={formatDateTime(item.lastSeenAt, ADMIN_TIMEZONE)}
@@ -191,7 +197,7 @@ export function ErrorsTable({ errors, filters, nowMs }: ErrorsTableProps) {
                       {formatSince(item.lastSeenAt, nowMs)}
                     </time>
                   </td>
-                  <td className="px-3 py-3">
+                  <td data-label={""} className="px-3 py-3">
                     <div className="flex flex-wrap gap-2">
                       <Link
                         href={adminErrorPath(item.id)}

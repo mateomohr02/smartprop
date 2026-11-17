@@ -43,7 +43,7 @@ export function OnboardingSteps({ tenantId, slug, timeZone, run }: OnboardingSte
     return (
       <section
         aria-labelledby="pasos-title"
-        className="space-y-3 rounded-md border border-border p-4"
+        className="space-y-3 rounded-md border border-border bg-surface p-4"
       >
         <h2 id="pasos-title" className="text-base font-semibold">
           {t.stepsTitle}
@@ -64,7 +64,7 @@ export function OnboardingSteps({ tenantId, slug, timeZone, run }: OnboardingSte
   return (
     <section
       aria-labelledby="pasos-title"
-      className="space-y-3 rounded-md border border-border p-4"
+      className="space-y-3 rounded-md border border-border bg-surface p-4"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 id="pasos-title" className="text-base font-semibold">
@@ -80,7 +80,7 @@ export function OnboardingSteps({ tenantId, slug, timeZone, run }: OnboardingSte
       </div>
       <p className="text-sm text-muted-foreground">{t.stepsIntro}</p>
       <p className="text-xs text-muted-foreground">{t.runs(run.runs)}</p>
-      <ol className="divide-y divide-border rounded-md border border-border">
+      <ol className="divide-y divide-border rounded-md border border-border bg-surface">
         {ONBOARDING_STEPS.map((step) => {
           const progress = onboardingStepProgress(run.steps, step);
           return (

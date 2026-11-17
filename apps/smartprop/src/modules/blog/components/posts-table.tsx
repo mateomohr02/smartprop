@@ -25,8 +25,8 @@ export function PostsTable({ items, metrics, timeZone }: PostsTableProps) {
   const count = (value: number | undefined) =>
     metrics === null ? t.noMetrics : formatCount(value ?? 0);
   return (
-    <div className="relative overflow-x-auto rounded-md border border-border">
-      <table className="w-full min-w-[52rem] border-collapse text-left text-sm">
+    <div className="relative stack-wrap bg-surface overflow-x-auto rounded-md border border-border">
+      <table className="stack-table w-full min-w-[52rem] border-collapse text-left text-sm">
         <caption className="sr-only">{t.tableCaption}</caption>
         <thead className="bg-muted text-xs uppercase text-muted-foreground">
           <tr>
@@ -59,10 +59,10 @@ export function PostsTable({ items, metrics, timeZone }: PostsTableProps) {
                     {title}
                   </Link>
                 </th>
-                <td className="px-3 py-3">
+                <td data-label={t.columns.status} className="px-3 py-3">
                   <Badge tone={TONES[post.status]}>{POST_STATUS_LABELS[post.status]}</Badge>
                 </td>
-                <td className="px-3 py-3">
+                <td data-label={t.columns.locales} className="px-3 py-3">
                   <ul className="flex flex-wrap gap-1">
                     {post.locales.map((entry) => (
                       <li key={entry.locale}>
@@ -74,12 +74,18 @@ export function PostsTable({ items, metrics, timeZone }: PostsTableProps) {
                     ))}
                   </ul>
                 </td>
-                <td className="px-3 py-3 whitespace-nowrap">
+                <td data-label={t.columns.updatedAt} className="px-3 py-3 whitespace-nowrap">
                   {formatDate(post.updatedAt, timeZone)}
                 </td>
-                <td className="px-3 py-3">{count(row?.views)}</td>
-                <td className="px-3 py-3">{count(row?.interactions)}</td>
-                <td className="px-3 py-3">{count(row?.shares)}</td>
+                <td data-label={t.columns.views} className="px-3 py-3">
+                  {count(row?.views)}
+                </td>
+                <td data-label={t.columns.interactions} className="px-3 py-3">
+                  {count(row?.interactions)}
+                </td>
+                <td data-label={t.columns.shares} className="px-3 py-3">
+                  {count(row?.shares)}
+                </td>
               </tr>
             );
           })}

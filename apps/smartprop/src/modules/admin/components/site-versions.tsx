@@ -69,7 +69,7 @@ export function SiteVersions({
   return (
     <section
       aria-labelledby="versions-title"
-      className="space-y-3 rounded-md border border-border p-4"
+      className="space-y-3 rounded-md border border-border bg-surface p-4"
     >
       <h2 id="versions-title" className="text-base font-semibold">
         {t.versionsTitle}
@@ -81,7 +81,7 @@ export function SiteVersions({
         <p className="text-sm text-muted-foreground">{t.versionsEmpty}</p>
       ) : (
         <>
-          <ul className="divide-y divide-border rounded-md border border-border">
+          <ul className="divide-y divide-border rounded-md border border-border bg-surface">
             {versions.items.map((item) => {
               const older = publishedVersion !== null && item.version < publishedVersion;
               return (
