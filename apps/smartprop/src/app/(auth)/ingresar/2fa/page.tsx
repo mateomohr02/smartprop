@@ -26,7 +26,7 @@ export default async function TwoFactorPage({
   const { next } = await searchParams;
   return (
     <>
-      <h1 className="mb-2 text-xl font-semibold">Verificación en dos pasos</h1>
+      <h1 className="mb-2 text-2xl font-semibold leading-tight">Verificación en dos pasos</h1>
       <p className="mb-4 text-sm text-muted-foreground">
         Ingresá el código de tu app autenticadora para terminar de ingresar.
       </p>
