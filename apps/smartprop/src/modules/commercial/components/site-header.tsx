@@ -1,37 +1,23 @@
 import Link from "next/link";
 import { BRAND, COMMERCIAL_NAV, DEMO_CTA, LOGIN_LINK } from "../content/site";
+import { BrandMark } from "./brand-mark";
+import { Container } from "./container";
+import { SiteNav } from "./site-nav";
 
-/** Cabecera del sitio comercial: solo enlaces, sin JavaScript. En movil se acomoda en dos lineas. */
+/** Cabecera del sitio comercial: marca, navegacion, ingreso y una demo discreta (el boton primario va en la pagina). */
 export function SiteHeader() {
   return (
-    <header className="border-b border-border bg-background">
-      <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3">
-        <Link href="/" className="text-lg font-semibold">
+    <header className="relative z-20 border-b border-border bg-surface">
+      <Container className="flex h-16 items-center justify-between gap-4">
+        <Link
+          href="/"
+          className="-ml-1 inline-flex min-h-11 items-center gap-2.5 rounded-md px-1 text-lg font-semibold tracking-tight text-primary"
+        >
+          <BrandMark />
           {BRAND.name}
         </Link>
-        <nav aria-label="Principal" className="order-3 w-full sm:order-2 sm:w-auto">
-          <ul className="flex flex-wrap gap-x-5 gap-y-1 text-sm">
-            {COMMERCIAL_NAV.map((item) => (
-              <li key={item.href}>
-                <Link href={item.href} className="inline-block py-1 hover:underline">
-                  {item.label}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </nav>
-        <div className="order-2 flex items-center gap-4 text-sm sm:order-3">
-          <Link href={LOGIN_LINK.href} className="py-1 hover:underline">
-            {LOGIN_LINK.label}
-          </Link>
-          <Link
-            href={DEMO_CTA.href}
-            className="inline-flex h-9 items-center rounded-md bg-primary px-3 font-medium text-primary-foreground hover:opacity-90"
-          >
-            {DEMO_CTA.label}
-          </Link>
-        </div>
-      </div>
+        <SiteNav items={COMMERCIAL_NAV} login={LOGIN_LINK} cta={DEMO_CTA} />
+      </Container>
     </header>
   );
 }

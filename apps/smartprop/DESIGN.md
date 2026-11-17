@@ -46,3 +46,18 @@ Una sola familia sans (pila del sistema: Segoe UI / Inter / system-ui). Escala f
 ## Movimiento
 
 150 a 250 ms, solo para estado (hover, apertura del cajón). Nada orquestado. `prefers-reduced-motion` anula animaciones.
+
+---
+
+# Sitio comercial y pantallas previas a la sesión (Persuade)
+
+Mismos tokens que el panel; sin paleta nueva. Claro y sobrio: una idea por sección, titulares concretos, **un solo botón primario por pantalla**, mucho aire, sin degradés ni brillos.
+
+- **Marca:** los SVG reales de Smart Business en `public/brand` (`smartprop-azul.svg` sobre fondo claro, `smartprop-blanco.svg` sobre el pie oscuro; `src/app/icon.svg` es el favicon). Componente `BrandMark`; con `unoptimized` Next no antepone el basePath, por eso se suma `BASE_PATH` al `src`.
+- **Columna:** `Container` (`max-w-6xl`, margen de 20 px en móvil y 32 px desde 640). Todas las secciones comparten los bordes.
+- **Ritmo de fondos:** hero blanco, funciones alternando lienzo cálido y blanco, **una** banda oscura (`--sidebar`) para "Por qué existimos", cierre blanco, pie oscuro.
+- **Producto real:** `modules/commercial/components/mocks.tsx` tiene maquetas HTML vivas (inicio del panel, sitio de la inmobiliaria, CRM, métricas) con los tokens del panel, marcadas "Datos de ejemplo" y `aria-hidden`. Las fachadas son SVG de formas simples (stand-in de fotos); no hay fotos de stock, clientes ni cifras reales.
+- **Tipografía:** pila del sistema; título de hero 36 px en móvil y 48 px desde 640; de sección 30/36 px. Cifras tabulares (`.num`).
+- **Botones y enlaces:** objetivo táctil mínimo de 44 px; el enlace secundario es texto azul que se subraya al pasar el mouse.
+- **Navegación:** en móvil, botón de menú con `aria-expanded`; desde 768 px, enlaces en línea. La demo del encabezado es secundaria (contorno); el primario vive en la página.
+- **Auth:** marca arriba y una tarjeta blanca de 28 rem sobre el lienzo, sin sombra.

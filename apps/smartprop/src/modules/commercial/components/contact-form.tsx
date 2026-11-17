@@ -198,7 +198,7 @@ export function ContactForm({ action, turnstileSiteKey, createController }: Cont
           <textarea
             {...control}
             rows={5}
-            className="w-full min-w-0 rounded-md border border-border bg-background px-3 py-2 text-base text-foreground placeholder:text-muted-foreground aria-invalid:border-err"
+            className="w-full min-w-0 rounded-md border border-input bg-surface px-3 py-2.5 text-base text-foreground placeholder:text-muted-foreground aria-invalid:border-err"
             {...register("message")}
           />
         )}
@@ -221,7 +221,7 @@ export function ContactForm({ action, turnstileSiteKey, createController }: Cont
           <input
             id="inquiry-consent"
             type="checkbox"
-            className="mt-1 size-4"
+            className="mt-0.5 size-5 shrink-0 accent-primary"
             aria-invalid={Boolean(errors.consent)}
             aria-describedby={errors.consent ? "inquiry-consent-error" : undefined}
             {...register("consent")}
@@ -239,7 +239,7 @@ export function ContactForm({ action, turnstileSiteKey, createController }: Cont
 
       <div ref={containerRef} />
 
-      <Button type="submit" className="w-full sm:w-auto" disabled={submitting || limited}>
+      <Button type="submit" size="lg" className="w-full sm:w-auto" disabled={submitting || limited}>
         {submitting ? "Enviando…" : "Enviar consulta"}
       </Button>
     </form>

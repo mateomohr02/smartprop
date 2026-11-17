@@ -9,7 +9,7 @@ export const metadata: Metadata = { title: "Elegir contraseña nueva", referrer:
 export default function ResetPasswordPage() {
   return (
     <>
-      <h1 className="mb-2 text-xl font-semibold">Elegir contraseña nueva</h1>
+      <h1 className="mb-2 text-2xl font-semibold leading-tight">Elegir contraseña nueva</h1>
       <p className="mb-4 text-sm text-muted-foreground">
         Elegí una contraseña de al menos 10 caracteres. El enlace del email se puede usar una sola
         vez.

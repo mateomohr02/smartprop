@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { getTurnstileSiteKey } from "@/config/env";
 import { submitInquiryAction } from "@/modules/commercial/actions/submit-inquiry.action";
+import { Container } from "@/modules/commercial/components/container";
 import { ContactFallback } from "@/modules/commercial/components/contact-fallback";
 import { ContactForm } from "@/modules/commercial/components/contact-form";
 import { COMMERCIAL_PATHS } from "@/modules/commercial/content/site";
@@ -18,19 +19,23 @@ export const dynamic = "force-dynamic";
 
 export default function ContactPage() {
   return (
-    <div className="grid gap-10 lg:grid-cols-[2fr_1fr]">
-      <div className="min-w-0 space-y-6">
-        <header className="space-y-3">
-          <h1 className="text-3xl font-semibold tracking-tight">Pedí una demo</h1>
-          <p className="max-w-2xl text-muted-foreground">
+    <Container className="grid gap-12 py-14 sm:py-20 lg:grid-cols-[3fr_2fr] lg:gap-20">
+      <div className="min-w-0 space-y-8">
+        <header className="space-y-4">
+          <h1 className="text-4xl font-semibold leading-tight tracking-tight sm:text-5xl">
+            Pedí una demo
+          </h1>
+          <p className="max-w-xl text-lg text-muted-foreground">
             Contanos sobre tu inmobiliaria y te respondemos a la brevedad.
           </p>
         </header>
-        <ContactForm action={submitInquiryAction} turnstileSiteKey={getTurnstileSiteKey()} />
+        <div className="rounded-lg border border-border bg-surface p-5 sm:p-8">
+          <ContactForm action={submitInquiryAction} turnstileSiteKey={getTurnstileSiteKey()} />
+        </div>
       </div>
-      <aside className="min-w-0">
+      <aside className="min-w-0 lg:pt-4">
         <ContactFallback />
       </aside>
-    </div>
+    </Container>
   );
 }

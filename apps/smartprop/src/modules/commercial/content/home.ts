@@ -1,14 +1,47 @@
 /**
  * Mensajes de la home. Fuente: el sitio estatico actual de Smart Business y `docs/` (D5, A1-A2). No se agregan
- * claims nuevos: sin logos de clientes, sin testimonios, sin cifras.
+ * claims nuevos: sin logos de clientes, sin testimonios, sin cifras. Las listas de cada funcion salen de lo que
+ * incluye el plan Base (`plans.ts`).
  */
 export const HOME = {
   hero: {
-    eyebrow: "SmartProp para inmobiliarias",
-    title: "SmartProp: la suite de gestión para inmobiliarias",
-    lead: "Un CMS y un CRM pensados para resolver, en un solo producto, lo que hoy estas empresas resuelven mal o no resuelven: mostrar sus propiedades y entender su propio negocio.",
+    eyebrow: "SmartProp, para inmobiliarias",
+    title: "Tu sitio propio y el panel para manejar tu inmobiliaria",
+    lead: "Mostrá tus propiedades con tu marca y en tu dominio, ordená las consultas y mirá qué funciona. Sin límite de propiedades, de leads ni de usuarios.",
   },
+  features: [
+    {
+      id: "sitio",
+      eyebrow: "Sitio propio",
+      title: "Tu cartera, con tu marca y en tu dominio",
+      text: "Mostrá tus propiedades con una imagen profesional, sin depender exclusivamente de portales externos.",
+      points: ["Propiedades con fotos y mapa", "Blog propio", "En el dominio de tu inmobiliaria"],
+    },
+    {
+      id: "crm",
+      eyebrow: "CRM de leads",
+      title: "Cada consulta, en un solo lugar",
+      text: "Centralizá consultas y seguimiento de prospectos, sin planillas sueltas.",
+      points: [
+        "Consultas del sitio y carga manual",
+        "Estado de cada prospecto",
+        "Visitas agendadas",
+      ],
+    },
+    {
+      id: "metricas",
+      eyebrow: "Métricas",
+      title: "Sabé qué está funcionando",
+      text: "Datos de propiedades, leads y campañas para decidir con información, no con intuición.",
+      points: [
+        "Visitas y consultas por propiedad",
+        "Links con UTM para tus campañas",
+        "Búsquedas sin resultados",
+      ],
+    },
+  ],
   problem: {
+    eyebrow: "Por qué existimos",
     title: "Las inmobiliarias venden con las herramientas equivocadas",
     lead: "Sobre todo las pequeñas y medianas: hoy dependen casi por completo de portales de terceros para mostrar sus propiedades, y no tienen forma real de saber qué está funcionando.",
     items: [
@@ -26,24 +59,8 @@ export const HOME = {
       },
     ],
   },
-  product: {
-    title: "Qué incluye SmartProp",
-    items: [
-      {
-        title: "Sitio de propiedades propio",
-        text: "Mostrá tu cartera con una marca profesional y en tu propio dominio, sin depender exclusivamente de portales externos.",
-      },
-      {
-        title: "CRM de leads",
-        text: "Centralizá consultas y seguimiento de prospectos en un solo lugar, sin planillas sueltas.",
-      },
-      {
-        title: "Métricas reales",
-        text: "Datos de propiedades, leads y campañas para tomar decisiones con información, no con intuición.",
-      },
-    ],
-  },
   model: {
+    eyebrow: "Cómo se paga",
     title: "Un modelo simple, sin letra chica",
     items: [
       "Suscripción mensual, sin comisión por operación cerrada.",
