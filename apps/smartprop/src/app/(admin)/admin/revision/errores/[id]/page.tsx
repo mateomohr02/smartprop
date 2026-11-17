@@ -83,7 +83,7 @@ export default async function AdminErrorPage({ params }: { params: Promise<{ id:
 
       <Alert variant="info">{t.redactedNote}</Alert>
 
-      <dl className="space-y-2 rounded-md border border-border p-4">
+      <dl className="space-y-2 rounded-md border border-border bg-surface p-4">
         <Row label={t.type}>{error.errorType}</Row>
         <Row label={t.message}>{error.message}</Row>
         <Row label={ERROR_SOURCE_LABELS[error.source]}>

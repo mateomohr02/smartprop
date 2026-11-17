@@ -1,3 +1,4 @@
+import { LockIcon } from "@/components/ui/icons";
 import Link from "next/link";
 import { buttonVariants } from "@/components/ui/button";
 import { ROUTES } from "@/config/routes";
@@ -14,10 +15,10 @@ export function BlogLocked() {
     <section
       aria-labelledby="blog-locked-title"
       data-locked="true"
-      className="max-w-xl space-y-3 rounded-md border border-dashed border-border p-6"
+      className="max-w-xl space-y-3 rounded-md border border-dashed border-border bg-surface p-6"
     >
       <h1 id="blog-locked-title" className="text-2xl font-semibold">
-        <span aria-hidden="true">🔒 </span>
+        <LockIcon className="mr-1.5 inline size-4 align-text-bottom" />
         {t.title}
       </h1>
       <p className="text-muted-foreground">{t.text}</p>

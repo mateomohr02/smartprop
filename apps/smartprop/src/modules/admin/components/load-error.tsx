@@ -29,7 +29,7 @@ export function LoadError({ title, text = MESSAGES.common.errorText, retryHref }
 
 export function EmptyState({ title, text }: { title: string; text: string }) {
   return (
-    <div className="rounded-md border border-dashed border-border p-8 text-center">
+    <div className="rounded-md border border-dashed border-border bg-surface p-8 text-center">
       <p className="text-base font-semibold">{title}</p>
       <p className="mx-auto mt-1 max-w-prose text-sm text-muted-foreground">{text}</p>
     </div>

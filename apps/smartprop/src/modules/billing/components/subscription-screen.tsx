@@ -135,7 +135,7 @@ export function SubscriptionScreen({
         <NoticeAlerts notices={notices} />
         <div
           data-state="empty"
-          className="max-w-2xl space-y-1 rounded-md border border-dashed border-border p-6"
+          className="max-w-2xl space-y-1 rounded-md border border-dashed border-border bg-surface p-6"
         >
           <p className="text-base font-semibold">{MESSAGES.empty.title}</p>
           <p className="text-sm text-muted-foreground">{MESSAGES.empty.text}</p>

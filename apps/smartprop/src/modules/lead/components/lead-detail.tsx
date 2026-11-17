@@ -45,7 +45,7 @@ export function LeadDetail({ lead, role, timeZone, assignees }: LeadDetailProps)
       </header>
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <div className="space-y-5 rounded-md border border-border p-4">
+        <div className="space-y-5 rounded-md border border-border bg-surface p-4">
           <ContactCard contact={lead.contact} />
           <section aria-labelledby="lead-interest" className="space-y-1">
             <h2 id="lead-interest" className="font-semibold">
@@ -61,7 +61,7 @@ export function LeadDetail({ lead, role, timeZone, assignees }: LeadDetailProps)
             options={assignees}
           />
         </div>
-        <div className="space-y-5 rounded-md border border-border p-4">
+        <div className="space-y-5 rounded-md border border-border bg-surface p-4">
           <section aria-labelledby="lead-timeline" className="space-y-3">
             <h2 id="lead-timeline" className="font-semibold">
               {t.timelineTitle}

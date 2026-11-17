@@ -74,7 +74,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
           </Link>
         </Alert>
       ) : leads.data.total === 0 && !filtered ? (
-        <div className="rounded-md border border-dashed border-border p-8 text-center">
+        <div className="rounded-md border border-dashed border-border bg-surface p-8 text-center">
           <p className="text-base font-semibold">{t.emptyTitle}</p>
           <p className="mx-auto mt-1 max-w-prose text-sm text-muted-foreground">{t.emptyText}</p>
           <div className="mt-4 flex justify-center">
@@ -103,7 +103,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
           ) : null}
           <LeadFiltersForm filters={filters} agents={agents} />
           {leads.data.items.length === 0 ? (
-            <div className="rounded-md border border-dashed border-border p-8 text-center">
+            <div className="rounded-md border border-dashed border-border bg-surface p-8 text-center">
               <p className="text-base font-semibold">{t.noResultsTitle}</p>
               <p className="mt-1 text-sm text-muted-foreground">{t.noResultsText}</p>
             </div>

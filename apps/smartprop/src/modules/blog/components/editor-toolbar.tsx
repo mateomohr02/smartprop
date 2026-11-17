@@ -146,7 +146,7 @@ export function EditorToolbar({ editor, mentions, onLink, onImage, disabled }: E
             aria-pressed={item.pressed === undefined ? undefined : item.pressed}
             disabled={disabled || item.disabled}
             className={cn(
-              "min-h-9 rounded-md border border-border bg-background px-2 text-sm text-foreground disabled:opacity-50",
+              "min-h-9 rounded-md border border-border bg-surface px-2 text-sm text-foreground disabled:opacity-50",
               item.pressed && "border-primary bg-surface font-semibold",
             )}
           >

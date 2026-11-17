@@ -1,3 +1,4 @@
+import { LockIcon } from "@/components/ui/icons";
 import type { MetricsLeadsDto } from "@smartprop/shared";
 import { LOST_REASON_LABELS, SOURCE_LABELS } from "@/modules/lead/messages";
 import { formatCount, formatDuration } from "../lib/format";
@@ -21,7 +22,7 @@ export function LeadsMetrics({ leads }: { leads: MetricsLeadsDto }) {
     <div className="space-y-4">
       <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {totals.map((item) => (
-          <div key={item.key} className="rounded-md border border-border p-3">
+          <div key={item.key} className="rounded-md border border-border bg-surface p-3">
             <dt className="text-xs text-muted-foreground">{item.label}</dt>
             <dd className="text-xl font-semibold">{formatCount(item.value)}</dd>
           </div>
@@ -49,7 +50,7 @@ export function LeadsMetrics({ leads }: { leads: MetricsLeadsDto }) {
           <h3 className="text-sm font-semibold">{t.firstResponseTitle}</h3>
           {leads.firstResponse === null ? (
             <p data-locked="true" className="text-sm text-muted-foreground">
-              <span aria-hidden="true">🔒 </span>
+              <LockIcon className="mr-1.5 inline size-4 align-text-bottom" />
               {t.lockedInline}
             </p>
           ) : leads.firstResponse.sampleSize === 0 ||
@@ -75,7 +76,7 @@ export function LeadsMetrics({ leads }: { leads: MetricsLeadsDto }) {
         <h3 className="text-sm font-semibold">{t.lostTitle}</h3>
         {leads.lostReasons === null ? (
           <p data-locked="true" className="text-sm text-muted-foreground">
-            <span aria-hidden="true">🔒 </span>
+            <LockIcon className="mr-1.5 inline size-4 align-text-bottom" />
             {t.lockedInline}
           </p>
         ) : leads.lostReasons.length === 0 ? (
@@ -85,7 +86,7 @@ export function LeadsMetrics({ leads }: { leads: MetricsLeadsDto }) {
             role="region"
             tabIndex={0}
             aria-label={MESSAGES.shared.tableOf(t.lostTitle)}
-            className="relative overflow-x-auto rounded-md border border-border"
+            className="relative overflow-x-auto rounded-md border border-border bg-surface"
           >
             <table className="w-full border-collapse text-left text-sm">
               <caption className="sr-only">{t.lostTitle}</caption>

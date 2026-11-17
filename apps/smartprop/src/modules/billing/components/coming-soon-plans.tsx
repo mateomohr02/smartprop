@@ -15,7 +15,7 @@ export function ComingSoonPlans({ plans }: { plans: readonly PlanDto[] }) {
         {plans.map((plan) => (
           <li
             key={plan.slug}
-            className="space-y-2 rounded-md border border-dashed border-border p-4 text-sm"
+            className="space-y-2 rounded-md border border-dashed border-border bg-surface p-4 text-sm"
           >
             <p className="flex items-center gap-2">
               <span className="font-semibold">{plan.name}</span>

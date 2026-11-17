@@ -28,13 +28,13 @@ export function PaymentsSection({ payments, timeZone }: PaymentsSectionProps) {
       {payments === null ? (
         <Alert variant="error">{t.error}</Alert>
       ) : payments.items.length === 0 ? (
-        <p className="rounded-md border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
+        <p className="rounded-md border border-dashed border-border bg-surface p-6 text-center text-sm text-muted-foreground">
           {t.empty}
         </p>
       ) : (
         <>
-          <div className="overflow-x-auto rounded-md border border-border">
-            <table className="w-full min-w-[32rem] text-left text-sm">
+          <div className="stack-wrap bg-surface overflow-x-auto rounded-md border border-border">
+            <table className="stack-table w-full min-w-[32rem] text-left text-sm">
               <caption className="sr-only">{t.caption}</caption>
               <thead className="bg-muted text-muted-foreground">
                 <tr>
@@ -55,16 +55,21 @@ export function PaymentsSection({ payments, timeZone }: PaymentsSectionProps) {
               <tbody>
                 {payments.items.map((payment) => (
                   <tr key={payment.id} className="border-t border-border">
-                    <td className="px-3 py-2">
+                    <td data-label={t.date} className="px-3 py-2">
                       {formatInstant(payment.paidAt ?? payment.createdAt, timeZone)}
                     </td>
-                    <td className="px-3 py-2">{formatPrice(payment.price)}</td>
-                    <td className="px-3 py-2">
+                    <td data-label={t.amount} className="px-3 py-2">
+                      {formatPrice(payment.price)}
+                    </td>
+                    <td data-label={t.status} className="px-3 py-2">
                       <Badge tone={PAYMENT_STATUS_TONES[payment.status]}>
                         {PAYMENT_STATUS_LABELS[payment.status]}
                       </Badge>
                     </td>
-                    <td className="px-3 py-2 break-all text-muted-foreground">
+                    <td
+                      data-label={t.reference}
+                      className="px-3 py-2 break-all text-muted-foreground"
+                    >
                       {payment.reference}
                     </td>
                   </tr>

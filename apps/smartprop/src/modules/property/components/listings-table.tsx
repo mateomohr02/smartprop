@@ -27,10 +27,10 @@ export interface ListingsTableProps {
 export function ListingsTable({ items, role }: ListingsTableProps) {
   const columns = MESSAGES.list.columns;
   return (
-    <div className="relative overflow-x-auto rounded-md border border-border">
-      <table className="w-full min-w-[54rem] border-collapse text-left text-sm">
+    <div className="stack-wrap relative overflow-x-auto rounded-md border border-border bg-surface">
+      <table className="stack-table w-full min-w-[46rem] border-collapse text-left text-sm">
         <caption className="sr-only">{MESSAGES.list.title}</caption>
-        <thead className="bg-muted text-xs uppercase text-muted-foreground">
+        <thead className="bg-muted text-xs text-muted-foreground uppercase">
           <tr>
             <th scope="col" className="px-3 py-2 font-medium">
               {columns.property}
@@ -83,7 +83,13 @@ export function ListingsTable({ items, role }: ListingsTableProps) {
                       </Link>
                       {item.isFeatured ? (
                         <span className="ml-1" title={MESSAGES.list.featured}>
-                          <span aria-hidden="true">⭐</span>
+                          <svg
+                            aria-hidden="true"
+                            viewBox="0 0 24 24"
+                            className="inline size-4 align-text-bottom fill-warn text-warn"
+                          >
+                            <path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z" />
+                          </svg>
                           <span className="sr-only">{MESSAGES.list.featured}</span>
                         </span>
                       ) : null}
@@ -93,11 +99,13 @@ export function ListingsTable({ items, role }: ListingsTableProps) {
                     </div>
                   </div>
                 </th>
-                <td className="px-3 py-3">{OPERATION_LABELS[item.operation]}</td>
-                <td className="px-3 py-3 whitespace-nowrap">
+                <td className="px-3 py-3" data-label={columns.operation}>
+                  {OPERATION_LABELS[item.operation]}
+                </td>
+                <td className="px-3 py-3 whitespace-nowrap" data-label={columns.price}>
                   {formatMoney(item.priceAmount, item.priceCurrency, item.priceVisible)}
                 </td>
-                <td className="px-3 py-3">
+                <td className="px-3 py-3" data-label={columns.status}>
                   <Badge tone={TONES[item.status]}>{statusLabel(item)}</Badge>
                   {item.status === "closed" && item.daysOnMarket !== null ? (
                     <p className="mt-1 text-xs text-muted-foreground">
@@ -105,7 +113,11 @@ export function ListingsTable({ items, role }: ListingsTableProps) {
                     </p>
                   ) : null}
                 </td>
-                <td className="px-3 py-3 whitespace-nowrap" data-column="views30d">
+                <td
+                  className="px-3 py-3 whitespace-nowrap"
+                  data-column="views30d"
+                  data-label={columns.views30d}
+                >
                   {item.visits30d === null || item.visits30d === undefined ? (
                     <>
                       <span aria-hidden="true">—</span>
@@ -115,7 +127,11 @@ export function ListingsTable({ items, role }: ListingsTableProps) {
                     formatCount(item.visits30d)
                   )}
                 </td>
-                <td className="px-3 py-3 whitespace-nowrap" data-column="leads">
+                <td
+                  className="px-3 py-3 whitespace-nowrap"
+                  data-column="leads"
+                  data-label={columns.leads}
+                >
                   {item.leadCount === null ||
                   item.leadCount === undefined ||
                   (item.status === "draft" && item.leadCount === 0) ? (
@@ -133,7 +149,7 @@ export function ListingsTable({ items, role }: ListingsTableProps) {
                     </Link>
                   )}
                 </td>
-                <td className="px-3 py-3">
+                <td className="px-3 py-3" data-label="">
                   <ListingActions
                     role={role}
                     showEditAndDuplicate

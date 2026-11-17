@@ -108,8 +108,8 @@ export function CatalogReview({ items }: CatalogReviewProps) {
       <div aria-live="polite">
         {message ? <Alert variant={message.kind}>{message.text}</Alert> : null}
       </div>
-      <div className="overflow-x-auto rounded-md border border-border">
-        <table className="w-full min-w-[52rem] border-collapse text-left text-sm">
+      <div className="stack-wrap bg-surface overflow-x-auto rounded-md border border-border">
+        <table className="stack-table w-full min-w-[52rem] border-collapse text-left text-sm">
           <caption className="sr-only">{t.title}</caption>
           <thead className="bg-muted text-xs uppercase text-muted-foreground">
             <tr>
@@ -134,9 +134,13 @@ export function CatalogReview({ items }: CatalogReviewProps) {
                   <th scope="row" className="px-3 py-3 text-left font-medium">
                     {item.neighborhood.name}
                   </th>
-                  <td className="px-3 py-3">{item.neighborhood.locality.name}</td>
-                  <td className="px-3 py-3">{item.createdByTenant?.slug ?? t.noTenant}</td>
-                  <td className="px-3 py-3">
+                  <td data-label={t.columns.locality} className="px-3 py-3">
+                    {item.neighborhood.locality.name}
+                  </td>
+                  <td data-label={t.columns.by} className="px-3 py-3">
+                    {item.createdByTenant?.slug ?? t.noTenant}
+                  </td>
+                  <td data-label={t.columns.similar} className="px-3 py-3">
                     {item.similar.length === 0 ? (
                       <span className="text-muted-foreground">{t.noSimilar}</span>
                     ) : (
@@ -152,7 +156,7 @@ export function CatalogReview({ items }: CatalogReviewProps) {
                       </ul>
                     )}
                   </td>
-                  <td className="px-3 py-3">
+                  <td data-label={""} className="px-3 py-3">
                     <div className="flex flex-wrap gap-2">
                       <Button
                         type="button"

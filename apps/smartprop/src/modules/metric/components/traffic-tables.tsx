@@ -19,9 +19,9 @@ export function TrafficTable({ traffic }: { traffic: MetricsTrafficView }) {
         role="region"
         tabIndex={0}
         aria-label={MESSAGES.shared.tableOf(t.trafficTitle)}
-        className="relative overflow-x-auto rounded-md border border-border"
+        className="relative stack-wrap bg-surface overflow-x-auto rounded-md border border-border"
       >
-        <table className="w-full min-w-[40rem] border-collapse text-left text-sm">
+        <table className="stack-table w-full min-w-[40rem] border-collapse text-left text-sm">
           <caption className="sr-only">{t.trafficTitle}</caption>
           <thead className="bg-muted text-xs uppercase text-muted-foreground">
             <tr>
@@ -51,17 +51,25 @@ export function TrafficTable({ traffic }: { traffic: MetricsTrafficView }) {
           <tbody>
             {traffic.rows.map((row, index) => (
               <tr key={index} className="border-t border-border">
-                <td className="px-3 py-2">{dimensionLabel("channel", row.dimensions.channel)}</td>
-                <td className="px-3 py-2">{dimensionLabel("platform", row.dimensions.platform)}</td>
-                <td className="px-3 py-2 break-words">
+                <td data-label={cols.channel} className="px-3 py-2">
+                  {dimensionLabel("channel", row.dimensions.channel)}
+                </td>
+                <td data-label={cols.platform} className="px-3 py-2">
+                  {dimensionLabel("platform", row.dimensions.platform)}
+                </td>
+                <td data-label={cols.campaign} className="px-3 py-2 break-words">
                   {dimensionLabel("campaign", row.dimensions.campaign)}
                 </td>
-                <td className="px-3 py-2 text-right">{formatCount(row.pageViews)}</td>
-                <td className="px-3 py-2 text-right">{formatCount(row.entries)}</td>
-                <td className="px-3 py-2 text-right">
+                <td data-label={cols.visits} className="px-3 py-2 text-right">
+                  {formatCount(row.pageViews)}
+                </td>
+                <td data-label={cols.entries} className="px-3 py-2 text-right">
+                  {formatCount(row.entries)}
+                </td>
+                <td data-label={cols.leads} className="px-3 py-2 text-right">
                   {row.leads === null ? MESSAGES.shared.dash : formatCount(row.leads)}
                 </td>
-                <td className="px-3 py-2 text-right">
+                <td data-label={cols.won} className="px-3 py-2 text-right">
                   {row.won === null ? MESSAGES.shared.dash : formatCount(row.won)}
                 </td>
               </tr>
@@ -91,9 +99,9 @@ export function GeoTable({ traffic }: { traffic: MetricsTrafficView }) {
           role="region"
           tabIndex={0}
           aria-label={MESSAGES.shared.tableOf(t.geoTitle)}
-          className="relative overflow-x-auto rounded-md border border-border"
+          className="relative stack-wrap bg-surface overflow-x-auto rounded-md border border-border"
         >
-          <table className="w-full min-w-[28rem] border-collapse text-left text-sm">
+          <table className="stack-table w-full min-w-[28rem] border-collapse text-left text-sm">
             <caption className="sr-only">{t.geoTitle}</caption>
             <thead className="bg-muted text-xs uppercase text-muted-foreground">
               <tr>
@@ -114,10 +122,18 @@ export function GeoTable({ traffic }: { traffic: MetricsTrafficView }) {
             <tbody>
               {traffic.rows.map((row, index) => (
                 <tr key={index} className="border-t border-border">
-                  <td className="px-3 py-2">{dimensionLabel("country", row.dimensions.country)}</td>
-                  <td className="px-3 py-2">{dimensionLabel("device", row.dimensions.device)}</td>
-                  <td className="px-3 py-2 text-right">{formatCount(row.pageViews)}</td>
-                  <td className="px-3 py-2 text-right">{formatCount(row.uniqueVisitors)}</td>
+                  <td data-label={cols.country} className="px-3 py-2">
+                    {dimensionLabel("country", row.dimensions.country)}
+                  </td>
+                  <td data-label={cols.device} className="px-3 py-2">
+                    {dimensionLabel("device", row.dimensions.device)}
+                  </td>
+                  <td data-label={cols.visits} className="px-3 py-2 text-right">
+                    {formatCount(row.pageViews)}
+                  </td>
+                  <td data-label={cols.unique} className="px-3 py-2 text-right">
+                    {formatCount(row.uniqueVisitors)}
+                  </td>
                 </tr>
               ))}
             </tbody>

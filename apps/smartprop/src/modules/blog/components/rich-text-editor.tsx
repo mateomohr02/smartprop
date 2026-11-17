@@ -76,7 +76,7 @@ export default function RichTextEditor({
     return (
       <p
         role="status"
-        className="rounded-md border border-border p-3 text-sm text-muted-foreground"
+        className="rounded-md border border-border bg-surface p-3 text-sm text-muted-foreground"
       >
         {MESSAGES.editor.editorLoading}
       </p>
@@ -86,7 +86,7 @@ export default function RichTextEditor({
   return (
     <div
       className={cn(
-        "blog-editor overflow-hidden rounded-md border bg-background focus-within:ring-2 focus-within:ring-ring",
+        "blog-editor overflow-hidden rounded-md border bg-surface focus-within:ring-2 focus-within:ring-ring",
         invalid ? "border-err" : "border-border",
       )}
     >

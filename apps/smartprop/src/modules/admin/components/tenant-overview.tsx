@@ -15,7 +15,10 @@ import { DeploymentBadge, EmailDomainBadge, HealthBadge, TenantStatusBadge } fro
 
 function Card({ title, children, id }: { title: string; children: React.ReactNode; id: string }) {
   return (
-    <section aria-labelledby={id} className="space-y-3 rounded-md border border-border p-4">
+    <section
+      aria-labelledby={id}
+      className="space-y-3 rounded-md border border-border bg-surface p-4"
+    >
       <h2 id={id} className="text-base font-semibold">
         {title}
       </h2>

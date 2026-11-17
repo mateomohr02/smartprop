@@ -107,7 +107,7 @@ export function TenantFeaturesForm({ tenantId, features }: TenantFeaturesFormPro
   return (
     <section
       aria-labelledby="features-title"
-      className="space-y-3 rounded-md border border-border p-4"
+      className="space-y-3 rounded-md border border-border bg-surface p-4"
     >
       <h2 id="features-title" className="text-base font-semibold">
         {t.title}
@@ -123,7 +123,7 @@ export function TenantFeaturesForm({ tenantId, features }: TenantFeaturesFormPro
       </p>
       {message ? <Alert variant={message.kind}>{message.text}</Alert> : null}
       <form onSubmit={onSubmit} noValidate aria-label={t.title} className="space-y-3">
-        <ul className="divide-y divide-border rounded-md border border-border">
+        <ul className="divide-y divide-border rounded-md border border-border bg-surface">
           {FEATURE_KEYS.map((key) => {
             const index = editable.indexOf(key);
             const inPlan = planKeys.has(key);

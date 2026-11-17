@@ -81,6 +81,7 @@ export const MESSAGES = {
     greeting: (name: string) => (name ? `Hola, ${name}` : "Hola"),
     kpiListings: "Publicaciones activas",
     kpiVisits: "Visitas (7 días)",
+    deltaLabel: "respecto de los 7 días anteriores",
     kpiLeads: "Consultas nuevas (7 días)",
     kpiResponse: "1.ª respuesta (prom.)",
     responseLocked: "No incluido en tu plan",

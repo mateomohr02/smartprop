@@ -155,7 +155,7 @@ function renderBlock(
       ) : (
         <p
           key={key}
-          className="rounded-md border border-dashed border-border p-3 text-sm text-muted-foreground"
+          className="rounded-md border border-dashed border-border bg-surface p-3 text-sm text-muted-foreground"
         >
           {MESSAGES.editor.previewImageMissing}: {block.attrs.alt}
         </p>

@@ -90,7 +90,7 @@ export function StepListing({
         </Alert>
       ) : null}
 
-      <div className="space-y-4 rounded-md border border-border p-4">
+      <div className="space-y-4 rounded-md border border-border bg-surface p-4">
         <h3 className="text-base font-semibold">Operación y precio</h3>
         <div className="grid gap-3 sm:grid-cols-[1fr_8rem_1fr]">
           <FormField id="l-operation" label="Operación" error={errors.operation?.message}>
@@ -168,7 +168,7 @@ export function StepListing({
         ) : null}
       </div>
 
-      <div className="space-y-3 rounded-md border border-border p-4">
+      <div className="space-y-3 rounded-md border border-border bg-surface p-4">
         <h3 className="text-base font-semibold">Textos por idioma</h3>
         <div role="tablist" aria-label="Idioma" className="flex flex-wrap gap-1">
           {LISTING_LOCALES.map((code, index) => {

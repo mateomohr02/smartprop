@@ -59,7 +59,7 @@ export function ListingMentions({
   }
 
   return (
-    <fieldset className="space-y-3 rounded-md border border-border p-4">
+    <fieldset className="space-y-3 rounded-md border border-border bg-surface p-4">
       <legend className="px-1 text-base font-semibold">{t.mentionsTitle}</legend>
       <p className="text-sm text-muted-foreground">{t.mentionsHint}</p>
       {full ? (
@@ -97,7 +97,7 @@ export function ListingMentions({
             return (
               <li
                 key={mention.id}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border px-3 py-2"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-surface px-3 py-2"
               >
                 <span className="min-w-0 truncate text-sm font-medium">{title}</span>
                 <span className="flex items-center gap-2">
