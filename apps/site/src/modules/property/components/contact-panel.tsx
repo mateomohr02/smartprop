@@ -1,6 +1,7 @@
 import type { SiteContact } from "@smartprop/shared/site";
 import { useTranslations } from "next-intl";
 import { InquiryForm, type InquiryFormLabels } from "@/modules/inquiry/components/inquiry-form";
+import { PhoneIcon, WhatsAppIcon } from "@/modules/ui/icons";
 import { contactChannels, telHref, whatsappHref } from "../lib/view";
 
 /** Lo que el formulario necesita del tenant y de la pagina; lo arma el servidor. Sin esto el panel no ofrece formulario. */
@@ -36,7 +37,7 @@ export function ContactPanel({
   const { whatsapp, phone } = contactChannels(contact);
   const message = t("whatsappMessage", { title: listingTitle, url: pageUrl });
   const button =
-    "inline-flex min-h-11 flex-1 items-center justify-center rounded-md px-4 py-2 font-semibold";
+    "inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-md px-4 py-2 font-semibold transition-colors";
 
   const labels: InquiryFormLabels = {
     name: ti("name"),
@@ -69,20 +70,21 @@ export function ContactPanel({
     <section
       id="consulta"
       aria-labelledby="contact-title"
-      className="bg-surface text-foreground rounded-md p-4"
+      className="bg-background text-foreground border-line rounded-lg border p-5"
     >
-      <h2 id="contact-title" className="text-xl font-semibold">
+      <h2 id="contact-title" className="text-xl font-bold">
         {t("title")}
       </h2>
-      <p className="mt-2 text-sm">{whatsapp || phone ? t("intro") : t("fallback")}</p>
-      <div className="mt-3 flex flex-wrap gap-2">
+      <p className="text-muted mt-2 text-sm">{whatsapp || phone ? t("intro") : t("fallback")}</p>
+      <div className="mt-4 flex flex-col gap-2">
         {whatsapp ? (
           <a
             href={whatsappHref(whatsapp, message)}
             rel="noopener noreferrer"
             data-track="whatsapp_click"
-            className={`${button} bg-primary text-on-primary`}
+            className={`${button} bg-primary text-on-primary hover:bg-primary/90`}
           >
+            <WhatsAppIcon />
             {t("whatsapp")}
           </a>
         ) : null}
@@ -90,13 +92,17 @@ export function ContactPanel({
           <a
             href={telHref(phone)}
             data-track="phone_click"
-            className={`${button} border-primary text-primary border-2`}
+            className={`${button} border-line hover:bg-surface border`}
           >
+            <PhoneIcon />
             {t("call")}
           </a>
         ) : null}
       </div>
-      <div data-slot="inquiry-form" className="mt-4 empty:hidden">
+      <div
+        data-slot="inquiry-form"
+        className="border-line mt-5 border-t pt-5 empty:hidden empty:border-0"
+      >
         {inquiry?.turnstileSiteKey ? (
           <InquiryForm
             labels={labels}

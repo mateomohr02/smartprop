@@ -53,19 +53,19 @@ export function ConsentManager({
   if (consent !== "unset") return null;
 
   const button =
-    "min-h-11 flex-1 rounded-md border border-foreground px-4 py-2 text-sm font-semibold sm:flex-none";
+    "border-line bg-background hover:bg-surface min-h-11 flex-1 rounded-md border px-5 py-2 text-sm font-semibold transition-colors sm:flex-none";
   return (
     <section
       aria-labelledby="consent-title"
       data-consent-banner=""
-      className="bg-surface text-foreground border-foreground/20 fixed inset-x-0 bottom-0 z-50 border-t p-4 shadow-lg"
+      className="bg-surface text-foreground border-line fixed inset-x-0 bottom-0 z-50 border-t p-4 shadow-lg"
     >
       <div className="mx-auto flex max-w-5xl flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="text-sm">
           <h2 id="consent-title" className="font-semibold">
             {labels.title}
           </h2>
-          <p className="mt-1">{labels.body}</p>
+          <p className="text-muted mt-1">{labels.body}</p>
         </div>
         <div className="flex gap-2">
           <button

@@ -28,6 +28,7 @@ import { PropertyFacts } from "@/modules/property/components/property-facts";
 import { PropertyGallery, type GalleryImage } from "@/modules/property/components/property-gallery";
 import { splitParagraphs } from "@/modules/legal/components/legal-page";
 import { detailMapPoint, locationLabel } from "@/modules/property/lib/view";
+import { ArrowLeftIcon, CheckIcon, MapPinIcon } from "@/modules/ui/icons";
 
 /**
  * ISR con vencimiento corto: una URL inventada que dio 404 no deja una pagina en disco por una hora. Regenerar es
@@ -136,37 +137,45 @@ export default async function ListingDetailPage({ params }: PageProps) {
   const otherLanguages = listing.alternates.filter((a) => a.locale !== locale);
 
   return (
-    <article className="mx-auto max-w-6xl px-4 py-6">
+    <article className="mx-auto max-w-6xl px-4 pt-3 pb-14">
       <JsonLd data={buildListingJsonLd({ listing, url: pageUrl, images: imageUrls.slice(0, 6) })} />
       {env.isProduction && preview === null ? (
         <MetricsBeacon pageType="property_detail" locale={locale} listingId={listing.id} />
       ) : null}
       <Link
         href={listingsPath(locale, defaultLocale)}
-        className="text-primary inline-flex min-h-11 items-center font-semibold underline"
+        className="text-muted hover:text-foreground inline-flex min-h-11 items-center gap-1.5 text-sm font-medium transition-colors"
       >
+        <ArrowLeftIcon width={18} height={18} />
         {t("back")}
       </Link>
 
-      <div className="mt-4 grid gap-8 lg:grid-cols-[2fr_1fr]">
-        <div className="min-w-0 space-y-8">
+      <div className="mt-2 grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-10">
+        <div className="min-w-0 space-y-10">
           <PropertyGallery images={images} labels={ui.gallery} />
 
           <header>
-            <p className="bg-secondary text-on-secondary inline-block rounded-sm px-2 py-1 text-sm font-semibold">
+            <p className="bg-primary-soft text-primary inline-block rounded-full px-3 py-1 text-sm font-semibold">
               {to(listing.operation)}
             </p>
-            <h1 className="mt-2 text-3xl font-bold text-balance">{listing.title}</h1>
-            <p className="text-primary mt-2 text-3xl font-bold">{priceText ?? t("consultPrice")}</p>
-            {listing.expensesAmountArs !== null ? (
-              <p className="mt-1">
-                {t("expenses", { amount: formatExpenses(listing.expensesAmountArs, locale) })}
+            <h1 className="mt-3 text-[1.75rem] leading-tight font-bold text-balance sm:text-4xl">
+              {listing.title}
+            </h1>
+            {where || address ? (
+              <p className="text-muted mt-2 flex items-start gap-1.5">
+                <MapPinIcon className="mt-0.5 shrink-0" />
+                <span>
+                  <span className="sr-only">{t("locationLabel")}: </span>
+                  {[address, where].filter(Boolean).join(" · ")}
+                </span>
               </p>
             ) : null}
-            {where || address ? (
-              <p className="mt-2">
-                <span className="sr-only">{t("locationLabel")}: </span>
-                {[address, where].filter(Boolean).join(" · ")}
+            <p className="sp-num mt-4 text-3xl font-bold sm:text-4xl">
+              {priceText ?? t("consultPrice")}
+            </p>
+            {listing.expensesAmountArs !== null ? (
+              <p className="text-muted sp-num mt-1">
+                {t("expenses", { amount: formatExpenses(listing.expensesAmountArs, locale) })}
               </p>
             ) : null}
           </header>
@@ -174,10 +183,10 @@ export default async function ListingDetailPage({ params }: PageProps) {
           <PropertyFacts listing={listing} />
 
           <section aria-labelledby="description-title">
-            <h2 id="description-title" className="text-xl font-semibold">
+            <h2 id="description-title" className="text-xl font-bold">
               {t("description")}
             </h2>
-            <div className="mt-3 space-y-3">
+            <div className="text-muted mt-3 max-w-prose space-y-3 leading-relaxed">
               {splitParagraphs(listing.description).map((paragraph, index) => (
                 <p key={index} className="whitespace-pre-line">
                   {paragraph}
@@ -188,15 +197,16 @@ export default async function ListingDetailPage({ params }: PageProps) {
 
           {listing.amenities.length > 0 ? (
             <section aria-labelledby="amenities-title">
-              <h2 id="amenities-title" className="text-xl font-semibold">
+              <h2 id="amenities-title" className="text-xl font-bold">
                 {t("amenities")}
               </h2>
               <ul className="mt-3 flex flex-wrap gap-2">
                 {listing.amenities.map((amenity) => (
                   <li
                     key={amenity.slug}
-                    className="bg-surface text-foreground rounded-full px-3 py-1 text-sm"
+                    className="border-line text-foreground inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm"
                   >
+                    <CheckIcon width={16} height={16} className="text-primary" />
                     {amenity.name}
                   </li>
                 ))}
@@ -206,10 +216,10 @@ export default async function ListingDetailPage({ params }: PageProps) {
 
           {listing.roomDetails.length > 0 ? (
             <section aria-labelledby="rooms-title">
-              <h2 id="rooms-title" className="text-xl font-semibold">
+              <h2 id="rooms-title" className="text-xl font-bold">
                 {t("roomDetails")}
               </h2>
-              <ul className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
+              <ul className="border-line sp-num mt-3 grid grid-cols-2 gap-x-6 sm:grid-cols-3 [&>li]:border-b [&>li]:py-2">
                 {listing.roomDetails.map((room) => (
                   <li key={room.slug}>
                     {room.quantity} × {room.name}
@@ -221,16 +231,16 @@ export default async function ListingDetailPage({ params }: PageProps) {
 
           {mapConfig && mapPoint ? (
             <section aria-labelledby="map-title">
-              <h2 id="map-title" className="text-xl font-semibold">
+              <h2 id="map-title" className="text-xl font-bold">
                 {t("mapTitle")}
               </h2>
               {mapPoint.precision === "approximate" ? (
-                <p className="mt-1 text-sm">{t("mapApproximate")}</p>
+                <p className="text-muted mt-1 text-sm">{t("mapApproximate")}</p>
               ) : null}
               <LazyMap
                 single
                 labels={ui.map}
-                className="mt-3 h-72 w-full overflow-hidden rounded-md"
+                className="border-line mt-3 h-72 w-full overflow-hidden rounded-lg border sm:h-80"
                 tileUrl={mapConfig.tileUrl}
                 attribution={mapConfig.attribution}
                 points={[mapPoint]}
@@ -253,7 +263,7 @@ export default async function ListingDetailPage({ params }: PageProps) {
                       )}
                       lang={alternate.locale}
                       hrefLang={alternate.locale}
-                      className="text-primary inline-flex min-h-11 items-center underline"
+                      className="text-primary inline-flex min-h-11 items-center font-medium underline underline-offset-4"
                     >
                       {t(`languages.${alternate.locale}`)}
                     </Link>
@@ -264,7 +274,7 @@ export default async function ListingDetailPage({ params }: PageProps) {
           ) : null}
         </div>
 
-        <div className="lg:sticky lg:top-4 lg:self-start">
+        <div className="lg:sticky lg:top-20 lg:self-start">
           <ContactPanel
             contact={site.contact}
             listingTitle={listing.title}

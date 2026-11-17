@@ -21,6 +21,7 @@ import { loadRouteSite } from "@/lib/site/route-site";
 import { LegalPage } from "@/modules/legal/components/legal-page";
 import { MetricsBeacon } from "@/modules/metrics/components/metrics-beacon";
 import { GoneNotice } from "@/modules/property/components/gone-notice";
+import { ListingGridSkeleton } from "@/modules/property/components/listing-grid";
 import {
   ListingsContent,
   type RawSearchParams,
@@ -119,14 +120,20 @@ export default async function SegmentPage({ params, searchParams }: PageProps) {
       {getPublicEnv().isProduction && preview === null ? (
         <MetricsBeacon pageType="listing" locale={locale} />
       ) : null}
-      <div className="mx-auto max-w-6xl px-4 pt-8">
-        <h1 className="text-3xl font-bold">{t("title")}</h1>
+      <div className="mx-auto max-w-6xl px-4 pt-8 sm:pt-12">
+        <h1 className="text-3xl font-bold sm:text-4xl">{t("title")}</h1>
       </div>
       <Suspense
         fallback={
-          <p role="status" className="mx-auto max-w-6xl px-4 py-12">
-            {t("loading")}
-          </p>
+          <div className="mx-auto max-w-6xl px-4 pt-5 pb-12">
+            <p role="status" className="sr-only">
+              {t("loading")}
+            </p>
+            <div className="grid items-start gap-5 md:grid-cols-[18rem_1fr] md:gap-8">
+              <div className="sp-skeleton h-11 w-32 md:h-[28rem] md:w-auto" />
+              <ListingGridSkeleton />
+            </div>
+          </div>
         }
       >
         <ListingsContent site={site} locale={locale} searchParams={searchParams} />

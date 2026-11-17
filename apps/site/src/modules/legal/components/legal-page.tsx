@@ -27,10 +27,10 @@ export function LegalPage({
   const title = resolveLocalizedText(doc.title, locale, defaultLocale) ?? "";
   const body = resolveLocalizedText(doc.body, locale, defaultLocale) ?? "";
   return (
-    <article className="mx-auto max-w-3xl px-4 py-10">
-      <h1 className="text-3xl font-bold">{title}</h1>
-      <p className="mt-1 text-sm">{t("version", { version: doc.version })}</p>
-      <div className="mt-6 space-y-4">
+    <article className="mx-auto max-w-3xl px-4 py-10 sm:py-16">
+      <h1 className="text-3xl font-bold sm:text-4xl">{title}</h1>
+      <p className="text-muted mt-2 text-sm">{t("version", { version: doc.version })}</p>
+      <div className="border-line mt-8 space-y-4 border-t pt-8 text-base leading-relaxed">
         {splitParagraphs(body).map((paragraph, index) => (
           <p key={index} className="whitespace-pre-line">
             {paragraph}

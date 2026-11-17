@@ -34,7 +34,7 @@ describe("HeroView (S1)", () => {
       />,
     );
     expect(html).toContain('alt=""');
-    expect(html).toContain("bg-primary/85");
+    expect(html).toContain("bg-foreground/60");
   });
 
   it("el buscador (si hay) va dentro del hero, sobre una superficie con contraste propio", () => {

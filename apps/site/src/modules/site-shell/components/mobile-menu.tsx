@@ -3,6 +3,7 @@
 import dynamic from "next/dynamic";
 import { useRef, useState } from "react";
 import type { Messages } from "@/i18n/messages";
+import { MenuIcon } from "@/modules/ui/icons";
 
 /** Textos del menu ya traducidos: el navegador no carga `next-intl`. */
 export type MenuLabels = Pick<
@@ -50,9 +51,10 @@ export function MobileMenu({
           setOpened(true);
           setOpen(true);
         }}
-        className="border-foreground/40 inline-flex min-h-11 items-center rounded-md border px-3 md:hidden"
+        className="border-line hover:bg-surface inline-flex size-11 items-center justify-center rounded-md border transition-colors md:hidden"
       >
-        {labels.openMenu}
+        <MenuIcon width={22} height={22} />
+        <span className="sr-only">{labels.openMenu}</span>
       </button>
       {opened ? (
         <MobileMenuSheet

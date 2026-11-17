@@ -58,6 +58,7 @@
   "search": {
     "label": "Search properties",
     "filters": "Filters",
+    "closeFilters": "Close filters",
     "operation": "Operation",
     "anyOperation": "All",
     "type": "Type",

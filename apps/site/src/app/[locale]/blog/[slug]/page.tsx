@@ -19,6 +19,7 @@ import { TiptapContent } from "@/modules/blog/components/tiptap-content";
 import { formatPostDate } from "@/modules/blog/lib/format-date";
 import { MetricsBeacon } from "@/modules/metrics/components/metrics-beacon";
 import { ListingCard } from "@/modules/property/components/listing-card";
+import { ArrowLeftIcon } from "@/modules/ui/icons";
 
 /**
  * ISR con vencimiento corto (como el detalle de una propiedad): una URL inventada que dio 404 no deja una pagina en
@@ -89,7 +90,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 }
 
 const BODY_CLASS =
-  "mt-8 leading-relaxed [&_a]:text-primary [&_a]:underline [&_blockquote]:border-foreground/30 [&_blockquote]:my-6 [&_blockquote]:border-l-4 [&_blockquote]:pl-4 [&_blockquote]:italic [&_h2]:mt-10 [&_h2]:text-2xl [&_h2]:font-semibold [&_h3]:mt-8 [&_h3]:text-xl [&_h3]:font-semibold [&_hr]:my-8 [&_li]:my-1 [&_ol]:my-4 [&_ol]:list-decimal [&_ol]:pl-6 [&_p]:my-4 [&_ul]:my-4 [&_ul]:list-disc [&_ul]:pl-6";
+  "mt-8 text-lg leading-relaxed [&_a]:text-primary [&_a]:underline [&_blockquote]:border-line [&_blockquote]:my-6 [&_blockquote]:border-l-2 [&_blockquote]:pl-4 [&_blockquote]:italic [&_h2]:mt-10 [&_h2]:text-2xl [&_h2]:font-semibold [&_h3]:mt-8 [&_h3]:text-xl [&_h3]:font-semibold [&_hr]:my-8 [&_li]:my-1 [&_ol]:my-4 [&_ol]:list-decimal [&_ol]:pl-6 [&_p]:my-4 [&_ul]:my-4 [&_ul]:list-disc [&_ul]:pl-6";
 
 /**
  * Nota del blog (S5). `/blog/<slug>` en el idioma principal y `/<locale>/blog/<slug>` en los secundarios. Datos por
@@ -136,7 +137,7 @@ export default async function PostPage({ params }: PageProps) {
   };
 
   return (
-    <article className="mx-auto max-w-[720px] px-4 py-6">
+    <article className="mx-auto max-w-[720px] px-4 pt-3 pb-14">
       <JsonLd
         data={buildPostJsonLd({
           post,
@@ -151,13 +152,14 @@ export default async function PostPage({ params }: PageProps) {
       ) : null}
       <Link
         href={blogPath(locale, defaultLocale)}
-        className="text-primary inline-flex min-h-11 items-center font-semibold underline"
+        className="text-muted hover:text-foreground inline-flex min-h-11 items-center gap-1.5 text-sm font-medium transition-colors"
       >
+        <ArrowLeftIcon width={18} height={18} />
         {t("back")}
       </Link>
 
       {coverBase ? (
-        <div className="bg-surface relative mt-4 aspect-[16/9] overflow-hidden rounded-md">
+        <div className="bg-surface relative mt-2 aspect-[16/9] overflow-hidden rounded-lg">
           <Image
             src={coverBase}
             alt={post.cover?.alt ?? ""}
@@ -169,9 +171,11 @@ export default async function PostPage({ params }: PageProps) {
         </div>
       ) : null}
 
-      <header className="mt-4">
-        <h1 className="text-3xl font-bold text-balance">{post.title}</h1>
-        <p className="mt-2 text-sm">
+      <header className="mt-6">
+        <h1 className="text-[1.75rem] leading-tight font-bold text-balance sm:text-4xl">
+          {post.title}
+        </h1>
+        <p className="text-muted mt-3 text-sm">
           <time dateTime={post.publishedAt}>{formatPostDate(post.publishedAt, locale)}</time>
           {" · "}
           {t("readingMinutes", { minutes: post.readingMinutes })}
@@ -187,7 +191,7 @@ export default async function PostPage({ params }: PageProps) {
         />
       </div>
 
-      <div className="border-foreground/15 mt-10 flex flex-col gap-6 border-t pt-6">
+      <div className="border-line mt-10 flex flex-col gap-6 border-t pt-6">
         <ShareButtons
           url={pageUrl}
           title={post.title}
@@ -203,7 +207,7 @@ export default async function PostPage({ params }: PageProps) {
           <Link
             href={listingsPath(locale, defaultLocale)}
             data-track="post_interaction"
-            className="text-primary inline-flex min-h-11 items-center font-semibold underline"
+            className="text-primary inline-flex min-h-11 items-center gap-1.5 font-semibold underline-offset-4 hover:underline"
           >
             {tc("viewAll")}
           </Link>
@@ -218,7 +222,7 @@ export default async function PostPage({ params }: PageProps) {
                     href={postPath(alternate.slug, alternate.locale, defaultLocale)}
                     lang={alternate.locale}
                     hrefLang={alternate.locale}
-                    className="text-primary inline-flex min-h-11 items-center underline"
+                    className="text-primary inline-flex min-h-11 items-center font-medium underline underline-offset-4"
                   >
                     {tp(`languages.${alternate.locale}`)}
                   </Link>

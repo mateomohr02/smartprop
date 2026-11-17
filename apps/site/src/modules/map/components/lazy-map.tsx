@@ -7,7 +7,7 @@ function MapPlaceholder({ label }: { label: string }) {
   return (
     <div
       role="status"
-      className="bg-surface text-foreground flex h-full w-full items-center justify-center"
+      className="sp-skeleton text-muted flex h-full w-full items-center justify-center rounded-none text-sm font-medium"
     >
       {label}
     </div>

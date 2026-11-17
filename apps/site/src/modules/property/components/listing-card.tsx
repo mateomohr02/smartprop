@@ -1,6 +1,8 @@
 import type { Locale, PublicListingCardDto } from "@smartprop/shared/site";
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { useTranslations } from "next-intl";
+import { AreaIcon, BathIcon, BedIcon, MapPinIcon, RoomsIcon } from "@/modules/ui/icons";
 import { detailPath } from "@/lib/routes/site-routes";
 import { locationLabel } from "../lib/view";
 import { ListingImage } from "./listing-image";
@@ -9,7 +11,7 @@ import { PriceLabel } from "./price-label";
 export type CardHeading = "h2" | "h3";
 
 /**
- * Tarjeta de propiedad (S1 "Destacadas" y S2). Un solo enlace (el titulo) cubre toda la tarjeta con un
+ * Tarjeta de propiedad (S1 "Destacadas" y S2): precio, titulo, ubicacion y hasta cuatro datos con icono. Un solo enlace (el titulo) cubre toda la tarjeta con un
  * pseudo-elemento: un lector de pantalla encuentra un enlace por propiedad, no tres. Nunca muestra la direccion
  * ni coordenadas (la API no las envia en la tarjeta).
  */
@@ -31,20 +33,24 @@ export function ListingCard({
 }) {
   const t = useTranslations("card");
   const Heading = heading;
-  const facts: string[] = [];
-  if (item.coveredM2) facts.push(t("coveredM2", { value: item.coveredM2 }));
-  else if (item.totalM2) facts.push(t("totalM2", { value: item.totalM2 }));
-  if (item.bedrooms) facts.push(t("bedrooms", { count: item.bedrooms }));
-  if (item.rooms) facts.push(t("rooms", { count: item.rooms }));
-  if (item.bathrooms) facts.push(t("bathrooms", { count: item.bathrooms }));
+  const facts: Array<{ icon: ReactNode; text: string }> = [];
+  if (item.coveredM2)
+    facts.push({ icon: <AreaIcon />, text: t("coveredM2", { value: item.coveredM2 }) });
+  else if (item.totalM2)
+    facts.push({ icon: <AreaIcon />, text: t("totalM2", { value: item.totalM2 }) });
+  if (item.bedrooms)
+    facts.push({ icon: <BedIcon />, text: t("bedrooms", { count: item.bedrooms }) });
+  if (item.rooms) facts.push({ icon: <RoomsIcon />, text: t("rooms", { count: item.rooms }) });
+  if (item.bathrooms)
+    facts.push({ icon: <BathIcon />, text: t("bathrooms", { count: item.bathrooms }) });
   const where = locationLabel(item.location);
 
   return (
     <article
       data-listing-card=""
-      className="border-foreground/15 bg-background text-foreground focus-within:ring-foreground relative flex w-full flex-col overflow-hidden rounded-md border focus-within:ring-2"
+      className="sp-card border-line bg-background text-foreground focus-within:ring-primary relative flex w-full flex-col overflow-hidden rounded-lg border transition-colors focus-within:ring-2 hover:border-foreground/30"
     >
-      <div className="bg-surface relative aspect-[4/3]">
+      <div className="sp-card-photo bg-surface relative aspect-[4/3] overflow-hidden">
         <ListingImage
           src={imageSrc}
           alt={item.cover?.alt ?? null}
@@ -52,13 +58,14 @@ export function ListingCard({
           preload={preload}
         />
         {item.isFeatured ? (
-          <span className="bg-secondary text-on-secondary absolute top-2 left-2 rounded-sm px-2 py-1 text-xs font-semibold">
+          <span className="bg-secondary text-on-secondary absolute top-3 left-3 rounded-full px-3 py-1 text-xs font-semibold">
             {t("featured")}
           </span>
         ) : null}
       </div>
       <div className="flex flex-1 flex-col gap-1 p-4">
-        <Heading className="text-lg leading-snug font-semibold">
+        <PriceLabel price={item.price} locale={locale} className="sp-num text-xl font-bold" />
+        <Heading className="text-base leading-snug font-semibold">
           <Link
             href={detailPath(item.operation, item.slug, locale, defaultLocale)}
             className="after:absolute after:inset-0 focus-visible:outline-none"
@@ -66,9 +73,22 @@ export function ListingCard({
             {item.title}
           </Link>
         </Heading>
-        <PriceLabel price={item.price} locale={locale} className="text-primary text-xl font-bold" />
-        {where ? <p className="text-sm">{where}</p> : null}
-        {facts.length > 0 ? <p className="mt-auto pt-2 text-sm">{facts.join(" · ")}</p> : null}
+        {where ? (
+          <p className="text-muted flex items-center gap-1.5 text-sm">
+            <MapPinIcon width={16} height={16} className="shrink-0" />
+            {where}
+          </p>
+        ) : null}
+        {facts.length > 0 ? (
+          <ul className="border-line text-muted sp-num mt-auto flex flex-wrap gap-x-4 gap-y-1 border-t pt-3 text-sm">
+            {facts.map((fact) => (
+              <li key={fact.text} className="flex items-center gap-1.5">
+                <span className="text-foreground">{fact.icon}</span>
+                {fact.text}
+              </li>
+            ))}
+          </ul>
+        ) : null}
       </div>
     </article>
   );

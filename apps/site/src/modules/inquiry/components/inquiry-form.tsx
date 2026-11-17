@@ -65,9 +65,10 @@ const ERROR_TEXT: Record<InquiryField, keyof InquiryFormLabels> = {
   general: "errorGeneral",
 };
 
-const CONTROL =
-  "border-foreground/50 bg-background text-foreground min-h-11 w-full rounded-md border px-3";
-const ERROR_BOX = "text-foreground border-l-4 border-red-600 pl-2 text-sm font-semibold";
+const CONTROL = "sp-control";
+// Error legible sobre cualquier tema: caja propia con colores fijos (no dependen de los del tenant).
+const ERROR_BOX =
+  "rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm font-medium text-red-900";
 
 /**
  * Formulario de consulta del detalle (S3, L03). Cinco estados de `ContactFormState` de shared: `idle`, `sending`
@@ -192,10 +193,10 @@ export function InquiryForm({
         ref={doneRef}
         role="status"
         tabIndex={-1}
-        className="bg-background text-foreground border-foreground/30 rounded-md border p-4 outline-none"
+        className="bg-primary-soft text-foreground border-line rounded-lg border p-4 outline-none"
       >
-        <p className="font-semibold">{labels.successTitle}</p>
-        <p className="mt-1 text-sm">
+        <p className="font-bold">{labels.successTitle}</p>
+        <p className="text-muted mt-1 text-sm">
           {withEmail ? labels.successWithEmail : labels.successNoEmail}
         </p>
       </div>
@@ -225,10 +226,10 @@ export function InquiryForm({
       onSubmit={(event) => void onSubmit(event)}
       onFocus={warmUp}
       onPointerDown={warmUp}
-      className="space-y-3"
+      className="space-y-4"
     >
       <div>
-        <label htmlFor={`${uid}-name`} className="mb-1 block text-sm font-semibold">
+        <label htmlFor={`${uid}-name`} className="mb-1.5 block text-sm font-semibold">
           {labels.name}
         </label>
         <input
@@ -244,7 +245,7 @@ export function InquiryForm({
         {error("name")}
       </div>
       <div>
-        <label htmlFor={`${uid}-email`} className="mb-1 block text-sm font-semibold">
+        <label htmlFor={`${uid}-email`} className="mb-1.5 block text-sm font-semibold">
           {labels.email}
         </label>
         <input
@@ -259,7 +260,7 @@ export function InquiryForm({
         {error("email")}
       </div>
       <div>
-        <label htmlFor={`${uid}-phone`} className="mb-1 block text-sm font-semibold">
+        <label htmlFor={`${uid}-phone`} className="mb-1.5 block text-sm font-semibold">
           {labels.phone}
         </label>
         <input
@@ -274,7 +275,7 @@ export function InquiryForm({
         {error("phone")}
       </div>
       <div>
-        <label htmlFor={`${uid}-message`} className="mb-1 block text-sm font-semibold">
+        <label htmlFor={`${uid}-message`} className="mb-1.5 block text-sm font-semibold">
           {labels.message}
         </label>
         <textarea
@@ -304,7 +305,7 @@ export function InquiryForm({
               href={privacyHref}
               target="_blank"
               rel="noopener noreferrer"
-              className="text-primary underline"
+              className="text-primary underline underline-offset-2"
             >
               {labels.privacyLink}
             </a>
@@ -333,19 +334,19 @@ export function InquiryForm({
         type="submit"
         disabled={sending}
         aria-busy={sending}
-        className="bg-primary text-on-primary min-h-11 w-full rounded-md px-4 py-2 font-semibold disabled:opacity-70"
+        className="bg-primary text-on-primary hover:bg-primary/90 min-h-11 w-full rounded-md px-4 py-2 font-semibold transition-colors disabled:opacity-70"
       >
         {sending ? labels.sending : labels.submit}
       </button>
-      <p className="text-xs">{labels.protectedBy}</p>
+      <p className="text-muted text-xs">{labels.protectedBy}</p>
 
       {state.status === "error" && state.reason === "unavailable" ? (
-        <p role="alert" className="border-l-4 border-red-600 pl-2 text-sm font-semibold">
+        <p role="alert" className={ERROR_BOX}>
           {labels.unavailable}
         </p>
       ) : null}
       {state.status === "rate_limited" ? (
-        <p role="alert" className="border-l-4 border-red-600 pl-2 text-sm font-semibold">
+        <p role="alert" className={ERROR_BOX}>
           {limitedMinutes === null
             ? labels.limitedNoTime
             : fillMessage(labels.limited, { minutes: limitedMinutes })}

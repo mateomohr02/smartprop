@@ -19,13 +19,13 @@ export function ListingsEmpty({
 }) {
   const t = useTranslations("listings.empty");
   return (
-    <div role="status" className="bg-surface text-foreground rounded-md px-4 py-12 text-center">
-      <h2 className="text-xl font-semibold">{t("title")}</h2>
-      <p className="mt-2">{t("hint")}</p>
+    <div role="status" className="bg-surface text-foreground rounded-lg px-4 py-14 text-center">
+      <h2 className="text-xl font-bold">{t("title")}</h2>
+      <p className="text-muted mt-2">{t("hint")}</p>
       <div className="mt-6 flex flex-wrap justify-center gap-3">
         <Link
           href={listingsPath(locale, defaultLocale)}
-          className="border-primary text-primary inline-flex min-h-11 items-center rounded-md border-2 px-4 font-semibold"
+          className="border-line bg-background hover:bg-background/60 inline-flex min-h-11 items-center rounded-md border px-5 font-semibold transition-colors"
         >
           {t("clear")}
         </Link>
@@ -33,7 +33,7 @@ export function ListingsEmpty({
           <a
             href={whatsappHref(contact.whatsapp, t("whatsapp"))}
             rel="noopener noreferrer"
-            className="bg-primary text-on-primary inline-flex min-h-11 items-center rounded-md px-4 font-semibold"
+            className="bg-primary text-on-primary hover:bg-primary/90 inline-flex min-h-11 items-center rounded-md px-5 font-semibold transition-colors"
           >
             {t("whatsapp")}
           </a>
