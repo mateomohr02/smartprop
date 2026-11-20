@@ -139,36 +139,37 @@ export function AppShell({ area, profile, children, billingNotices = null }: App
       </aside>
 
       <div className="min-w-0">
-        {/* Movil y tablet: barra superior de metal con marca, avatar y el cajon de menu. */}
-        <header className="on-dark shell-metal-bar sticky top-0 z-30 flex h-14 items-center justify-between gap-3 px-4 text-white lg:hidden">
-          <p className="min-w-0">{compactBrand}</p>
-          <div className="flex shrink-0 items-center gap-1">
-            <span
-              aria-hidden="true"
-              className="flex size-9 items-center justify-center rounded-full bg-white/18 text-sm font-semibold ring-1 ring-white/35 ring-inset"
-            >
-              {initial}
-            </span>
-            <MobileMenu
-              navLabel={navLabel}
-              items={items}
-              {...onlyHref}
-              brand={brand}
-              account={account}
-            />
+        {/* Un solo encabezado (un landmark): en movil y tablet, barra de metal fija; en escritorio, usuario y rol. */}
+        <header className="sticky top-0 z-30 lg:static">
+          <div className="on-dark shell-metal-bar flex h-14 items-center justify-between gap-3 px-4 text-white lg:hidden">
+            <p className="min-w-0">{compactBrand}</p>
+            <div className="flex shrink-0 items-center gap-1">
+              <span
+                aria-hidden="true"
+                className="flex size-9 items-center justify-center rounded-full bg-white/18 text-sm font-semibold ring-1 ring-white/35 ring-inset"
+              >
+                {initial}
+              </span>
+              <MobileMenu
+                navLabel={navLabel}
+                items={items}
+                {...onlyHref}
+                brand={brand}
+                account={account}
+              />
+            </div>
           </div>
-        </header>
 
-        {/* Escritorio: usuario y rol arriba a la derecha. */}
-        <header className="hidden h-20 items-center justify-between gap-4 px-10 lg:flex">
-          {area === "admin" ? (
-            <p className="bg-metal rounded-full px-4 py-1.5 text-sm font-semibold text-white">
-              {title}
-            </p>
-          ) : (
-            <span />
-          )}
-          {userChip(false)}
+          <div className="hidden h-20 items-center justify-between gap-4 px-10 lg:flex">
+            {area === "admin" ? (
+              <p className="bg-metal rounded-full px-4 py-1.5 text-sm font-semibold text-white">
+                {title}
+              </p>
+            ) : (
+              <span />
+            )}
+            {userChip(false)}
+          </div>
         </header>
 
         <main

@@ -273,7 +273,7 @@ test.describe("E2E-02 · panel · propiedades (P2 y P3)", () => {
       `${smartpropUrl}/panel/propiedades/${propertyId}/editar?publicacion=${listing.id}&paso=3`,
     );
     await expect(page.getByRole("listitem").filter({ hasText: "Foto 2" }).first()).toBeVisible();
-    await expect(page.getByText("Portada ★")).toHaveCount(1);
+    await expect(page.getByText("Portada", { exact: true })).toHaveCount(1);
 
     // Orden: la foto 2 pasa a ser la portada (y no tiene texto alternativo).
     await page.getByRole("button", { name: "Mover Foto 2 antes" }).click();
@@ -302,7 +302,9 @@ test.describe("E2E-02 · panel · propiedades (P2 y P3)", () => {
     ).toBe("draft");
 
     // Se completa el texto de la portada y se publica.
-    const cover = page.getByRole("listitem").filter({ hasText: "Portada ★" });
+    const cover = page
+      .getByRole("listitem")
+      .filter({ has: page.getByText("Portada", { exact: true }) });
     await cover
       .getByLabel(/Texto alternativo \(Español\) · obligatorio/)
       .fill("Living con luz natural");

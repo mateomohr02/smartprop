@@ -37,7 +37,7 @@ export default function CommercialHomePage() {
           <div className="space-y-6">
             <h1
               id="hero-title"
-              className="max-w-[16ch] font-display text-[2.375rem] font-extrabold leading-[1.06] tracking-[-0.02em] text-brand-950 sm:text-5xl lg:text-[3.5rem]"
+              className="max-w-[18ch] font-display text-[2.375rem] font-extrabold leading-[1.06] tracking-[-0.02em] text-brand-950 sm:text-5xl lg:text-[3.5rem]"
             >
               {HOME.hero.title}
             </h1>

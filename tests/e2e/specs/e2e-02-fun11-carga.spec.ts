@@ -114,7 +114,9 @@ test.describe("FUN-11 · alta de una propiedad completa", () => {
       mimeType: "image/png",
       buffer: PNG_1X1,
     });
-    const cover = page.getByRole("listitem").filter({ hasText: "Portada ★" });
+    const cover = page
+      .getByRole("listitem")
+      .filter({ has: page.getByText("Portada", { exact: true }) });
     await expect(cover).toBeVisible();
     await fill(
       cover.getByLabel(/Texto alternativo \(Español\) · obligatorio/),

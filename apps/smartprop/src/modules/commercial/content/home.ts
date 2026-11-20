@@ -5,7 +5,7 @@
  */
 export const HOME = {
   hero: {
-    title: "Tu inmobiliaria con sitio propio y números claros",
+    title: "SmartProp le da a tu inmobiliaria sitio propio y números claros",
     lead: "Mostrá tus propiedades con tu marca y en tu dominio, ordená las consultas y mirá qué funciona. Sin límite de propiedades, de leads ni de usuarios.",
     pilotLabel: "Quiero ser cliente piloto",
   },

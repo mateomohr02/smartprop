@@ -92,7 +92,7 @@ test.describe("E2E-02 · fotos de punta a punta (Cloudinary falso por HTTP)", ()
     await openStep3(page, smartpropUrl, draft);
     await page.setInputFiles("#m-files", [png("frente.png"), png("cocina.png")]);
     await expect(page.getByRole("listitem").filter({ hasText: "Foto 2" }).first()).toBeVisible();
-    await expect(page.getByText("Portada ★")).toHaveCount(1);
+    await expect(page.getByText("Portada", { exact: true })).toHaveCount(1);
 
     // 1) Lo que el navegador mando es exactamente lo que la API firmo; ni un secreto ni un campo de mas.
     expect(sent).toHaveLength(2);
@@ -152,7 +152,9 @@ test.describe("E2E-02 · fotos de punta a punta (Cloudinary falso por HTTP)", ()
     await expect(page.getByRole("alert").filter({ hasText: "Para publicar" })).toContainText(
       "La foto de portada necesita texto alternativo",
     );
-    const cover = page.getByRole("listitem").filter({ hasText: "Portada ★" });
+    const cover = page
+      .getByRole("listitem")
+      .filter({ has: page.getByText("Portada", { exact: true }) });
     await cover
       .getByLabel(/Texto alternativo \(Español\) · obligatorio/)
       .fill("Living con luz natural");
@@ -421,7 +423,7 @@ test.describe("E2E-02 · fotos de punta a punta (Cloudinary falso por HTTP)", ()
     await signIn(page, smartpropUrl, world, A.owner.email);
     // P3 paso 3 (con foto y su formulario de texto alternativo), P3 paso 1 y 2 de una publicada.
     await openStep3(page, smartpropUrl, draft);
-    await expect(page.getByText("Portada ★")).toBeVisible();
+    await expect(page.getByText("Portada", { exact: true })).toBeVisible();
     expect(await seriousViolations(page)).toEqual([]);
     for (const step of [1, 2]) {
       await openHydrated(

@@ -188,13 +188,13 @@ export function KpiCard({
         ) : null}
       </div>
       <div className="min-w-0">
-        <p
+        <div
           className={cn(
-            "num-display text-2xl font-bold sm:text-3xl",
+            "flex items-baseline",
             icon ? (inlineOnMobile ? "lg:mt-4" : "mt-3 sm:mt-4") : "",
           )}
         >
-          {value}
+          <p className="num-display text-2xl font-bold sm:text-3xl">{value}</p>
           {suffix ? (
             <span
               className={cn(
@@ -205,7 +205,7 @@ export function KpiCard({
               {suffix}
             </span>
           ) : null}
-        </p>
+        </div>
         <p className={cn("text-sm", featured ? "text-white/90" : "text-muted-foreground")}>
           {label}
         </p>

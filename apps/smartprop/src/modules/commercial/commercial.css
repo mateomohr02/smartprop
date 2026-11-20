@@ -139,10 +139,9 @@
     0 6px 14px -6px rgb(0 70 206 / 0.6);
 }
 
-/* Entrada del hero: es el unico movimiento orquestado; parte de un estado visible y se anula con reduced-motion. */
+/* Entrada del hero: es el unico movimiento orquestado; solo transforma (siempre visible y legible) y se anula con reduced-motion. */
 @keyframes cm-rise {
   from {
-    opacity: 0.001;
     transform: translateY(18px) scale(0.985);
   }
 }
