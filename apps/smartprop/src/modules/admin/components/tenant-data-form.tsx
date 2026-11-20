@@ -75,10 +75,7 @@ export function TenantDataForm({ tenant }: { tenant: AdminTenantDetailDto }) {
   });
 
   return (
-    <section
-      aria-labelledby="data-title"
-      className="space-y-3 rounded-md border border-border bg-surface p-4"
-    >
+    <section aria-labelledby="data-title" className="space-y-3 card p-4">
       <h2 id="data-title" className="text-base font-semibold">
         {t.title}
       </h2>

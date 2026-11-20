@@ -7,6 +7,8 @@ import type {
 } from "@smartprop/shared";
 import Link from "next/link";
 import { Alert } from "@/components/ui/alert";
+import { StateCard } from "@/components/ui/state-card";
+import { NavIcon } from "@/modules/shell/components/nav-icons";
 import { buttonVariants } from "@/components/ui/button";
 import { COMMERCIAL_PATHS } from "@/modules/commercial/content/site";
 import { ROUTES } from "@/config/routes";
@@ -67,7 +69,7 @@ export function ReadOnlyStatus({ status }: { status: TenantStatus | null }) {
   const notices = status === null ? [] : resolveNotices(null, status);
   return (
     <section aria-labelledby="titulo-suscripcion" className="max-w-2xl space-y-4">
-      <h1 id="titulo-suscripcion" className="text-2xl font-semibold">
+      <h1 id="titulo-suscripcion" className="text-2xl font-bold md:text-3xl">
         {t.title}
       </h1>
       <p className="text-muted-foreground">{t.text}</p>
@@ -103,19 +105,22 @@ export function SubscriptionScreen({
   if (!subscription.ok && subscription.reason === "error") {
     return (
       <section aria-labelledby="titulo-suscripcion" className="max-w-2xl space-y-4">
-        <h1 id="titulo-suscripcion" className="text-2xl font-semibold">
+        <h1 id="titulo-suscripcion" className="text-2xl font-bold md:text-3xl">
           {MESSAGES.title}
         </h1>
-        <Alert variant="error" className="space-y-2">
-          <p className="font-medium">{MESSAGES.errorTitle}</p>
-          <p>{MESSAGES.errorText}</p>
-          <Link
-            href={ROUTES.panelSubscription}
-            className={cn(buttonVariants({ variant: "outline", size: "sm" }), "text-foreground")}
-          >
-            {MESSAGES.retry}
-          </Link>
-        </Alert>
+        <StateCard
+          role="alert"
+          tone="error"
+          icon={<NavIcon name="alert" className="size-7" />}
+          title={MESSAGES.errorTitle}
+          action={
+            <Link href={ROUTES.panelSubscription} className={cn(buttonVariants())}>
+              {MESSAGES.retry}
+            </Link>
+          }
+        >
+          {MESSAGES.errorText}
+        </StateCard>
       </section>
     );
   }
@@ -129,16 +134,14 @@ export function SubscriptionScreen({
     const notices = profileStatus === null ? [] : resolveNotices(null, profileStatus);
     return (
       <section aria-labelledby="titulo-suscripcion" className="space-y-6">
-        <h1 id="titulo-suscripcion" className="text-2xl font-semibold">
+        <h1 id="titulo-suscripcion" className="text-2xl font-bold md:text-3xl">
           {MESSAGES.title}
         </h1>
         <NoticeAlerts notices={notices} />
-        <div
-          data-state="empty"
-          className="max-w-2xl space-y-1 rounded-md border border-dashed border-border bg-surface p-6"
-        >
-          <p className="text-base font-semibold">{MESSAGES.empty.title}</p>
-          <p className="text-sm text-muted-foreground">{MESSAGES.empty.text}</p>
+        <div data-state="empty">
+          <StateCard icon={<NavIcon name="card" className="size-7" />} title={MESSAGES.empty.title}>
+            {MESSAGES.empty.text}
+          </StateCard>
         </div>
         {plans.ok ? (
           <PlanChooser plans={sellable} hasSubscription={false} action={checkoutAction} />
@@ -164,7 +167,7 @@ export function SubscriptionScreen({
 
   return (
     <section aria-labelledby="titulo-suscripcion" className="space-y-6">
-      <h1 id="titulo-suscripcion" className="text-2xl font-semibold">
+      <h1 id="titulo-suscripcion" className="text-2xl font-bold md:text-3xl">
         {titleFor(status)}
       </h1>
       <NoticeAlerts notices={resolveNotices(sub.notices, status)} />

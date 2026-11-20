@@ -1,5 +1,6 @@
 import { isPanelBlocked } from "@smartprop/shared";
 import { Button } from "@/components/ui/button";
+import { BrandMark } from "@/modules/commercial/components/brand-mark";
 import type { Area } from "@/config/routes";
 import type { SessionProfile } from "@/lib/auth/cookies";
 import { logoutAction } from "@/modules/auth/actions/logout.action";
@@ -39,22 +40,20 @@ export function AppShell({ area, profile, children, billingNotices = null }: App
   const onlyHref = blocked ? { onlyHref: BLOCKED_ALLOWED_HREF } : {};
   const displayName = profile.name || "Tu cuenta";
 
+  // Marca sobre metal: logo blanco y, en el backoffice, la etiqueta visible "Backoffice".
   const brand = (
-    <span className="flex min-w-0 items-center gap-2.5">
-      <span
-        aria-hidden="true"
-        className="flex size-8 shrink-0 items-center justify-center rounded-md bg-primary text-sm font-bold text-primary-foreground"
-      >
-        S
-      </span>
+    <span className="flex min-w-0 items-center gap-3">
+      <BrandMark tone="blanco" size={34} />
       <span className="min-w-0">
-        <span className="block text-base leading-tight font-semibold">SmartProp</span>
+        <span className="font-display block text-lg leading-tight font-bold tracking-tight">
+          SmartProp
+        </span>
         {area === "admin" ? (
-          <span className="mt-0.5 inline-block rounded-full bg-primary px-2 py-0.5 text-xs leading-tight font-medium text-primary-foreground">
+          <span className="mt-1 inline-block rounded-full bg-white/18 px-2.5 py-0.5 text-xs leading-tight font-semibold ring-1 ring-white/35 ring-inset">
             {title}
           </span>
         ) : (
-          <span className="block truncate text-xs leading-tight">
+          <span className="block truncate text-xs leading-tight text-sidebar-muted">
             {profile.tenant ? profile.tenant.slug : title}
           </span>
         )}
@@ -62,15 +61,34 @@ export function AppShell({ area, profile, children, billingNotices = null }: App
     </span>
   );
 
+  // Barra superior del movil: logo, nombre de la inmobiliaria (o "Backoffice") y avatar.
+  const compactBrand = (
+    <span className="flex min-w-0 items-center gap-2.5">
+      <BrandMark tone="blanco" size={30} />
+      <span className="min-w-0">
+        <span className="font-display block truncate text-base leading-tight font-bold">
+          {area === "admin" ? "SmartProp" : (profile.tenant?.slug ?? "SmartProp")}
+        </span>
+        {area === "admin" ? (
+          <span className="block text-[0.6875rem] leading-tight font-semibold tracking-wide text-sidebar-muted">
+            {title}
+          </span>
+        ) : null}
+      </span>
+    </span>
+  );
+
+  const initial = displayName.charAt(0).toUpperCase();
+
   const userChip = (dark: boolean) => (
     <div className="flex min-w-0 items-center gap-3">
       <span
         aria-hidden="true"
         className={`flex size-10 shrink-0 items-center justify-center rounded-full text-sm font-semibold ${
-          dark ? "bg-white/10" : "bg-primary-soft text-primary"
+          dark ? "bg-white/15 ring-1 ring-white/30 ring-inset" : "bg-metal text-white"
         }`}
       >
-        {displayName.charAt(0).toUpperCase()}
+        {initial}
       </span>
       <p className="min-w-0 text-sm">
         <span className="block truncate font-medium">{displayName}</span>
@@ -87,7 +105,7 @@ export function AppShell({ area, profile, children, billingNotices = null }: App
         type="submit"
         variant="outline"
         size="sm"
-        className="w-full border-sidebar-border bg-transparent text-sidebar-foreground hover:bg-white/10"
+        className="w-full bg-white/10 text-sidebar-foreground shadow-none ring-white/30 hover:bg-white/20 hover:text-white"
       >
         Cerrar sesión
       </Button>
@@ -103,30 +121,34 @@ export function AppShell({ area, profile, children, billingNotices = null }: App
   );
 
   return (
-    <div className="min-h-screen lg:grid lg:grid-cols-[15rem_minmax(0,1fr)]">
+    <div className="min-h-screen lg:grid lg:grid-cols-[16rem_minmax(0,1fr)]">
       <a
         href="#contenido"
-        className="sr-only rounded-md bg-primary px-3 py-2 text-primary-foreground focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50"
+        className="sr-only rounded-full bg-primary px-4 py-2 text-primary-foreground focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50"
       >
         Saltar al contenido
       </a>
 
-      {/* Escritorio: barra lateral oscura. */}
-      <aside className="on-dark hidden bg-sidebar text-sidebar-foreground lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col lg:gap-6 lg:overflow-y-auto lg:p-4">
+      {/* Escritorio: barra lateral de metal azul. */}
+      <aside className="on-dark shell-metal hidden text-sidebar-foreground lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col lg:gap-8 lg:overflow-y-auto lg:p-5">
         <div className="px-1 pt-1">{brand}</div>
         <div className="flex-1">
           <ShellNav label={navLabel} items={items} {...onlyHref} />
         </div>
-        <div className="border-t border-sidebar-border pt-4">{logout}</div>
+        <div className="border-t border-white/20 pt-4">{logout}</div>
       </aside>
 
       <div className="min-w-0">
-        {/* Movil y tablet: barra superior con el cajon de menu. */}
-        {/* Encabezado: en movil y tablet lleva la marca y el cajon de menu; en escritorio, el usuario y su rol. */}
-        <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-border bg-surface px-4 lg:h-16 lg:justify-end lg:px-10">
-          <p className="min-w-0 text-foreground lg:hidden">{brand}</p>
-          <div className="hidden min-w-0 lg:block">{userChip(false)}</div>
-          <div className="lg:hidden">
+        {/* Movil y tablet: barra superior de metal con marca, avatar y el cajon de menu. */}
+        <header className="on-dark shell-metal-bar sticky top-0 z-30 flex h-14 items-center justify-between gap-3 px-4 text-white lg:hidden">
+          <p className="min-w-0">{compactBrand}</p>
+          <div className="flex shrink-0 items-center gap-1">
+            <span
+              aria-hidden="true"
+              className="flex size-9 items-center justify-center rounded-full bg-white/18 text-sm font-semibold ring-1 ring-white/35 ring-inset"
+            >
+              {initial}
+            </span>
             <MobileMenu
               navLabel={navLabel}
               items={items}
@@ -137,9 +159,21 @@ export function AppShell({ area, profile, children, billingNotices = null }: App
           </div>
         </header>
 
+        {/* Escritorio: usuario y rol arriba a la derecha. */}
+        <header className="hidden h-20 items-center justify-between gap-4 px-10 lg:flex">
+          {area === "admin" ? (
+            <p className="bg-metal rounded-full px-4 py-1.5 text-sm font-semibold text-white">
+              {title}
+            </p>
+          ) : (
+            <span />
+          )}
+          {userChip(false)}
+        </header>
+
         <main
           id="contenido"
-          className="mx-auto w-full max-w-[75rem] min-w-0 px-4 py-5 pb-28 md:px-8 md:py-6 lg:px-10 lg:py-8 lg:pb-10"
+          className="mx-auto w-full max-w-[75rem] min-w-0 px-4 py-5 pb-28 md:px-8 md:py-6 lg:px-10 lg:pt-0 lg:pb-10"
         >
           {status === "past_due" ? (
             <NoticeAlerts

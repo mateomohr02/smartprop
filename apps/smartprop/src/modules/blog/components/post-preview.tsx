@@ -153,10 +153,7 @@ function renderBlock(
         // eslint-disable-next-line @next/next/no-img-element
         <img key={key} src={src} alt={block.attrs.alt} className="max-h-96 max-w-full rounded-md" />
       ) : (
-        <p
-          key={key}
-          className="rounded-md border border-dashed border-border bg-surface p-3 text-sm text-muted-foreground"
-        >
+        <p key={key} className="card p-3 text-sm text-muted-foreground">
           {MESSAGES.editor.previewImageMissing}: {block.attrs.alt}
         </p>
       );
@@ -164,7 +161,7 @@ function renderBlock(
     case "listingCard": {
       const title = titles.get(block.attrs.listingId);
       return (
-        <div key={key} className="rounded-md border border-border bg-muted p-3 text-sm">
+        <div key={key} className="rounded-md bg-muted p-3 text-sm">
           <span className="font-medium">{MESSAGES.editor.previewCard}</span>
           {title ? `: ${title}` : null}
         </div>

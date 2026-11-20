@@ -100,7 +100,7 @@ export function PlanChooser({
           <ul className="grid gap-3 sm:grid-cols-2">
             {plans.map((plan) => (
               <li key={plan.slug}>
-                <label className="flex h-full cursor-pointer flex-col gap-2 rounded-md border border-border bg-surface p-4 has-[:checked]:border-primary has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ring">
+                <label className="flex h-full cursor-pointer flex-col gap-2 card p-4 has-[:checked]:ring-2 has-[:checked]:ring-primary has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ring">
                   <span className="flex items-center gap-2">
                     <input
                       type="radio"

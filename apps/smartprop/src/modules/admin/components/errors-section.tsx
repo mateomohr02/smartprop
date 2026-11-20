@@ -147,10 +147,10 @@ export function ErrorsTable({ errors, filters, nowMs }: ErrorsTableProps) {
   }
   return (
     <div className="space-y-3">
-      <div className="stack-wrap bg-surface overflow-x-auto rounded-md border border-border">
+      <div className="stack-wrap overflow-x-auto card">
         <table className="stack-table w-full min-w-[52rem] border-collapse text-left text-sm">
           <caption className="sr-only">{t.title}</caption>
-          <thead className="bg-muted text-xs uppercase text-muted-foreground">
+          <thead className="text-xs font-medium text-muted-foreground">
             <tr>
               {[
                 t.columns.error,
@@ -202,7 +202,7 @@ export function ErrorsTable({ errors, filters, nowMs }: ErrorsTableProps) {
                       <Link
                         href={adminErrorPath(item.id)}
                         aria-label={`${t.viewStack}: ${label}`}
-                        className="inline-flex h-9 items-center rounded-md border border-border px-3 text-sm font-medium hover:bg-muted"
+                        className="inline-flex h-9 items-center rounded-full bg-surface px-3 text-sm font-medium shadow-card hover:bg-primary-soft"
                       >
                         {t.viewStack}
                       </Link>

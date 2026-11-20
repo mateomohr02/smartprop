@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { buttonVariants } from "@/components/ui/button";
+import { StateCard } from "@/components/ui/state-card";
+import { NavIcon } from "@/modules/shell/components/nav-icons";
 import { ROUTES } from "@/config/routes";
 import { cn } from "@/lib/utils";
 import { MESSAGES } from "@/modules/blog/messages";
@@ -11,12 +13,17 @@ import { MESSAGES } from "@/modules/blog/messages";
 export default function PostNotFound() {
   const t = MESSAGES.editor;
   return (
-    <section className="max-w-xl space-y-3">
-      <h1 className="text-2xl font-semibold">{t.notFoundTitle}</h1>
-      <p className="text-muted-foreground">{t.notFoundText}</p>
-      <Link href={ROUTES.blog} className={cn(buttonVariants())}>
-        {t.notFoundCta}
-      </Link>
-    </section>
+    <StateCard
+      titleAs="h1"
+      icon={<NavIcon name="search" className="size-7" />}
+      title={t.notFoundTitle}
+      action={
+        <Link href={ROUTES.blog} className={cn(buttonVariants())}>
+          {t.notFoundCta}
+        </Link>
+      }
+    >
+      {t.notFoundText}
+    </StateCard>
   );
 }

@@ -30,7 +30,6 @@ import { FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
 import { Select, Textarea } from "@/components/ui/select";
 import { BASE_PATH, ROUTES, blogEditPath } from "@/config/routes";
-import { cn } from "@/lib/utils";
 import { formatDateTime } from "@/modules/lead/lib/datetime";
 import { savePostAction, transitionPostAction } from "../actions/post.actions";
 import { firstMessage, localesWithErrors } from "../lib/form-errors";
@@ -399,10 +398,7 @@ export function PostEditor({ post: initialPost, role, timeZone }: PostEditorProp
                   type="button"
                   aria-current={position === index ? "true" : undefined}
                   onClick={() => setActiveIndex(position)}
-                  className={cn(
-                    "rounded-md border px-3 py-2 text-sm",
-                    position === index ? "border-primary bg-muted font-semibold" : "border-border",
-                  )}
+                  className="chip disabled:opacity-50"
                 >
                   {LOCALE_LABELS[entry.locale]}
                   {withErrors.has(position) ? (
@@ -428,10 +424,7 @@ export function PostEditor({ post: initialPost, role, timeZone }: PostEditorProp
           </div>
 
           {current ? (
-            <fieldset
-              key={current.id}
-              className="space-y-4 rounded-md border border-border bg-surface p-4"
-            >
+            <fieldset key={current.id} className="space-y-4 card p-4">
               <legend className="px-1 text-base font-semibold">{LOCALE_LABELS[locale]}</legend>
               {isPrimary ? (
                 <p className="text-xs text-muted-foreground">{t.primaryHint}</p>
@@ -541,7 +534,7 @@ export function PostEditor({ post: initialPost, role, timeZone }: PostEditorProp
                 </p>
               </div>
 
-              <fieldset className="space-y-3 rounded-md border border-border bg-surface p-3">
+              <fieldset className="space-y-3 card p-3">
                 <legend className="px-1 text-sm font-semibold">{t.seoTitle}</legend>
                 <p className="text-xs text-muted-foreground">{t.seoHint}</p>
                 <FormField
@@ -589,7 +582,7 @@ export function PostEditor({ post: initialPost, role, timeZone }: PostEditorProp
                   <section
                     id="b-preview"
                     aria-label={t.previewTitle}
-                    className="space-y-2 rounded-md border border-border bg-surface p-4"
+                    className="space-y-2 card p-4"
                   >
                     <p className="text-xs text-muted-foreground">{t.previewHint}</p>
                     <h3 className="text-xl font-semibold">
@@ -624,10 +617,7 @@ export function PostEditor({ post: initialPost, role, timeZone }: PostEditorProp
         />
 
         {status !== "published" ? (
-          <section
-            aria-labelledby="checklist-titulo"
-            className="space-y-2 rounded-md border border-border bg-surface p-4"
-          >
+          <section aria-labelledby="checklist-titulo" className="space-y-2 card p-4">
             <h2 id="checklist-titulo" className="text-base font-semibold">
               Para publicar
             </h2>

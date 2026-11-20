@@ -28,10 +28,10 @@ export interface LeadsTableProps {
 export function LeadsTable({ items, timeZone }: LeadsTableProps) {
   const columns = MESSAGES.list.columns;
   return (
-    <div className="stack-wrap overflow-x-auto rounded-md border border-border bg-surface">
+    <div className="stack-wrap overflow-x-auto card">
       <table className="stack-table w-full min-w-[46rem] border-collapse text-left text-sm">
         <caption className="sr-only">{MESSAGES.list.title}</caption>
-        <thead className="bg-muted text-xs uppercase text-muted-foreground">
+        <thead className="text-xs font-medium text-muted-foreground">
           <tr>
             <th scope="col" className="w-8 px-3 py-2 font-medium">
               <span className="sr-only">{columns.unseen}</span>
@@ -64,9 +64,10 @@ export function LeadsTable({ items, timeZone }: LeadsTableProps) {
                 <td className="px-3 py-3">
                   {unseen ? (
                     <>
-                      <span aria-hidden="true" className="text-primary">
-                        ●
-                      </span>
+                      <span
+                        aria-hidden="true"
+                        className="inline-block size-2.5 rounded-full bg-primary"
+                      />
                       <span className="sr-only">{MESSAGES.list.unseenMark}</span>
                     </>
                   ) : null}

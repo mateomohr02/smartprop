@@ -15,7 +15,12 @@ export type NavIconName =
   | "list"
   | "clock"
   | "menu"
-  | "close";
+  | "close"
+  | "search"
+  | "plus"
+  | "lock"
+  | "eye"
+  | "message";
 
 export interface NavItem {
   label: string;

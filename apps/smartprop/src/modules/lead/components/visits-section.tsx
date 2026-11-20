@@ -130,7 +130,7 @@ export function VisitsSection({ leadId, visits, agents, timeZone }: VisitsSectio
       ) : (
         <ul className="space-y-2">
           {visits.map((visit) => (
-            <li key={visit.id} className="rounded-md border border-border bg-surface p-3 text-sm">
+            <li key={visit.id} className="card p-3 text-sm">
               <div className="flex flex-wrap items-center gap-2">
                 <time dateTime={visit.scheduledAt} className="font-medium">
                   {formatDateTime(visit.scheduledAt, timeZone)}

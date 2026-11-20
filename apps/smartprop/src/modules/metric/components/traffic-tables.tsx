@@ -19,11 +19,11 @@ export function TrafficTable({ traffic }: { traffic: MetricsTrafficView }) {
         role="region"
         tabIndex={0}
         aria-label={MESSAGES.shared.tableOf(t.trafficTitle)}
-        className="relative stack-wrap bg-surface overflow-x-auto rounded-md border border-border"
+        className="relative stack-wrap overflow-x-auto card"
       >
         <table className="stack-table w-full min-w-[40rem] border-collapse text-left text-sm">
           <caption className="sr-only">{t.trafficTitle}</caption>
-          <thead className="bg-muted text-xs uppercase text-muted-foreground">
+          <thead className="text-xs font-medium text-muted-foreground">
             <tr>
               <th scope="col" className={th}>
                 {cols.channel}
@@ -99,11 +99,11 @@ export function GeoTable({ traffic }: { traffic: MetricsTrafficView }) {
           role="region"
           tabIndex={0}
           aria-label={MESSAGES.shared.tableOf(t.geoTitle)}
-          className="relative stack-wrap bg-surface overflow-x-auto rounded-md border border-border"
+          className="relative stack-wrap overflow-x-auto card"
         >
           <table className="stack-table w-full min-w-[28rem] border-collapse text-left text-sm">
             <caption className="sr-only">{t.geoTitle}</caption>
-            <thead className="bg-muted text-xs uppercase text-muted-foreground">
+            <thead className="text-xs font-medium text-muted-foreground">
               <tr>
                 <th scope="col" className={th}>
                   {cols.country}

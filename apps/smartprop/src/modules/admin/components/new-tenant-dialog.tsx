@@ -108,7 +108,7 @@ export function NewTenantDialog({
             <p className="text-sm">{t.createdText}</p>
             <pre
               aria-label="Comando de onboarding"
-              className="overflow-x-auto rounded-md border border-border bg-muted p-3 text-sm"
+              className="overflow-x-auto rounded-md bg-muted p-3 text-sm"
             >
               <code>{created.onboardCommand}</code>
             </pre>

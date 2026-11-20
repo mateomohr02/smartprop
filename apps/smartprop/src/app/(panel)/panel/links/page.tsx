@@ -22,7 +22,7 @@ export default async function UtmLinksPage() {
   return (
     <section className="max-w-4xl space-y-4" aria-labelledby="titulo-links">
       <div className="space-y-1">
-        <h1 id="titulo-links" className="text-2xl font-semibold">
+        <h1 id="titulo-links" className="text-2xl font-bold md:text-3xl">
           {t.title}
         </h1>
         <p className="text-sm text-muted-foreground">{t.intro}</p>

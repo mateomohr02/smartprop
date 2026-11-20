@@ -41,19 +41,13 @@ export function OnboardingSteps({ tenantId, slug, timeZone, run }: OnboardingSte
 
   if (run === null) {
     return (
-      <section
-        aria-labelledby="pasos-title"
-        className="space-y-3 rounded-md border border-border bg-surface p-4"
-      >
+      <section aria-labelledby="pasos-title" className="space-y-3 card p-4">
         <h2 id="pasos-title" className="text-base font-semibold">
           {t.stepsTitle}
         </h2>
         <p className="font-medium">{t.noRunTitle}</p>
         <p className="text-sm text-muted-foreground">{t.noRunText}</p>
-        <pre
-          aria-label={t.command}
-          className="overflow-x-auto rounded-md border border-border bg-muted p-3 text-sm"
-        >
+        <pre aria-label={t.command} className="overflow-x-auto rounded-md bg-muted p-3 text-sm">
           <code>{command}</code>
         </pre>
       </section>
@@ -62,10 +56,7 @@ export function OnboardingSteps({ tenantId, slug, timeZone, run }: OnboardingSte
 
   const summary = summarizeOnboarding(run.steps);
   return (
-    <section
-      aria-labelledby="pasos-title"
-      className="space-y-3 rounded-md border border-border bg-surface p-4"
-    >
+    <section aria-labelledby="pasos-title" className="space-y-3 card p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 id="pasos-title" className="text-base font-semibold">
           {t.stepsTitle}
@@ -80,7 +71,7 @@ export function OnboardingSteps({ tenantId, slug, timeZone, run }: OnboardingSte
       </div>
       <p className="text-sm text-muted-foreground">{t.stepsIntro}</p>
       <p className="text-xs text-muted-foreground">{t.runs(run.runs)}</p>
-      <ol className="divide-y divide-border rounded-md border border-border bg-surface">
+      <ol className="divide-y divide-border card">
         {ONBOARDING_STEPS.map((step) => {
           const progress = onboardingStepProgress(run.steps, step);
           return (
@@ -115,10 +106,7 @@ export function OnboardingSteps({ tenantId, slug, timeZone, run }: OnboardingSte
             </p>
           ) : null}
           <p className="text-sm">{t.command}:</p>
-          <pre
-            aria-label={t.command}
-            className="overflow-x-auto rounded-md border border-border bg-muted p-3 text-sm"
-          >
+          <pre aria-label={t.command} className="overflow-x-auto rounded-md bg-muted p-3 text-sm">
             <code>{command}</code>
           </pre>
           {summary.status === "failed" ? <RetryOnboardingButton tenantId={tenantId} /> : null}

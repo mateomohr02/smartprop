@@ -18,7 +18,7 @@ export function TenantsFiltersForm({ filters }: { filters: TenantFilters }) {
       method="get"
       role="search"
       aria-label={t.title}
-      className="grid grid-cols-2 gap-3 rounded-lg border border-border bg-surface p-4 [&>*:first-child]:col-span-2 [&>*:last-child]:col-span-2 sm:[&>*:first-child]:col-span-1 sm:[&>*:last-child]:col-span-1 sm:grid-cols-2 lg:grid-cols-4"
+      className="grid grid-cols-2 gap-3 card p-4 [&>*:first-child]:col-span-2 [&>*:last-child]:col-span-2 sm:[&>*:first-child]:col-span-1 sm:[&>*:last-child]:col-span-1 sm:grid-cols-2 lg:grid-cols-4"
     >
       <div>
         <label htmlFor="f-q" className="mb-1 block text-xs font-medium">

@@ -1,6 +1,8 @@
+import { FilterDisclosure } from "@/components/ui/filter-disclosure";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Alert } from "@/components/ui/alert";
+import { StateCard } from "@/components/ui/state-card";
+import { NavIcon } from "@/modules/shell/components/nav-icons";
 import { buttonVariants } from "@/components/ui/button";
 import { ROUTES } from "@/config/routes";
 import { getSessionView } from "@/lib/auth/session";
@@ -47,7 +49,7 @@ export default async function PropertiesPage({
   return (
     <section className="space-y-4" aria-labelledby="titulo-propiedades">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 id="titulo-propiedades" className="text-2xl font-semibold">
+        <h1 id="titulo-propiedades" className="text-2xl font-bold md:text-3xl">
           {t.title}
         </h1>
         <Link href={ROUTES.propertyNew} className={cn(buttonVariants())}>
@@ -56,35 +58,43 @@ export default async function PropertiesPage({
       </div>
 
       {!listings.ok ? (
-        <Alert variant="error" className="space-y-2">
-          <p className="font-medium">{t.errorTitle}</p>
-          <p>{t.errorText}</p>
-          <Link
-            href={returnTo}
-            className={cn(buttonVariants({ variant: "outline", size: "sm" }), "text-foreground")}
-          >
-            {t.retry}
-          </Link>
-        </Alert>
+        <StateCard
+          role="alert"
+          tone="error"
+          icon={<NavIcon name="alert" className="size-7" />}
+          title={t.errorTitle}
+          action={
+            <Link href={returnTo} className={cn(buttonVariants())}>
+              {t.retry}
+            </Link>
+          }
+        >
+          {t.errorText}
+        </StateCard>
       ) : listings.data.total === 0 && !filtered ? (
-        <div className="rounded-md border border-dashed border-border bg-surface p-8 text-center">
-          <p className="text-base font-semibold">{t.emptyTitle}</p>
-          <p className="mt-1 text-sm text-muted-foreground">{t.emptyText}</p>
-          <Link href={ROUTES.propertyNew} className={cn(buttonVariants(), "mt-4")}>
-            {t.emptyCta}
-          </Link>
-        </div>
+        <StateCard
+          icon={<NavIcon name="building" className="size-7" />}
+          title={t.emptyTitle}
+          action={
+            <Link href={ROUTES.propertyNew} className={cn(buttonVariants())}>
+              {t.emptyCta}
+            </Link>
+          }
+        >
+          {t.emptyText}
+        </StateCard>
       ) : (
         <>
-          <ListingFilters
-            filters={filters}
-            propertyTypes={catalogs.ok ? catalogs.data.propertyTypes : []}
-          />
+          <FilterDisclosure active={filtered}>
+            <ListingFilters
+              filters={filters}
+              propertyTypes={catalogs.ok ? catalogs.data.propertyTypes : []}
+            />
+          </FilterDisclosure>
           {listings.data.items.length === 0 ? (
-            <div className="rounded-md border border-dashed border-border bg-surface p-8 text-center">
-              <p className="text-base font-semibold">{t.noResultsTitle}</p>
-              <p className="mt-1 text-sm text-muted-foreground">{t.noResultsText}</p>
-            </div>
+            <StateCard icon={<NavIcon name="search" className="size-7" />} title={t.noResultsTitle}>
+              {t.noResultsText}
+            </StateCard>
           ) : (
             <ListingsTable items={listings.data.items} role={role} />
           )}

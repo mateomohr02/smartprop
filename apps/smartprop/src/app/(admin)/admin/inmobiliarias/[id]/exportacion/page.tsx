@@ -40,7 +40,7 @@ export default async function AdminExportPage({ params }: { params: Promise<{ id
             {MESSAGES.onboarding.back}
           </Link>
         </p>
-        <h1 className="text-2xl font-semibold">
+        <h1 className="text-2xl font-bold md:text-3xl">
           {t.title} · {tenant.data.name ?? tenant.data.slug}
         </h1>
       </header>

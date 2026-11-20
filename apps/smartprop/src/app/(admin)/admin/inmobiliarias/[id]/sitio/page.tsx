@@ -57,7 +57,9 @@ export default async function AdminSiteEditorPage({
   if (!draft.ok && draft.statusCode === 404) {
     return (
       <section className="max-w-xl space-y-3">
-        <h1 className="text-2xl font-semibold">{t.title(tenant.data.name ?? tenant.data.slug)}</h1>
+        <h1 className="text-2xl font-bold md:text-3xl">
+          {t.title(tenant.data.name ?? tenant.data.slug)}
+        </h1>
         <p className="font-medium">{t.noSiteTitle}</p>
         <p className="text-muted-foreground">{t.noSiteText}</p>
         <Link href={adminTenantPath(id)} className={cn(buttonVariants({ variant: "outline" }))}>

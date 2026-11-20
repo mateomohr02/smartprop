@@ -43,7 +43,7 @@ export function SkeletonKpis({ count = 4 }: { count?: number }) {
   return (
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
       {Array.from({ length: count }, (_, index) => (
-        <div key={index} className="space-y-3 rounded-md border border-border bg-surface p-4">
+        <div key={index} className="space-y-3 card p-4">
           <Skeleton className="size-9 rounded-full" />
           <Skeleton className="h-7 w-16" />
           <Skeleton className="h-4 w-24" />
@@ -62,7 +62,7 @@ export function SkeletonCard({
   height?: string;
 }) {
   return (
-    <div className={cn("space-y-4 rounded-md border border-border bg-surface p-4", className)}>
+    <div className={cn("space-y-4 card p-4", className)}>
       <Skeleton className="h-5 w-32" />
       <Skeleton className={cn("w-full", height)} />
     </div>
@@ -72,11 +72,11 @@ export function SkeletonCard({
 /** Lista de filas: tarjetas apiladas en movil, tabla en escritorio (misma altura aproximada). */
 export function SkeletonRows({ rows = 5 }: { rows?: number }) {
   return (
-    <div className="space-y-3 xl:space-y-0 xl:overflow-hidden xl:rounded-md xl:border xl:border-border xl:bg-surface">
+    <div className="space-y-3 xl:space-y-0 xl:card xl:overflow-hidden">
       {Array.from({ length: rows }, (_, index) => (
         <div
           key={index}
-          className="flex items-center gap-3 rounded-md border border-border bg-surface p-4 xl:rounded-none xl:border-0 xl:border-t xl:first:border-t-0"
+          className="flex items-center gap-3 card p-4 xl:rounded-none xl:shadow-none xl:border-t xl:border-border xl:first:border-t-0"
         >
           <Skeleton className="h-12 w-16 shrink-0" />
           <div className="min-w-0 flex-1 space-y-2">
@@ -93,7 +93,7 @@ export function SkeletonRows({ rows = 5 }: { rows?: number }) {
 /** Barra de filtros en esqueleto. */
 export function SkeletonFilters() {
   return (
-    <div className="flex flex-wrap gap-3 rounded-md border border-border bg-surface p-4">
+    <div className="flex flex-wrap gap-3 card p-4">
       <Skeleton className="h-11 w-full sm:w-48" />
       <Skeleton className="h-11 w-28" />
       <Skeleton className="h-11 w-28" />
@@ -104,7 +104,7 @@ export function SkeletonFilters() {
 /** Campos de formulario en esqueleto. */
 export function SkeletonForm({ fields = 5 }: { fields?: number }) {
   return (
-    <div className="space-y-5 rounded-md border border-border bg-surface p-5">
+    <div className="space-y-5 card p-5">
       {Array.from({ length: fields }, (_, index) => (
         <div key={index} className="space-y-2">
           <Skeleton className="h-4 w-32" />

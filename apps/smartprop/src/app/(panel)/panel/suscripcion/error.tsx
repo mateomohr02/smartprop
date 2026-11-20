@@ -1,18 +1,25 @@
 "use client";
 
-import { Alert } from "@/components/ui/alert";
+import { StateCard } from "@/components/ui/state-card";
+import { NavIcon } from "@/modules/shell/components/nav-icons";
 import { Button } from "@/components/ui/button";
 import { MESSAGES } from "@/modules/billing/messages";
 
 /** Fallo inesperado al renderizar P8. No muestra el detalle del error (puede traer datos). */
 export default function SubscriptionError({ reset }: { error: Error; reset: () => void }) {
   return (
-    <Alert variant="error" className="space-y-2">
-      <p className="font-medium">{MESSAGES.errorTitle}</p>
-      <p>{MESSAGES.errorText}</p>
-      <Button type="button" variant="outline" size="sm" onClick={reset} className="text-foreground">
-        {MESSAGES.retry}
-      </Button>
-    </Alert>
+    <StateCard
+      role="alert"
+      tone="error"
+      icon={<NavIcon name="alert" className="size-7" />}
+      title={MESSAGES.errorTitle}
+      action={
+        <Button type="button" onClick={reset}>
+          {MESSAGES.retry}
+        </Button>
+      }
+    >
+      {MESSAGES.errorText}
+    </StateCard>
   );
 }

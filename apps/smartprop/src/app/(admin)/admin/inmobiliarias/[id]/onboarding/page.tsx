@@ -50,7 +50,7 @@ export default async function AdminOnboardingPage({ params }: { params: Promise<
           </Link>
         </p>
         <div className="flex flex-wrap items-center gap-2">
-          <h1 className="text-2xl font-semibold">
+          <h1 className="text-2xl font-bold md:text-3xl">
             {t.title} · {tenant.data.name ?? tenant.data.slug}
           </h1>
           <TenantStatusBadge status={tenant.data.status} />

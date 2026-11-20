@@ -1,3 +1,4 @@
+import { ArrowLeftIcon } from "@/components/ui/icons";
 import type { LeadDetailDto, UserRef, UserRole } from "@smartprop/shared";
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
@@ -29,12 +30,13 @@ export function LeadDetail({ lead, role, timeZone, assignees }: LeadDetailProps)
     <article className="space-y-4" aria-labelledby="titulo-lead">
       <p>
         <Link href={ROUTES.leads} className="text-sm text-primary underline underline-offset-2">
-          ← {t.backToList}
+          <ArrowLeftIcon className="mr-1 inline size-4 align-text-bottom" />
+          {t.backToList}
         </Link>
       </p>
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
-          <h1 id="titulo-lead" className="text-2xl font-semibold break-words">
+          <h1 id="titulo-lead" className="text-2xl font-bold md:text-3xl break-words">
             {lead.contact.name}
           </h1>
           <Badge role="status" tone={lead.status === "lost" ? "muted" : "ok"}>
@@ -45,7 +47,7 @@ export function LeadDetail({ lead, role, timeZone, assignees }: LeadDetailProps)
       </header>
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <div className="space-y-5 rounded-md border border-border bg-surface p-4">
+        <div className="space-y-5 card p-4">
           <ContactCard contact={lead.contact} />
           <section aria-labelledby="lead-interest" className="space-y-1">
             <h2 id="lead-interest" className="font-semibold">
@@ -61,7 +63,7 @@ export function LeadDetail({ lead, role, timeZone, assignees }: LeadDetailProps)
             options={assignees}
           />
         </div>
-        <div className="space-y-5 rounded-md border border-border bg-surface p-4">
+        <div className="space-y-5 card p-4">
           <section aria-labelledby="lead-timeline" className="space-y-3">
             <h2 id="lead-timeline" className="font-semibold">
               {t.timelineTitle}

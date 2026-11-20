@@ -40,7 +40,7 @@ export function Modal({ open, title, children, onClose, busy = false }: ModalPro
         event.preventDefault();
         if (!busy) onClose();
       }}
-      className="m-auto max-h-[calc(100dvh-2rem)] w-[min(32rem,calc(100vw-2rem))] overflow-y-auto rounded-lg border border-border bg-surface p-6 text-foreground shadow-xl backdrop:bg-black/50"
+      className="m-auto max-h-[calc(100dvh-2rem)] w-[min(32rem,calc(100vw-2rem))] overflow-y-auto rounded-xl bg-surface p-6 text-foreground shadow-raised backdrop:bg-brand-950/55"
     >
       {open ? (
         <div className="space-y-3">

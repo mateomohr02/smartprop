@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { buttonVariants } from "@/components/ui/button";
+import { StateCard } from "@/components/ui/state-card";
+import { NavIcon } from "@/modules/shell/components/nav-icons";
 import { ROUTES } from "@/config/routes";
 import { cn } from "@/lib/utils";
 import { MESSAGES } from "@/modules/lead/messages";
@@ -10,12 +12,17 @@ import { MESSAGES } from "@/modules/lead/messages";
  */
 export default function LeadNotFound() {
   return (
-    <section className="max-w-xl space-y-3">
-      <h1 className="text-2xl font-semibold">{MESSAGES.detail.notFoundTitle}</h1>
-      <p className="text-muted-foreground">{MESSAGES.detail.notFoundText}</p>
-      <Link href={ROUTES.leads} className={cn(buttonVariants())}>
-        {MESSAGES.detail.backToList}
-      </Link>
-    </section>
+    <StateCard
+      titleAs="h1"
+      icon={<NavIcon name="search" className="size-7" />}
+      title={MESSAGES.detail.notFoundTitle}
+      action={
+        <Link href={ROUTES.leads} className={cn(buttonVariants())}>
+          {MESSAGES.detail.backToList}
+        </Link>
+      }
+    >
+      {MESSAGES.detail.notFoundText}
+    </StateCard>
   );
 }

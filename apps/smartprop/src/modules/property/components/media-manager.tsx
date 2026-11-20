@@ -1,5 +1,6 @@
 "use client";
 
+import { StarIcon, ArrowLeftIcon, ArrowRightIcon } from "@/components/ui/icons";
 import {
   ALT_TEXT_MAX,
   LISTING_LOCALES,
@@ -188,7 +189,7 @@ export function MediaManager({
 
   return (
     <div className="space-y-4">
-      <div className="space-y-3 rounded-md border border-border bg-surface p-4">
+      <div className="space-y-3 card p-4">
         <div className="grid gap-3 sm:grid-cols-[12rem_1fr] sm:items-end">
           <FormField id="m-kind" label="Tipo de archivo">
             {(control) => (
@@ -214,7 +215,7 @@ export function MediaManager({
               event.preventDefault();
               void onFiles(event.dataTransfer.files);
             }}
-            className="rounded-md border border-dashed border-border bg-surface p-3 text-sm"
+            className="card p-3 text-sm"
           >
             <label htmlFor="m-files" className="block font-medium">
               Elegí archivos o arrastralos acá
@@ -241,7 +242,7 @@ export function MediaManager({
       {uploads.length > 0 ? (
         <ul className="space-y-2" aria-label="Subidas en curso">
           {uploads.map((upload) => (
-            <li key={upload.key} className="rounded-md border border-border bg-surface p-2 text-sm">
+            <li key={upload.key} className="card p-2 text-sm">
               <p className="font-medium">{upload.name}</p>
               {upload.phase === "error" ? (
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -280,7 +281,7 @@ export function MediaManager({
       ) : null}
 
       {media.length === 0 && uploads.length === 0 ? (
-        <p className="rounded-md border border-dashed border-border bg-surface p-6 text-center text-sm text-muted-foreground">
+        <p className="card p-6 text-center text-sm text-muted-foreground">
           Todavía no cargaste fotos. Para publicar necesitás al menos una, con su texto alternativo.
         </p>
       ) : null}
@@ -299,10 +300,7 @@ export function MediaManager({
               event.preventDefault();
               dropOn(item.id);
             }}
-            className={cn(
-              "space-y-2 rounded-md border border-border bg-surface p-2",
-              dragging === item.id && "opacity-50",
-            )}
+            className={cn("space-y-2 card p-2", dragging === item.id && "opacity-50")}
           >
             <MediaCard
               propertyId={propertyId}
@@ -422,7 +420,8 @@ function MediaCard({
         )}
         {item.isCover ? (
           <Badge tone="ok" className="absolute top-1 left-1 bg-surface">
-            Portada ★
+            Portada
+            <StarIcon className="ml-1 size-3" />
           </Badge>
         ) : null}
       </div>
@@ -437,7 +436,7 @@ function MediaCard({
           onClick={() => onMove(-1)}
           aria-label={`Mover ${label} antes`}
         >
-          ←
+          <ArrowLeftIcon className="size-4" />
         </Button>
         <Button
           type="button"
@@ -447,7 +446,7 @@ function MediaCard({
           onClick={() => onMove(1)}
           aria-label={`Mover ${label} después`}
         >
-          →
+          <ArrowRightIcon className="size-4" />
         </Button>
         <Button
           type="button"

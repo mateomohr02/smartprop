@@ -63,10 +63,7 @@ export function OnboardingChecklist({ tenantId, checklist, timeZone }: Onboardin
   }
 
   return (
-    <section
-      aria-labelledby="checklist-title"
-      className="space-y-4 rounded-md border border-border bg-surface p-4"
-    >
+    <section aria-labelledby="checklist-title" className="space-y-4 card p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 id="checklist-title" className="text-base font-semibold">
           {t.checklistTitle}
@@ -89,10 +86,7 @@ export function OnboardingChecklist({ tenantId, checklist, timeZone }: Onboardin
             <h3 id={headingId} className="text-sm font-semibold">
               {CHECKLIST_GROUP_LABELS[group]}
             </h3>
-            <ul
-              aria-labelledby={headingId}
-              className="divide-y divide-border rounded-md border border-border bg-surface"
-            >
+            <ul aria-labelledby={headingId} className="divide-y divide-border card">
               {items.map((item) => (
                 <li
                   key={item.item}

@@ -27,10 +27,10 @@ export interface ListingsTableProps {
 export function ListingsTable({ items, role }: ListingsTableProps) {
   const columns = MESSAGES.list.columns;
   return (
-    <div className="stack-wrap relative overflow-x-auto rounded-md border border-border bg-surface">
+    <div className="stack-wrap relative overflow-x-auto card">
       <table className="stack-table w-full min-w-[46rem] border-collapse text-left text-sm">
         <caption className="sr-only">{MESSAGES.list.title}</caption>
-        <thead className="bg-muted text-xs text-muted-foreground uppercase">
+        <thead className="text-xs font-medium text-muted-foreground">
           <tr>
             <th scope="col" className="px-3 py-2 font-medium">
               {columns.property}

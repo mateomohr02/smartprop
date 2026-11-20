@@ -78,10 +78,10 @@ export function OutboxTable({
   if (jobs.items.length === 0) return <EmptyState title={t.emptyTitle} text={t.emptyText} />;
   return (
     <div className="space-y-3">
-      <div className="stack-wrap bg-surface overflow-x-auto rounded-md border border-border">
+      <div className="stack-wrap overflow-x-auto card">
         <table className="stack-table w-full min-w-[48rem] border-collapse text-left text-sm">
           <caption className="sr-only">{t.title}</caption>
-          <thead className="bg-muted text-xs uppercase text-muted-foreground">
+          <thead className="text-xs font-medium text-muted-foreground">
             <tr>
               {[
                 t.columns.type,

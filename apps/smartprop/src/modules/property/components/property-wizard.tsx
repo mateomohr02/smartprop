@@ -1,5 +1,6 @@
 "use client";
 
+import { ArrowLeftIcon } from "@/components/ui/icons";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
   LISTING_OPERATIONS,
@@ -26,7 +27,6 @@ import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { BASE_PATH, ROUTES, propertyEditPath } from "@/config/routes";
-import { cn } from "@/lib/utils";
 import { saveListingAction, transitionListingAction } from "../actions/listing.actions";
 import { savePropertyAction } from "../actions/property.actions";
 import { toPublishIssues, type PublishIssue, type WizardStep } from "../lib/publish-errors";
@@ -273,10 +273,11 @@ export function PropertyWizard({
         <div>
           <p className="text-sm">
             <Link href={ROUTES.properties} className="text-primary underline underline-offset-2">
-              ← Propiedades
+              <ArrowLeftIcon className="mr-1 inline size-4 align-text-bottom" />
+              Propiedades
             </Link>
           </p>
-          <h1 className="mt-1 text-2xl font-semibold">
+          <h1 className="mt-1 text-2xl font-bold md:text-3xl">
             {property === null ? "Nueva propiedad" : "Editar propiedad"}
           </h1>
         </div>
@@ -313,12 +314,7 @@ export function PropertyWizard({
               key={summary.id}
               href={propertyEditPath(property.id, { listing: summary.id, step: 2 })}
               aria-current={summary.id === listing?.id ? "true" : undefined}
-              className={cn(
-                "rounded-md border px-3 py-1.5",
-                summary.id === listing?.id
-                  ? "border-primary bg-muted font-semibold"
-                  : "border-border",
-              )}
+              className="chip"
             >
               {OPERATION_LABELS[summary.operation]} · {STATUS_LABELS[summary.status]}
             </Link>
@@ -327,7 +323,7 @@ export function PropertyWizard({
             <Link
               key={operation}
               href={propertyEditPath(property.id, { listing: "nueva", operation, step: 2 })}
-              className="rounded-md border border-dashed border-border bg-surface px-3 py-1.5 text-primary"
+              className="chip text-primary"
             >
               + Publicar en {OPERATION_LABELS[operation].toLowerCase()}
             </Link>
@@ -343,10 +339,7 @@ export function PropertyWizard({
               aria-current={target === step ? "step" : undefined}
               disabled={!canOpen(target) || busy}
               onClick={() => goTo(target)}
-              className={cn(
-                "rounded-md border px-3 py-2 text-sm disabled:opacity-50",
-                target === step ? "border-primary bg-muted font-semibold" : "border-border",
-              )}
+              className="chip disabled:opacity-50"
             >
               {target} · {label}
               {stepIssues(target).length > 0 ? (
