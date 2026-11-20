@@ -5,25 +5,25 @@ import { BrandMark } from "./brand-mark";
 import { Container } from "./container";
 
 const linkClass =
-  "inline-flex min-h-11 items-center text-[0.9375rem] text-sidebar-foreground underline-offset-4 hover:underline";
+  "inline-flex min-h-11 items-center text-[0.9375rem] text-[#dbe6ff] underline-offset-4 transition-colors hover:text-white hover:underline";
+
+const headingClass = "mb-1 font-display text-sm font-bold text-white";
 
 export function SiteFooter() {
   return (
-    <footer className="on-dark bg-sidebar text-sidebar-foreground">
+    <footer className="on-dark bg-brand-950 text-[#dbe6ff]">
       <Container className="grid gap-10 py-14 md:grid-cols-[1.4fr_1fr_1fr]">
         <div className="space-y-3">
-          <p className="flex items-center gap-2.5 text-lg font-semibold tracking-tight text-white">
+          <p className="flex items-center gap-2.5 font-display text-xl font-extrabold tracking-tight text-white">
             <BrandMark tone="blanco" />
             {BRAND.name}
           </p>
-          <p className="max-w-xs text-[0.9375rem] text-sidebar-muted">
+          <p className="max-w-xs text-[0.9375rem]">
             El sitio web y el panel de gestión para tu inmobiliaria. Un producto de {BRAND.company}.
           </p>
         </div>
         <nav aria-label="Pie de página">
-          <p className="mb-1 text-xs font-medium uppercase tracking-wider text-sidebar-muted">
-            Sitio
-          </p>
+          <p className={headingClass}>Sitio</p>
           <ul>
             {COMMERCIAL_NAV.map((item) => (
               <li key={item.href}>
@@ -35,9 +35,7 @@ export function SiteFooter() {
           </ul>
         </nav>
         <div>
-          <p className="mb-1 text-xs font-medium uppercase tracking-wider text-sidebar-muted">
-            Contacto
-          </p>
+          <p className={headingClass}>Contacto</p>
           <ul>
             <li>
               <a href={mailtoUrl()} className={`${linkClass} break-all`}>
@@ -58,8 +56,8 @@ export function SiteFooter() {
           </ul>
         </div>
       </Container>
-      <div className="border-t border-sidebar-border">
-        <Container className="py-5 text-sm text-sidebar-muted">
+      <div className="border-t border-white/15">
+        <Container className="py-5 text-sm">
           <p>© {BRAND.company}. Todos los derechos reservados.</p>
         </Container>
       </div>

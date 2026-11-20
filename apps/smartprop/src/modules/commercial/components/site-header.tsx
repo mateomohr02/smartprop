@@ -4,16 +4,16 @@ import { BrandMark } from "./brand-mark";
 import { Container } from "./container";
 import { SiteNav } from "./site-nav";
 
-/** Cabecera del sitio comercial: marca, navegacion, ingreso y una demo discreta (el boton primario va en la pagina). */
+/** Cabecera del sitio comercial: marca, navegacion, ingreso y la demo como pildora de contorno (el metal va en la pagina). */
 export function SiteHeader() {
   return (
-    <header className="relative z-20 border-b border-border bg-surface">
-      <Container className="flex h-16 items-center justify-between gap-4">
+    <header className="sticky top-0 z-30 border-b border-border/70 bg-white/90 backdrop-blur-md">
+      <Container className="flex h-16 items-center justify-between gap-4 sm:h-[4.5rem]">
         <Link
           href="/"
-          className="-ml-1 inline-flex min-h-11 items-center gap-2.5 rounded-md px-1 text-lg font-semibold tracking-tight text-primary"
+          className="-ml-1 inline-flex min-h-11 items-center gap-2.5 rounded-md px-1 font-display text-xl font-extrabold tracking-tight text-brand-900"
         >
-          <BrandMark />
+          <BrandMark size={34} />
           {BRAND.name}
         </Link>
         <SiteNav items={COMMERCIAL_NAV} login={LOGIN_LINK} cta={DEMO_CTA} />

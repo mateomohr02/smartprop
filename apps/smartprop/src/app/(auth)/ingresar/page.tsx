@@ -39,7 +39,9 @@ export default async function LoginPage({
 
   return (
     <>
-      <h1 className="mb-4 text-2xl font-semibold leading-tight">Ingresar a SmartProp</h1>
+      <h1 className="mb-4 font-display text-[1.75rem] font-extrabold leading-tight tracking-[-0.025em] text-brand-950">
+        Ingresar a SmartProp
+      </h1>
       <LoginForm
         action={loginAction}
         next={sanitizeNext(pick("next"))}

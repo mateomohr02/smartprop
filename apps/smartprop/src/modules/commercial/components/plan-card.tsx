@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
-import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { COMMERCIAL_PATHS } from "../content/site";
 import type { PlanCard as PlanCardData } from "../content/plans";
@@ -10,6 +9,8 @@ import {
   type SellablePlanPricing,
   type SellablePlanSlug,
 } from "../content/pricing";
+import { Icon } from "./icons";
+import { pill } from "./pill";
 
 /** Plan a la venta: abono y los dos precios de setup (D14: ambos publicados). */
 function SellablePrices({ slug }: { slug: SellablePlanSlug }) {
@@ -19,7 +20,7 @@ function SellablePrices({ slug }: { slug: SellablePlanSlug }) {
       <div className="pb-5">
         <dt className="text-muted-foreground">Abono mensual</dt>
         <dd
-          className="num mt-1 text-4xl font-semibold leading-none"
+          className="num mt-1 font-display text-4xl font-extrabold leading-none tracking-[-0.03em] text-brand-900"
           data-testid={`price-${slug}-monthly`}
         >
           {formatArs(prices.monthly)}
@@ -27,36 +28,17 @@ function SellablePrices({ slug }: { slug: SellablePlanSlug }) {
       </div>
       <div className="flex items-baseline justify-between gap-4 border-t border-border py-3">
         <dt className="text-muted-foreground">Setup contratando en la llamada</dt>
-        <dd className="num shrink-0 font-medium" data-testid={`price-${slug}-setup-call`}>
+        <dd className="num shrink-0 font-semibold" data-testid={`price-${slug}-setup-call`}>
           {formatArs(prices.setupInCall)}
         </dd>
       </div>
       <div className="flex items-baseline justify-between gap-4 border-t border-border py-3">
         <dt className="text-muted-foreground">Setup sin llamada</dt>
-        <dd className="num shrink-0 font-medium" data-testid={`price-${slug}-setup-nocall`}>
+        <dd className="num shrink-0 font-semibold" data-testid={`price-${slug}-setup-nocall`}>
           {formatArs(prices.setupOutOfCall)}
         </dd>
       </div>
     </dl>
-  );
-}
-
-function Tick() {
-  return (
-    <svg
-      viewBox="0 0 20 20"
-      width="18"
-      height="18"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      className="mt-0.5 shrink-0 text-primary"
-    >
-      <path d="M4 10.5l4 4 8-9" />
-    </svg>
   );
 }
 
@@ -67,12 +49,12 @@ export function PlanCard({ plan }: { plan: PlanCardData }) {
       aria-labelledby={titleId}
       data-plan={plan.slug}
       className={cn(
-        "flex min-w-0 flex-col gap-6 rounded-lg border p-6 sm:p-8",
-        plan.sellable ? "border-border bg-surface" : "border-dashed border-input bg-transparent",
+        "flex min-w-0 flex-col gap-6 rounded-lg p-6 sm:p-8",
+        plan.sellable ? "bg-white shadow-card" : "border border-dashed border-input bg-transparent",
       )}
     >
       <div className="flex items-center justify-between gap-3">
-        <h3 id={titleId} className="text-2xl font-semibold">
+        <h3 id={titleId} className="font-display text-2xl font-extrabold tracking-[-0.02em]">
           {plan.name}
         </h3>
         {plan.sellable ? null : <Badge tone="muted">Próximamente</Badge>}
@@ -84,7 +66,7 @@ export function PlanCard({ plan }: { plan: PlanCardData }) {
         {plan.features.map((feature) => (
           <li key={feature} className="flex items-start gap-3">
             {plan.sellable ? (
-              <Tick />
+              <Icon name="check" size={18} className="mt-0.5 shrink-0 text-brand-700" />
             ) : (
               <span
                 aria-hidden="true"
@@ -99,10 +81,7 @@ export function PlanCard({ plan }: { plan: PlanCardData }) {
       {plan.sellable ? (
         <Link
           href={COMMERCIAL_PATHS.contact}
-          className={cn(
-            buttonVariants({ variant: "outline" }),
-            "mt-auto w-full whitespace-normal text-center",
-          )}
+          className={cn(pill({ variant: "ghost", block: true, wrap: true }), "mt-auto")}
         >
           Pedí una demo del plan {plan.name}
         </Link>

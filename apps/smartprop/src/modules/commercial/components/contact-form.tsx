@@ -4,12 +4,12 @@ import type { CommercialInquiryFormState, CommercialInquiryRequest } from "@smar
 import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { Alert } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
 import { FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
 import { mailtoUrl, whatsappUrl } from "../content/contact";
 import { useTurnstile, type TurnstileControllerFactory } from "../hooks/use-turnstile";
 import { INQUIRY_CONSENT_TEXT } from "../content/legal";
+import { pill } from "./pill";
 import {
   INQUIRY_FORM_FIELDS,
   buildInquiryRequest,
@@ -239,9 +239,13 @@ export function ContactForm({ action, turnstileSiteKey, createController }: Cont
 
       <div ref={containerRef} />
 
-      <Button type="submit" size="lg" className="w-full sm:w-auto" disabled={submitting || limited}>
+      <button
+        type="submit"
+        className={`${pill({ size: "lg" })} w-full sm:w-auto`}
+        disabled={submitting || limited}
+      >
         {submitting ? "Enviando…" : "Enviar consulta"}
-      </Button>
+      </button>
     </form>
   );
 }
