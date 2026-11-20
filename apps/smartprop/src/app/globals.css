@@ -1,37 +1,62 @@
 @import "tailwindcss";
 
 /*
- * Tokens de diseno de apps/smartprop: fuente unica de verdad (ver DESIGN.md). Los usa el panel, el backoffice y el
- * sitio comercial. Paleta de marca: Polynesian blue #004E98 (accion), Bice blue #3A6EA5 (secundario), Outer space
- * #474747 (texto secundario), Black #070707, Anti-flash white #EBEBEB. Los colores de estado cumplen contraste AA
- * sobre su fondo suave. Sin degradés ni modo oscuro automatico: la paleta es clara.
+ * Tokens de diseno de apps/smartprop: fuente unica de verdad. Los usan el panel de la inmobiliaria, el backoffice y la
+ * landing de smartbusiness.ar. Mundo (fijado por el humano, 2026-11-20): el azul SmartProp del logo, simil metalico, con
+ * un degradé leve (#0046CE -> #22B8F5). La marca vive en la barra lateral, la accion primaria y los datos destacados; el
+ * resto es un lienzo claro de tinte azul y tarjetas blancas. Sin modo oscuro: se usa a pleno dia, desde el celular.
  */
 :root {
   color-scheme: light;
-  --background: #f4f3f0;
-  --foreground: #070707;
+
+  /* Escala de marca (del logo). */
+  --brand-950: #04102e;
+  --brand-900: #071a4a;
+  --brand-800: #0a2c7a;
+  --brand-700: #0046ce;
+  --brand-600: #0b5be0;
+  --brand-500: #1c7ef2;
+  --brand-400: #22b8f5;
+  --brand-300: #7fd8ff;
+  --brand-100: #dbe8ff;
+  --brand-50: #eef4ff;
+
+  /* Metal: degradé leve con un brillo diagonal; nunca en texto. */
+  --metal: linear-gradient(135deg, #0a3db5 0%, #0b5be0 40%, #2a8df2 62%, #0b54d2 100%);
+  --metal-vertical: linear-gradient(180deg, #0b3fb2 0%, #0a4cc8 46%, #0d5fda 72%, #093fae 100%);
+  --metal-sheen: inset 0 1px 0 rgb(255 255 255 / 0.28), inset 0 -1px 0 rgb(4 16 46 / 0.22);
+
+  --background: #f3f6fb;
+  --foreground: #0c1630;
   --surface: #ffffff;
-  --muted: #eeedea;
-  --muted-foreground: #474747;
-  --border: #e2e0db;
-  --input-border: #8f8c87;
-  --primary: #004e98;
+  --muted: #ebf0f8;
+  --muted-foreground: #4a5670;
+  --border: #dde4ef;
+  --input-border: #8590a6;
+  --primary: #0046ce;
   --primary-foreground: #ffffff;
-  --primary-soft: #e6eef7;
-  --secondary: #3a6ea5;
-  --ring: #004e98;
+  --primary-soft: #e8f0fe;
+  --secondary: #22b8f5;
+  --ring: #0b5be0;
   --err: #b3261e;
   --err-soft: #fbe7e5;
   --warn: #8a5a00;
   --warn-soft: #fbf0d9;
   --ok: #1e6b45;
   --ok-soft: #e4f2ea;
-  --sidebar: #070707;
-  --sidebar-foreground: #ebebeb;
-  --sidebar-muted: #a8a8a8;
-  --sidebar-border: #262626;
-  --sidebar-active: #ebebeb;
-  --sidebar-active-foreground: #070707;
+
+  /* Barra lateral: metal vertical (clase .bg-metal-v); --sidebar es el color solido de respaldo. */
+  --sidebar: #0a47c2;
+  --sidebar-foreground: #f2f7ff;
+  --sidebar-muted: #c9dafb;
+  --sidebar-border: #3a6fd6;
+  --sidebar-active: #ffffff;
+  --sidebar-active-foreground: #0046ce;
+
+  /* Elevacion: una sola, sombra con desplazamiento; las tarjetas no llevan borde ademas. */
+  --shadow-card: 0 1px 2px rgb(12 32 80 / 0.06), 0 8px 24px -6px rgb(12 32 80 / 0.1);
+  --shadow-raised: 0 2px 4px rgb(12 32 80 / 0.08), 0 18px 40px -12px rgb(12 32 80 / 0.22);
+  --shadow-brand: 0 6px 16px -4px rgb(0 70 206 / 0.45);
 }
 
 @theme inline {
@@ -59,7 +84,22 @@
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-active: var(--sidebar-active);
   --color-sidebar-active-foreground: var(--sidebar-active-foreground);
-  --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --color-brand-950: var(--brand-950);
+  --color-brand-900: var(--brand-900);
+  --color-brand-800: var(--brand-800);
+  --color-brand-700: var(--brand-700);
+  --color-brand-600: var(--brand-600);
+  --color-brand-500: var(--brand-500);
+  --color-brand-400: var(--brand-400);
+  --color-brand-300: var(--brand-300);
+  --color-brand-100: var(--brand-100);
+  --color-brand-50: var(--brand-50);
+  --shadow-card: var(--shadow-card);
+  --shadow-raised: var(--shadow-raised);
+  --shadow-brand: var(--shadow-brand);
+  --font-sans:
+    "Inter Variable", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --font-display: "Plus Jakarta Sans Variable", "Inter Variable", "Segoe UI", system-ui, sans-serif;
   /* Radios: controles y tarjetas 12 px, contenedores grandes 16 px. */
   --radius-sm: 0.5rem;
   --radius-md: 0.75rem;
@@ -78,8 +118,41 @@ body {
 h1,
 h2,
 h3 {
-  letter-spacing: -0.01em;
+  font-family: var(--font-display);
+  letter-spacing: -0.02em;
   text-wrap: balance;
+}
+
+/* Superficies de marca: metal con brillo. Solo fondos (barra lateral, accion primaria, banda de marca). */
+.bg-metal {
+  background-color: var(--brand-700);
+  background-image: var(--metal);
+  box-shadow: var(--metal-sheen);
+}
+
+.bg-metal-v {
+  background-color: var(--sidebar);
+  background-image: var(--metal-vertical);
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #c3cfe3;
+  border-radius: 999px;
+  border: 2px solid var(--background);
+}
+
+html {
+  scrollbar-color: #c3cfe3 transparent;
+  caret-color: var(--primary);
+}
+
+a {
+  text-underline-offset: 3px;
 }
 
 /* Cifras de datos: tabulares, para que las columnas alineen. */
@@ -105,19 +178,19 @@ table {
 
 /* Esqueletos: pulso suave; sin movimiento si la persona lo pidio. */
 @keyframes skeleton-pulse {
-  0%,
-  100% {
-    opacity: 1;
+  from {
+    background-position: 100% 0;
   }
-  50% {
-    opacity: 0.55;
+  to {
+    background-position: -100% 0;
   }
 }
 
 .skeleton {
-  background: var(--muted);
+  background: linear-gradient(90deg, var(--muted) 0%, #f5f8fd 50%, var(--muted) 100%);
+  background-size: 200% 100%;
   border-radius: var(--radius-sm);
-  animation: skeleton-pulse 1.6s ease-in-out infinite;
+  animation: skeleton-pulse 1.4s linear infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
