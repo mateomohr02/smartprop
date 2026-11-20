@@ -42,76 +42,80 @@ export function SubscriptionSummary({ subscription, catalog }: SubscriptionSumma
     subscription.tenantStatus !== "active" && subscription.tenantStatus !== "provisioning";
 
   return (
-    <section
-      aria-labelledby="resumen-plan"
-      className="space-y-4 rounded-md border border-border bg-surface p-4"
-    >
-      <h2 id="resumen-plan" className="text-lg font-semibold">
-        {t.heading}
-      </h2>
-      <dl className="grid gap-3 sm:grid-cols-2">
-        <div>
-          <dt className="text-sm text-muted-foreground">{t.plan}</dt>
-          <dd className="text-base font-semibold">{plan.name}</dd>
-        </div>
-        <div>
-          <dt className="text-sm text-muted-foreground">{t.status}</dt>
-          <dd>
-            <Badge tone={warn ? "warn" : "ok"}>
-              {TENANT_STATUS_LABELS[subscription.tenantStatus] ??
-                SUBSCRIPTION_STATUS_LABELS[subscription.status]}
-            </Badge>
-          </dd>
-        </div>
-        <div>
-          <dt className="text-sm text-muted-foreground">{t.price}</dt>
-          <dd>
-            {formatPrice(subscription.price)}{" "}
-            <span className="text-sm text-muted-foreground">{t.perMonth}</span>
-          </dd>
-        </div>
-        <div>
-          <dt className="text-sm text-muted-foreground">{t.nextCharge}</dt>
-          <dd>
-            {nextCharge
-              ? `${formatDay(nextCharge.day)} · ${formatPrice(nextCharge.price)}`
-              : t.nextChargeNone}
-          </dd>
-        </div>
-        {subscription.currentPeriodEnd ? (
+    <section aria-labelledby="resumen-plan" className="card overflow-hidden">
+      <div className="bg-metal-deep space-y-4 p-5 text-white md:p-6">
+        <h2 id="resumen-plan" className="text-base font-semibold text-white/90">
+          {t.heading}
+        </h2>
+        <dl className="grid gap-4 sm:grid-cols-3">
           <div>
-            <dt className="text-sm text-muted-foreground">{t.periodEnd}</dt>
-            <dd>{formatDay(subscription.currentPeriodEnd)}</dd>
+            <dt className="text-sm text-white/85">{t.plan}</dt>
+            <dd className="num-display text-2xl font-bold">{plan.name}</dd>
           </div>
-        ) : null}
-        {pendingPlan && subscription.pendingStartsAt ? (
           <div>
-            <dt className="text-sm text-muted-foreground">{t.pendingLabel}</dt>
-            <dd data-pending="true">
-              {t.pendingChange(pendingPlan, formatDay(subscription.pendingStartsAt))}
+            <dt className="text-sm text-white/85">{t.price}</dt>
+            <dd className="num-display text-2xl font-bold">
+              {formatPrice(subscription.price)}{" "}
+              <span className="text-sm font-medium text-white/85">{t.perMonth}</span>
             </dd>
           </div>
-        ) : null}
-        {overdue ? (
           <div>
-            <dt className="text-sm text-muted-foreground">{t.status}</dt>
-            <dd className="font-medium text-warn">{t.overdueSince(overdue.daysOverdue)}</dd>
+            <dt className="mb-1 text-sm text-white/85">{t.status}</dt>
+            <dd>
+              <Badge tone={warn ? "warn" : "ok"}>
+                {TENANT_STATUS_LABELS[subscription.tenantStatus] ??
+                  SUBSCRIPTION_STATUS_LABELS[subscription.status]}
+              </Badge>
+            </dd>
           </div>
-        ) : null}
-      </dl>
+        </dl>
+      </div>
 
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div className="space-y-1 text-sm">
-          <h3 className="font-semibold">{t.includedHeading}</h3>
-          <p className="text-muted-foreground">{t.baseline}</p>
-          <PlanFeatures features={plan.features} />
-        </div>
-        {otherPlans.length > 0 ? (
-          <div className="space-y-1 text-sm" data-locked="true">
-            <h3 className="font-semibold">{t.otherPlanHeading}</h3>
-            <PlanFeatures features={otherPlans} />
+      <div className="space-y-5 p-5 md:p-6">
+        <dl className="grid gap-4 sm:grid-cols-3">
+          <div>
+            <dt className="text-sm text-muted-foreground">{t.nextCharge}</dt>
+            <dd className="font-medium">
+              {nextCharge
+                ? `${formatDay(nextCharge.day)} · ${formatPrice(nextCharge.price)}`
+                : t.nextChargeNone}
+            </dd>
           </div>
-        ) : null}
+          {subscription.currentPeriodEnd ? (
+            <div>
+              <dt className="text-sm text-muted-foreground">{t.periodEnd}</dt>
+              <dd className="font-medium">{formatDay(subscription.currentPeriodEnd)}</dd>
+            </div>
+          ) : null}
+          {pendingPlan && subscription.pendingStartsAt ? (
+            <div>
+              <dt className="text-sm text-muted-foreground">{t.pendingLabel}</dt>
+              <dd data-pending="true" className="font-medium">
+                {t.pendingChange(pendingPlan, formatDay(subscription.pendingStartsAt))}
+              </dd>
+            </div>
+          ) : null}
+          {overdue ? (
+            <div>
+              <dt className="text-sm text-muted-foreground">{t.status}</dt>
+              <dd className="font-medium text-warn">{t.overdueSince(overdue.daysOverdue)}</dd>
+            </div>
+          ) : null}
+        </dl>
+
+        <div className="grid gap-5 sm:grid-cols-2">
+          <div className="space-y-1 text-sm">
+            <h3 className="font-semibold">{t.includedHeading}</h3>
+            <p className="text-muted-foreground">{t.baseline}</p>
+            <PlanFeatures features={plan.features} />
+          </div>
+          {otherPlans.length > 0 ? (
+            <div className="space-y-1 text-sm" data-locked="true">
+              <h3 className="font-semibold">{t.otherPlanHeading}</h3>
+              <PlanFeatures features={otherPlans} />
+            </div>
+          ) : null}
+        </div>
       </div>
     </section>
   );

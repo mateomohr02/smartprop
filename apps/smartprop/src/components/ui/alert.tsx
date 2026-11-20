@@ -2,13 +2,13 @@ import * as React from "react";
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
-const alertVariants = cva("rounded-md border px-4 py-3 text-sm", {
+const alertVariants = cva("rounded-lg px-4 py-3 text-sm", {
   variants: {
     variant: {
-      error: "border-err/30 bg-err-soft text-err",
-      warning: "border-warn/30 bg-warn-soft text-warn",
-      success: "border-ok/30 bg-ok-soft text-ok",
-      info: "border-border bg-surface text-foreground",
+      error: "bg-err-soft text-err",
+      warning: "bg-warn-soft text-warn",
+      success: "bg-ok-soft text-ok",
+      info: "bg-surface text-foreground shadow-card",
     },
   },
   defaultVariants: { variant: "info" },

@@ -13,10 +13,7 @@ export function ComingSoonPlans({ plans }: { plans: readonly PlanDto[] }) {
       </h2>
       <ul className="grid gap-3 sm:grid-cols-2">
         {plans.map((plan) => (
-          <li
-            key={plan.slug}
-            className="space-y-2 rounded-md border border-dashed border-border bg-surface p-4 text-sm"
-          >
+          <li key={plan.slug} className="space-y-2 card p-4 text-sm">
             <p className="flex items-center gap-2">
               <span className="font-semibold">{plan.name}</span>
               <Badge tone="muted">{MESSAGES.plans.comingSoon}</Badge>

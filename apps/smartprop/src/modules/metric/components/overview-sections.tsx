@@ -20,11 +20,11 @@ export function ContactIntentTable({ intent }: { intent: ContactIntent }) {
       role="region"
       tabIndex={0}
       aria-label={MESSAGES.shared.tableOf(t.intentTitle)}
-      className="relative overflow-x-auto rounded-md border border-border bg-surface"
+      className="relative overflow-x-auto card"
     >
       <table className="w-full border-collapse text-left text-sm">
         <caption className="sr-only">{t.intentTitle}</caption>
-        <thead className="bg-muted text-xs uppercase text-muted-foreground">
+        <thead className="text-xs font-medium text-muted-foreground">
           <tr>
             <th scope="col" className={th}>
               {t.columnsIntent.type}
@@ -70,11 +70,11 @@ export function TopListings({ items }: { items: MetricsOverviewDto["topListings"
       role="region"
       tabIndex={0}
       aria-label={MESSAGES.shared.tableOf(t.topTitle)}
-      className="relative overflow-x-auto rounded-md border border-border bg-surface"
+      className="relative overflow-x-auto card"
     >
       <table className="w-full border-collapse text-left text-sm">
         <caption className="sr-only">{t.topTitle}</caption>
-        <thead className="bg-muted text-xs uppercase text-muted-foreground">
+        <thead className="text-xs font-medium text-muted-foreground">
           <tr>
             <th scope="col" className={th}>
               {t.topColumns.listing}

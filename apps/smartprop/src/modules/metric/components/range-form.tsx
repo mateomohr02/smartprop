@@ -22,7 +22,7 @@ export function RangeForm({
       method="get"
       role="search"
       aria-label={t.rangeFormLabel}
-      className="flex flex-wrap items-end gap-3 rounded-lg border border-border bg-surface p-4"
+      className="flex flex-wrap items-end gap-3 card p-4"
     >
       {listingId ? <input type="hidden" name="publicacion" value={listingId} /> : null}
       <div className="min-w-0">

@@ -1,11 +1,13 @@
 import Link from "next/link";
 import type { TenantStatus } from "@smartprop/shared";
 import { buttonVariants } from "@/components/ui/button";
+import { StateCard } from "@/components/ui/state-card";
 import { ROUTES } from "@/config/routes";
 import { cn } from "@/lib/utils";
 import { NoticeAlerts } from "@/modules/billing/components/notice-alerts";
 import type { NoticeView } from "@/modules/billing/lib/notices";
 import { BANNER, MESSAGES } from "@/modules/billing/messages";
+import { NavIcon } from "./nav-icons";
 
 export interface BlockedSubscriptionProps {
   status: TenantStatus;
@@ -21,23 +23,25 @@ export interface BlockedSubscriptionProps {
 export function BlockedSubscription({ status, notices, canPay }: BlockedSubscriptionProps) {
   const title = status === "canceled" ? MESSAGES.canceledTitle : MESSAGES.blockedTitle;
   return (
-    <section aria-labelledby="blocked-title" className="max-w-xl space-y-4">
-      <h1 id="blocked-title" className="text-2xl font-semibold">
-        {title}
-      </h1>
+    <section aria-labelledby="blocked-title" className="mx-auto max-w-xl space-y-4">
       <NoticeAlerts notices={notices} />
-      {canPay ? (
-        <p>
-          <Link href={ROUTES.panelSubscription} className={cn(buttonVariants())}>
-            Ir a la pantalla de pago
-          </Link>
-        </p>
-      ) : (
-        <p className="text-sm text-muted-foreground">{BANNER.askOwner}</p>
-      )}
-      <p className="text-sm text-muted-foreground">
-        Es la única acción del panel mientras esté bloqueado. {MESSAGES.contactHint}
-      </p>
+      <StateCard
+        tone="warn"
+        titleAs="h1"
+        titleId="blocked-title"
+        icon={<NavIcon name="lock" className="size-7" />}
+        title={title}
+        action={
+          canPay ? (
+            <Link href={ROUTES.panelSubscription} className={cn(buttonVariants())}>
+              Ir a la pantalla de pago
+            </Link>
+          ) : undefined
+        }
+      >
+        {canPay ? null : <p className="mb-2">{BANNER.askOwner}</p>}
+        <p>Es la única acción del panel mientras esté bloqueado. {MESSAGES.contactHint}</p>
+      </StateCard>
     </section>
   );
 }

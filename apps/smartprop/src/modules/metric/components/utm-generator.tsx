@@ -162,10 +162,7 @@ export function UtmGenerator({ listings }: UtmGeneratorProps) {
           </Alert>
         ) : null}
         {url !== null ? (
-          <section
-            aria-labelledby="utm-resultado"
-            className="space-y-2 rounded-md border border-border bg-surface p-4"
-          >
+          <section aria-labelledby="utm-resultado" className="space-y-2 card p-4">
             <h2 id="utm-resultado" className="text-base font-semibold">
               {t.resultTitle}
             </h2>
@@ -194,11 +191,11 @@ export function UtmGenerator({ listings }: UtmGeneratorProps) {
           role="region"
           tabIndex={0}
           aria-label={MESSAGES.shared.tableOf(t.paramsTitle)}
-          className="relative overflow-x-auto rounded-md border border-border bg-surface"
+          className="relative overflow-x-auto card"
         >
           <table className="w-full border-collapse text-left text-sm">
             <caption className="sr-only">{t.paramsTitle}</caption>
-            <thead className="bg-muted text-xs uppercase text-muted-foreground">
+            <thead className="text-xs font-medium text-muted-foreground">
               <tr>
                 <th scope="col" className="px-3 py-2 font-medium">
                   {t.paramsColumns.name}

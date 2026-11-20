@@ -1,3 +1,4 @@
+import { FilterDisclosure } from "@/components/ui/filter-disclosure";
 import type { Metadata } from "next";
 import { Alert } from "@/components/ui/alert";
 import { ROUTES } from "@/config/routes";
@@ -42,7 +43,7 @@ export default async function AdminTenantsPage({
   return (
     <section className="space-y-4" aria-labelledby="titulo-inmobiliarias">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 id="titulo-inmobiliarias" className="text-2xl font-semibold">
+        <h1 id="titulo-inmobiliarias" className="text-2xl font-bold md:text-3xl">
           {t.title}
         </h1>
         <NewTenantDialog />
@@ -61,7 +62,9 @@ export default async function AdminTenantsPage({
         </div>
       ) : (
         <>
-          <TenantsFiltersForm filters={filters} />
+          <FilterDisclosure active={filtered}>
+            <TenantsFiltersForm filters={filters} />
+          </FilterDisclosure>
           {tenants.data.items.length === 0 ? (
             <EmptyState title={t.noResultsTitle} text={t.noResultsText} />
           ) : (

@@ -22,7 +22,7 @@ export function LeadsMetrics({ leads }: { leads: MetricsLeadsDto }) {
     <div className="space-y-4">
       <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {totals.map((item) => (
-          <div key={item.key} className="rounded-md border border-border bg-surface p-3">
+          <div key={item.key} className="card p-3">
             <dt className="text-xs text-muted-foreground">{item.label}</dt>
             <dd className="text-xl font-semibold">{formatCount(item.value)}</dd>
           </div>
@@ -86,11 +86,11 @@ export function LeadsMetrics({ leads }: { leads: MetricsLeadsDto }) {
             role="region"
             tabIndex={0}
             aria-label={MESSAGES.shared.tableOf(t.lostTitle)}
-            className="relative overflow-x-auto rounded-md border border-border bg-surface"
+            className="relative overflow-x-auto card"
           >
             <table className="w-full border-collapse text-left text-sm">
               <caption className="sr-only">{t.lostTitle}</caption>
-              <thead className="bg-muted text-xs uppercase text-muted-foreground">
+              <thead className="text-xs font-medium text-muted-foreground">
                 <tr>
                   <th scope="col" className={th}>
                     {t.rejectionsColumns.reason}

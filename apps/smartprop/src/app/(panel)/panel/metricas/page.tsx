@@ -1,3 +1,4 @@
+import { FilterDisclosure } from "@/components/ui/filter-disclosure";
 import { METRICS_PRESETS, daysInclusive, type MetricsGranularity } from "@smartprop/shared";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -27,6 +28,7 @@ import { UnmetTable } from "@/modules/metric/components/unmet-demand";
 import { VisitsChart } from "@/modules/metric/components/visits-chart";
 import { formatCount, formatDay, formatPercent } from "@/modules/metric/lib/format";
 import { parseMetricsSearch, PERIOD_PRESETS, rangeHref } from "@/modules/metric/lib/range";
+import { NavIcon } from "@/modules/shell/components/nav-icons";
 import { MESSAGES } from "@/modules/metric/messages";
 import {
   loadFunnel,
@@ -119,10 +121,12 @@ export default async function MetricsPage({
   if (!overview.ok) {
     return (
       <section className="space-y-4" aria-labelledby="titulo-metricas">
-        <h1 id="titulo-metricas" className="text-2xl font-semibold">
+        <h1 id="titulo-metricas" className="text-2xl font-bold md:text-3xl">
           {t.title}
         </h1>
-        <RangeForm search={search} listingId={listingParam} />
+        <FilterDisclosure label={t.periodLabel}>
+          <RangeForm search={search} listingId={listingParam} />
+        </FilterDisclosure>
         <Alert variant="error" className="space-y-2">
           <p className="font-medium">{MESSAGES.shared.errorTitle}</p>
           <p>{MESSAGES.shared.errorText}</p>
@@ -163,10 +167,12 @@ export default async function MetricsPage({
   return (
     <section className="space-y-4" aria-labelledby="titulo-metricas">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <h1 id="titulo-metricas" className="text-2xl font-semibold">
+        <h1 id="titulo-metricas" className="text-2xl font-bold md:text-3xl">
           {t.title}
         </h1>
-        <RangeForm search={search} listingId={funnelId} />
+        <FilterDisclosure label={t.periodLabel}>
+          <RangeForm search={search} listingId={funnelId} />
+        </FilterDisclosure>
       </div>
 
       {search.invalidRange ? <Alert variant="warning">{t.invalidRange}</Alert> : null}
@@ -176,10 +182,24 @@ export default async function MetricsPage({
       </p>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <KpiCard label={t.kpiVisits} value={formatCount(totals.pageViews)} />
-        <KpiCard label={t.kpiUnique} value={formatCount(totals.uniqueVisitors)} />
-        <KpiCard label={t.kpiLeads} value={formatCount(totals.leads)} />
         <KpiCard
+          featured
+          icon={<NavIcon name="chart" />}
+          label={t.kpiVisits}
+          value={formatCount(totals.pageViews)}
+        />
+        <KpiCard
+          icon={<NavIcon name="eye" />}
+          label={t.kpiUnique}
+          value={formatCount(totals.uniqueVisitors)}
+        />
+        <KpiCard
+          icon={<NavIcon name="users" />}
+          label={t.kpiLeads}
+          value={formatCount(totals.leads)}
+        />
+        <KpiCard
+          icon={<NavIcon name="link" />}
           label={t.kpiConversion}
           value={conversion ?? MESSAGES.shared.dash}
           hint={t.conversionHint}

@@ -63,7 +63,7 @@ export function StepProperty({
 
   return (
     <div className="space-y-6">
-      <fieldset className="space-y-4 rounded-md border border-border bg-surface p-4">
+      <fieldset className="space-y-4 card p-4">
         <legend className="px-1 text-base font-semibold">Tipo y ubicación</legend>
 
         <FormField
@@ -111,7 +111,7 @@ export function StepProperty({
           oculta la dirección.
         </p>
 
-        <details className="rounded-md border border-border bg-surface p-3">
+        <details className="card p-3">
           <summary className="cursor-pointer text-sm font-medium">
             Coordenadas del punto (opcional)
           </summary>
@@ -130,7 +130,7 @@ export function StepProperty({
         </details>
       </fieldset>
 
-      <fieldset className="space-y-4 rounded-md border border-border bg-surface p-4">
+      <fieldset className="space-y-4 card p-4">
         <legend className="px-1 text-base font-semibold">Características</legend>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {numberField("coveredM2", "m² cubiertos")}
@@ -154,7 +154,7 @@ export function StepProperty({
         </FormField>
       </fieldset>
 
-      <fieldset className="space-y-3 rounded-md border border-border bg-surface p-4">
+      <fieldset className="space-y-3 card p-4">
         <legend className="px-1 text-base font-semibold">Ambientes por tipo</legend>
         {rooms.fields.length === 0 ? (
           <p className="text-sm text-muted-foreground">
@@ -226,7 +226,7 @@ export function StepProperty({
         </Button>
       </fieldset>
 
-      <fieldset className="rounded-md border border-border bg-surface p-4">
+      <fieldset className="card p-4">
         <legend className="px-1 text-base font-semibold">Comodidades</legend>
         <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
           {amenities.map((amenity) => (

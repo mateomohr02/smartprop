@@ -1,6 +1,9 @@
+import { FilterDisclosure } from "@/components/ui/filter-disclosure";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Alert } from "@/components/ui/alert";
+import { StateCard } from "@/components/ui/state-card";
+import { NavIcon } from "@/modules/shell/components/nav-icons";
 import { buttonVariants } from "@/components/ui/button";
 import { ROUTES } from "@/config/routes";
 import { cn } from "@/lib/utils";
@@ -54,7 +57,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
   return (
     <section className="space-y-4" aria-labelledby="titulo-leads">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 id="titulo-leads" className="text-2xl font-semibold">
+        <h1 id="titulo-leads" className="text-2xl font-bold md:text-3xl">
           {t.title}
         </h1>
         <ManualLeadDialog listings={listings} agents={agents} />
@@ -63,34 +66,39 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
       {invalidRange ? <Alert variant="warning">{t.invalidRange}</Alert> : null}
 
       {!leads.ok ? (
-        <Alert variant="error" className="space-y-2">
-          <p className="font-medium">{t.errorTitle}</p>
-          <p>{t.errorText}</p>
-          <Link
-            href={returnTo}
-            className={cn(buttonVariants({ variant: "outline", size: "sm" }), "text-foreground")}
-          >
-            {t.retry}
-          </Link>
-        </Alert>
+        <StateCard
+          role="alert"
+          tone="error"
+          icon={<NavIcon name="alert" className="size-7" />}
+          title={t.errorTitle}
+          action={
+            <Link href={returnTo} className={cn(buttonVariants())}>
+              {t.retry}
+            </Link>
+          }
+        >
+          {t.errorText}
+        </StateCard>
       ) : leads.data.total === 0 && !filtered ? (
-        <div className="rounded-md border border-dashed border-border bg-surface p-8 text-center">
-          <p className="text-base font-semibold">{t.emptyTitle}</p>
-          <p className="mx-auto mt-1 max-w-prose text-sm text-muted-foreground">{t.emptyText}</p>
-          <div className="mt-4 flex justify-center">
+        <StateCard
+          icon={<NavIcon name="users" className="size-7" />}
+          title={t.emptyTitle}
+          action={
             <ManualLeadDialog
               listings={listings}
               agents={agents}
               triggerLabel={t.emptyCta}
               triggerVariant="outline"
             />
-          </div>
-        </div>
+          }
+        >
+          {t.emptyText}
+        </StateCard>
       ) : (
         <>
           {filters.listingId ? (
             <p className="flex flex-wrap items-center gap-2 text-sm">
-              <span className="rounded-full border border-border bg-muted px-3 py-1">
+              <span className="rounded-full bg-muted px-3 py-1">
                 {t.listingFilter(listingTitle ?? t.noListing)}
               </span>
               <Link
@@ -101,12 +109,13 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
               </Link>
             </p>
           ) : null}
-          <LeadFiltersForm filters={filters} agents={agents} />
+          <FilterDisclosure active={filtered}>
+            <LeadFiltersForm filters={filters} agents={agents} />
+          </FilterDisclosure>
           {leads.data.items.length === 0 ? (
-            <div className="rounded-md border border-dashed border-border bg-surface p-8 text-center">
-              <p className="text-base font-semibold">{t.noResultsTitle}</p>
-              <p className="mt-1 text-sm text-muted-foreground">{t.noResultsText}</p>
-            </div>
+            <StateCard icon={<NavIcon name="search" className="size-7" />} title={t.noResultsTitle}>
+              {t.noResultsText}
+            </StateCard>
           ) : (
             <LeadsTable items={leads.data.items} timeZone={timeZone} />
           )}

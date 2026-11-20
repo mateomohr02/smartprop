@@ -23,11 +23,11 @@ export function RecentLeads({ items }: { items: readonly LeadListItemDto[] }) {
       role="region"
       tabIndex={0}
       aria-label={MESSAGES.shared.tableOf(t.recentTitle)}
-      className="relative stack-wrap bg-surface overflow-x-auto rounded-md border border-border"
+      className="relative stack-wrap overflow-x-auto card"
     >
       <table className="stack-table w-full min-w-[32rem] border-collapse text-left text-sm">
         <caption className="sr-only">{t.recentTitle}</caption>
-        <thead className="bg-muted text-xs uppercase text-muted-foreground">
+        <thead className="text-xs font-medium text-muted-foreground">
           <tr>
             <th scope="col" className="px-3 py-2 font-medium">
               {t.columns.contact}

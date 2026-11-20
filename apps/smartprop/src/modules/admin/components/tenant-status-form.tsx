@@ -89,10 +89,7 @@ export function TenantStatusForm({ tenantId, status }: TenantStatusFormProps) {
   const targetLabel = pending ? t.toLabels[pending.to as AdminSettableStatus] : "";
 
   return (
-    <section
-      aria-labelledby="status-title"
-      className="space-y-3 rounded-md border border-border bg-surface p-4"
-    >
+    <section aria-labelledby="status-title" className="space-y-3 card p-4">
       <h2 id="status-title" className="text-base font-semibold">
         {t.title}
       </h2>

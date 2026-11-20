@@ -42,7 +42,7 @@ export function ShellNav({ label, items, onlyHref, variant = "sidebar" }: ShellN
     return (
       <nav
         aria-label={label}
-        className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 bg-surface pb-[env(safe-area-inset-bottom)] shadow-[0_-8px_24px_-10px_rgb(12_32_80/0.2)] lg:hidden"
       >
         <ul className="mx-auto flex max-w-xl">
           {visible.map((item) => {
@@ -52,7 +52,7 @@ export function ShellNav({ label, items, onlyHref, variant = "sidebar" }: ShellN
                 <span
                   className={cn(
                     "flex h-8 w-14 items-center justify-center rounded-full transition-colors duration-150",
-                    active && "bg-primary-soft text-primary",
+                    active && "bg-metal text-white",
                   )}
                 >
                   <NavIcon name={item.icon} />
@@ -96,7 +96,7 @@ export function ShellNav({ label, items, onlyHref, variant = "sidebar" }: ShellN
       <ul className="flex flex-col gap-1">
         {items.map((item) => {
           const { enabled, active } = resolve(item);
-          const base = "flex min-h-11 items-center gap-3 rounded-md px-3 py-2 text-sm";
+          const base = "flex min-h-11 items-center gap-3 rounded-full px-4 py-2 text-sm";
           return (
             <li key={`${item.label}-${item.screen}`}>
               {enabled ? (
@@ -107,8 +107,8 @@ export function ShellNav({ label, items, onlyHref, variant = "sidebar" }: ShellN
                     base,
                     "transition-colors duration-150",
                     active
-                      ? "bg-sidebar-active font-semibold text-sidebar-active-foreground"
-                      : "text-sidebar-foreground hover:bg-white/10",
+                      ? "bg-sidebar-active font-semibold text-sidebar-active-foreground shadow-[0_4px_12px_-4px_rgb(4_16_46/0.5)]"
+                      : "text-sidebar-foreground hover:bg-white/12",
                   )}
                 >
                   <NavIcon name={item.icon} />
@@ -119,7 +119,9 @@ export function ShellNav({ label, items, onlyHref, variant = "sidebar" }: ShellN
                   <NavIcon name={item.icon} />
                   <span>
                     {item.label}
-                    <span className="ml-2 text-xs">Próximamente</span>
+                    <span className="block text-xs">
+                      {item.href === undefined ? "Próximamente" : "No disponible"}
+                    </span>
                   </span>
                 </span>
               )}

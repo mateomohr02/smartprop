@@ -149,7 +149,8 @@ export function ListingActions({
             </Button>
             <Button
               size="sm"
-              variant="outline"
+              variant="ghost"
+              className="text-primary"
               disabled={isPending}
               aria-label={label(MESSAGES.actions.duplicate)}
               onClick={duplicate}
@@ -166,7 +167,10 @@ export function ListingActions({
             <Button
               key={to}
               size="sm"
-              variant={to === "published" && listing.status === "draft" ? "default" : "outline"}
+              variant={to === "published" && listing.status === "draft" ? "default" : "ghost"}
+              className={
+                to === "published" && listing.status === "draft" ? undefined : "text-primary"
+              }
               disabled={isPending}
               aria-label={label(text)}
               onClick={() => (closing ? setConfirm({ kind: "close", reason }) : transition(to))}
@@ -180,6 +184,7 @@ export function ListingActions({
           <Button
             size="sm"
             variant="ghost"
+            className="text-err hover:bg-err-soft hover:text-err"
             disabled={isPending}
             aria-label={label(MESSAGES.actions.deleteDraft)}
             onClick={() => setConfirm({ kind: "delete" })}

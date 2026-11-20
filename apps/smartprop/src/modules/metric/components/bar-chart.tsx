@@ -22,8 +22,8 @@ export function BarChart({
   const t = MESSAGES.shared;
   const heights = barHeights(points.map((p) => p.value));
   const max = Math.max(0, ...points.map((p) => p.value));
-  // Una sola serie destacada: la barra mas alta va en azul pleno; el resto, tintado.
-  const peak = points.findIndex((p) => p.value === max);
+  // Una sola serie: el periodo actual (la ultima barra) va en metal; el resto, en azul claro.
+  const current = points.length - 1;
   const first = points[0];
   const last = points[points.length - 1];
   return (
@@ -34,14 +34,14 @@ export function BarChart({
         </p>
         <div
           aria-hidden="true"
-          className="flex h-40 items-end gap-1 border-b border-border md:h-44"
+          className="flex h-40 items-end gap-1.5 border-b border-border md:h-48"
           data-testid="bar-chart"
         >
           {points.map((point, index) => (
             <div
               key={`${point.label}-${index}`}
               title={point.title}
-              className={`min-w-0 flex-1 rounded-t-md ${index === peak ? "bg-primary" : "bg-secondary/35"}`}
+              className={`min-w-0 flex-1 rounded-t-md ${index === current ? "bg-metal" : "bg-brand-100"}`}
               style={{ height: `${heights[index] ?? 0}%` }}
             />
           ))}
@@ -59,11 +59,11 @@ export function BarChart({
           role="region"
           tabIndex={0}
           aria-label={t.tableOf(summary)}
-          className="relative mt-2 max-h-72 overflow-auto rounded-md border border-border bg-surface"
+          className="relative mt-2 max-h-72 overflow-auto card"
         >
           <table className="w-full border-collapse text-left text-sm">
             <caption className="sr-only">{summary}</caption>
-            <thead className="bg-muted text-xs uppercase text-muted-foreground">
+            <thead className="text-xs font-medium text-muted-foreground">
               <tr>
                 <th scope="col" className="px-3 py-2 font-medium">
                   {periodHeader}

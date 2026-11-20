@@ -191,7 +191,7 @@ describe("MediaManager · lista, portada, orden y borrado", () => {
     expect(screen.getByText(/Todavía no cargaste fotos/)).toBeTruthy();
     view.unmount();
     setup([photo(1), photo(2)]);
-    expect(screen.getAllByText("Portada ★")).toHaveLength(1);
+    expect(screen.getAllByText("Portada")).toHaveLength(1);
   });
 
   it("mueve una foto con el teclado (botones) y aplica el orden que devuelve la API", async () => {
@@ -206,7 +206,7 @@ describe("MediaManager · lista, portada, orden y borrado", () => {
     );
     await waitFor(() => expect(onChange).toHaveBeenCalled());
     const cards = screen.getAllByRole("listitem").filter((li) => li.hasAttribute("draggable"));
-    expect(within(cards[0] as HTMLElement).getByText("Portada ★")).toBeTruthy();
+    expect(within(cards[0] as HTMLElement).getByText("Portada")).toBeTruthy();
   });
 
   it("la primera no se puede mover antes ni la ultima despues", () => {

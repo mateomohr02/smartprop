@@ -208,7 +208,7 @@ function SiteEditorForm({
             </Link>
           </p>
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-2xl font-semibold">{t.title(tenantName)}</h1>
+            <h1 className="text-2xl font-bold md:text-3xl">{t.title(tenantName)}</h1>
             {draft.hasUnpublishedChanges ? (
               <Badge tone="warn">{t.draftBadge}</Badge>
             ) : (
@@ -384,10 +384,7 @@ function SiteEditorForm({
 
           <Group id="grp-legal" title={t.sections.legal}>
             {(["terms", "privacy"] as const).map((doc) => (
-              <div
-                key={doc}
-                className="space-y-3 rounded-md border border-dashed border-border bg-surface p-3"
-              >
+              <div key={doc} className="space-y-3 card p-3">
                 <h4 className="text-sm font-semibold">
                   {doc === "terms" ? t.fields.termsTitle : t.fields.privacyTitle}
                 </h4>
@@ -467,10 +464,7 @@ function Group({
   children: React.ReactNode;
 }) {
   return (
-    <section
-      aria-labelledby={id}
-      className="space-y-3 rounded-md border border-border bg-surface p-4"
-    >
+    <section aria-labelledby={id} className="space-y-3 card p-4">
       <h2 id={id} className="text-base font-semibold">
         {title}
       </h2>

@@ -1,6 +1,7 @@
 import { LockIcon } from "@/components/ui/icons";
 import Link from "next/link";
 import { buttonVariants } from "@/components/ui/button";
+import { StateCard } from "@/components/ui/state-card";
 import { ROUTES } from "@/config/routes";
 import { cn } from "@/lib/utils";
 import { MESSAGES } from "../messages";
@@ -12,19 +13,20 @@ import { MESSAGES } from "../messages";
 export function BlogLocked() {
   const t = MESSAGES.locked;
   return (
-    <section
-      aria-labelledby="blog-locked-title"
-      data-locked="true"
-      className="max-w-xl space-y-3 rounded-md border border-dashed border-border bg-surface p-6"
-    >
-      <h1 id="blog-locked-title" className="text-2xl font-semibold">
-        <LockIcon className="mr-1.5 inline size-4 align-text-bottom" />
-        {t.title}
-      </h1>
-      <p className="text-muted-foreground">{t.text}</p>
-      <Link href={ROUTES.panelSubscription} className={cn(buttonVariants())}>
-        {t.cta}
-      </Link>
+    <section aria-labelledby="blog-locked-title" data-locked="true">
+      <StateCard
+        titleAs="h1"
+        titleId="blog-locked-title"
+        icon={<LockIcon className="size-7" />}
+        title={t.title}
+        action={
+          <Link href={ROUTES.panelSubscription} className={cn(buttonVariants())}>
+            {t.cta}
+          </Link>
+        }
+      >
+        {t.text}
+      </StateCard>
     </section>
   );
 }

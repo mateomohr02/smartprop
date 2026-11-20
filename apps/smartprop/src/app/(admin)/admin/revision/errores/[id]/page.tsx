@@ -43,7 +43,7 @@ export default async function AdminErrorPage({ params }: { params: Promise<{ id:
     if (result.statusCode === 404) {
       return (
         <section className="max-w-xl space-y-3">
-          <h1 className="text-2xl font-semibold">{t.notFoundTitle}</h1>
+          <h1 className="text-2xl font-bold md:text-3xl">{t.notFoundTitle}</h1>
           <p className="text-muted-foreground">{t.notFoundText}</p>
           <Link href={ROUTES.adminReview} className="text-primary underline underline-offset-2">
             {t.back}
@@ -65,7 +65,7 @@ export default async function AdminErrorPage({ params }: { params: Promise<{ id:
           </Link>
         </p>
         <div className="flex flex-wrap items-center gap-2">
-          <h1 className="text-2xl font-semibold break-words">{t.title}</h1>
+          <h1 className="text-2xl font-bold md:text-3xl break-words">{t.title}</h1>
           <Badge tone={error.status === "open" ? "warn" : "ok"}>
             {ERROR_STATUS_LABELS[error.status]}
           </Badge>
@@ -83,7 +83,7 @@ export default async function AdminErrorPage({ params }: { params: Promise<{ id:
 
       <Alert variant="info">{t.redactedNote}</Alert>
 
-      <dl className="space-y-2 rounded-md border border-border bg-surface p-4">
+      <dl className="space-y-2 card p-4">
         <Row label={t.type}>{error.errorType}</Row>
         <Row label={t.message}>{error.message}</Row>
         <Row label={ERROR_SOURCE_LABELS[error.source]}>
@@ -116,7 +116,7 @@ export default async function AdminErrorPage({ params }: { params: Promise<{ id:
           <pre
             tabIndex={0}
             aria-labelledby="stack-title"
-            className="max-h-96 overflow-auto rounded-md border border-border bg-muted p-3 text-xs"
+            className="max-h-96 overflow-auto rounded-md bg-muted p-3 text-xs"
           >
             <code>{error.stack}</code>
           </pre>

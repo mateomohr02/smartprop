@@ -49,7 +49,7 @@ export function MobileMenu({ navLabel, items, onlyHref, brand, account }: Mobile
         aria-haspopup="dialog"
         aria-expanded={open}
         onClick={() => setOpen(true)}
-        className="-mr-2 flex size-11 items-center justify-center rounded-md text-foreground transition-colors duration-150 hover:bg-muted"
+        className="on-dark -mr-2 flex size-11 items-center justify-center rounded-full text-white transition-colors duration-150 hover:bg-white/15"
       >
         <NavIcon name="menu" className="size-6" />
         <span className="sr-only">Abrir menú</span>
@@ -62,7 +62,7 @@ export function MobileMenu({ navLabel, items, onlyHref, brand, account }: Mobile
           // Clic en el fondo (fuera del panel): cierra.
           if (event.target === event.currentTarget) setOpen(false);
         }}
-        className="on-dark m-0 h-dvh max-h-none w-[min(19rem,88vw)] max-w-none overflow-y-auto bg-sidebar p-0 text-sidebar-foreground shadow-xl backdrop:bg-black/50"
+        className="on-dark shell-metal m-0 h-dvh max-h-none w-[min(19rem,88vw)] max-w-none overflow-y-auto p-0 text-sidebar-foreground shadow-raised backdrop:bg-brand-950/60"
       >
         {open ? (
           <div className="flex min-h-full flex-col gap-6 p-4">
@@ -73,7 +73,7 @@ export function MobileMenu({ navLabel, items, onlyHref, brand, account }: Mobile
               <button
                 type="button"
                 onClick={() => setOpen(false)}
-                className="-mr-2 flex size-11 shrink-0 items-center justify-center rounded-md hover:bg-white/10"
+                className="-mr-2 flex size-11 shrink-0 items-center justify-center rounded-full hover:bg-white/15"
               >
                 <NavIcon name="close" className="size-6" />
                 <span className="sr-only">Cerrar menú</span>

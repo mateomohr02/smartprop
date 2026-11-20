@@ -40,7 +40,7 @@ export function SiteSections({ locales, features }: SiteSectionsProps) {
         const available = isSectionAvailable(type, features);
         const enabled = section?.enabled === true;
         return (
-          <li key={field.id} className="space-y-3 rounded-md border border-border bg-surface p-3">
+          <li key={field.id} className="space-y-3 card p-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h4 className="text-sm font-semibold">
                 {index + 1}. {label}
@@ -180,10 +180,7 @@ function ServicesProps({ index, locales }: { index: number; locales: readonly Lo
       <LocalizedField name={`${base}.title`} label={t.title} locales={locales} maxLength={80} />
       <ul className="space-y-3">
         {fields.map((field, itemIndex) => (
-          <li
-            key={field.id}
-            className="space-y-3 rounded-md border border-dashed border-border bg-surface p-3"
-          >
+          <li key={field.id} className="space-y-3 card p-3">
             <LocalizedField
               name={`${base}.items.${itemIndex}.title`}
               label={`${t.serviceTitle} ${itemIndex + 1}`}

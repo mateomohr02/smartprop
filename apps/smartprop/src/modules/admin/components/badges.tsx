@@ -1,3 +1,4 @@
+import { CheckIcon, ClockIcon } from "@/components/ui/icons";
 import type {
   DeploymentStatus,
   EmailDomainStatus,
@@ -27,7 +28,11 @@ export function HealthBadge({ level }: { level: HealthLevel }) {
 export function EmailDomainBadge({ status }: { status: EmailDomainStatus }) {
   return (
     <Badge tone={status === "verified" ? "ok" : "warn"}>
-      {status === "verified" ? "✔ " : "⏳ "}
+      {status === "verified" ? (
+        <CheckIcon className="mr-1 size-3" />
+      ) : (
+        <ClockIcon className="mr-1 size-3" />
+      )}
       {EMAIL_DOMAIN_LABELS[status]}
     </Badge>
   );

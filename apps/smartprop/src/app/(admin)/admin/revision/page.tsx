@@ -57,7 +57,7 @@ export default async function AdminReviewPage({
 
   return (
     <div className="space-y-8">
-      <h1 className="text-2xl font-semibold">{t.title}</h1>
+      <h1 className="text-2xl font-bold md:text-3xl">{t.title}</h1>
 
       <section aria-labelledby="ubicaciones-title" className="space-y-3">
         <h2 id="ubicaciones-title" className="text-lg font-semibold">

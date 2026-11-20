@@ -13,7 +13,6 @@ import { Alert } from "@/components/ui/alert";
 import { FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
 import { Checkbox, Select, Textarea } from "@/components/ui/select";
-import { cn } from "@/lib/utils";
 import { messagesFor, type PublishIssue } from "../lib/publish-errors";
 import { LOCALE_LABELS, OPERATION_LABELS } from "../messages";
 import type { ListingFormValues } from "../schemas/listing-form.schema";
@@ -90,7 +89,7 @@ export function StepListing({
         </Alert>
       ) : null}
 
-      <div className="space-y-4 rounded-md border border-border bg-surface p-4">
+      <div className="space-y-4 card p-4">
         <h3 className="text-base font-semibold">Operación y precio</h3>
         <div className="grid gap-3 sm:grid-cols-[1fr_8rem_1fr]">
           <FormField id="l-operation" label="Operación" error={errors.operation?.message}>
@@ -168,7 +167,7 @@ export function StepListing({
         ) : null}
       </div>
 
-      <div className="space-y-3 rounded-md border border-border bg-surface p-4">
+      <div className="space-y-3 card p-4">
         <h3 className="text-base font-semibold">Textos por idioma</h3>
         <div role="tablist" aria-label="Idioma" className="flex flex-wrap gap-1">
           {LISTING_LOCALES.map((code, index) => {
@@ -187,10 +186,7 @@ export function StepListing({
                 }}
                 onClick={() => setLocale(code)}
                 onKeyDown={(event) => onTabKeyDown(event, index)}
-                className={cn(
-                  "rounded-md border px-3 py-2 text-sm",
-                  selected ? "border-primary bg-muted font-semibold" : "border-border",
-                )}
+                className="chip disabled:opacity-50"
               >
                 {LOCALE_LABELS[code]}
               </button>

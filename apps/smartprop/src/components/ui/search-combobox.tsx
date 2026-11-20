@@ -167,7 +167,7 @@ export function SearchCombobox({
             role="listbox"
             aria-label={label}
             hidden={!showList || rows.length === 0}
-            className="absolute z-20 mt-1 max-h-64 w-full overflow-auto rounded-md border border-border bg-surface py-1 shadow-md"
+            className="absolute z-20 mt-1 max-h-64 w-full overflow-auto card py-1 shadow-md"
           >
             {rows.map((item, index) => (
               <li

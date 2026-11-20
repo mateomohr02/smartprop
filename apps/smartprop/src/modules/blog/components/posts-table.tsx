@@ -25,10 +25,10 @@ export function PostsTable({ items, metrics, timeZone }: PostsTableProps) {
   const count = (value: number | undefined) =>
     metrics === null ? t.noMetrics : formatCount(value ?? 0);
   return (
-    <div className="relative stack-wrap bg-surface overflow-x-auto rounded-md border border-border">
+    <div className="relative stack-wrap overflow-x-auto card">
       <table className="stack-table w-full min-w-[52rem] border-collapse text-left text-sm">
         <caption className="sr-only">{t.tableCaption}</caption>
-        <thead className="bg-muted text-xs uppercase text-muted-foreground">
+        <thead className="text-xs font-medium text-muted-foreground">
           <tr>
             {[
               t.columns.title,

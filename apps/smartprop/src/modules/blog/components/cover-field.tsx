@@ -52,7 +52,7 @@ export function CoverField({
   }
 
   return (
-    <fieldset className="space-y-3 rounded-md border border-border bg-surface p-4">
+    <fieldset className="space-y-3 card p-4">
       <legend className="px-1 text-base font-semibold">{t.coverTitle}</legend>
       <div className="flex flex-wrap items-start gap-4">
         {coverId && previewUrl ? (

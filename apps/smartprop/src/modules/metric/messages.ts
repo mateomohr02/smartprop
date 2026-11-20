@@ -83,6 +83,7 @@ export const MESSAGES = {
     kpiVisits: "Visitas (7 días)",
     deltaLabel: "respecto de los 7 días anteriores",
     kpiLeads: "Consultas nuevas (7 días)",
+    unanswered: (count: string) => `${count} sin responder`,
     kpiResponse: "1.ª respuesta (prom.)",
     responseLocked: "No incluido en tu plan",
     responseEmpty: "Sin datos todavía",

@@ -28,15 +28,13 @@ export function PaymentsSection({ payments, timeZone }: PaymentsSectionProps) {
       {payments === null ? (
         <Alert variant="error">{t.error}</Alert>
       ) : payments.items.length === 0 ? (
-        <p className="rounded-md border border-dashed border-border bg-surface p-6 text-center text-sm text-muted-foreground">
-          {t.empty}
-        </p>
+        <p className="card p-6 text-center text-sm text-muted-foreground">{t.empty}</p>
       ) : (
         <>
-          <div className="stack-wrap bg-surface overflow-x-auto rounded-md border border-border">
+          <div className="stack-wrap overflow-x-auto card">
             <table className="stack-table w-full min-w-[32rem] text-left text-sm">
               <caption className="sr-only">{t.caption}</caption>
-              <thead className="bg-muted text-muted-foreground">
+              <thead className="text-muted-foreground">
                 <tr>
                   <th scope="col" className="px-3 py-2 font-medium">
                     {t.date}
