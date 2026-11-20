@@ -9,7 +9,7 @@ export const metadata: Metadata = { title: "Elegir contraseña nueva", referrer:
 export default function ResetPasswordPage() {
   return (
     <>
-      <h1 className="mb-2 font-display text-[1.75rem] font-extrabold leading-tight tracking-[-0.025em] text-brand-950">
+      <h1 className="mb-2 font-display text-[1.75rem] font-extrabold leading-tight tracking-[-0.015em] text-brand-950">
         Elegir contraseña nueva
       </h1>
       <p className="mb-4 text-sm text-muted-foreground">

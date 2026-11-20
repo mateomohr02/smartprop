@@ -26,7 +26,7 @@ export const metadata: Metadata = commercialMetadata({
 const MOCKS = { sitio: SiteMock, crm: LeadsMock, metricas: MetricsMock } as const;
 
 const h2Class =
-  "font-display text-[1.875rem] font-extrabold leading-[1.12] tracking-[-0.025em] sm:text-4xl";
+  "font-display text-[1.875rem] font-extrabold leading-[1.12] tracking-[-0.015em] sm:text-4xl";
 
 export default function CommercialHomePage() {
   return (
@@ -37,7 +37,7 @@ export default function CommercialHomePage() {
           <div className="space-y-6">
             <h1
               id="hero-title"
-              className="max-w-[16ch] font-display text-[2.375rem] font-extrabold leading-[1.06] tracking-[-0.03em] text-brand-950 sm:text-5xl lg:text-[3.5rem]"
+              className="max-w-[16ch] font-display text-[2.375rem] font-extrabold leading-[1.06] tracking-[-0.02em] text-brand-950 sm:text-5xl lg:text-[3.5rem]"
             >
               {HOME.hero.title}
             </h1>
@@ -80,7 +80,7 @@ export default function CommercialHomePage() {
                     <span className="cm-chip">
                       <Icon name={feature.icon} size={22} />
                     </span>
-                    <h3 className="font-display text-2xl font-bold leading-tight tracking-[-0.02em] text-white sm:text-3xl">
+                    <h3 className="font-display text-2xl font-bold leading-tight tracking-[-0.015em] text-white sm:text-3xl">
                       {feature.title}
                     </h3>
                     <p className="max-w-md text-lg text-[#c9dafb]">{feature.text}</p>

@@ -20,7 +20,7 @@ export default function HowItWorksPage() {
     <>
       <section className="cm-hero">
         <Container className="space-y-5 py-12 sm:py-20">
-          <h1 className="font-display text-[2.25rem] font-extrabold leading-[1.08] tracking-[-0.03em] text-brand-950 sm:text-5xl">
+          <h1 className="font-display text-[2.25rem] font-extrabold leading-[1.08] tracking-[-0.02em] text-brand-950 sm:text-5xl">
             {HOW_IT_WORKS.title}
           </h1>
           <p className="max-w-2xl text-lg text-muted-foreground">{HOW_IT_WORKS.lead}</p>
@@ -56,7 +56,7 @@ export default function HowItWorksPage() {
           className="mt-14 flex flex-col items-start gap-6 rounded-lg bg-white p-6 shadow-card sm:p-8 md:flex-row md:items-center md:justify-between"
         >
           <div className="max-w-xl space-y-2">
-            <h2 id="after-title" className="font-display text-2xl font-bold tracking-[-0.02em]">
+            <h2 id="after-title" className="font-display text-2xl font-bold tracking-[-0.015em]">
               {HOW_IT_WORKS.after.title}
             </h2>
             <p className="text-muted-foreground">{HOW_IT_WORKS.after.text}</p>

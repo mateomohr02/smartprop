@@ -119,7 +119,9 @@ h1,
 h2,
 h3 {
   font-family: var(--font-display);
-  letter-spacing: -0.02em;
+  /* Plus Jakarta trae un espacio entre palabras angosto: se abre para que el tracking negativo no pegue las palabras. */
+  letter-spacing: -0.015em;
+  word-spacing: 0.08em;
   text-wrap: balance;
 }
 

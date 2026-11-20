@@ -23,7 +23,7 @@ export default function ContactPage() {
       <Container className="grid gap-12 py-12 sm:py-20 lg:grid-cols-[3fr_2fr] lg:gap-20">
         <div className="min-w-0 space-y-8">
           <header className="space-y-4">
-            <h1 className="font-display text-[2.25rem] font-extrabold leading-[1.08] tracking-[-0.03em] text-brand-950 sm:text-5xl">
+            <h1 className="font-display text-[2.25rem] font-extrabold leading-[1.08] tracking-[-0.02em] text-brand-950 sm:text-5xl">
               Pedí una demo
             </h1>
             <p className="max-w-xl text-lg text-muted-foreground">

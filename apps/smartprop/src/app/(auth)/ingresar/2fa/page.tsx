@@ -26,7 +26,7 @@ export default async function TwoFactorPage({
   const { next } = await searchParams;
   return (
     <>
-      <h1 className="mb-2 font-display text-[1.75rem] font-extrabold leading-tight tracking-[-0.025em] text-brand-950">
+      <h1 className="mb-2 font-display text-[1.75rem] font-extrabold leading-tight tracking-[-0.015em] text-brand-950">
         Verificación en dos pasos
       </h1>
       <p className="mb-4 text-sm text-muted-foreground">

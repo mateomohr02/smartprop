@@ -20,7 +20,7 @@ function SellablePrices({ slug }: { slug: SellablePlanSlug }) {
       <div className="pb-5">
         <dt className="text-muted-foreground">Abono mensual</dt>
         <dd
-          className="num mt-1 font-display text-4xl font-extrabold leading-none tracking-[-0.03em] text-brand-900"
+          className="num mt-1 font-display text-4xl font-extrabold leading-none tracking-[-0.02em] text-brand-900"
           data-testid={`price-${slug}-monthly`}
         >
           {formatArs(prices.monthly)}
@@ -54,7 +54,7 @@ export function PlanCard({ plan }: { plan: PlanCardData }) {
       )}
     >
       <div className="flex items-center justify-between gap-3">
-        <h3 id={titleId} className="font-display text-2xl font-extrabold tracking-[-0.02em]">
+        <h3 id={titleId} className="font-display text-2xl font-extrabold tracking-[-0.015em]">
           {plan.name}
         </h3>
         {plan.sellable ? null : <Badge tone="muted">Próximamente</Badge>}

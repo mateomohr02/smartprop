@@ -17,8 +17,8 @@ export const metadata: Metadata = commercialMetadata({
 });
 
 const h1Class =
-  "font-display text-[2.25rem] font-extrabold leading-[1.08] tracking-[-0.03em] text-brand-950 sm:text-5xl";
-const h2Class = "font-display text-2xl font-bold tracking-[-0.02em]";
+  "font-display text-[2.25rem] font-extrabold leading-[1.08] tracking-[-0.02em] text-brand-950 sm:text-5xl";
+const h2Class = "font-display text-2xl font-bold tracking-[-0.015em]";
 
 export default function PlansPage() {
   const sellable = PLAN_CARDS.filter((plan) => plan.sellable);

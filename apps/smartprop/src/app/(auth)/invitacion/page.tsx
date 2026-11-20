@@ -8,7 +8,7 @@ export const metadata: Metadata = { title: "Aceptar invitación", referrer: "no-
 export default function AcceptInvitationPage() {
   return (
     <>
-      <h1 className="mb-2 font-display text-[1.75rem] font-extrabold leading-tight tracking-[-0.025em] text-brand-950">
+      <h1 className="mb-2 font-display text-[1.75rem] font-extrabold leading-tight tracking-[-0.015em] text-brand-950">
         Te invitaron a SmartProp
       </h1>
       <p className="mb-4 text-sm text-muted-foreground">
