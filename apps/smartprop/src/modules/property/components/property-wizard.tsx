@@ -268,7 +268,7 @@ export function PropertyWizard({
   const stepIssues = (target: WizardStep) => issues.filter((issue) => issue.step === target);
 
   return (
-    <div className="space-y-5">
+    <div className="max-w-4xl space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="text-sm">

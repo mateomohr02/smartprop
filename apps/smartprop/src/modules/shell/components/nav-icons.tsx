@@ -1,3 +1,4 @@
+import { cn } from "@/lib/utils";
 import type { NavIconName } from "../nav";
 
 /** Iconos de la navegacion: un solo trazo (1.75), 24x24, `currentColor`. Decorativos: el texto del enlace nombra la seccion. */
@@ -123,7 +124,7 @@ export function NavIcon({ name, className }: { name: NavIconName; className?: st
       strokeWidth="1.75"
       strokeLinecap="round"
       strokeLinejoin="round"
-      className={className}
+      className={cn("shrink-0", className)}
     >
       {PATHS[name]}
     </svg>

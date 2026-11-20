@@ -11,11 +11,14 @@ export function UnmetTopList({ unmet }: { unmet: UnmetDemandDto }) {
     return <p className="text-sm text-muted-foreground">{t.unmetEmpty}</p>;
   }
   return (
-    <ol className="list-decimal space-y-1 pl-5 text-sm">
+    <ol className="divide-y divide-border text-sm">
       {unmet.items.slice(0, 5).map((item, index) => (
-        <li key={index}>
-          {unmetSummary(item)} <span aria-hidden="true">—</span>
-          <span className="sr-only">:</span> <strong>{formatCount(item.zeroResults)}</strong>
+        <li key={index} className="flex items-center justify-between gap-3 py-2.5 first:pt-0">
+          <span className="min-w-0 break-words">{unmetSummary(item)}</span>
+          <span className="sr-only">:</span>
+          <strong className="num shrink-0 rounded-full bg-primary-soft px-2.5 py-1 text-xs text-primary">
+            {formatCount(item.zeroResults)}
+          </strong>
         </li>
       ))}
     </ol>

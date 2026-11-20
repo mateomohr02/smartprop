@@ -119,7 +119,9 @@ export function ShellNav({ label, items, onlyHref, variant = "sidebar" }: ShellN
                   <NavIcon name={item.icon} />
                   <span>
                     {item.label}
-                    <span className="ml-2 text-xs">Próximamente</span>
+                    <span className="block text-xs">
+                      {item.href === undefined ? "Próximamente" : "No disponible"}
+                    </span>
                   </span>
                 </span>
               )}
