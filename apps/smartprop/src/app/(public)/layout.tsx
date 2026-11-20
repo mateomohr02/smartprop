@@ -1,3 +1,4 @@
+import "@/modules/commercial/commercial.css";
 import { SiteFooter } from "@/modules/commercial/components/site-footer";
 import { SiteHeader } from "@/modules/commercial/components/site-header";
 import { assertReadyToPublish } from "@/modules/commercial/content/readiness";
@@ -14,7 +15,7 @@ export default function CommercialLayout({ children }: { children: React.ReactNo
     <div className="flex min-h-screen flex-col">
       <a
         href="#contenido"
-        className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-30 focus:rounded-md focus:bg-surface focus:px-4 focus:py-3 focus:text-sm focus:font-medium"
+        className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-40 focus:rounded-full focus:bg-white focus:px-5 focus:py-3 focus:text-sm focus:font-semibold focus:shadow-raised"
       >
         Saltar al contenido
       </a>

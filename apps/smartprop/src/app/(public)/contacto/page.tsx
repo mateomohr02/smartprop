@@ -19,23 +19,25 @@ export const dynamic = "force-dynamic";
 
 export default function ContactPage() {
   return (
-    <Container className="grid gap-12 py-14 sm:py-20 lg:grid-cols-[3fr_2fr] lg:gap-20">
-      <div className="min-w-0 space-y-8">
-        <header className="space-y-4">
-          <h1 className="text-4xl font-semibold leading-tight tracking-tight sm:text-5xl">
-            Pedí una demo
-          </h1>
-          <p className="max-w-xl text-lg text-muted-foreground">
-            Contanos sobre tu inmobiliaria y te respondemos a la brevedad.
-          </p>
-        </header>
-        <div className="rounded-lg border border-border bg-surface p-5 sm:p-8">
-          <ContactForm action={submitInquiryAction} turnstileSiteKey={getTurnstileSiteKey()} />
+    <div className="cm-hero">
+      <Container className="grid gap-12 py-12 sm:py-20 lg:grid-cols-[3fr_2fr] lg:gap-20">
+        <div className="min-w-0 space-y-8">
+          <header className="space-y-4">
+            <h1 className="font-display text-[2.25rem] font-extrabold leading-[1.08] tracking-[-0.03em] text-brand-950 sm:text-5xl">
+              Pedí una demo
+            </h1>
+            <p className="max-w-xl text-lg text-muted-foreground">
+              Contanos sobre tu inmobiliaria y te respondemos a la brevedad.
+            </p>
+          </header>
+          <div className="rounded-lg bg-white p-5 shadow-card sm:p-8">
+            <ContactForm action={submitInquiryAction} turnstileSiteKey={getTurnstileSiteKey()} />
+          </div>
         </div>
-      </div>
-      <aside className="min-w-0 lg:pt-4">
-        <ContactFallback />
-      </aside>
-    </Container>
+        <aside className="min-w-0 lg:pt-4">
+          <ContactFallback />
+        </aside>
+      </Container>
+    </div>
   );
 }

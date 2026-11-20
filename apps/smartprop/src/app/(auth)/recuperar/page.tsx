@@ -7,7 +7,9 @@ export const metadata: Metadata = { title: "Recuperar contraseña" };
 export default function ForgotPasswordPage() {
   return (
     <>
-      <h1 className="mb-2 text-2xl font-semibold leading-tight">Recuperar contraseña</h1>
+      <h1 className="mb-2 font-display text-[1.75rem] font-extrabold leading-tight tracking-[-0.025em] text-brand-950">
+        Recuperar contraseña
+      </h1>
       <p className="mb-4 text-sm text-muted-foreground">
         Ingresá tu email y te enviamos las instrucciones para elegir una contraseña nueva.
       </p>
