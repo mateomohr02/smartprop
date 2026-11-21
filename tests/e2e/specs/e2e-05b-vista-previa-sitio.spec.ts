@@ -258,7 +258,10 @@ test.describe("M9-05 · L07 · vista previa del sitio con draft mode", () => {
   }) => {
     const token = await previewToken(api, world.tenants.A.id);
     const [claims = "", signature = ""] = token.split(".");
-    const tampered = `${claims}.${signature.slice(0, -1)}${signature.endsWith("A") ? "B" : "A"}`;
+    // Se altera un caracter del MEDIO de la firma: el ultimo de un base64url de 32 bytes solo aporta 4 bits (los otros 2 son
+    // relleno), asi que cambiarlo a veces no cambia los bytes y el token alterado seguia siendo valido (intermitencia).
+    const at = Math.floor(signature.length / 2);
+    const tampered = `${claims}.${signature.slice(0, at)}${signature[at] === "A" ? "B" : "A"}${signature.slice(at + 1)}`;
     for (const candidate of [tampered, `${"A".repeat(40)}.${"B".repeat(43)}`, "no-es-un-token"]) {
       const res = await rawGet(request, previewUrl(siteA.url, candidate));
       expect(res.status(), candidate).toBe(401);

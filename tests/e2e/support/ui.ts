@@ -1,4 +1,5 @@
 import type { BrowserContext, Locator, Page } from "@playwright/test";
+import { recordLogin } from "./login-budget";
 
 /** Textos de la interfaz que las pruebas verifican (apps/smartprop/src/modules/auth/messages.ts y prototipo P0). */
 export const TEXT = {
@@ -69,6 +70,9 @@ export async function submitLogin(
   password: string,
   query = "",
 ): Promise<void> {
+  // Solo se anota (informe de `run-e2e.ts`): el formulario sale con la IP unica de la prueba y un login correcto pone en cero
+  // el contador por email, asi que no puede agotar el limite (ver support/login-budget.ts).
+  recordLogin({ email, via: "ui" });
   const form = loginForm(page);
   if (!page.url().startsWith(`${smartpropUrl}/ingresar`) || query) {
     await openHydrated(page, `${smartpropUrl}/ingresar${query}`);

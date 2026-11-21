@@ -1,5 +1,8 @@
+import { createHmac, randomInt } from "node:crypto";
 import type { APIRequestContext, PlaywrightWorkerArgs } from "@playwright/test";
 import { URLS } from "../environment";
+import { assertLoginBudget, recordLogin } from "./login-budget";
+import { loadWorld } from "./world";
 
 export interface ApiResult {
   readonly status: number;
@@ -79,7 +82,13 @@ export function createApi(
 
     /** `POST /auth/login` (usuarios de un tenant). Devuelve los tokens de las cookies si hubo sesion. */
     async login(email: string, password: string) {
-      const result = await call("POST", "/api/v1/auth/login", { data: { email, password } });
+      assertLoginBudget(email);
+      // Como el servidor de SmartProp: con la IP de un visitante propio de este login (no la compartida 127.0.0.1).
+      const result = await call("POST", "/api/v1/auth/login", {
+        data: { email, password },
+        headers: signedClientIpHeaders(freshVisitorIp()),
+      });
+      recordLogin({ email, via: "api", status: result.status });
       return {
         result,
         access: result.setCookies.sp_access?.value ?? "",
@@ -89,5 +98,23 @@ export function createApi(
     },
   };
 }
+
+/**
+ * Headers con los que el servidor de SmartProp firma la IP del visitante (`X-SP-Client-*`, HMAC con
+ * `SMARTPROP_SERVER_SECRET`). Sin ellos la API usa `req.ip` (127.0.0.1 para TODA la suite) y el contador de login por IP
+ * (100 en 15 min, que un login correcto no pone en cero) se compartiria entre todas las pruebas: ver `support/login-budget.ts`.
+ */
+export function signedClientIpHeaders(ip: string): Record<string, string> {
+  const ts = Math.floor(Date.now() / 1000);
+  const payload = `${ip}\n${String(ts)}`;
+  const sig = createHmac("sha256", loadWorld().secrets.smartpropServer)
+    .update(payload)
+    .digest("hex");
+  return { "x-sp-client-ip": ip, "x-sp-client-ts": String(ts), "x-sp-client-sig": sig };
+}
+
+/** IP de visitante nueva, en 10.0.0.0/8 (no choca con la IP real del socket, 127.0.0.1). */
+const freshVisitorIp = (): string =>
+  `10.${String(randomInt(256))}.${String(randomInt(256))}.${String(1 + randomInt(254))}`;
 
 export type Api = ReturnType<typeof createApi>;

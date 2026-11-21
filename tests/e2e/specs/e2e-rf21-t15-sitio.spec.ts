@@ -147,7 +147,13 @@ test.describe("RF-21 · consentimiento de cookies con GA4, Pixel y GTM (Omega)",
     const thirdParty = await trackThirdParty(page);
     await ready(page, omegaUrl());
     await banner(page).getByRole("button", { name: "Aceptar" }).click();
-    await expect.poll(() => thirdParty.length).toBeGreaterThan(0);
+    // Esperar a que carguen los DOS terceros de este tenant antes de vaciar la lista: con solo el primero, el segundo llegaba
+    // despues del vaciado y la prueba lo contaba como "cargado tras revocar" (intermitencia).
+    await expect
+      .poll(() =>
+        [/gtag\/js/, /fbevents\.js/].every((vendor) => thirdParty.some((url) => vendor.test(url))),
+      )
+      .toBe(true);
     thirdParty.length = 0;
     // Habia aceptado: cambiar la eleccion recarga la pagina (un script ya cargado no se descarga).
     await page

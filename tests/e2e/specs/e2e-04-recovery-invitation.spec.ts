@@ -5,6 +5,7 @@ import { hashToken } from "../../../apps/api/src/shared/crypto/index.js";
 import { expect, exclusiveWorker, test } from "../fixtures";
 import { accountLink, mailCount, newestMailTo } from "../support/account-emails";
 import { envelope } from "../support/api";
+import { loginAs } from "../support/catalog";
 import { issueResetToken } from "../support/tokens";
 import {
   clickAndWaitAction,
@@ -248,7 +249,8 @@ test.describe("E2E-04 · invitación de usuarios (RF-14, UC-11)", () => {
     const beforeB = await db.fingerprint(B.id);
     const email = `nora.nueva.${Date.now()}@example.com`;
     const bMailsBefore = { owner: await mailCount(B.owner.email), agent: 0 };
-    const owner = await api.login(A.owner.email, world.password);
+    // Sesion compartida del dueno de A (un login por vida del token, no uno por prueba): ver support/login-budget.ts.
+    const owner = { access: await loginAs(api, world, A.owner) };
 
     const invited = await api.post("/api/v1/users", {
       token: owner.access,
@@ -348,7 +350,8 @@ test.describe("E2E-04 · invitación de usuarios (RF-14, UC-11)", () => {
     const beforeB = await db.fingerprint(B.id);
     const email = `reenvio.${Date.now()}@example.com`;
     const origin = new URL(smartpropUrl).origin;
-    const owner = await api.login(A.owner.email, world.password);
+    // Sesion compartida del dueno de A (un login por vida del token, no uno por prueba): ver support/login-budget.ts.
+    const owner = { access: await loginAs(api, world, A.owner) };
     const invite = async (): Promise<{ id: string }> => {
       const res = await api.post("/api/v1/users", {
         token: owner.access,
@@ -396,7 +399,8 @@ test.describe("E2E-04 · invitación de usuarios (RF-14, UC-11)", () => {
     const { A, B } = world.tenants;
     const beforeB = await db.fingerprint(B.id);
     const delivered = await mailCount(B.agent!.email);
-    const owner = await api.login(A.owner.email, world.password);
+    // Sesion compartida del dueno de A (un login por vida del token, no uno por prueba): ver support/login-budget.ts.
+    const owner = { access: await loginAs(api, world, A.owner) };
     const invited = await api.post("/api/v1/users", {
       token: owner.access,
       data: { email: B.agent!.email, name: "Intruso Prueba", role: "admin" },

@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { ApiFailSchema, LoginResponseSchema, UserDtoSchema, type UserDto } from "@smartprop/shared";
 import { expect, test } from "../fixtures";
 import { envelope, type ApiResult } from "../support/api";
+import { loginAs } from "../support/catalog";
 import { unknownId } from "../support/tokens";
 
 /**
@@ -26,7 +27,7 @@ test.describe("E2E-04 · L01 · ramas de la API con sesiones reales", () => {
     world,
   }) => {
     const { A } = world.tenants;
-    const good = (await api.login(A.owner.email, world.password)).access;
+    const good = await loginAs(api, world, A.owner);
     const [header, payload, signature] = good.split(".") as [string, string, string];
     const tampered = `${header}.${payload}.${signature.slice(0, -2)}${signature.endsWith("AA") ? "BB" : "AA"}`;
 
@@ -59,7 +60,7 @@ test.describe("E2E-04 · L01 · ramas de la API con sesiones reales", () => {
     db,
   }) => {
     const { A } = world.tenants;
-    const agent = (await api.login(A.agent!.email, world.password)).access;
+    const agent = await loginAs(api, world, A.agent!);
     const email = `no.deberia.${Date.now()}@example.com`;
     // `noSession` no lo muta ninguna otra prueba (corren en paralelo): su estado es estable.
     const target = A.extras.noSession!;
@@ -81,7 +82,7 @@ test.describe("E2E-04 · L01 · ramas de la API con sesiones reales", () => {
       expectFail(result, 403);
     }
     // El admin tampoco puede transferir la titularidad (solo el dueño).
-    const admin = (await api.login(A.admin!.email, world.password)).access;
+    const admin = await loginAs(api, world, A.admin!);
     const transfer = await api.post("/api/v1/tenant/transfer-ownership", {
       token: admin,
       data: { userId: A.agent!.id, password: world.password },
@@ -130,7 +131,7 @@ test.describe("E2E-04 · L01 · ramas de la API con sesiones reales", () => {
     db,
   }) => {
     const { A, B } = world.tenants;
-    const owner = (await api.login(A.owner.email, world.password)).access;
+    const owner = await loginAs(api, world, A.owner);
     const email = `valida.${Date.now()}@example.com`;
 
     const bad = await api.post("/api/v1/users", {
@@ -170,7 +171,7 @@ test.describe("E2E-04 · L01 · ramas de la API con sesiones reales", () => {
   }) => {
     const { A, B } = world.tenants;
     const beforeB = await db.fingerprint(B.id);
-    const owner = (await api.login(A.owner.email, world.password)).access;
+    const owner = await loginAs(api, world, A.owner);
     const victim = B.agent!;
 
     const ghost = unknownId();
@@ -200,7 +201,7 @@ test.describe("E2E-04 · L01 · ramas de la API con sesiones reales", () => {
     for (const user of [B.owner, B.admin!, B.agent!]) expect(emails).not.toContain(user.email);
 
     // Y a la inversa: B tampoco ve a A.
-    const ownerB = (await api.login(B.owner.email, world.password)).access;
+    const ownerB = await loginAs(api, world, B.owner);
     const listB = await api.get("/api/v1/users", { token: ownerB });
     expect(
       (envelope(listB).data as unknown[]).every(
@@ -220,8 +221,8 @@ test.describe("E2E-04 · L01 · ramas de la API con sesiones reales", () => {
     db,
   }) => {
     const { A } = world.tenants;
-    const owner = (await api.login(A.owner.email, world.password)).access;
-    const admin = (await api.login(A.admin!.email, world.password)).access;
+    const owner = await loginAs(api, world, A.owner);
+    const admin = await loginAs(api, world, A.admin!);
 
     const duplicate = await api.post("/api/v1/users", {
       token: owner,
@@ -249,7 +250,7 @@ test.describe("E2E-04 · L01 · ramas de la API con sesiones reales", () => {
     const { A, B } = world.tenants;
     const beforeB = await db.fingerprint(B.id);
     const target = A.extras.disposable!;
-    const owner = (await api.login(A.owner.email, world.password)).access;
+    const owner = await loginAs(api, world, A.owner);
 
     const session = await api.login(target.email, world.password);
     expect(session.result.status).toBe(200);

@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import requireDocker from "../../apps/api/test-utils/require-docker";
 import { FEATURES_FILE_ENV, writeFeatures } from "./support/features";
+import { LOGIN_LEDGER_ENV, readLedger, summarize } from "./support/login-budget";
 import { assertPortsFree, PortConfigError } from "./support/ports";
 import { provision, type Provisioned } from "./support/provision";
 import { WORLD_FILE_ENV } from "./support/world";
@@ -52,15 +53,32 @@ async function main(): Promise<number> {
     const featuresFile = join(dir, "features.json");
     writeFeatures(featuresFile, provisioned.world.tenants.F.id, ["i18n"]);
 
+    // Libro de logins de la corrida (todos los procesos de Playwright anotan aca): ver support/login-budget.ts.
+    const ledger = join(dir, "login-ledger.jsonl");
+    writeFileSync(ledger, "");
     const extra = process.argv.slice(2).filter((arg) => arg !== "--");
     return await new Promise<number>((resolve, reject) => {
       const child = spawn("pnpm", ["exec", "playwright", "test", ...extra], {
         stdio: "inherit",
         shell: process.platform === "win32",
-        env: { ...process.env, [WORLD_FILE_ENV]: worldFile, [FEATURES_FILE_ENV]: featuresFile },
+        env: {
+          ...process.env,
+          [WORLD_FILE_ENV]: worldFile,
+          [FEATURES_FILE_ENV]: featuresFile,
+          [LOGIN_LEDGER_ENV]: ledger,
+        },
       });
       child.once("error", reject);
-      child.once("exit", (code) => resolve(code ?? 1));
+      child.once("exit", (code) => {
+        // Cuantos logins con contrasena hizo cada cuenta (ver support/login-budget.ts): deja a la vista un exceso aunque no haya fallado.
+        const lines = summarize(readLedger(ledger)).slice(0, 12);
+        if (lines.length > 0) {
+          process.stdout.write(
+            `\nLogins con contrasena por cuenta (mayores):\n  ${lines.join("\n  ")}\n`,
+          );
+        }
+        resolve(code ?? 1);
+      });
     });
   } catch (error) {
     console.error(
