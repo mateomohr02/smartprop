@@ -192,7 +192,8 @@
     "whatsapp": "WhatsApp",
     "call": "Call",
     "whatsappMessage": "Hello, I am interested in this property: {title} {url}",
-    "fallback": "Contact us to inquire about this property."
+    "fallback": "Contact us to inquire about this property.",
+    "quickLabel": "Quick contact"
   },
   "inquiry": {
     "name": "Name",

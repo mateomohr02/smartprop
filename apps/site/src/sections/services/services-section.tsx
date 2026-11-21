@@ -1,6 +1,9 @@
-import { CheckIcon } from "@/modules/ui/icons";
 import { sectionText, type SectionComponentProps } from "../section-props";
 
+/**
+ * Servicios: columnas sin caja (regla fina arriba, titulo y texto). El dato del servicio (`ServiceItem`) no trae
+ * icono, asi que no se dibuja ninguno. Con menos servicios que columnas, la fila queda centrada bajo el titulo.
+ */
 export function ServicesSection({
   props,
   locale,
@@ -12,16 +15,13 @@ export function ServicesSection({
         <h2 className="text-center text-2xl font-bold sm:text-4xl">
           {sectionText(props.title, locale, defaultLocale)}
         </h2>
-        <ul className="mt-8 grid gap-4 sm:mt-10 sm:grid-cols-2 lg:grid-cols-3">
+        <ul className="mt-8 flex flex-wrap justify-center gap-x-10 gap-y-8 sm:mt-12">
           {props.items.map((item, index) => (
             <li
               key={index}
-              className="bg-background border-line flex flex-col items-center rounded-lg border px-6 py-8 text-center"
+              className="border-foreground/25 w-full border-t pt-5 sm:w-[calc((100%-2.5rem)/2)] lg:w-[calc((100%-5rem)/3)]"
             >
-              <span className="bg-primary text-on-primary inline-flex size-14 items-center justify-center rounded-full">
-                <CheckIcon width={26} height={26} />
-              </span>
-              <h3 className="mt-5 text-lg font-bold">
+              <h3 className="text-lg font-bold">
                 {sectionText(item.title, locale, defaultLocale)}
               </h3>
               <p className="text-muted mt-2">
