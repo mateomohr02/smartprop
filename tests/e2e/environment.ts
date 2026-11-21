@@ -120,7 +120,27 @@ export function apiEnv(): Record<string, string> {
 export function apiFeaturesEnv(): Record<string, string> {
   const file = process.env.E2E_FEATURES_FILE;
   if (!file) throw new Error("Falta E2E_FEATURES_FILE: ver tests/e2e/run-e2e.ts");
-  return { ...apiEnv(), PORT: String(PORTS.apiFeatures), E2E_FEATURES_FILE: file };
+  return {
+    ...apiEnv(),
+    PORT: String(PORTS.apiFeatures),
+    E2E_FEATURES_FILE: file,
+    ...googleEnv(),
+  };
+}
+
+/**
+ * D28 · inicio de sesion con Google, SOLO en la API a la que habla el panel (`apiFeatures`): la API real (`GoogleOidcProvider`)
+ * contra el proveedor OIDC falso del servidor de fakes. La otra API (`api`) queda SIN Google a proposito: ahi se prueba el
+ * apagado (la ruta de inicio responde 404 y `providers` dice `false`). El redirect URI es el de ESTA API.
+ */
+function googleEnv(): Record<string, string> {
+  return {
+    GOOGLE_CLIENT_ID: TEST_KEYS.googleClientId,
+    GOOGLE_CLIENT_SECRET: TEST_KEYS.googleClientSecret,
+    GOOGLE_REDIRECT_URI: `${URLS.apiFeatures}/api/v1/auth/google/callback`,
+    GOOGLE_OIDC_BASE_URL: `${URLS.fakes}/google`,
+    APP_BASE_URL: URLS.smartprop,
+  };
 }
 
 export function smartpropEnv(): Record<string, string> {
