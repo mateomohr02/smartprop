@@ -194,6 +194,8 @@ export class WorkerHarness {
       fallbackFromAddress: "avisos@smartprop.example.com",
       confirmationPerTenantPerHour: 60,
       adminAlertRecipients: ["alertas@smartprop.example.com"],
+      // D29: base de los enlaces de invitacion y recuperacion (el origen de `apps/smartprop` de la corrida).
+      appBaseUrl: new URL(URLS.smartpropBase).origin,
     });
     this.runner = createOutboxRunner({
       sequelize,

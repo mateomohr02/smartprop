@@ -66,6 +66,9 @@ export function workerEnv(state: DemoState): Record<string, string> {
     RESEND_API_BASE_URL: `${u.fakes}/resend`,
     EMAIL_FALLBACK_FROM_ADDRESS: "demo@smartprop.demo.example.com",
     ADMIN_ALERT_EMAIL: "alertas@smartprop.demo.example.com",
+    // D29: base de los enlaces de invitacion y recuperacion. Es el ORIGEN de `apps/smartprop` (sin `/smartprop`: el
+    // worker agrega `/smartprop/restablecer` y `/smartprop/invitacion`), asi que los enlaces del email abren la demo.
+    APP_BASE_URL: u.smartpropOrigin,
     WORKER_POLL_INTERVAL_MS: "2000",
     // Dominio (ficticio) de cada inmobiliaria -> su sitio local: ver `worker-preload.mjs`.
     DEMO_REVALIDATE_MAP: JSON.stringify(

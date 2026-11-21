@@ -13,6 +13,7 @@ import {
   openInquiry,
   stubTurnstile,
 } from "../support/inquiry";
+import { accountLink, newestMailTo } from "../support/account-emails";
 import { fullMailsTo, mailsTo, type Mail } from "../support/mailpit";
 import {
   detailUrl,
@@ -458,6 +459,43 @@ test.describe("E2E-01 · emails de la consulta (Mailpit)", () => {
     for (const mail of await fullMailsTo(ALERT_TO)) {
       expect(mail.Text).not.toContain(visitor);
       expect(mail.Text).not.toContain(unique);
+    }
+  });
+
+  test("E2E-01 · D29 · el email de invitación sale del dominio de SmartProp (no del de la inmobiliaria, aunque esté verificado), con su nombre en el texto, y B no recibe nada", async ({
+    world,
+    db,
+    api,
+    worker,
+    smartpropUrl,
+  }) => {
+    const { A, B } = world.tenants;
+    const invitee = uniqueEmail("invitado");
+    const beforeB = (await fullMailsTo(B.owner.email)).length;
+    await setSender(db, A.id, verified);
+    try {
+      const owner = await api.login(A.owner.email, world.password);
+      const invited = await api.post("/api/v1/users", {
+        token: owner.access,
+        data: { email: invitee, name: "Ines Invitada", role: "agent" },
+      });
+      expect(invited.status).toBe(201);
+      await worker.runOnce({ tenantIds: [A.id] });
+      const mail = await newestMailTo(invitee);
+      expect(mail.From.Address).toBe(FALLBACK_FROM);
+      expect(mail.From.Address).not.toBe(TENANT_FROM);
+      expect(mail.ReplyTo ?? []).toEqual([]);
+      expect(mail.HTML).toBe("");
+      const tenant = await db.one<{ name: string }>(
+        `SELECT COALESCE("legalName", "slug") AS name FROM "Tenant" WHERE "id" = $1`,
+        [A.id],
+      );
+      expect(mail.Text).toContain(tenant.name);
+      // El enlace apunta a la pantalla de invitacion de apps/smartprop (la base sale de la configuracion).
+      accountLink(mail, new URL(smartpropUrl).origin, "invitacion");
+      expect((await fullMailsTo(B.owner.email)).length).toBe(beforeB);
+    } finally {
+      await setSender(db, A.id, unverified);
     }
   });
 });
