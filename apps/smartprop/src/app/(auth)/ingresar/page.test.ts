@@ -18,9 +18,6 @@ vi.mock("@/modules/auth/actions/login.action", () => ({ loginAction: vi.fn() }))
 vi.mock("@/modules/auth/components/login-form", () => ({ LoginForm: () => null }));
 vi.mock("@/lib/api/server/context", () => ({ authCallContext: async () => ({ clientIp: {} }) }));
 vi.mock("@/lib/api/server/auth-api", () => ({ googleLoginEnabled: async () => state.google }));
-vi.mock("@/config/env", () => ({
-  getEnv: () => ({ NEXT_PUBLIC_API_URL: "https://api.example.test/api/v1/" }),
-}));
 
 import LoginPage from "./page";
 
@@ -74,10 +71,10 @@ describe("/ingresar usa la misma decision que el guard", () => {
     expect(formProps(await render())?.googleHref).toBeNull();
   });
 
-  it("con Google habilitado pasa la URL de inicio de la API (sin barras dobles) y el aviso del rechazo", async () => {
+  it("con Google habilitado pasa la ruta de inicio del panel (la que fija el binding del navegador) y el aviso del rechazo", async () => {
     state.google = true;
     const props = formProps(await render({ error: "google" }));
-    expect(props?.googleHref).toBe("https://api.example.test/api/v1/auth/google/start");
+    expect(props?.googleHref).toBe("/smartprop/sesion/google/inicio");
     expect(props?.notice).toBe("google");
   });
 });

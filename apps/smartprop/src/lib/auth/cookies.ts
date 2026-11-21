@@ -16,6 +16,11 @@ export const COOKIE = {
   renewed: "sp_renewed",
   /** Bloqueo temporal del 2FA (429): instante de fin en segundos epoch. No es un secreto ni autoriza nada. */
   lock: "sp_2fa_lock",
+  /**
+   * D28 · secreto (`binding`) del navegador que inicia el login con Google. Solo viaja entre `/sesion/google/inicio` y
+   * `/sesion/google`; ata el ticket a este navegador (anti login CSRF). No es un token de sesion ni autoriza nada por si solo.
+   */
+  googleBind: "sp_google_bind",
 } as const;
 
 export type AppCookieName = (typeof COOKIE)[keyof typeof COOKIE];
@@ -71,6 +76,12 @@ export interface CookieOptions {
   maxAge: number;
 }
 
+function cookiePath(name: AppCookieName): string {
+  if (name === COOKIE.challenge || name === COOKIE.lock) return `${BASE_PATH}${ROUTES.login}`;
+  if (name === COOKIE.googleBind) return `${BASE_PATH}${ROUTES.googleHandoff}`;
+  return BASE_PATH;
+}
+
 /** Banderas con las que SmartProp fija cada cookie para el navegador. */
 export function cookieOptions(name: AppCookieName, maxAge: number): CookieOptions {
   return {
@@ -78,8 +89,7 @@ export function cookieOptions(name: AppCookieName, maxAge: number): CookieOption
     secure: true,
     sameSite: "lax",
     // El desafio 2FA solo hace falta en las pantallas de login; el resto, en toda la app.
-    path:
-      name === COOKIE.challenge || name === COOKIE.lock ? `${BASE_PATH}${ROUTES.login}` : BASE_PATH,
+    path: cookiePath(name),
     maxAge: Math.max(0, maxAge),
   };
 }

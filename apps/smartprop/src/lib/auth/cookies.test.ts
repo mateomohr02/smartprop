@@ -69,6 +69,14 @@ describe("cookieOptions", () => {
 
   it("el desafio 2FA solo viaja en las pantallas de login", () => {
     expect(cookieOptions(COOKIE.challenge, 300).path).toBe("/smartprop/ingresar");
+    // D28: el binding del login con Google solo viaja a /sesion/google (y /sesion/google/inicio).
+    expect(cookieOptions(COOKIE.googleBind, 600)).toEqual({
+      httpOnly: true,
+      secure: true,
+      sameSite: "lax",
+      path: "/smartprop/sesion/google",
+      maxAge: 600,
+    });
   });
 
   it("nunca deja un maxAge negativo", () => {

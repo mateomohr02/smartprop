@@ -1,39 +1,43 @@
-import { ROLE_HOME_PATHS } from "@smartprop/shared";
-import { NextResponse, type NextRequest } from "next/server";
-import { getEnv } from "@/config/env";
+import { GOOGLE_BINDING_REGEX, ROLE_HOME_PATHS } from "@smartprop/shared";
+import type { NextRequest } from "next/server";
 import { ROUTES } from "@/config/routes";
 import { googleExchangeRequest } from "@/lib/api/server/auth-api";
 import { authCallContext } from "@/lib/api/server/context";
-import { writeCookies, type ParsedCookie } from "@/lib/auth/cookies";
+import { appRedirect } from "@/lib/auth/app-redirect";
+import { COOKIE, type ParsedCookie } from "@/lib/auth/cookies";
 
 export const dynamic = "force-dynamic";
 
 /** Destino de cualquier fallo: mensaje generico en el login, sin motivo. */
 const FAILURE = `${ROUTES.login}?error=google`;
 
-/**
- * Redireccion a una ruta INTERNA armada sobre la URL publica de la app (`NEXT_PUBLIC_APP_URL`, con su basePath). Esta
- * ruta la visita el navegador al volver de la API (otro dominio): la URL del pedido que ve el servidor puede traer otro
- * host o no traer el basePath, asi que no se usa; el destino nunca sale de un dato del pedido.
- */
-function appRedirect(path: string, cookies: readonly ParsedCookie[] = []): NextResponse {
-  const base = getEnv().NEXT_PUBLIC_APP_URL.replace(/\/+$/, "");
-  const response = NextResponse.redirect(new URL(`${base}${path}`));
-  writeCookies(response.cookies, cookies);
-  return response;
-}
+/** La cookie del `binding` es de un solo uso: se borra en TODA respuesta de esta ruta, salga bien o mal. */
+const CLEAR_BINDING: ParsedCookie = { name: COOKIE.googleBind, value: "", maxAge: 0 };
 
 /**
  * D28 · fin del inicio de sesion con Google. La API ya valido a Google y redirigio aca con un ticket de un solo uso
- * (`?ticket=`). Este servidor lo canjea de servidor a servidor, fija las cookies de sesion en el dominio del panel (la API
- * no puede) y redirige. Esta via solo admite usuarios de inmobiliaria (el superadmin lo rechaza la API): el destino es el
- * area del panel que corresponde al rol, nunca un parametro del pedido.
+ * (`?ticket=`). Este servidor lo canjea de servidor a servidor JUNTO CON el `binding` que `/sesion/google/inicio` dejo en la
+ * cookie `sp_google_bind` de ESTE navegador (anti login CSRF: un ticket ajeno no sirve en otro navegador). Fija las cookies de
+ * sesion en el dominio del panel (la API no puede) y redirige. Sin la cookie del `binding` falla sin llamar a la API. Esta via
+ * solo admite usuarios de inmobiliaria: el destino es el area del panel que corresponde al rol, nunca un parametro del pedido.
  */
 export async function GET(request: NextRequest) {
   const ticket = request.nextUrl.searchParams.get("ticket");
-  if (ticket === null || ticket.length === 0 || ticket.length > 300) return appRedirect(FAILURE);
-  const result = await googleExchangeRequest(ticket, await authCallContext());
-  if (!result.ok) return appRedirect(FAILURE);
+  const binding = request.cookies.get(COOKIE.googleBind)?.value;
+  if (
+    ticket === null ||
+    ticket.length === 0 ||
+    ticket.length > 400 ||
+    binding === undefined ||
+    !GOOGLE_BINDING_REGEX.test(binding)
+  ) {
+    return appRedirect(FAILURE, [CLEAR_BINDING]);
+  }
+  const result = await googleExchangeRequest(ticket, binding, await authCallContext());
+  if (!result.ok) return appRedirect(FAILURE, [CLEAR_BINDING]);
   const home = ROLE_HOME_PATHS[result.data.session.role];
-  return appRedirect(home === ROUTES.adminHome ? FAILURE : home, result.cookies);
+  return appRedirect(home === ROUTES.adminHome ? FAILURE : home, [
+    ...result.cookies,
+    CLEAR_BINDING,
+  ]);
 }

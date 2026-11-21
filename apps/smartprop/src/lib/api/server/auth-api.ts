@@ -145,15 +145,16 @@ export function verifyTwoFactorRequest(
 }
 
 /**
- * D28 · canjea el ticket de un solo uso que la API entrego tras validar a Google. Devuelve la sesion y las cookies del
+ * D28 · canjea el ticket de un solo uso que la API entrego tras validar a Google, con el `binding` del navegador que inicio el flujo. Devuelve la sesion y las cookies del
  * mismo modo que el 2FA. Cualquier rechazo es el mismo fallo generico.
  */
 export function googleExchangeRequest(
   ticket: string,
+  binding: string,
   ctx: AuthCallContext,
 ): Promise<AuthResult<Extract<LoginResponse, { requiresTwoFactor: false }>>> {
   return postAuth("/auth/google/exchange", {
-    body: { ticket },
+    body: { ticket, binding },
     schema: TotpVerifyResponseSchema,
     ctx,
     sessionOf: (data) => data.session,

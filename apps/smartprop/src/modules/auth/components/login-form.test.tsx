@@ -122,7 +122,7 @@ describe("LoginForm", () => {
   });
 
   describe("Google (D28)", () => {
-    const START = "https://api.example.test/api/v1/auth/google/start";
+    const START = "/smartprop/sesion/google/inicio";
 
     it("sin googleHref no hay boton ni separador", () => {
       setup();

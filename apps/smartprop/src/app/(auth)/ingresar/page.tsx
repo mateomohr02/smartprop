@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { getEnv } from "@/config/env";
+import { BASE_PATH, ROUTES } from "@/config/routes";
 import { googleLoginEnabled } from "@/lib/api/server/auth-api";
 import { authCallContext } from "@/lib/api/server/context";
 import { getSessionView } from "@/lib/auth/session";
@@ -43,7 +43,7 @@ export default async function LoginPage({
 
   // D28: el boton solo existe si la API confirma que Google esta habilitado (sin secretos: un booleano).
   const googleHref = (await googleLoginEnabled(await authCallContext()))
-    ? `${getEnv().NEXT_PUBLIC_API_URL.replace(/\/+$/, "")}/auth/google/start`
+    ? `${BASE_PATH}${ROUTES.googleStart}`
     : null;
 
   return (
