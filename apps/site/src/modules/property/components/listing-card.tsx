@@ -48,7 +48,7 @@ export function ListingCard({
   return (
     <article
       data-listing-card=""
-      className="sp-card border-line bg-background text-foreground focus-within:ring-primary relative flex w-full flex-col overflow-hidden rounded-lg border transition-colors focus-within:ring-2 hover:border-foreground/30"
+      className="sp-card border-line bg-background text-foreground relative flex w-full flex-col overflow-hidden rounded-lg border transition-colors focus-within:ring-2 focus-within:ring-foreground focus-within:ring-offset-2 focus-within:ring-offset-background hover:border-foreground/30"
     >
       <div className="sp-card-photo bg-surface relative aspect-[4/3] overflow-hidden">
         <ListingImage
@@ -58,13 +58,13 @@ export function ListingCard({
           preload={preload}
         />
         {item.isFeatured ? (
-          <span className="bg-secondary text-on-secondary absolute top-3 left-3 rounded-full px-3 py-1 text-xs font-semibold">
+          <span className="bg-secondary text-on-secondary absolute top-3 left-3 rounded-full px-3 py-1.5 text-xs font-semibold">
             {t("featured")}
           </span>
         ) : null}
       </div>
-      <div className="flex flex-1 flex-col gap-1 p-4">
-        <PriceLabel price={item.price} locale={locale} className="sp-num text-xl font-bold" />
+      <div className="flex flex-1 flex-col gap-1.5 p-4 sm:p-5">
+        <PriceLabel price={item.price} locale={locale} className="sp-num text-2xl font-bold" />
         <Heading className="text-base leading-snug font-semibold">
           <Link
             href={detailPath(item.operation, item.slug, locale, defaultLocale)}

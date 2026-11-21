@@ -22,6 +22,7 @@ import {
   type ListingView,
 } from "../lib/filter-ui";
 import { toSearchEvent } from "../lib/search-event";
+import { BrandMark } from "@/modules/site-shell/components/brand-mark";
 import { FiltersDisclosure } from "./filters-disclosure";
 import { ListingsEmpty } from "./listings-empty";
 import { Pagination } from "./pagination";
@@ -65,7 +66,7 @@ export async function ListingsContent({
   const viewLink = (target: ListingView) =>
     listingsHref(filters, locale, def, target === "map" ? { [VIEW_PARAM]: "mapa" } : {});
   const viewClass = (active: boolean) =>
-    `inline-flex min-h-10 items-center rounded-md px-4 text-sm font-semibold transition-colors ${
+    `inline-flex min-h-11 items-center rounded-md px-4 text-sm font-semibold transition-colors ${
       active ? "bg-primary text-on-primary" : "text-foreground hover:bg-surface"
     }`;
 
@@ -86,6 +87,7 @@ export async function ListingsContent({
           label={ui.search.filters}
           closeLabel={ui.search.closeFilters}
           activeCount={activeCount}
+          brand={<BrandMark site={site} locale={locale} />}
         >
           <SearchForm
             variant="filters"

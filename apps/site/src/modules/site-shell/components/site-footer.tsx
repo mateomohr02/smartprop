@@ -5,13 +5,17 @@ import type { ReactNode } from "react";
 import { getTranslations } from "next-intl/server";
 import { legalPath, type LegalKind } from "@/lib/routes/site-routes";
 import { ClockIcon, MapPinIcon, PhoneIcon, WhatsAppIcon } from "@/modules/ui/icons";
+import { mainNav } from "../lib/nav";
+import { BrandMark } from "./brand-mark";
 
 const LINK =
-  "text-background/80 hover:text-background inline-flex min-h-11 items-center gap-2 transition-colors";
+  "text-on-primary/90 hover:text-on-primary inline-flex min-h-11 items-center gap-2.5 underline-offset-4 transition-colors hover:underline";
+const HEADING = "font-heading text-base font-bold";
 
 /**
- * Pie: oscuro (los colores del tema invertidos). Razon social y matricula del corredor (Tenant), contacto con
- * iconos, enlaces legales y, si el tenant usa tracking, las preferencias de cookies.
+ * Pie en el color primario del tenant (texto `on-primary`), como el encabezado. Marca, razon social y matricula del
+ * corredor (Tenant), la misma navegacion del menu, contacto con iconos, enlaces legales y, si el tenant usa
+ * tracking, las preferencias de cookies.
  */
 export async function SiteFooter({
   site,
@@ -28,35 +32,53 @@ export async function SiteFooter({
   const { contact, broker } = site;
   const hours = resolveLocalizedText(contact.hours, locale, site.locales.default);
   const def = site.locales.default;
+  const nav = mainNav(site, locale, {
+    home: tl("home"),
+    listings: tl("listings"),
+    blog: tl("blog"),
+  });
   const legalLinks: Array<{ doc: LegalKind; label: string }> = [
     { doc: "terms", label: t("terms") },
     { doc: "privacy", label: t("privacy") },
     ...(site.legal.cookies ? [{ doc: "cookies" as const, label: t("cookies") }] : []),
   ];
   return (
-    <footer className="bg-foreground text-background px-4 pt-12 pb-6 text-sm">
-      <div className="mx-auto grid max-w-6xl gap-10 md:grid-cols-2">
+    <footer className="bg-primary text-on-primary px-4 pt-12 pb-6 text-sm">
+      <div className="mx-auto grid max-w-6xl gap-10 md:grid-cols-[1.2fr_1fr_1.4fr]">
         <div>
-          <p className="font-heading text-xl font-bold tracking-tight">
+          <BrandMark site={site} locale={locale} />
+          <p className="font-heading mt-4 text-lg font-bold tracking-tight">
             {broker.legalName ?? site.brand.name}
           </p>
           {broker.licenseNumber ? (
-            <p className="text-background/80 mt-2">
+            <p className="text-on-primary/90 mt-1">
               {t("license")}: {broker.licenseNumber}
             </p>
           ) : null}
         </div>
+        <nav aria-label={tl("footerNav")}>
+          <p className={HEADING}>{tl("menuTitle")}</p>
+          <ul className="mt-2">
+            {nav.map((item) => (
+              <li key={item.href}>
+                <Link href={item.href} className={LINK}>
+                  {item.label}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </nav>
         <address className="not-italic">
-          <p className="font-heading text-base font-semibold">{t("contact")}</p>
+          <p className={HEADING}>{t("contact")}</p>
           <ul className="mt-2">
             {contact.address ? (
-              <li className="text-background/80 flex min-h-11 items-center gap-2">
+              <li className="text-on-primary/90 flex min-h-11 items-center gap-2.5">
                 <MapPinIcon className="shrink-0" />
                 {contact.address}
               </li>
             ) : null}
             {hours ? (
-              <li className="text-background/80 flex min-h-11 items-center gap-2">
+              <li className="text-on-primary/90 flex min-h-11 items-center gap-2.5">
                 <ClockIcon className="shrink-0" />
                 {hours}
               </li>
@@ -84,7 +106,7 @@ export async function SiteFooter({
           </ul>
         </address>
       </div>
-      <div className="border-background/20 mx-auto mt-10 flex max-w-6xl flex-col gap-1 border-t pt-4 md:flex-row md:items-center md:justify-between">
+      <div className="border-on-primary/30 mx-auto mt-10 flex max-w-6xl flex-col gap-1 border-t pt-4 md:flex-row md:items-center md:justify-between">
         <nav aria-label={tl("legalNav")}>
           <ul className="flex flex-wrap gap-x-5">
             {legalLinks.map((link) => (
@@ -97,7 +119,7 @@ export async function SiteFooter({
           </ul>
         </nav>
         {cookiePreferences ? (
-          <div className="text-background/80 [&_button]:hover:text-background [&_button]:inline-flex [&_button]:min-h-11 [&_button]:items-center">
+          <div className="text-on-primary/90 [&_button]:hover:text-on-primary [&_button]:inline-flex [&_button]:min-h-11 [&_button]:items-center [&_button]:underline-offset-4 [&_button]:hover:underline">
             {cookiePreferences}
           </div>
         ) : null}

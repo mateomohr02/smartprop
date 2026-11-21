@@ -15,6 +15,7 @@ export function LocationField({
   labels,
   hideHint = false,
   className,
+  labelClassName = "mb-1.5 block text-sm font-semibold",
 }: {
   options: readonly LocationOption[];
   /** `localidad` o `localidad/barrio` de la URL actual, o `""`. */
@@ -24,13 +25,14 @@ export function LocationField({
   /** Oculta el aviso a la vista (sigue disponible para lectores de pantalla): el buscador de la portada es compacto. */
   hideHint?: boolean;
   className?: string | undefined;
+  labelClassName?: string;
 }) {
   const id = useId();
   const [current, setCurrent] = useState(value);
   const [locality = "", neighborhood = ""] = current.split("/");
   return (
     <div className={className}>
-      <label htmlFor={id} className="mb-1.5 block text-sm font-semibold">
+      <label htmlFor={id} className={labelClassName}>
         {labels.location}
       </label>
       <select

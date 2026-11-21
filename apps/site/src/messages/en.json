@@ -15,6 +15,12 @@
     "menuTitle": "Menu",
     "languageNav": "Language",
     "legalNav": "Legal information",
+    "footerNav": "Site navigation",
+    "quickBar": {
+      "label": "Quick links",
+      "map": "View map",
+      "filter": "Filter"
+    },
     "footer": {
       "license": "License",
       "contact": "Contact",

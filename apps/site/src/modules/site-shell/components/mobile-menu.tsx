@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import type { Messages } from "@/i18n/messages";
 import { MenuIcon } from "@/modules/ui/icons";
 
@@ -26,15 +26,17 @@ const MobileMenuSheet = dynamic(() => import("./mobile-menu-sheet"), { ssr: fals
  * Menu de la cabecera en pantallas chicas: un boton que abre un Sheet (Dialog de Radix: foco atrapado, Escape y
  * retorno del foco, en `mobile-menu-sheet.tsx`). Los enlaces llegan como datos desde el servidor; al elegir uno el
  * menu se cierra. El boton (HTML del servidor) ya es operable antes de que el Sheet se descargue: al hidratar,
- * el primer clic lo monta abierto.
+ * el primer clic lo monta abierto. `brand` es la marca ya dibujada por el servidor: el Sheet repite la cabecera.
  */
 export function MobileMenu({
   items,
   languages,
+  brand,
   labels,
 }: {
   items: readonly MenuLink[];
   languages: readonly MenuLink[];
+  brand: ReactNode;
   labels: MenuLabels;
 }) {
   const [open, setOpen] = useState(false);
@@ -51,15 +53,16 @@ export function MobileMenu({
           setOpened(true);
           setOpen(true);
         }}
-        className="border-line hover:bg-surface inline-flex size-11 items-center justify-center rounded-md border transition-colors md:hidden"
+        className="hover:bg-on-primary/12 inline-flex size-11 items-center justify-center rounded-md transition-colors md:hidden"
       >
-        <MenuIcon width={22} height={22} />
+        <MenuIcon width={26} height={26} />
         <span className="sr-only">{labels.openMenu}</span>
       </button>
       {opened ? (
         <MobileMenuSheet
           items={items}
           languages={languages}
+          brand={brand}
           open={open}
           onOpenChange={setOpen}
           onCloseFocus={() => trigger.current?.focus()}

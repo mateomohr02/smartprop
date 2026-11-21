@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import type { ReactNode } from "react";
 import {
   Dialog,
   DialogClose,
@@ -8,17 +9,18 @@ import {
   DialogDescription,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { ArrowRightIcon, CloseIcon } from "@/modules/ui/icons";
+import { CloseIcon } from "@/modules/ui/icons";
 import type { MenuLabels, MenuLink } from "./mobile-menu";
 
 /**
  * El Sheet del menu movil (Dialog de Radix: foco atrapado, Escape y retorno del foco). Vive en su propio archivo
  * porque `MobileMenu` lo carga recien cuando el visitante abre el menu: Radix no entra al JavaScript inicial de
- * ninguna pagina (LCP, NF-02).
+ * ninguna pagina (LCP, NF-02). Repite la cabecera de color (marca y cierre) y debajo una hoja blanca con los enlaces.
  */
 export default function MobileMenuSheet({
   items,
   languages,
+  brand,
   open,
   onOpenChange,
   onCloseFocus,
@@ -26,6 +28,7 @@ export default function MobileMenuSheet({
 }: {
   items: readonly MenuLink[];
   languages: readonly MenuLink[];
+  brand: ReactNode;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onCloseFocus: () => void;
@@ -33,41 +36,41 @@ export default function MobileMenuSheet({
 }) {
   const close = () => onOpenChange(false);
   const link =
-    "border-line flex min-h-14 items-center justify-between border-b font-heading text-xl font-semibold";
+    "font-heading hover:bg-surface flex min-h-14 items-center justify-center text-lg font-semibold transition-colors";
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        className="bg-background text-foreground inset-0 flex flex-col overflow-y-auto px-4 pb-8"
+        className="sp-sheet bg-background text-foreground inset-0 flex flex-col overflow-y-auto"
         onCloseAutoFocus={(event) => {
           event.preventDefault();
           onCloseFocus();
         }}
       >
-        <div className="flex h-16 shrink-0 items-center justify-between">
-          <DialogTitle className="text-muted text-sm font-semibold tracking-wide uppercase">
-            {t.menuTitle}
-          </DialogTitle>
-          <DialogClose className="border-line hover:bg-surface inline-flex size-11 items-center justify-center rounded-md border transition-colors">
-            <CloseIcon width={22} height={22} />
-            <span className="sr-only">{t.closeMenu}</span>
-          </DialogClose>
+        <div className="bg-primary text-on-primary sticky top-0 z-10 shrink-0">
+          <div className="mx-auto flex h-[4.5rem] max-w-6xl items-center justify-between px-4">
+            <div onClick={close}>{brand}</div>
+            <DialogClose className="hover:bg-on-primary/12 inline-flex size-11 items-center justify-center rounded-md transition-colors">
+              <CloseIcon width={26} height={26} />
+              <span className="sr-only">{t.closeMenu}</span>
+            </DialogClose>
+          </div>
         </div>
+        <DialogTitle className="sr-only">{t.menuTitle}</DialogTitle>
         <DialogDescription className="sr-only">{t.mainNavigation}</DialogDescription>
-        <nav aria-label={t.mainNavigation} className="mt-2">
-          <ul className="border-line border-t">
+        <nav aria-label={t.mainNavigation} className="px-6 pt-4">
+          <ul>
             {items.map((item) => (
-              <li key={item.href}>
+              <li key={item.href} className="border-foreground/20 border-b first:border-t">
                 <Link href={item.href} onClick={close} className={link}>
                   {item.label}
-                  <ArrowRightIcon className="text-muted" />
                 </Link>
               </li>
             ))}
           </ul>
         </nav>
         {languages.length > 0 ? (
-          <nav aria-label={t.languageNav} className="mt-8">
-            <ul className="flex flex-wrap gap-2">
+          <nav aria-label={t.languageNav} className="px-6 pt-8 pb-10">
+            <ul className="flex flex-wrap justify-center gap-2">
               {languages.map((language) => (
                 <li key={language.href}>
                   <Link

@@ -9,6 +9,7 @@ export function ListingGrid({
   defaultLocale,
   heading,
   preloadFirst = false,
+  centered = false,
 }: {
   items: readonly PublicListingCardDto[];
   locale: Locale;
@@ -16,9 +17,17 @@ export function ListingGrid({
   heading: CardHeading;
   /** La primera portada es el LCP de la pagina (listado): se precarga. */
   preloadFirst?: boolean;
+  /** Pocas tarjetas (destacadas): columnas de ancho fijo y centradas, en vez de dejar huecos a la derecha. */
+  centered?: boolean;
 }) {
   return (
-    <ul className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+    <ul
+      className={
+        centered
+          ? "grid justify-center gap-5 [grid-template-columns:repeat(auto-fit,minmax(min(100%,20rem),22rem))]"
+          : "grid gap-5 sm:grid-cols-2 lg:grid-cols-3"
+      }
+    >
       {items.map((item, index) => (
         <li key={item.id} className="flex">
           <ListingCard
@@ -43,7 +52,7 @@ export function ListingGridSkeleton({ count = 6 }: { count?: number }) {
         <li key={i} className="border-line flex flex-col overflow-hidden rounded-lg border">
           <div className="sp-skeleton aspect-[4/3] rounded-none" />
           <div className="flex flex-col gap-2 p-4">
-            <div className="sp-skeleton h-6 w-1/3" />
+            <div className="sp-skeleton h-8 w-1/3" />
             <div className="sp-skeleton h-5 w-4/5" />
             <div className="sp-skeleton h-4 w-1/2" />
             <div className="border-line mt-2 border-t pt-3">

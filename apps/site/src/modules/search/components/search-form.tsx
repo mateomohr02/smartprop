@@ -26,6 +26,10 @@ import { LocationField } from "./location-field";
 
 const CONTROL = "sp-control";
 const LABEL = "mb-1.5 block text-sm font-semibold";
+const HERO_LABEL = "text-muted mb-1 block text-xs font-semibold";
+/** Boton de la accion de buscar y de aplicar: oscuro y solido (el primario del tenant queda para el chasis). */
+const ACTION =
+  "bg-foreground text-background hover:bg-foreground/85 inline-flex min-h-12 items-center justify-center gap-2 rounded-md px-6 font-semibold transition-colors";
 const COUNT_CHOICES = Array.from({ length: Math.min(5, MAX_FILTER_COUNT) }, (_, i) => i + 1);
 
 /**
@@ -60,7 +64,7 @@ export function SearchForm({
   const full = variant === "filters";
   const countField = (name: string, label: string, value: number | undefined) => (
     <div key={name}>
-      <label htmlFor={`f-${name}`} className={LABEL}>
+      <label htmlFor={`f-${name}`} className={full ? LABEL : HERO_LABEL}>
         {label}
       </label>
       <select id={`f-${name}`} name={name} defaultValue={value ?? ""} className={CONTROL}>
@@ -75,8 +79,8 @@ export function SearchForm({
   );
 
   const fields = full
-    ? "flex flex-col gap-5 md:gap-4"
-    : "grid grid-cols-2 items-end gap-3 lg:grid-cols-[1fr_1fr_1.3fr_0.8fr_auto] lg:gap-4";
+    ? "grid grid-cols-2 gap-x-3 gap-y-4 md:grid-cols-1 md:gap-y-4"
+    : "grid grid-cols-2 items-end gap-x-3 gap-y-3 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.2fr)_auto] lg:gap-4";
   return (
     <form
       method="get"
@@ -89,27 +93,51 @@ export function SearchForm({
         className={full ? "flex-1 overflow-y-auto px-4 py-5 md:overflow-visible md:p-0" : undefined}
       >
         <div className={fields}>
-          <div>
-            <label htmlFor="f-operacion" className={LABEL}>
-              {t("operation")}
-            </label>
-            <select
-              id="f-operacion"
-              name={p.operation}
-              defaultValue={filters.operation ? OPERATION_URL_VALUES[filters.operation] : ""}
-              className={CONTROL}
-            >
-              <option value="">{t("anyOperation")}</option>
-              {LISTING_OPERATIONS.map((op) => (
-                <option key={op} value={OPERATION_URL_VALUES[op]}>
-                  {to(op)}
-                </option>
-              ))}
-            </select>
-          </div>
+          {full ? (
+            <div>
+              <label htmlFor="f-operacion" className={LABEL}>
+                {t("operation")}
+              </label>
+              <select
+                id="f-operacion"
+                name={p.operation}
+                defaultValue={filters.operation ? OPERATION_URL_VALUES[filters.operation] : ""}
+                className={CONTROL}
+              >
+                <option value="">{t("anyOperation")}</option>
+                {LISTING_OPERATIONS.map((op) => (
+                  <option key={op} value={OPERATION_URL_VALUES[op]}>
+                    {to(op)}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : (
+            // Portada: la operacion es un control segmentado (radios nativos: funciona sin JavaScript). Sin elegir,
+            // el parametro no se envia y se busca en todas las operaciones.
+            <fieldset className="col-span-2 min-w-0 lg:col-span-1">
+              <legend className="sr-only">{t("operation")}</legend>
+              <div className="grid auto-cols-fr grid-flow-col gap-2">
+                {LISTING_OPERATIONS.map((op) => (
+                  <label key={op} className="relative flex cursor-pointer">
+                    <input
+                      type="radio"
+                      name={p.operation}
+                      value={OPERATION_URL_VALUES[op]}
+                      defaultChecked={filters.operation === op}
+                      className="peer sr-only"
+                    />
+                    <span className="border-line hover:border-foreground/50 peer-checked:bg-primary peer-checked:text-on-primary peer-checked:border-primary peer-focus-visible:outline-foreground flex min-h-12 w-full items-center justify-center rounded-md border px-2 text-center text-sm leading-tight font-semibold transition-colors peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 lg:px-4">
+                      {to(op)}
+                    </span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          )}
 
           <div>
-            <label htmlFor="f-tipo" className={LABEL}>
+            <label htmlFor="f-tipo" className={full ? LABEL : HERO_LABEL}>
               {t("type")}
             </label>
             <select
@@ -127,8 +155,15 @@ export function SearchForm({
             </select>
           </div>
 
+          {full
+            ? null
+            : counts.bedrooms
+              ? countField(p.bedrooms, t("bedrooms"), filters.bedrooms)
+              : null}
+
           <LocationField
-            className={full ? undefined : "col-span-2 lg:col-span-1"}
+            className={full ? "col-span-2 md:col-span-1" : "col-span-2 lg:col-span-1"}
+            labelClassName={full ? LABEL : HERO_LABEL}
             hideHint={!full}
             options={locationOptions}
             value={locationValue(filters)}
@@ -141,10 +176,10 @@ export function SearchForm({
           />
 
           {full ? (
-            <fieldset>
+            <fieldset className="col-span-2 min-w-0 md:col-span-1">
               <legend className={LABEL}>{t("price")}</legend>
-              <div className="grid grid-cols-[6.5rem_1fr_1fr] gap-2">
-                <div>
+              <div className="grid grid-cols-[6.5rem_1fr_1fr] gap-2 md:grid-cols-2">
+                <div className="md:col-span-2">
                   <label htmlFor="f-moneda" className="sr-only">
                     {t("currency")}
                   </label>
@@ -201,11 +236,11 @@ export function SearchForm({
             </fieldset>
           ) : null}
 
-          {counts.bedrooms ? countField(p.bedrooms, t("bedrooms"), filters.bedrooms) : null}
+          {full && counts.bedrooms ? countField(p.bedrooms, t("bedrooms"), filters.bedrooms) : null}
           {full && counts.rooms ? countField(p.rooms, t("rooms"), filters.rooms) : null}
 
           {full ? (
-            <div>
+            <div className="col-span-2 md:col-span-1">
               <label htmlFor="f-orden" className={LABEL}>
                 {t("sort")}
               </label>
@@ -229,10 +264,7 @@ export function SearchForm({
           {view === "map" ? <input type="hidden" name={VIEW_PARAM} value="mapa" /> : null}
 
           {full ? null : (
-            <button
-              type="submit"
-              className="bg-primary text-on-primary hover:bg-primary/90 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-md px-6 font-semibold transition-colors"
-            >
+            <button type="submit" className={`${ACTION} col-span-2 w-full lg:col-span-1`}>
               <SearchIcon />
               {t("submit")}
             </button>
@@ -249,14 +281,11 @@ export function SearchForm({
               defaultLocale,
               view === "map" ? { [VIEW_PARAM]: "mapa" } : {},
             )}
-            className="border-line hover:bg-surface inline-flex min-h-11 flex-[2] items-center justify-center rounded-md border px-3 font-semibold whitespace-nowrap transition-colors"
+            className="border-foreground/40 hover:bg-surface inline-flex min-h-12 flex-[2] items-center justify-center rounded-md border px-3 font-semibold whitespace-nowrap transition-colors"
           >
             {t("clear")}
           </Link>
-          <button
-            type="submit"
-            className="bg-primary text-on-primary hover:bg-primary/90 inline-flex min-h-11 flex-[3] items-center justify-center rounded-md px-4 font-semibold transition-colors"
-          >
+          <button type="submit" className={`${ACTION} flex-[3]`}>
             {t("apply")}
           </button>
         </div>

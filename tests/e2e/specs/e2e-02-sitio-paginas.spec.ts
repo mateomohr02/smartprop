@@ -87,7 +87,8 @@ for (const key of KEYS) {
       await stubExternalImages(page);
       await page.goto(siteUrlOf(key));
       const search = page.getByRole("search", { name: "Buscar propiedades" });
-      await search.getByLabel("Operación").selectOption({ label: "Alquiler" });
+      // La operacion de la portada es un control segmentado de radios (ya no un select).
+      await search.getByText("Alquiler", { exact: true }).click();
       await search.getByRole("button", { name: "Buscar" }).click();
       // Los parametros vacios del formulario se descartan con el 301 a la URL canonica.
       await expect(page).toHaveURL(`${siteUrlOf(key)}/propiedades?operacion=alquiler`);

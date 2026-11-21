@@ -25,28 +25,29 @@ export async function FeaturedListingsSection({
   return (
     <section
       data-section="featured_listings"
-      className="bg-background text-foreground px-4 py-14 sm:py-20"
+      className="bg-primary text-on-primary px-4 pt-14 pb-14 sm:pt-20 sm:pb-20 [[data-has-search]+&]:pt-2 sm:[[data-has-search]+&]:pt-4"
     >
       <div className="mx-auto max-w-6xl">
-        <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
-          <h2 className="text-2xl font-bold sm:text-4xl">
-            {sectionText(props.title, locale, defaultLocale)}
-          </h2>
-          <Link
-            href={listingsPath(locale, defaultLocale)}
-            className="text-primary hover:text-primary/80 inline-flex min-h-11 items-center gap-1.5 font-semibold underline-offset-4 transition-colors hover:underline"
-          >
-            {t("viewAll")}
-            <ArrowRightIcon width={18} height={18} />
-          </Link>
-        </div>
-        <div className="mt-6 sm:mt-8">
+        <h2 className="text-center text-2xl font-bold sm:text-4xl">
+          {sectionText(props.title, locale, defaultLocale)}
+        </h2>
+        <div className="mt-8 sm:mt-10">
           <ListingGrid
             items={page.items}
             locale={locale}
             defaultLocale={defaultLocale}
             heading="h3"
+            centered
           />
+        </div>
+        <div className="mt-8 flex justify-center">
+          <Link
+            href={listingsPath(locale, defaultLocale)}
+            className="border-on-primary/60 hover:bg-on-primary/12 inline-flex min-h-12 items-center gap-2 rounded-md border px-6 font-semibold transition-colors"
+          >
+            {t("viewAll")}
+            <ArrowRightIcon width={18} height={18} />
+          </Link>
         </div>
       </div>
     </section>

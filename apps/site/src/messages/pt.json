@@ -15,6 +15,12 @@
     "menuTitle": "Menu",
     "languageNav": "Idioma",
     "legalNav": "Informações legais",
+    "footerNav": "Navegação do site",
+    "quickBar": {
+      "label": "Atalhos",
+      "map": "Ver mapa",
+      "filter": "Filtrar"
+    },
     "footer": {
       "license": "Registro",
       "contact": "Contato",

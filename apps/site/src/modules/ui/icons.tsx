@@ -121,6 +121,11 @@ export const SparkIcon = (p: P) => (
     <path d="M4 20V10l8-6 8 6v10M9 20v-6h6v6" />
   </Icon>
 );
+export const MapIcon = (p: P) => (
+  <Icon {...p}>
+    <path d="M3.500 6.500 9 4l6 2.500L20.500 4v13.500L15 20l-6-2.500L3.500 20V6.500ZM9 4v13.500M15 6.500V20" />
+  </Icon>
+);
 export const MailIcon = (p: P) => (
   <Icon {...p}>
     <rect x="3.500" y="5.500" width="17" height="13" rx="2" />
