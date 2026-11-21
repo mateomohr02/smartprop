@@ -47,7 +47,7 @@ export function buildCsp(isDev: boolean, options: { turnstile?: boolean } = {}):
 }
 
 /** Rutas cuya URL lleva un token de un solo uso: nunca se manda `Referer` desde ellas. */
-export const TOKEN_ROUTES = ["/restablecer", "/invitacion"] as const;
+export const TOKEN_ROUTES = ["/restablecer", "/invitacion", "/sesion/google"] as const;
 
 /** Rutas con sesion o con datos de sesion: jamas se guardan en caches compartidos ni del navegador. */
 export const NO_STORE_SOURCES = [

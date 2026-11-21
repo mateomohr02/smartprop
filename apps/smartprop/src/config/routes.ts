@@ -8,6 +8,8 @@ export const ROUTES = {
   resetPassword: "/restablecer",
   acceptInvitation: "/invitacion",
   renewSession: "/sesion/renovar",
+  /** D28 · la API manda aca al navegador tras validar a Google; canjea el ticket y fija las cookies. */
+  googleHandoff: "/sesion/google",
   subscriptionBlocked: "/sesion/bloqueada",
   panelHome: "/panel",
   panelSubscription: "/panel/suscripcion",

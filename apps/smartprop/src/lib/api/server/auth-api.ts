@@ -1,5 +1,6 @@
 import "server-only";
 import {
+  AuthProvidersSchema,
   LoginResponseSchema,
   RefreshResponseSchema,
   TotpVerifyResponseSchema,
@@ -141,6 +142,33 @@ export function verifyTwoFactorRequest(
     ctx,
     sessionOf: (data) => data.session,
   });
+}
+
+/**
+ * D28 · canjea el ticket de un solo uso que la API entrego tras validar a Google. Devuelve la sesion y las cookies del
+ * mismo modo que el 2FA. Cualquier rechazo es el mismo fallo generico.
+ */
+export function googleExchangeRequest(
+  ticket: string,
+  ctx: AuthCallContext,
+): Promise<AuthResult<Extract<LoginResponse, { requiresTwoFactor: false }>>> {
+  return postAuth("/auth/google/exchange", {
+    body: { ticket },
+    schema: TotpVerifyResponseSchema,
+    ctx,
+    sessionOf: (data) => data.session,
+  });
+}
+
+/**
+ * D28 · `true` solo si la API confirma que el inicio de sesion con Google esta habilitado. Ante cualquier duda (API
+ * caida, respuesta rara) es `false`: el boton no se muestra.
+ */
+export async function googleLoginEnabled(ctx: AuthCallContext): Promise<boolean> {
+  const response = await safeCall("/auth/providers", { method: "GET", clientIp: ctx.clientIp });
+  if (response === null || response.status !== 200) return false;
+  const parsed = AuthProvidersSchema.safeParse(envelopeData(response));
+  return parsed.success && parsed.data.google;
 }
 
 export function forgotPasswordRequest(
