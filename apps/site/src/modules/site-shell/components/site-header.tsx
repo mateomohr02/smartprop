@@ -1,10 +1,15 @@
-import { LOCALE_HREFLANG, type Locale, type PublicSiteDto } from "@smartprop/shared/site";
+import {
+  LOCALE_HREFLANG,
+  resolveLocalizedText,
+  type Locale,
+  type PublicSiteDto,
+} from "@smartprop/shared/site";
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { localizedPath } from "@/i18n/routing";
 import { mainNav } from "../lib/nav";
 import { BrandMark } from "./brand-mark";
-import { MobileMenu, type MenuLink } from "./mobile-menu";
+import { MobileMenu, type MenuContact, type MenuLink } from "./mobile-menu";
 
 /**
  * Encabezado en el color primario del tenant (texto `on-primary`): la marca en su placa a la izquierda, la
@@ -13,9 +18,10 @@ import { MobileMenu, type MenuLink } from "./mobile-menu";
  * propiedad en otro idioma se ofrece en su detalle.
  */
 export async function SiteHeader({ site, locale }: { site: PublicSiteDto; locale: Locale }) {
-  const [t, tp] = await Promise.all([
+  const [t, tp, tf] = await Promise.all([
     getTranslations({ locale, namespace: "layout" }),
     getTranslations({ locale, namespace: "property.languages" }),
+    getTranslations({ locale, namespace: "layout.footer" }),
   ]);
   const def = site.locales.default;
   const nav: MenuLink[] = mainNav(site, locale, {
@@ -23,6 +29,21 @@ export async function SiteHeader({ site, locale }: { site: PublicSiteDto; locale
     listings: t("listings"),
     blog: t("blog"),
   });
+  const { contact } = site;
+  const hours = resolveLocalizedText(contact.hours, locale, def);
+  const menuContact: MenuContact | undefined =
+    contact.whatsapp || contact.phone || hours
+      ? {
+          title: tf("contact"),
+          ...(contact.whatsapp
+            ? { whatsappHref: `https://wa.me/${contact.whatsapp.slice(1)}` }
+            : {}),
+          whatsappLabel: tf("whatsapp"),
+          ...(contact.phone ? { phone: contact.phone } : {}),
+          phoneLabel: tf("call"),
+          ...(hours ? { hours } : {}),
+        }
+      : undefined;
   const languages: MenuLink[] =
     site.locales.enabled.length > 1
       ? site.locales.enabled.map((l) => ({
@@ -71,6 +92,7 @@ export async function SiteHeader({ site, locale }: { site: PublicSiteDto; locale
           </nav>
         ) : null}
         <MobileMenu
+          contact={menuContact}
           items={nav}
           languages={languages}
           brand={<BrandMark site={site} locale={locale} />}

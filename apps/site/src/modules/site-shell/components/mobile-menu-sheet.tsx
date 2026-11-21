@@ -9,8 +9,8 @@ import {
   DialogDescription,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { CloseIcon } from "@/modules/ui/icons";
-import type { MenuLabels, MenuLink } from "./mobile-menu";
+import { ClockIcon, CloseIcon, PhoneIcon, WhatsAppIcon } from "@/modules/ui/icons";
+import type { MenuContact, MenuLabels, MenuLink } from "./mobile-menu";
 
 /**
  * El Sheet del menu movil (Dialog de Radix: foco atrapado, Escape y retorno del foco). Vive en su propio archivo
@@ -25,6 +25,7 @@ export default function MobileMenuSheet({
   onOpenChange,
   onCloseFocus,
   labels: t,
+  contact,
 }: {
   items: readonly MenuLink[];
   languages: readonly MenuLink[];
@@ -33,6 +34,7 @@ export default function MobileMenuSheet({
   onOpenChange: (open: boolean) => void;
   onCloseFocus: () => void;
   labels: MenuLabels;
+  contact?: MenuContact | undefined;
 }) {
   const close = () => onOpenChange(false);
   const link =
@@ -68,6 +70,39 @@ export default function MobileMenuSheet({
             ))}
           </ul>
         </nav>
+        {contact ? (
+          <section aria-label={contact.title} className="px-6 pt-8">
+            {contact.whatsappHref ? (
+              <a
+                href={contact.whatsappHref}
+                rel="noopener noreferrer"
+                className="bg-primary text-on-primary hover:bg-primary/90 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-md px-4 font-semibold transition-colors"
+              >
+                <WhatsAppIcon />
+                {contact.whatsappLabel}
+              </a>
+            ) : null}
+            <ul className="mt-3 text-center">
+              {contact.phone ? (
+                <li>
+                  <a
+                    href={`tel:${contact.phone}`}
+                    className="hover:bg-surface inline-flex min-h-11 items-center gap-2 rounded-md px-3 font-semibold transition-colors"
+                  >
+                    <PhoneIcon className="shrink-0" />
+                    {contact.phoneLabel}: {contact.phone}
+                  </a>
+                </li>
+              ) : null}
+              {contact.hours ? (
+                <li className="text-muted flex min-h-11 items-center justify-center gap-2 text-sm">
+                  <ClockIcon className="shrink-0" />
+                  {contact.hours}
+                </li>
+              ) : null}
+            </ul>
+          </section>
+        ) : null}
         {languages.length > 0 ? (
           <nav aria-label={t.languageNav} className="px-6 pt-8 pb-10">
             <ul className="flex flex-wrap justify-center gap-2">

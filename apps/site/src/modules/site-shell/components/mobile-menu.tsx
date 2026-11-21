@@ -19,6 +19,16 @@ export interface MenuLink {
   current?: boolean;
 }
 
+/** Contacto del tenant que el menu repite debajo de los enlaces (ya resuelto y traducido por el servidor). */
+export interface MenuContact {
+  title: string;
+  whatsappHref?: string;
+  whatsappLabel: string;
+  phone?: string;
+  phoneLabel: string;
+  hours?: string;
+}
+
 /** Radix (Dialog) se descarga la primera vez que se abre el menu, no con la pagina. */
 const MobileMenuSheet = dynamic(() => import("./mobile-menu-sheet"), { ssr: false });
 
@@ -33,11 +43,13 @@ export function MobileMenu({
   languages,
   brand,
   labels,
+  contact,
 }: {
   items: readonly MenuLink[];
   languages: readonly MenuLink[];
   brand: ReactNode;
   labels: MenuLabels;
+  contact?: MenuContact | undefined;
 }) {
   const [open, setOpen] = useState(false);
   const [opened, setOpened] = useState(false);
@@ -67,6 +79,7 @@ export function MobileMenu({
           onOpenChange={setOpen}
           onCloseFocus={() => trigger.current?.focus()}
           labels={labels}
+          contact={contact}
         />
       ) : null}
     </>

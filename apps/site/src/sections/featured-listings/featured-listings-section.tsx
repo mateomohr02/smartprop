@@ -25,7 +25,7 @@ export async function FeaturedListingsSection({
   return (
     <section
       data-section="featured_listings"
-      className="bg-primary text-on-primary px-4 pt-14 pb-14 sm:pt-20 sm:pb-20 [[data-has-search]+&]:pt-2 sm:[[data-has-search]+&]:pt-4"
+      className="bg-primary text-on-primary px-4 pt-14 pb-16 sm:pt-20 sm:pb-24 [[data-has-search]+&]:pt-2 sm:[[data-has-search]+&]:pt-4"
     >
       <div className="mx-auto max-w-6xl">
         <h2 className="text-center text-2xl font-bold sm:text-4xl">
@@ -37,6 +37,7 @@ export async function FeaturedListingsSection({
             locale={locale}
             defaultLocale={defaultLocale}
             heading="h3"
+            centered
           />
         </div>
         <div className="mt-8 flex justify-center">

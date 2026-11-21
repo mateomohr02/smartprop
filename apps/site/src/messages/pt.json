@@ -192,7 +192,8 @@
     "whatsapp": "WhatsApp",
     "call": "Ligar",
     "whatsappMessage": "Olá, tenho interesse neste imóvel: {title} {url}",
-    "fallback": "Entre em contato conosco para consultar sobre este imóvel."
+    "fallback": "Entre em contato conosco para consultar sobre este imóvel.",
+    "quickLabel": "Contato rápido"
   },
   "inquiry": {
     "name": "Nome",

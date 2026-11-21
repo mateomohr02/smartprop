@@ -26,7 +26,7 @@ import { LocationField } from "./location-field";
 
 const CONTROL = "sp-control";
 const LABEL = "mb-1.5 block text-sm font-semibold";
-const HERO_LABEL = "text-muted mb-1 block text-xs font-semibold";
+const HERO_LABEL = "text-muted mb-1 block text-sm font-semibold";
 /** Boton de la accion de buscar y de aplicar: oscuro y solido (el primario del tenant queda para el chasis). */
 const ACTION =
   "bg-foreground text-background hover:bg-foreground/85 inline-flex min-h-12 items-center justify-center gap-2 rounded-md px-6 font-semibold transition-colors";
@@ -117,9 +117,9 @@ export function SearchForm({
             // el parametro no se envia y se busca en todas las operaciones.
             <fieldset className="col-span-2 min-w-0 lg:col-span-1">
               <legend className="sr-only">{t("operation")}</legend>
-              <div className="grid auto-cols-fr grid-flow-col gap-2">
+              <div className="flex gap-1.5">
                 {LISTING_OPERATIONS.map((op) => (
-                  <label key={op} className="relative flex cursor-pointer">
+                  <label key={op} className="relative flex flex-auto cursor-pointer">
                     <input
                       type="radio"
                       name={p.operation}
@@ -127,7 +127,7 @@ export function SearchForm({
                       defaultChecked={filters.operation === op}
                       className="peer sr-only"
                     />
-                    <span className="border-line hover:border-foreground/50 peer-checked:bg-primary peer-checked:text-on-primary peer-checked:border-primary peer-focus-visible:outline-foreground flex min-h-12 w-full items-center justify-center rounded-md border px-2 text-center text-sm leading-tight font-semibold transition-colors peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 lg:px-4">
+                    <span className="border-line hover:border-foreground/50 peer-checked:bg-primary peer-checked:text-on-primary peer-checked:border-primary peer-focus-visible:outline-foreground flex min-h-12 w-full items-center justify-center rounded-md border px-2.5 text-center text-sm leading-tight font-semibold whitespace-nowrap transition-colors peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 lg:px-4">
                       {to(op)}
                     </span>
                   </label>

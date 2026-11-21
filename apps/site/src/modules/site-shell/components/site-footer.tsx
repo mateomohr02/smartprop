@@ -13,7 +13,7 @@ const LINK =
 const HEADING = "font-heading text-base font-bold";
 
 /**
- * Pie en el color primario del tenant (texto `on-primary`), como el encabezado. Marca, razon social y matricula del
+ * Pie en un tono mas profundo del primario del tenant (texto `on-primary`). Marca, razon social y matricula del
  * corredor (Tenant), la misma navegacion del menu, contacto con iconos, enlaces legales y, si el tenant usa
  * tracking, las preferencias de cookies.
  */
@@ -43,7 +43,7 @@ export async function SiteFooter({
     ...(site.legal.cookies ? [{ doc: "cookies" as const, label: t("cookies") }] : []),
   ];
   return (
-    <footer className="bg-primary text-on-primary px-4 pt-12 pb-6 text-sm">
+    <footer className="bg-primary-deep text-on-primary border-on-primary/15 border-t px-4 pt-12 pb-6 text-sm">
       <div className="mx-auto grid max-w-6xl gap-10 md:grid-cols-[1.2fr_1fr_1.4fr]">
         <div>
           <BrandMark site={site} locale={locale} />

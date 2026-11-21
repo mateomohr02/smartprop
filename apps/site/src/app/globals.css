@@ -17,6 +17,8 @@
   /* Derivados del tema (siguen al tenant): texto secundario, bordes de 1px y fondos tintados con su primario. */
   --color-muted: color-mix(in srgb, var(--color-foreground) 68%, var(--color-background));
   --color-line: color-mix(in srgb, var(--color-foreground) 16%, var(--color-background));
+  /* Pie: el mismo primario, mas profundo, para que no se funda con la banda de Destacadas. */
+  --color-primary-deep: color-mix(in srgb, var(--color-primary) 80%, black);
   --color-primary-soft: color-mix(in srgb, var(--color-primary) 10%, var(--color-background));
 }
 
@@ -84,6 +86,11 @@
  * marca <html> y el banner no se dibuja nunca (ver CONSENT_EARLY_SCRIPT).
  */
 html[data-consent-set] [data-consent-banner] {
+  display: none;
+}
+
+/* La barra de contacto del detalle (movil) cede el lugar al banner de cookies (fixed, z-50) mientras esta visible. */
+html:not([data-consent-set]) body:has([data-consent-banner]) .sp-contact-bar {
   display: none;
 }
 

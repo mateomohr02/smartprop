@@ -22,6 +22,7 @@ import { NOINDEX, openGraphLocale } from "@/lib/seo/page-metadata";
 import { loadRouteSite } from "@/lib/site/route-site";
 import { MetricsBeacon } from "@/modules/metrics/components/metrics-beacon";
 import { LazyMap } from "@/modules/map/components/lazy-map";
+import { ContactBar } from "@/modules/property/components/contact-bar";
 import { ContactPanel } from "@/modules/property/components/contact-panel";
 import { GoneNotice } from "@/modules/property/components/gone-notice";
 import { PropertyFacts } from "@/modules/property/components/property-facts";
@@ -291,6 +292,7 @@ export default async function ListingDetailPage({ params }: PageProps) {
           />
         </div>
       </div>
+      <ContactBar contact={site.contact} listingTitle={listing.title} pageUrl={pageUrl} />
     </article>
   );
 }
