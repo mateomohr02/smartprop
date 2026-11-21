@@ -17,3 +17,8 @@ COWORK.md
 # artefactos de Playwright
 **/test-results*/
 **/playwright-report/
+
+# artefactos locales ignorados por git (herramienta de diseno y estado de la demo)
+**/.impeccable/mocks/
+**/.impeccable/questions/
+scripts/demo/.state/
