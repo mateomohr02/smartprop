@@ -74,7 +74,9 @@ export function ConfirmDialog({
               type="button"
               onClick={onConfirm}
               disabled={pending}
-              className={danger ? "bg-err text-white hover:bg-err" : undefined}
+              className={
+                danger ? "bg-err! bg-none! text-white shadow-none! hover:bg-err!" : undefined
+              }
             >
               {confirmLabel}
             </Button>
