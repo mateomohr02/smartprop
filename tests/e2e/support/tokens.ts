@@ -3,12 +3,10 @@ import { generateOpaqueToken, hashToken } from "../../../apps/api/src/shared/cry
 import type { TestDb } from "./db";
 
 /**
- * ATAJO DOCUMENTADO (M1): el email de invitacion y de recuperacion todavia no se envia (el handler real de
- * `OutboxJob type=email` y el fake de Resend llegan con M5), y el token en claro nunca esta en el outbox
- * (solo IDs). Para poder recorrer el flujo completo por la interfaz, la prueba emite el token por la
- * misma via que lo haria el handler: genera un token opaco y deja en la fila SOLO su hash (`hashToken`,
- * SHA-256, igual que `credentials.service`). Cuando exista el handler, estas funciones se reemplazan por
- * "leer el enlace del email en Mailpit" y el resto del flujo no cambia.
+ * ATAJO ACOTADO (D29): el token de recuperacion y el de invitacion llegan por EMAIL (el worker los genera al enviar; las
+ * pruebas los leen de Mailpit, ver `account-emails.ts`). Lo unico que queda sembrado a mano es un token de recuperacion YA
+ * VENCIDO, porque la API usa el reloj del sistema y no se puede adelantar 30 minutos. El token en claro nunca esta en la
+ * base: se deja solo su hash (`hashToken`, SHA-256, igual que el servicio).
  */
 
 /** Token de recuperacion vigente (o ya vencido con `expiresInMs` negativo) para un usuario. */
@@ -22,16 +20,6 @@ export async function issueResetToken(
      VALUES ($1,$2,$3, now() + ($4::int * interval '1 millisecond'))`,
     [input.tenantId, input.userId, hashToken(token), input.expiresInMs ?? 30 * 60 * 1000],
   );
-  return token;
-}
-
-/** Reemplaza el hash de una invitacion YA creada por la API por el de un token conocido por la prueba. */
-export async function adoptInvitationToken(db: TestDb, invitationId: string): Promise<string> {
-  const token = generateOpaqueToken();
-  await db.exec(`UPDATE "Invitation" SET "tokenHash" = $1 WHERE "id" = $2`, [
-    hashToken(token),
-    invitationId,
-  ]);
   return token;
 }
 

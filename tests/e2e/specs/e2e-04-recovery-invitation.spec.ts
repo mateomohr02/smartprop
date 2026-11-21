@@ -1,9 +1,11 @@
 import { randomBytes } from "node:crypto";
 import { FORGOT_PASSWORD_MESSAGE } from "@smartprop/shared";
 import type { Page } from "@playwright/test";
-import { expect, test } from "../fixtures";
+import { hashToken } from "../../../apps/api/src/shared/crypto/index.js";
+import { expect, exclusiveWorker, test } from "../fixtures";
+import { accountLink, mailCount, newestMailTo } from "../support/account-emails";
 import { envelope } from "../support/api";
-import { adoptInvitationToken, issueResetToken } from "../support/tokens";
+import { issueResetToken } from "../support/tokens";
 import {
   clickAndWaitAction,
   liveSessionCookies,
@@ -15,10 +17,15 @@ import {
 } from "../support/ui";
 
 /**
- * E2E-04 (T8, RF-14, UC-11) · recuperacion de contraseña e invitacion de usuarios, de punta a punta por la
- * interfaz y la API reales. El email todavia no se envia (handler en M5): el token se emite con el atajo
- * documentado de `support/tokens.ts` (solo se guarda el hash, como hace el servicio) y el resto es real.
+ * E2E-04 (T8, RF-14, UC-11, D29) · recuperacion de contraseña e invitacion de usuarios, de punta a punta por la
+ * interfaz y la API reales. El WORKER genera el token al enviar el email (el outbox solo lleva IDs, la base guarda el hash):
+ * la prueba corre el worker (`runOnce`), LEE EL EMAIL EN MAILPIT y abre el enlace que trae, como lo haria la persona.
+ * El unico atajo que queda es el token YA VENCIDO (`support/tokens.ts`): la API usa el reloj del sistema y el vencimiento
+ * a los 30 minutos con reloj inyectado esta probado en integracion (`auth-email.int.test.ts`).
  */
+test.describe.configure({ mode: "serial" });
+exclusiveWorker();
+
 const newPassword = (): string => `${randomBytes(12).toString("base64url")}9!`;
 
 async function chooseNewPassword(page: Page, password: string, submit: RegExp): Promise<void> {
@@ -72,24 +79,65 @@ test.describe("E2E-04 · recuperación de contraseña (T8)", () => {
     expect(await db.fingerprint(B.id)).toBe(beforeB);
   });
 
-  test("E2E-04 · T8 · restablecer: token de un uso, cierra las demás sesiones, la contraseña vieja deja de servir y la nueva entra", async ({
+  test("E2E-04 · T8 · restablecer: el worker envía el enlace, token de un uso, cierra las demás sesiones, la contraseña vieja deja de servir y la nueva entra", async ({
     page,
     world,
     db,
     api,
+    worker,
     smartpropUrl,
   }) => {
     const { A, B } = world.tenants;
     const user = A.extras.recovery!;
     const beforeB = await db.fingerprint(B.id);
     const fresh = newPassword();
+    const bMailsBefore = {
+      owner: await mailCount(B.owner.email),
+      agent: await mailCount(B.agent!.email),
+    };
 
     // Una sesion abierta antes del cambio.
     const old = await api.login(user.email, world.password);
     expect(old.result.status).toBe(200);
 
-    const token = await issueResetToken(db, { tenantId: A.id, userId: user.id });
-    await page.goto(`${smartpropUrl}/restablecer?token=${token}`);
+    // D29 · el pedido encola un trabajo con solo el ID; el token NO existe hasta que el worker envia el email.
+    const delivered = await mailCount(user.email);
+    expect(
+      (await api.post("/api/v1/auth/password/forgot", { data: { email: user.email } })).status,
+    ).toBe(200);
+    await worker.runOnce({ tenantIds: [A.id] });
+    const mail = await newestMailTo(user.email, delivered + 1);
+    expect(mail.Subject).toBe("Restablecé tu contraseña de SmartProp");
+    expect(mail.From.Address).toBe("avisos@smartprop.example.com");
+    expect(mail.HTML).toBe("");
+    expect(mail.Text).toContain("30 minutos");
+    const { url, token } = accountLink(mail, new URL(smartpropUrl).origin, "restablecer");
+
+    // Solo el hash esta en la base (vence a los 30 min del reloj del worker); el token no esta en el outbox ni en la auditoria.
+    const stored = await db.one<{ tokenHash: string; minutes: number }>(
+      `SELECT "tokenHash", extract(epoch FROM ("expiresAt" - $2::timestamptz)) / 60 AS minutes
+         FROM "PasswordResetToken" WHERE "userId" = $1 AND "usedAt" IS NULL ORDER BY "createdAt" DESC LIMIT 1`,
+      [user.id, worker.clock.now().toISOString()],
+    );
+    expect(stored.tokenHash).toBe(hashToken(token));
+    expect(Number(stored.minutes)).toBeGreaterThan(29);
+    expect(Number(stored.minutes)).toBeLessThanOrEqual(30);
+    expect(
+      await db.count(`SELECT 1 FROM "OutboxJob" WHERE "payload"::text LIKE '%' || $1 || '%'`, [
+        token,
+      ]),
+    ).toBe(0);
+    expect(
+      await db.count(
+        `SELECT 1 FROM "AuditLog" WHERE "before"::text LIKE '%' || $1 || '%' OR "after"::text LIKE '%' || $1 || '%'`,
+        [token],
+      ),
+    ).toBe(0);
+    // Nada llego a los usuarios de B.
+    expect(await mailCount(B.owner.email)).toBe(bMailsBefore.owner);
+    expect(await mailCount(B.agent!.email)).toBe(bMailsBefore.agent);
+
+    await page.goto(url);
     await waitForHydration(page);
     // El token se quita de la barra de direcciones y del historial apenas se lee.
     await expect(page).toHaveURL(`${smartpropUrl}/restablecer`);
@@ -187,11 +235,13 @@ test.describe("E2E-04 · invitación de usuarios (RF-14, UC-11)", () => {
     world,
     db,
     api,
+    worker,
     smartpropUrl,
   }) => {
     const { A, B } = world.tenants;
     const beforeB = await db.fingerprint(B.id);
     const email = `nora.nueva.${Date.now()}@example.com`;
+    const bMailsBefore = { owner: await mailCount(B.owner.email), agent: 0 };
     const owner = await api.login(A.owner.email, world.password);
 
     const invited = await api.post("/api/v1/users", {
@@ -211,8 +261,32 @@ test.describe("E2E-04 · invitación de usuarios (RF-14, UC-11)", () => {
     expect(job.payload).toEqual({ template: "user_invitation", invitationId: invitation.id });
     expect(job.text).not.toContain(email);
 
-    const token = await adoptInvitationToken(db, invitation.id);
-    await page.goto(`${smartpropUrl}/invitacion?token=${token}`);
+    // D29 · el token no existe hasta que el worker envia el email; se lee de Mailpit y solo el hash queda en la base.
+    await worker.runOnce({ tenantIds: [A.id] });
+    const mail = await newestMailTo(email);
+    expect(mail.Subject).toBe("Te invitaron a SmartProp");
+    expect(mail.From.Address).toBe("avisos@smartprop.example.com");
+    expect(mail.HTML).toBe("");
+    expect(mail.Text).toContain("Hola, Nora Nueva:");
+    expect(mail.Text).toContain(A.slug);
+    expect(mail.Text).toContain("rol de agente");
+    const { url, token } = accountLink(mail, new URL(smartpropUrl).origin, "invitacion");
+    const stored = await db.one<{ tokenHash: string; minutes: number }>(
+      `SELECT "tokenHash", extract(epoch FROM ("expiresAt" - $2::timestamptz)) / 60 AS minutes
+         FROM "Invitation" WHERE "id" = $1`,
+      [invitation.id, worker.clock.now().toISOString()],
+    );
+    expect(stored.tokenHash).toBe(hashToken(token));
+    expect(Number(stored.minutes)).toBeGreaterThan(29);
+    expect(Number(stored.minutes)).toBeLessThanOrEqual(30);
+    expect(
+      await db.count(`SELECT 1 FROM "OutboxJob" WHERE "payload"::text LIKE '%' || $1 || '%'`, [
+        token,
+      ]),
+    ).toBe(0);
+    expect(await mailCount(B.owner.email)).toBe(bMailsBefore.owner);
+
+    await page.goto(url);
     await waitForHydration(page);
     await expect(page).toHaveURL(`${smartpropUrl}/invitacion`);
     await expect(page.getByRole("heading", { name: "Te invitaron a SmartProp" })).toBeVisible();
@@ -245,10 +319,59 @@ test.describe("E2E-04 · invitación de usuarios (RF-14, UC-11)", () => {
 
     // El enlace es de un solo uso.
     await page.context().clearCookies();
-    await page.goto(`${smartpropUrl}/invitacion?token=${token}`);
+    await page.goto(url);
     await waitForHydration(page);
     await chooseNewPassword(page, newPassword(), /Activar mi cuenta/);
     await expect(mainAlert(page)).toContainText(TEXT.invalidLink);
+    expect(await db.fingerprint(B.id)).toBe(beforeB);
+  });
+
+  test("E2E-04 · D29 · reenviar la invitación invalida el enlace anterior: solo el último email sirve", async ({
+    page,
+    world,
+    db,
+    api,
+    worker,
+    smartpropUrl,
+  }) => {
+    const { A, B } = world.tenants;
+    const beforeB = await db.fingerprint(B.id);
+    const email = `reenvio.${Date.now()}@example.com`;
+    const origin = new URL(smartpropUrl).origin;
+    const owner = await api.login(A.owner.email, world.password);
+    const invite = async (): Promise<{ id: string }> => {
+      const res = await api.post("/api/v1/users", {
+        token: owner.access,
+        data: { email, name: "Rita Reenvio", role: "admin" },
+      });
+      expect(res.status).toBe(201);
+      return envelope(res).data as { id: string };
+    };
+
+    await invite();
+    await worker.runOnce({ tenantIds: [A.id] });
+    const first = accountLink(await newestMailTo(email, 1), origin, "invitacion");
+    // Reenviar = invitar de nuevo al mismo email (no hace falta un endpoint nuevo): la anterior deja de servir.
+    const second = await invite();
+    await worker.runOnce({ tenantIds: [A.id] });
+    const link = accountLink(await newestMailTo(email, 2), origin, "invitacion");
+    expect(link.token).not.toBe(first.token);
+
+    await page.goto(first.url);
+    await waitForHydration(page);
+    await chooseNewPassword(page, newPassword(), /Activar mi cuenta/);
+    await expect(mainAlert(page)).toContainText(TEXT.invalidLink);
+    expect(await db.count(`SELECT 1 FROM "User" WHERE "emailNorm" = $1`, [email])).toBe(0);
+
+    await page.goto(link.url);
+    await waitForHydration(page);
+    await chooseNewPassword(page, newPassword(), /Activar mi cuenta/);
+    await expect(page.getByRole("status")).toContainText("Tu cuenta quedó activa.");
+    expect(
+      await db.count(`SELECT 1 FROM "Invitation" WHERE "id" = $1 AND "acceptedAt" IS NOT NULL`, [
+        second.id,
+      ]),
+    ).toBe(1);
     expect(await db.fingerprint(B.id)).toBe(beforeB);
   });
 
@@ -257,20 +380,26 @@ test.describe("E2E-04 · invitación de usuarios (RF-14, UC-11)", () => {
     world,
     db,
     api,
+    worker,
     smartpropUrl,
   }) => {
     const { A, B } = world.tenants;
     const beforeB = await db.fingerprint(B.id);
+    const delivered = await mailCount(B.agent!.email);
     const owner = await api.login(A.owner.email, world.password);
     const invited = await api.post("/api/v1/users", {
       token: owner.access,
       data: { email: B.agent!.email, name: "Intruso Prueba", role: "admin" },
     });
     expect(invited.status).toBe(201);
-    const invitation = envelope(invited).data as { id: string };
-    const token = await adoptInvitationToken(db, invitation.id);
+    await worker.runOnce({ tenantIds: [A.id] });
+    const { url } = accountLink(
+      await newestMailTo(B.agent!.email, delivered + 1),
+      new URL(smartpropUrl).origin,
+      "invitacion",
+    );
 
-    await page.goto(`${smartpropUrl}/invitacion?token=${token}`);
+    await page.goto(url);
     await waitForHydration(page);
     await chooseNewPassword(page, newPassword(), /Activar mi cuenta/);
     await expect(mainAlert(page)).toContainText("Ya existe una cuenta con ese email");
