@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 const pathname = vi.hoisted(() => ({ current: "/admin" }));
 vi.mock("next/navigation", () => ({ usePathname: () => pathname.current }));
 
-import { NAV } from "../nav";
+import { NAV, navFor } from "../nav";
 import { ShellNav } from "./shell-nav";
 
 describe("menú del backoffice", () => {
@@ -33,5 +33,27 @@ describe("menú del backoffice", () => {
       .getAllByRole("link")
       .filter((a) => a.getAttribute("aria-current") === "page");
     expect(current.map((a) => a.textContent)).toEqual([label]);
+  });
+});
+
+describe("menú del panel por rol (D10)", () => {
+  it.each(["owner", "admin"] as const)(
+    "%s ve «Usuarios» como enlace, ya sin «Próximamente»",
+    (role) => {
+      pathname.current = "/panel/usuarios";
+      render(<ShellNav label="Menú del panel" items={navFor("panel", role)} />);
+      const link = screen.getByRole("link", { name: "Usuarios" });
+      expect(link.getAttribute("href")).toBe("/panel/usuarios");
+      expect(link.getAttribute("aria-current")).toBe("page");
+      expect(screen.queryByText("Próximamente")).toBeNull();
+    },
+  );
+
+  it("el agente no ve el item «Usuarios» pero conserva el resto", () => {
+    pathname.current = "/panel";
+    render(<ShellNav label="Menú del panel" items={navFor("panel", "agent")} />);
+    expect(screen.queryByText("Usuarios")).toBeNull();
+    expect(screen.getByRole("link", { name: "Leads" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Suscripción" })).toBeTruthy();
   });
 });

@@ -18,6 +18,7 @@ export const ROUTES = {
   blog: "/panel/blog",
   blogNew: "/panel/blog/nueva",
   utmLinks: "/panel/links",
+  users: "/panel/usuarios",
   adminHome: "/admin",
   adminReview: "/admin/revision",
 } as const;

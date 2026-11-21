@@ -7,7 +7,7 @@ import { logoutAction } from "@/modules/auth/actions/logout.action";
 import { NoticeAlerts } from "@/modules/billing/components/notice-alerts";
 import { BANNER } from "@/modules/billing/messages";
 import { resolveNotices, type NoticeView } from "@/modules/billing/lib/notices";
-import { BLOCKED_ALLOWED_HREF, NAV, ROLE_LABELS } from "../nav";
+import { BLOCKED_ALLOWED_HREF, navFor, ROLE_LABELS } from "../nav";
 import { BlockedGate } from "./blocked-gate";
 import { BlockedSubscription } from "./blocked-subscription";
 import { MobileMenu } from "./mobile-menu";
@@ -35,7 +35,7 @@ export function AppShell({ area, profile, children, billingNotices = null }: App
   const canPay = profile.role === "owner" || profile.role === "admin";
   const notices = status === undefined ? [] : (billingNotices ?? resolveNotices(null, status));
   const title = area === "panel" ? "Panel" : "Backoffice";
-  const items = NAV[area];
+  const items = navFor(area, profile.role);
   const navLabel = area === "panel" ? "Menú del panel" : "Menú del backoffice";
   const onlyHref = blocked ? { onlyHref: BLOCKED_ALLOWED_HREF } : {};
   const displayName = profile.name || "Tu cuenta";

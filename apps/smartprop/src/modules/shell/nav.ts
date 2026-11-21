@@ -1,3 +1,4 @@
+import type { UserRole } from "@smartprop/shared";
 import type { Area } from "@/config/routes";
 
 export type NavIconName =
@@ -33,6 +34,8 @@ export interface NavItem {
   icon: NavIconName;
   /** Seccion principal: va tambien en la navegacion inferior del movil. */
   primary?: boolean;
+  /** Roles que ven el item. Sin esto lo ven todos. Solo ordena el menu: la API decide el acceso (D10). */
+  roles?: readonly UserRole[];
 }
 
 /** Navegacion de cada area. Las secciones sin `href` son placeholders ("Proximamente") hasta su tarea. */
@@ -50,7 +53,13 @@ export const NAV: Record<Area, NavItem[]> = {
     { label: "Métricas", href: "/panel/metricas", screen: "P6", icon: "chart", primary: true },
     { label: "Blog", href: "/panel/blog", screen: "S5", icon: "article" },
     { label: "Links con UTM", href: "/panel/links", screen: "P7", icon: "link" },
-    { label: "Usuarios", screen: "P2", icon: "user" },
+    {
+      label: "Usuarios",
+      href: "/panel/usuarios",
+      screen: "P2",
+      icon: "user",
+      roles: ["owner", "admin"],
+    },
     { label: "Suscripción", href: "/panel/suscripcion", screen: "P8", icon: "card" },
   ],
   admin: [
@@ -74,6 +83,11 @@ export const NAV: Record<Area, NavItem[]> = {
     { label: "Auditoría", screen: "B1", icon: "list" },
   ],
 };
+
+/** Items del menu que ve un rol (el agente no ve «Usuarios»: D10). */
+export function navFor(area: Area, role: UserRole): NavItem[] {
+  return NAV[area].filter((item) => item.roles === undefined || item.roles.includes(role));
+}
 
 /** Con el panel bloqueado por falta de pago solo queda disponible la pantalla de pago. */
 export const BLOCKED_ALLOWED_HREF = "/panel/suscripcion";
