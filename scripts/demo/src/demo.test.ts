@@ -1,4 +1,8 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { demoGoogleAccounts, parseGoogleVars, readRealGoogle } from "./google.js";
 import { inflateSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { DemoError, assertPortsFree, portsFor, resolveBase } from "./config.js";
@@ -131,5 +135,89 @@ describe("datos de la demo", () => {
   it("los precios de la demo son de PRUEBA (enteros en centavos, repetidos)", () => {
     expect(DEMO_PLAN_PRICES).toEqual({ base: 111_100, premium: 222_200 });
     for (const price of Object.values(DEMO_PLAN_PRICES)) expect(Number.isInteger(price)).toBe(true);
+  });
+});
+
+describe("inicio de sesion con Google en la demo (D28)", () => {
+  /** Valores armados en runtime: no son credenciales. */
+  const fakeId = ["id", "de", "prueba"].join("-");
+  const fakeSecret = ["secreto", "de", "prueba"].join("-");
+  const fakeRedirect = "http://127.0.0.1:7100/api/v1/auth/google/callback";
+
+  it("lee solo las tres variables de Google de un .env.local (con export, comillas y comentarios)", () => {
+    const vars = parseGoogleVars(
+      [
+        "# comentario",
+        "DATABASE_URL=postgres://no-me-leas",
+        `export GOOGLE_CLIENT_ID="${fakeId}"`,
+        `GOOGLE_CLIENT_SECRET='${fakeSecret}'`,
+        `GOOGLE_REDIRECT_URI=${fakeRedirect} # el registrado`,
+        "OTRA=cosa",
+      ].join("\r\n"),
+    );
+    expect(vars).toEqual({
+      GOOGLE_CLIENT_ID: fakeId,
+      GOOGLE_CLIENT_SECRET: fakeSecret,
+      GOOGLE_REDIRECT_URI: fakeRedirect,
+    });
+  });
+
+  it("readRealGoogle: con las tres devuelve las credenciales; con menos o sin archivo, null (modo falso)", () => {
+    const dir = mkdtempSync(join(tmpdir(), "demo-google-"));
+    try {
+      const file = join(dir, ".env.local");
+      expect(readRealGoogle(file)).toBeNull();
+      writeFileSync(file, `GOOGLE_CLIENT_ID=${fakeId}\nGOOGLE_CLIENT_SECRET=${fakeSecret}\n`);
+      expect(readRealGoogle(file)).toBeNull();
+      writeFileSync(
+        file,
+        `GOOGLE_CLIENT_ID=${fakeId}\nGOOGLE_CLIENT_SECRET=${fakeSecret}\nGOOGLE_REDIRECT_URI=${fakeRedirect}\n`,
+      );
+      expect(readRealGoogle(file)).toEqual({
+        clientId: fakeId,
+        clientSecret: fakeSecret,
+        redirectUri: fakeRedirect,
+      });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("sin credenciales reales la API usa el proveedor OIDC falso del servidor de fakes (redirect URI de la demo)", () => {
+    const state = newState(7100);
+    const env = apiEnv(state);
+    expect(env.GOOGLE_OIDC_BASE_URL).toBe("http://127.0.0.1:7104/google");
+    expect(env.GOOGLE_REDIRECT_URI).toBe("http://127.0.0.1:7100/api/v1/auth/google/callback");
+    expect(env.APP_BASE_URL).toBe("http://127.0.0.1:7103");
+    expect(env.GOOGLE_CLIENT_ID).toBe("smartprop-test.apps.googleusercontent.fake");
+  });
+
+  it("con credenciales reales las usa tal cual y NO apunta al proveedor falso", () => {
+    const env = apiEnv(newState(7100), {
+      clientId: fakeId,
+      clientSecret: fakeSecret,
+      redirectUri: fakeRedirect,
+    });
+    expect(env).toMatchObject({
+      GOOGLE_CLIENT_ID: fakeId,
+      GOOGLE_CLIENT_SECRET: fakeSecret,
+      GOOGLE_REDIRECT_URI: fakeRedirect,
+      APP_BASE_URL: "http://127.0.0.1:7103",
+    });
+    expect(env.GOOGLE_OIDC_BASE_URL).toBeUndefined();
+  });
+
+  it("el Google falso ofrece los usuarios de la demo y dos cuentas que se rechazan", () => {
+    const state = newState(7100);
+    const accounts = demoGoogleAccounts(state);
+    const emails = accounts.map((a) => a.email);
+    for (const t of DEMO_TENANTS) {
+      for (const role of ["owner", "admin", "agent"] as const) {
+        expect(emails).toContain(userEmail(t.slug, role));
+      }
+    }
+    expect(emails).toContain(state.superadmin.email);
+    expect(emails).toContain("sin.usuario@example.com");
+    expect(new Set(accounts.map((a) => a.sub)).size).toBe(accounts.length);
   });
 });

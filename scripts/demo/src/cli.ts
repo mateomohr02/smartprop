@@ -9,6 +9,7 @@ import {
 } from "./config.js";
 import { totp } from "./crypto.js";
 import { apiEnv, siteEnv, smartpropEnv, workerEnv } from "./env.js";
+import { offerDemoGoogleAccounts, readRealGoogle } from "./google.js";
 import {
   bootstrapRoles,
   build,
@@ -86,7 +87,7 @@ function startAll(state: DemoState): void {
   if (!up("api")) {
     state.procs["api"] = startDetached("api", process.execPath, ["dist/server.js"], {
       cwd: dirOf("api"),
-      env: apiEnv(state),
+      env: apiEnv(state, readRealGoogle()),
       match: "dist/server.js",
     });
   }
@@ -207,6 +208,15 @@ async function up(flags: Set<string>): Promise<void> {
   await waitFor("sitio Del Norte", httpOk(`${direct(p.siteNorte)}/robots.txt`), 180_000);
   await waitFor("sitio Costa Sur", httpOk(`${direct(p.siteSur)}/robots.txt`), 180_000);
   await waitFor("smartprop", httpOk(u.smartprop), 180_000);
+
+  // D28: sin credenciales reales en apps/api/.env.local, el login con Google usa el proveedor falso; se cargan sus cuentas.
+  const googleMode = readRealGoogle() ? "real" : "falso";
+  if (googleMode === "falso") await offerDemoGoogleAccounts(u.fakes, state);
+  log(
+    googleMode === "real"
+      ? "Google: REAL (credenciales de apps/api/.env.local; no se muestran)."
+      : "Google: proveedor OIDC FALSO del servidor de fakes (pantalla de elegir cuenta).",
+  );
 
   log("5/6 Contenido de ejemplo (propiedades, fotos, consultas, nota del blog, metricas)...");
   if (!state.steps.content) {
