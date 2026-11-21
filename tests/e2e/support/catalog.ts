@@ -143,8 +143,12 @@ export async function catalogFingerprint(db: TestDb, tenantId: string): Promise<
      FROM "Neighborhood" n WHERE n."createdByTenantId" = $1`,
     [tenantId],
   );
+  // Del outbox se compara lo que escribe quien encola (filas, payload, clave), no las columnas que
+  // el worker actualiza al procesar los avisos propios de B en paralelo (attempts, status, nextRunAt…).
   const jobs = await db.rows(
-    `SELECT coalesce(jsonb_agg(to_jsonb(j) ORDER BY j."id"), '[]'::jsonb) AS rows
+    `SELECT coalesce(jsonb_agg(jsonb_build_object(
+       'id', j."id", 'type', j."type", 'tenantId', j."tenantId", 'payload', j."payload",
+       'idempotencyKey', j."idempotencyKey", 'createdAt', j."createdAt") ORDER BY j."id"), '[]'::jsonb) AS rows
      FROM "OutboxJob" j WHERE j."tenantId" = $1 AND j."type" = 'admin_alert'`,
     [tenantId],
   );
