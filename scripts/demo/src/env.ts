@@ -85,7 +85,10 @@ export function siteEnv(state: DemoState, key: "norte" | "sur"): Record<string, 
   return {
     NODE_ENV: "production",
     CLOUDINARY_CLOUD_NAME: fakesCloudinary().cloudName,
-    MAP_TILES_ORIGIN: "https://tiles.example.test",
+    // Teselas reales de OpenStreetMap (ruta por defecto `/{z}/{x}/{y}.png`, atribucion "© OpenStreetMap"). SOLO para la
+    // demo local: la politica de uso de OSM no admite trafico de produccion; produccion usa el proveedor comercial
+    // configurable. Las pruebas E2E mantienen su origen falso (tests/e2e/environment.ts).
+    MAP_TILES_ORIGIN: "https://tile.openstreetmap.org",
     // Clave de sitio de PRUEBA de Cloudflare (siempre pasa); la API valida con su verificador falso fuera de produccion.
     TURNSTILE_SITE_KEY: "1x00000000000000000000BB",
     CLIENT_IP_HEADER: "x-real-ip",
