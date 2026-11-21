@@ -102,6 +102,8 @@ const SKIP_FILE = new RegExp(
     "^(?:node_modules|\\.turbo)/",
     "^(?:apps|packages|infra|tests)/[^/]+/(?:node_modules|\\.next(?:-[a-z0-9-]+)?|\\.turbo|dist|coverage)/",
     "^\\.claude/worktrees/",
+    "^scripts/demo/\\.state/",
+    "^apps/smartprop/\\.impeccable/questions/",
     "^infra/fakes/src/services\\.ts$",
     "^tests/shared/src/index\\.ts$",
     // Solo del respaldo: sus defaults de prueba (`${VAR:-test-local-...}`) son un falso positivo

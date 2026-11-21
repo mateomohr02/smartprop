@@ -15,6 +15,10 @@ paths = [
   '''^(node_modules|\.turbo)/''',
   '''^(apps|packages|infra|tests)/[^/]+/(node_modules|\.next(-[a-z0-9-]+)?|\.turbo|dist|coverage)/''',
   '''^\.claude/worktrees/''',
+  # Estado local de la demo (ignorado por git; claves de prueba generadas al levantarla).
+  '''^scripts/demo/\.state/''',
+  # Semillas locales de la herramienta de diseno (ignoradas por git; hashes, no secretos).
+  '''^apps/smartprop/\.impeccable/questions/''',
 ]
 
 # Valores publicos y fijos de prueba (nunca reales), solo en estos dos archivos.
