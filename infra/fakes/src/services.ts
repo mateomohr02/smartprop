@@ -5,6 +5,7 @@ export const SERVICES = [
   "resend",
   "georef",
   "ibge",
+  "google",
 ] as const;
 export type ServiceName = (typeof SERVICES)[number];
 
@@ -18,4 +19,7 @@ export const TEST_KEYS = {
   cloudinaryCloudName: "smartprop-test",
   cloudinaryApiKey: "100000000000001",
   cloudinaryApiSecret: "test-cloudinary-api-secret",
+  /** Proveedor OIDC falso de Google (D28): credenciales de PRUEBA, sin valor fuera del servidor de fakes. */
+  googleClientId: "smartprop-test.apps.googleusercontent.fake",
+  googleClientSecret: "test-google-client-secret",
 } as const;
