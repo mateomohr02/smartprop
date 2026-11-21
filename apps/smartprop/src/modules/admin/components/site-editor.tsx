@@ -37,7 +37,7 @@ import { NoteDialog } from "./note-dialog";
 import { LocalizedField, SelectField, TextField, sitePath } from "./site-fields";
 import { SiteSections } from "./site-sections";
 import { SiteThemeFields } from "./site-theme-fields";
-import { SiteVersions } from "./site-versions";
+import { SiteVersions, type VersionsNotice } from "./site-versions";
 
 const PublishNoteSchema = z
   .object({ note: z.string() })
@@ -72,13 +72,17 @@ type Banner = { kind: "success" | "error" | "warning" | "info"; text: string };
 export function SiteEditor(props: SiteEditorProps) {
   // El aviso vive afuera del formulario: cuando el servidor entrega otro borrador (recarga, publicacion, rollback,
   // otra pestaña) el formulario se reconstruye desde ese borrador y el aviso de la accion sigue visible.
+  // Lo mismo vale para el aviso del rollback, que se muestra junto al historial.
   const [banner, setBanner] = useState<Banner | null>(null);
+  const [versionsNotice, setVersionsNotice] = useState<VersionsNotice | null>(null);
   return (
     <SiteEditorForm
       key={`${props.draft.updatedAt}|${props.draft.publishedVersion ?? 0}`}
       {...props}
       banner={banner}
       setBanner={setBanner}
+      versionsNotice={versionsNotice}
+      setVersionsNotice={setVersionsNotice}
     />
   );
 }
@@ -93,9 +97,13 @@ function SiteEditorForm({
   versionsBasePath,
   banner,
   setBanner,
+  versionsNotice,
+  setVersionsNotice,
 }: SiteEditorProps & {
   banner: Banner | null;
   setBanner: (banner: Banner | null) => void;
+  versionsNotice: VersionsNotice | null;
+  setVersionsNotice: (notice: VersionsNotice | null) => void;
 }) {
   const t = MESSAGES.editor;
   const router = useRouter();
@@ -424,6 +432,8 @@ function SiteEditorForm({
           timeZone={timeZone}
           hasUnpublishedChanges={draft.hasUnpublishedChanges}
           publishedVersion={draft.publishedVersion}
+          notice={versionsNotice}
+          onNotice={setVersionsNotice}
           hrefFor={(target) =>
             target > 1 ? `${versionsBasePath}?versiones=${target}` : versionsBasePath
           }

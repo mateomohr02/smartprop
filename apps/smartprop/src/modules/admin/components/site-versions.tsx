@@ -12,6 +12,8 @@ import { formatDateTime } from "../lib/datetime";
 import { MESSAGES, failureText } from "../messages";
 import { Pager } from "./pager";
 
+export type VersionsNotice = { kind: "success" | "error"; text: string };
+
 export interface SiteVersionsProps {
   tenantId: string;
   versions: SiteVersionListDto;
@@ -20,6 +22,12 @@ export interface SiteVersionsProps {
   hasUnpublishedChanges: boolean;
   publishedVersion: number | null;
   hrefFor: (page: number) => string;
+  /**
+   * Aviso del ultimo rollback. Lo guarda el padre, que no se remonta: tras `router.refresh()` el editor se
+   * reconstruye con el borrador nuevo y un estado local se perderia antes de que se vea.
+   */
+  notice: VersionsNotice | null;
+  onNotice: (notice: VersionsNotice | null) => void;
 }
 
 /**
@@ -34,13 +42,14 @@ export function SiteVersions({
   hasUnpublishedChanges,
   publishedVersion,
   hrefFor,
+  notice,
+  onNotice,
 }: SiteVersionsProps) {
   const t = MESSAGES.editor;
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [target, setTarget] = useState<TenantSiteVersionDto | null>(null);
   const [needsDiscard, setNeedsDiscard] = useState(false);
-  const [message, setMessage] = useState<{ kind: "success" | "error"; text: string } | null>(null);
 
   const discard = hasUnpublishedChanges || needsDiscard;
 
@@ -52,7 +61,7 @@ export function SiteVersions({
       if (result.ok) {
         setTarget(null);
         setNeedsDiscard(false);
-        setMessage({ kind: "success", text: t.rollbackDone(result.data.version) });
+        onNotice({ kind: "success", text: t.rollbackDone(result.data.version) });
         router.refresh();
         return;
       }
@@ -62,7 +71,7 @@ export function SiteVersions({
         return;
       }
       setTarget(null);
-      setMessage({ kind: "error", text: failureText(result.kind, result.code, result.message) });
+      onNotice({ kind: "error", text: failureText(result.kind, result.code, result.message) });
     });
   }
 
@@ -72,7 +81,7 @@ export function SiteVersions({
         {t.versionsTitle}
       </h2>
       <div aria-live="polite">
-        {message ? <Alert variant={message.kind}>{message.text}</Alert> : null}
+        {notice ? <Alert variant={notice.kind}>{notice.text}</Alert> : null}
       </div>
       {versions.items.length === 0 ? (
         <p className="text-sm text-muted-foreground">{t.versionsEmpty}</p>
@@ -109,7 +118,7 @@ export function SiteVersions({
                       disabled={isPending}
                       aria-label={`${t.rollback}: ${t.versionLine(item.version)}`}
                       onClick={() => {
-                        setMessage(null);
+                        onNotice(null);
                         setNeedsDiscard(false);
                         setTarget(item);
                       }}
