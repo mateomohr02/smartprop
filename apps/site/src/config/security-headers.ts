@@ -31,6 +31,24 @@ const GOOGLE_ANALYTICS = ["https://*.google-analytics.com", "https://*.analytics
 const META = ["https://connect.facebook.net", "https://www.facebook.com"];
 const TURNSTILE = "https://challenges.cloudflare.com";
 
+/**
+ * Opciones de la CSP segun el entorno. Las usan `next.config.ts` (CSP base, fijada en el build) y el proxy (CSP de
+ * runtime). `isDev`/`isDeployed` coinciden en ambos; el origen de teselas SOLO lo pasa el proxy.
+ */
+export function cspOptionsFromEnv(
+  source: Record<string, string | undefined>,
+): Pick<SecurityHeaderOptions, "isDev" | "isDeployed"> {
+  return { isDev: source.NODE_ENV !== "production", isDeployed: Boolean(source.VERCEL_ENV) };
+}
+
+/**
+ * CSP de runtime (proxy). Igual que la del build mas el origen de teselas de `MAP_TILES_ORIGIN`, leido al atender la
+ * peticion: un mismo build sirve a varios tenants y entornos. Sin origen (o invalido, o `http:`) es identica a la base.
+ */
+export function buildRuntimeCsp(source: Record<string, string | undefined>): string {
+  return buildCsp({ ...cspOptionsFromEnv(source), extraImgOrigins: [source.MAP_TILES_ORIGIN] });
+}
+
 /** Acepta solo un origen `https://host` (sin ruta ni credenciales); descarta el resto. */
 export function sanitizeOrigins(values: ReadonlyArray<string | undefined>): string[] {
   const origins: string[] = [];

@@ -34,7 +34,8 @@ function commonSiteEnv(): Record<string, string> {
   return {
     NODE_ENV: "production",
     // Fotos (Cloudinary falso: el navegador de la prueba intercepta `res.cloudinary.com`) y mapa (proveedor de
-    // teselas de prueba; la CSP se fija en el build, asi que el navegador no llega a pedirlas).
+    // teselas de prueba, interceptado por el navegador). El origen se agrega a la CSP en RUNTIME (proxy del sitio): ver
+    // `e2e-02-sitio-csp-mapa`.
     CLOUDINARY_CLOUD_NAME: TEST_KEYS.cloudinaryCloudName,
     MAP_TILES_ORIGIN: "https://tiles.example.test",
     // Formulario de consulta (M5-04): clave de sitio de PRUEBA de Cloudflare (siempre pasa; el navegador de la prueba

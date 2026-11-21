@@ -3,7 +3,7 @@ import createNextIntlPlugin from "next-intl/plugin";
 import { localeRewrites } from "./src/i18n/locale-rewrites";
 import { robotsHeaderFor } from "./src/config/indexing";
 import { previewHeadersRule, previewRoutesHeadersRule } from "./src/config/preview-headers";
-import { securityHeaders } from "./src/config/security-headers";
+import { cspOptionsFromEnv, securityHeaders } from "./src/config/security-headers";
 
 const withNextIntl = createNextIntlPlugin("./src/i18n/request.ts");
 
@@ -24,12 +24,9 @@ const config: NextConfig = {
   async headers() {
     const robots = robotsHeaderFor(process.env.VERCEL_ENV);
     const headers = [
-      ...securityHeaders({
-        isDev: process.env.NODE_ENV !== "production",
-        isDeployed: Boolean(process.env.VERCEL_ENV),
-        // Origen de las teselas del mapa (proveedor comercial, URL configurable).
-        extraImgOrigins: [process.env.MAP_TILES_ORIGIN],
-      }),
+      // CSP base, fijada en el build. El origen de las teselas del mapa NO va aca: `next.config` se evalua al compilar
+      // y un mismo build sirve a varios tenants y entornos. El proxy (`src/proxy.ts`) la reemplaza por la de runtime.
+      ...securityHeaders(cspOptionsFromEnv(process.env)),
       ...(robots ? [robots] : []),
     ];
     return [

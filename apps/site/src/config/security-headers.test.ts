@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { buildCsp, sanitizeOrigins, securityHeaders } from "./security-headers";
+import {
+  buildCsp,
+  buildRuntimeCsp,
+  cspOptionsFromEnv,
+  sanitizeOrigins,
+  securityHeaders,
+} from "./security-headers";
 
 const prod = { isDev: false, isDeployed: true } as const;
 const directive = (csp: string, name: string) =>
@@ -113,5 +119,45 @@ describe("sanitizeOrigins", () => {
     expect(sanitizeOrigins(["https://a.example/x", "https://a.example", undefined, ""])).toEqual([
       "https://a.example",
     ]);
+  });
+});
+
+describe("buildRuntimeCsp (CSP de runtime del proxy)", () => {
+  const env = { NODE_ENV: "production", VERCEL_ENV: "production" };
+  const base = buildCsp({ isDev: false, isDeployed: true });
+
+  it("con MAP_TILES_ORIGIN agrega el origen a img-src", () => {
+    const csp = buildRuntimeCsp({ ...env, MAP_TILES_ORIGIN: "https://tile.openstreetmap.org" });
+    expect(directive(csp, "img-src")).toContain("https://tile.openstreetmap.org");
+  });
+
+  it("solo cambia img-src: el resto de la politica es la base", () => {
+    const csp = buildRuntimeCsp({ ...env, MAP_TILES_ORIGIN: "https://t.example.com" });
+    const strip = (c: string) => c.split("; ").filter((d) => !d.startsWith("img-src "));
+    expect(strip(csp)).toEqual(strip(base));
+  });
+
+  it.each([
+    ["sin origen", {}],
+    ["vacio", { MAP_TILES_ORIGIN: "" }],
+    ["http", { MAP_TILES_ORIGIN: "http://tiles.example.com" }],
+    ["con credenciales", { MAP_TILES_ORIGIN: "https://u:p@tiles.example.com" }],
+    ["no es URL", { MAP_TILES_ORIGIN: "tiles" }],
+  ])("%s: queda igual que la CSP base (falla cerrado)", (_name, extra) => {
+    expect(buildRuntimeCsp({ ...env, ...extra })).toBe(base);
+  });
+
+  it("devuelve una sola politica (una cadena, sin directivas repetidas)", () => {
+    const csp = buildRuntimeCsp({ ...env, MAP_TILES_ORIGIN: "https://t.example.com" });
+    const names = csp.split("; ").map((d) => d.split(" ")[0]);
+    expect(new Set(names).size).toBe(names.length);
+  });
+
+  it("cspOptionsFromEnv: dev fuera de produccion, desplegado con VERCEL_ENV", () => {
+    expect(cspOptionsFromEnv({ NODE_ENV: "development" })).toEqual({
+      isDev: true,
+      isDeployed: false,
+    });
+    expect(cspOptionsFromEnv(env)).toEqual({ isDev: false, isDeployed: true });
   });
 });

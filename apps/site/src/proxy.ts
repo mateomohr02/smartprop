@@ -1,6 +1,7 @@
 import { PublicSiteDtoSchema } from "@smartprop/shared/site";
 import { NextResponse, type NextRequest } from "next/server";
 import { getPublicEnv } from "@/config/env";
+import { buildRuntimeCsp } from "@/config/security-headers";
 import { apiFetch } from "@/lib/api/client";
 import { ApiGoneError } from "@/lib/api/errors";
 import { decideCanonicalRedirect } from "@/lib/routing/canonical-redirect";
@@ -121,6 +122,16 @@ async function goneResponse(
   });
 }
 
+/**
+ * CSP de runtime: `MAP_TILES_ORIGIN` se lee al atender la peticion (en `next.config` se evaluaria al compilar). Se
+ * FIJA (`set`, no `append`) sobre la respuesta: reemplaza a la CSP base de `next.config`, nunca queda una segunda.
+ * Sin nonce: las paginas siguen siendo ISR. Sin origen configurado la politica es identica a la base.
+ */
+function withRuntimeCsp(response: NextResponse): NextResponse {
+  response.headers.set("Content-Security-Policy", buildRuntimeCsp(process.env));
+  return response;
+}
+
 export async function proxy(request: NextRequest): Promise<NextResponse> {
   const env = getPublicEnv();
   const { pathname } = request.nextUrl;
@@ -151,10 +162,10 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     const decision = await goneGate(pathname);
     if (decision) {
       const response = await goneResponse(request, decision.noticePath);
-      if (response) return response;
+      if (response) return withRuntimeCsp(response);
     }
   }
-  return NextResponse.next();
+  return withRuntimeCsp(NextResponse.next());
 }
 
 export const config = {
