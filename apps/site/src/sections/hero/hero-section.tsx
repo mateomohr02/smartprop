@@ -39,9 +39,11 @@ export function HeroView({
   return (
     <section data-section="hero" {...(hasSearch ? { "data-has-search": "" } : {})}>
       <div
-        className={`bg-primary text-on-primary relative isolate overflow-hidden px-4 pt-14 text-center sm:pt-24 ${
-          hasSearch ? "pb-36 sm:pb-40" : "pb-14 sm:pb-24"
-        }`}
+        className={`relative isolate overflow-hidden px-4 pt-14 text-center sm:pt-24 ${
+          imageSrc
+            ? "bg-primary text-on-primary"
+            : "text-foreground bg-[color-mix(in_srgb,var(--color-primary)_7%,var(--color-background))]"
+        } ${hasSearch ? "pb-36 sm:pb-40" : "pb-14 sm:pb-24"}`}
       >
         {imageSrc ? (
           <>
@@ -66,7 +68,7 @@ export function HeroView({
           </h1>
           {subheadline ? (
             <p
-              className={`mx-auto mt-4 max-w-xl text-base text-balance sm:text-xl ${imageSrc ? "text-background/90" : "opacity-90"}`}
+              className={`mx-auto mt-4 max-w-xl text-base text-balance sm:text-xl ${imageSrc ? "text-background/90" : "text-foreground/80"}`}
             >
               {subheadline}
             </p>

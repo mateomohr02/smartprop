@@ -30,9 +30,9 @@ El color primario del tenant es el chasis: cabecera, banda de "Destacadas" (cont
 
 - **Cabecera**: primario, 72 px, marca en una placa del color de fondo (logo o nombre) a la izquierda, hamburguesa de 44 px a la derecha; desde 768 px navegación en línea e idiomas. El menú móvil es una hoja a pantalla completa: repite la cabecera de color con la X y debajo una hoja blanca con enlaces centrados separados por líneas.
 - **Barra «Ver mapa / Filtrar»** (solo home, solo móvil): dos enlaces partidos al medio. «Ver mapa» lleva a `/propiedades?vista=mapa`; «Filtrar» lleva a `/propiedades` (los filtros no se abren por URL).
-- **Portada**: foto grande (o primario sin foto) con titular centrado; el buscador es una tarjeta blanca: operación segmentada (radios), tipo y dormitorios en dos columnas, ubicación y Buscar a todo el ancho. En escritorio es una barra horizontal.
+- **Portada**: con foto, foto a todo el ancho con scrim y titular blanco; sin foto, fondo claro (primario al 7 % sobre el fondo) con titular en el color de texto, para que el color sea el chasis y no el lienzo. Titular centrado; el buscador es una tarjeta blanca: operación segmentada (radios), tipo y dormitorios en dos columnas, ubicación y Buscar a todo el ancho. En escritorio es una barra horizontal.
 - **Tarjeta de propiedad**: foto 4:3, chip "Destacada", precio grande, título, ubicación y datos con icono. Un solo enlace cubre la tarjeta.
-- **Destacadas**: banda primaria, título centrado, tarjetas blancas centradas, botón "Ver todas".
+- **Destacadas**: banda primaria, título centrado, tarjetas blancas en la grilla de siempre (alineadas a la izquierda), botón "Ver todas".
 - **Servicios**: tarjetas blancas centradas sobre `surface`, icono en círculo primario.
 - **Blog**: tarjeta con foto 16:9, fecha, título y extracto, sobre `surface`.
 - **Pie**: primario; marca, razón social y matrícula, navegación (la misma del menú), contacto con iconos y legales.

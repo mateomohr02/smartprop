@@ -37,7 +37,6 @@ export async function FeaturedListingsSection({
             locale={locale}
             defaultLocale={defaultLocale}
             heading="h3"
-            centered
           />
         </div>
         <div className="mt-8 flex justify-center">
