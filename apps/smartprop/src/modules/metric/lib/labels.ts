@@ -32,3 +32,8 @@ export function dimensionLabel(dimension: string, value: string | null | undefin
       return value;
   }
 }
+
+/** `true` si el valor no existe (`null` o ausente): en el celular esa celda se omite de la tarjeta. */
+export function isMissing(value: unknown): boolean {
+  return value === null || value === undefined;
+}

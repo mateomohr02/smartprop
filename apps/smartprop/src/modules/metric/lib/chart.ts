@@ -20,6 +20,17 @@ export function visitPoints(
   });
 }
 
+/**
+ * Barra del periodo actual (la que va en metal): la ultima con visitas. Las visitas llegan con un dia de demora, asi
+ * que la ultima barra suele estar en 0; destacarla dejaria el grafico sin barra metal. Sin visitas, la ultima.
+ */
+export function highlightIndex(values: readonly number[]): number {
+  for (let index = values.length - 1; index >= 0; index -= 1) {
+    if ((values[index] ?? 0) > 0) return index;
+  }
+  return values.length - 1;
+}
+
 /** Alto de cada barra en porcentaje del maximo (las barras con valor tienen al menos 2% para verse). */
 export function barHeights(values: readonly number[]): number[] {
   const max = Math.max(0, ...values);

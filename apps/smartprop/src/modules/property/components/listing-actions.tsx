@@ -16,6 +16,7 @@ import { useState, useTransition } from "react";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { cn } from "@/lib/utils";
 import { propertyEditPath } from "@/config/routes";
 import { deleteListingAction, transitionListingAction } from "../actions/listing.actions";
 import { duplicatePropertyAction } from "../actions/property.actions";
@@ -41,6 +42,8 @@ export interface ListingActionsProps {
   /** Con 422 `PUBLISH_VALIDATION_FAILED`: el editor marca los campos. En P2 se listan debajo del boton. */
   onPublishIssues?: (issues: PublishIssue[]) => void;
 }
+
+const EDIT_CLASS = "basis-full px-5 min-[1180px]:basis-auto";
 
 type Confirm = { kind: "close"; reason: ListingClosedReason } | { kind: "delete" } | null;
 type Feedback = { tone: "success" | "error"; text: string; issues?: PublishIssue[] } | null;
@@ -132,6 +135,12 @@ export function ListingActions({
     });
   }
 
+  // Fila consistente: "Editar" es la primaria (fila propia en el celular); el resto, secundarios iguales que se
+  // reparten el ancho de la fila de abajo. Desde 1180 px (tabla completa) todo va en una linea con su ancho natural.
+  const secondaryClass = showEditAndDuplicate
+    ? "min-w-[6.5rem] flex-1 px-4 min-[1180px]:flex-none"
+    : undefined;
+
   const label = (verb: string) => MESSAGES.actions.forListing(verb, title);
 
   return (
@@ -139,7 +148,7 @@ export function ListingActions({
       <div className="flex flex-wrap gap-2">
         {showEditAndDuplicate ? (
           <>
-            <Button asChild size="sm" variant="outline">
+            <Button asChild size="sm" className={EDIT_CLASS}>
               <Link
                 href={propertyEditPath(listing.propertyId, { listing: listing.id })}
                 aria-label={label(MESSAGES.actions.edit)}
@@ -149,8 +158,8 @@ export function ListingActions({
             </Button>
             <Button
               size="sm"
-              variant="ghost"
-              className="text-primary"
+              variant="outline"
+              className={secondaryClass}
               disabled={isPending}
               aria-label={label(MESSAGES.actions.duplicate)}
               onClick={duplicate}
@@ -167,10 +176,12 @@ export function ListingActions({
             <Button
               key={to}
               size="sm"
-              variant={to === "published" && listing.status === "draft" ? "default" : "ghost"}
-              className={
-                to === "published" && listing.status === "draft" ? undefined : "text-primary"
+              variant={
+                !showEditAndDuplicate && to === "published" && listing.status === "draft"
+                  ? "default"
+                  : "outline"
               }
+              className={secondaryClass}
               disabled={isPending}
               aria-label={label(text)}
               onClick={() => (closing ? setConfirm({ kind: "close", reason }) : transition(to))}
@@ -183,8 +194,8 @@ export function ListingActions({
         {mayDelete ? (
           <Button
             size="sm"
-            variant="ghost"
-            className="text-err hover:bg-err-soft hover:text-err"
+            variant="outline"
+            className={cn(secondaryClass, "text-err hover:bg-err-soft hover:text-err")}
             disabled={isPending}
             aria-label={label(MESSAGES.actions.deleteDraft)}
             onClick={() => setConfirm({ kind: "delete" })}

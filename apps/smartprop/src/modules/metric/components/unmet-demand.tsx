@@ -1,6 +1,7 @@
 import type { UnmetDemandDto } from "@smartprop/shared";
 import Link from "next/link";
 import { formatCount } from "../lib/format";
+import { isMissing } from "../lib/labels";
 import { unmetParts, unmetSummary } from "../lib/unmet";
 import { MESSAGES } from "../messages";
 
@@ -84,19 +85,39 @@ export function UnmetTable({
               const parts = unmetParts(item);
               return (
                 <tr key={index} className="border-t border-border">
-                  <td data-label={cols.operation} className="px-3 py-2">
+                  <td
+                    data-label={cols.operation}
+                    data-empty={item.operation === null}
+                    className="px-3 py-2"
+                  >
                     {parts.operation}
                   </td>
-                  <td data-label={cols.type} className="px-3 py-2">
+                  <td
+                    data-label={cols.type}
+                    data-empty={isMissing(item.propertyType)}
+                    className="px-3 py-2"
+                  >
                     {parts.type}
                   </td>
-                  <td data-label={cols.zone} className="px-3 py-2">
+                  <td
+                    data-label={cols.zone}
+                    data-empty={isMissing(item.location)}
+                    className="px-3 py-2"
+                  >
                     {parts.zone}
                   </td>
-                  <td data-label={cols.bedrooms} className="px-3 py-2">
+                  <td
+                    data-label={cols.bedrooms}
+                    data-empty={item.bedrooms === "any"}
+                    className="px-3 py-2"
+                  >
                     {parts.bedrooms}
                   </td>
-                  <td data-label={cols.price} className="px-3 py-2">
+                  <td
+                    data-label={cols.price}
+                    data-empty={isMissing(item.price)}
+                    className="px-3 py-2"
+                  >
                     {parts.price}
                   </td>
                   <td data-label={cols.searches} className="px-3 py-2 text-right">

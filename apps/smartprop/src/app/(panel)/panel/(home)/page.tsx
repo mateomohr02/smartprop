@@ -125,20 +125,28 @@ export default async function PanelHomePage({
 
   const unmetFull = kpi.ok ? kpi.data.access.unmetFull : false;
 
-  // Chips para agrupar la serie de visitas (diario, semanal, mensual): debajo del saludo, como selector de periodo.
+  // Chips para agrupar la serie de visitas (diario, semanal, mensual): dentro de la tarjeta del grafico, con su
+  // etiqueta visible, porque solo cambian ese grafico (los KPI son siempre de 7 dias).
   const granularityNav = (
-    <nav aria-label={t.granularityLabel} className="flex gap-2">
-      {(["day", "week", "month"] as const).map((option) => (
-        <Link
-          key={option}
-          href={option === "day" ? ROUTES.panelHome : `${ROUTES.panelHome}?granularidad=${option}`}
-          aria-current={option === granularity ? "true" : undefined}
-          className="chip"
-        >
-          {t.granularity[option]}
-        </Link>
-      ))}
-    </nav>
+    <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+      <span className="text-sm font-medium text-muted-foreground" aria-hidden="true">
+        {t.granularityVisible}
+      </span>
+      <nav aria-label={t.granularityLabel} className="flex gap-2">
+        {(["day", "week", "month"] as const).map((option) => (
+          <Link
+            key={option}
+            href={
+              option === "day" ? ROUTES.panelHome : `${ROUTES.panelHome}?granularidad=${option}`
+            }
+            aria-current={option === granularity ? "true" : undefined}
+            className="chip"
+          >
+            {t.granularity[option]}
+          </Link>
+        ))}
+      </nav>
+    </div>
   );
 
   const totalListings = allListings.ok ? allListings.data.total : null;
@@ -146,12 +154,9 @@ export default async function PanelHomePage({
 
   return (
     <section className="space-y-4" aria-labelledby="titulo-inicio">
-      <div className="space-y-3">
-        <h1 id="titulo-inicio" className="text-2xl font-bold md:text-3xl">
-          {t.greeting(name)}
-        </h1>
-        {isNew ? null : granularityNav}
-      </div>
+      <h1 id="titulo-inicio" className="text-2xl font-bold md:text-3xl">
+        {t.greeting(name)}
+      </h1>
 
       {isNew ? (
         <StateCard
@@ -225,6 +230,7 @@ export default async function PanelHomePage({
           <div className="flex flex-col gap-4">
             <div className="order-2 grid gap-4 lg:order-1 lg:grid-cols-2">
               <PanelCard id="visitas" title={t.visitsTitle}>
+                {granularityNav}
                 {chart.ok ? <VisitsChart overview={chart.data} /> : sectionError}
               </PanelCard>
 
