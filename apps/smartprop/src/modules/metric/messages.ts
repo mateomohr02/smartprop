@@ -89,6 +89,7 @@ export const MESSAGES = {
     responseEmpty: "Sin datos todavía",
     visitsTitle: "Visitas",
     granularityLabel: "Agrupar las visitas por",
+    granularityVisible: "Agrupar por",
     granularity: { day: "Diario", week: "Semanal", month: "Mensual" },
     chartWhat: "Visitas",
     unmetTitle: "Lo que buscan y no tenés (top 5)",

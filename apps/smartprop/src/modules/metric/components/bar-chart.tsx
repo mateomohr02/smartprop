@@ -1,4 +1,4 @@
-import { barHeights, type ChartPoint } from "../lib/chart";
+import { barHeights, highlightIndex, type ChartPoint } from "../lib/chart";
 import { formatCount } from "../lib/format";
 import { MESSAGES } from "../messages";
 
@@ -22,8 +22,8 @@ export function BarChart({
   const t = MESSAGES.shared;
   const heights = barHeights(points.map((p) => p.value));
   const max = Math.max(0, ...points.map((p) => p.value));
-  // Una sola serie: el periodo actual (la ultima barra) va en metal; el resto, en azul claro.
-  const current = points.length - 1;
+  // Una sola serie: el periodo actual (la ultima barra con visitas) va en metal; el resto, en azul claro.
+  const current = highlightIndex(points.map((p) => p.value));
   const first = points[0];
   const last = points[points.length - 1];
   return (

@@ -278,6 +278,24 @@ table {
     text-align: left;
   }
 
+  /* Tarjeta compacta en el celular: se omiten las celdas sin dato y las secundarias (`data-mobile="hide"`). */
+  .stack-table td[data-empty="true"],
+  .stack-table td[data-mobile="hide"] {
+    display: none;
+  }
+
+  /* Celda que hace de titulo de la tarjeta (canal, pais): sin rotulo, en negrita y a la izquierda. */
+  .stack-table td[data-title="true"] {
+    display: block;
+    padding: 0.5rem 0 0.25rem !important;
+    text-align: left;
+    font-weight: 600;
+  }
+
+  .stack-table td[data-title="true"]::before {
+    content: none;
+  }
+
   .stack-table td[data-label=""]::before,
   .stack-table td:not([data-label])::before {
     content: none;
