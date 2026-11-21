@@ -15,6 +15,9 @@ import { liveSessionCookies, openHydrated } from "../support/ui";
  */
 test.describe.configure({ mode: "serial" });
 
+/** Enlace del panel con el ticket (la API redirige ahi tras validar a Google). */
+const TICKET_URL = /\/smartprop\/sesion\/google\?ticket=/;
+
 const GENERIC_ERROR = "No pudimos iniciar sesión con Google";
 
 interface FakeAccount {
@@ -239,7 +242,7 @@ test.describe("E2E-04 · D28 · inicio de sesion con Google", () => {
     await expect(page.getByRole("alert").filter({ hasText: GENERIC_ERROR })).toBeVisible();
   });
 
-  test("E2E-04 · D28 · el ticket del panel es de un solo uso: repetirlo no abre otra sesion", async ({
+  test("E2E-04 · D28 · el ticket del panel es de un solo uso: repetirlo (sin su binding) no abre otra sesion", async ({
     page,
     world,
     db,
@@ -269,6 +272,57 @@ test.describe("E2E-04 · D28 · inicio de sesion con Google", () => {
       sessions,
     );
     await stranger.dispose();
+  });
+
+  test("E2E-04 · D28 · login CSRF: el ticket de un navegador canjeado desde OTRO navegador falla (con o sin binding propio) y la victima aun puede canjearlo", async ({
+    page,
+    browser,
+    world,
+    db,
+    smartpropUrl,
+  }) => {
+    const user = world.tenants.A.extras.googleBinding!;
+    const account: FakeAccount = { sub: "e2e-sub-binding", email: user.email, name: "Con Binding" };
+    await offerAccounts([account]);
+
+    // La victima recorre el flujo en SU navegador hasta el ticket, pero SIN canjearlo: el navegador no sigue la ultima
+    // redireccion (las llamadas van por el `request` del mismo contexto, con SUS cookies `sp_google_bind` y `sp_google`).
+    await openHydrated(page, `${smartpropUrl}/ingresar`);
+    await page.getByRole("link", { name: "Continuar con Google" }).click();
+    await expect(page).toHaveURL(new RegExp(`^${URLS.fakes}/google/authorize`));
+    const choose = new URL(page.url().replace("/authorize", "/choose"));
+    choose.searchParams.set("account", account.email);
+    const chosen = await page.context().request.get(choose.toString(), { maxRedirects: 0 });
+    const callback = await page
+      .context()
+      .request.get(chosen.headers()["location"]!, { maxRedirects: 0 });
+    const stolen = callback.headers()["location"]!;
+    expect(stolen).toMatch(TICKET_URL);
+    expect(await db.count(`SELECT 1 FROM "RefreshToken" WHERE "userId" = $1`, [user.id])).toBe(0);
+
+    // (a) Otro navegador SIN binding (el atacante le pasa el enlace a otra persona): falla sin sesion.
+    const bystander = await browser.newContext();
+    const bystanderPage = await bystander.newPage();
+    await bystanderPage.goto(stolen);
+    await expect(bystanderPage).toHaveURL(/\/smartprop\/ingresar\?error=google$/);
+    expect(await liveSessionCookies(bystander)).toEqual([]);
+
+    // (b) Otro navegador CON su propio binding (el atacante inicio su flujo): el binding no coincide, falla sin sesion.
+    const attacker = await browser.newContext();
+    const attackerPage = await attacker.newPage();
+    await attackerPage.goto(`${smartpropUrl}/sesion/google/inicio`); // fija SU binding y llega al Google falso
+    await expect(attackerPage).toHaveURL(new RegExp(`^${URLS.fakes}/google/authorize`));
+    await attackerPage.goto(stolen);
+    await expect(attackerPage).toHaveURL(/\/smartprop\/ingresar\?error=google$/);
+    expect(await liveSessionCookies(attacker)).toEqual([]);
+    expect(await db.count(`SELECT 1 FROM "RefreshToken" WHERE "userId" = $1`, [user.id])).toBe(0);
+
+    // El ticket de la victima no se quemo: en SU navegador (con SU binding) abre la sesion.
+    await page.goto(stolen);
+    await page.waitForURL(/\/smartprop\/panel/);
+    expect(await db.count(`SELECT 1 FROM "RefreshToken" WHERE "userId" = $1`, [user.id])).toBe(1);
+    await bystander.close();
+    await attacker.close();
   });
 
   test("E2E-04 · D28 · sin configuracion de Google: providers dice false y el inicio responde 404 (el panel no muestra el boton)", async ({
