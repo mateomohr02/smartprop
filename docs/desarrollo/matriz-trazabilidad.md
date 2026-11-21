@@ -503,7 +503,10 @@ El worker genera el token al enviar el email (`worker/handlers/auth-email.handle
 | `APP_BASE_URL`: origen sin ruta, obligatoria y https en producción | `worker-env.test` | ✅ |
 | SEC-09 / SEC-12 / SEC-14: el job de A con IDs de B no emite token ni envía; la pasada de A no toca los jobs de B; B no cambia | `auth-email.iso` (bloqueante), `auth-email.int` | ✅ |
 | Vencimiento en E2E | Solo el token ya vencido se siembra (`support/tokens.ts`): la API usa el reloj del sistema; el plazo con reloj está en `auth-email.int` | ✅ (atajo acotado) |
-| `password_changed` y `ownership_transferred` (sin enlace) | Sin handler: fuera del alcance de D29 (ver Dudas) | 🟧 |
+| Enlace de invitación (30 min, `Invitation.tokenExpiresAt`) separado de la invitación (`INVITATION_TTL_DAYS`): un reintento a los +31 min sí envía con un enlace nuevo; aceptar exige las dos condiciones | `auth-email.int` («un reintento 31 min después», «aceptar exige las dos condiciones»), `auth-credentials.int`, E2E-04 (consulta `tokenExpiresAt` y `expiresAt`) | ✅ |
+| Emisión concurrente: dos emisiones o dos workers del mismo usuario dejan un solo token vigente (`FOR UPDATE` sobre `User`) | `auth-email.int` («concurrencia de la emisión»; sin el bloqueo falla) | ✅ |
+| Estado del tenant: `purged` no envía; `blocked`, `site_suspended` y `canceled` envían y la invitación se acepta (D11, D21.3) | `auth-email.int` («estado del tenant») | ✅ |
+| Avisos `password_changed` y `ownership_transferred` (nuevo y anterior titular): solo IDs, sin token, usuario inactivo no recibe, formato ya encolado sigue válido | `auth-email-content.test`, `auth-email.int`, `auth-email.iso` (SEC-12), E2E-04 (el aviso de cambio llega a Mailpit) | ✅ |
 
 ## 6. Cómo se mantiene la compuerta de aislamiento
 

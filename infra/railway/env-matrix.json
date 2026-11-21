@@ -33,7 +33,8 @@
         "CLOUDINARY_API_SECRET",
         "RESEND_API_KEY",
         "EMAIL_FALLBACK_FROM_ADDRESS",
-        "ADMIN_ALERT_EMAIL"
+        "ADMIN_ALERT_EMAIL",
+        "APP_BASE_URL"
       ]
     },
     "release": {

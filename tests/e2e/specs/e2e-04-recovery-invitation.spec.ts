@@ -168,6 +168,12 @@ test.describe("E2E-04 · recuperación de contraseña (T8)", () => {
         JSON.stringify({ template: "password_changed", userId: user.id }),
       ]),
     ).toBe(1);
+    // D29 · el aviso de cambio de contraseña llega por email (sin token) cuando corre el worker.
+    await worker.runOnce({ tenantIds: [A.id] });
+    const notice = await newestMailTo(user.email, delivered + 2);
+    expect(notice.Subject).toBe("Cambiaste tu contraseña de SmartProp");
+    expect(notice.Text).not.toContain(token);
+    expect(notice.Text).not.toContain("token=");
     expect(
       await db.count(
         `SELECT 1 FROM "AuditLog" WHERE "tenantId" = $1 AND "action" = 'auth.password_reset'`,
@@ -271,11 +277,15 @@ test.describe("E2E-04 · invitación de usuarios (RF-14, UC-11)", () => {
     expect(mail.Text).toContain(A.slug);
     expect(mail.Text).toContain("rol de agente");
     const { url, token } = accountLink(mail, new URL(smartpropUrl).origin, "invitacion");
-    const stored = await db.one<{ tokenHash: string; minutes: number }>(
-      `SELECT "tokenHash", extract(epoch FROM ("expiresAt" - $2::timestamptz)) / 60 AS minutes
+    // D29 · el ENLACE vence a los 30 min; la INVITACION conserva su vigencia de dias.
+    const stored = await db.one<{ tokenHash: string; minutes: number; inviteDays: number }>(
+      `SELECT "tokenHash",
+              extract(epoch FROM ("tokenExpiresAt" - $2::timestamptz)) / 60 AS minutes,
+              extract(epoch FROM ("expiresAt" - $2::timestamptz)) / 86400 AS "inviteDays"
          FROM "Invitation" WHERE "id" = $1`,
       [invitation.id, worker.clock.now().toISOString()],
     );
+    expect(Number(stored.inviteDays)).toBeGreaterThan(6);
     expect(stored.tokenHash).toBe(hashToken(token));
     expect(Number(stored.minutes)).toBeGreaterThan(29);
     expect(Number(stored.minutes)).toBeLessThanOrEqual(30);
