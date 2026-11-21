@@ -49,14 +49,23 @@ export function buildRuntimeCsp(source: Record<string, string | undefined>): str
   return buildCsp({ ...cspOptionsFromEnv(source), extraImgOrigins: [source.MAP_TILES_ORIGIN] });
 }
 
-/** Acepta solo un origen `https://host` (sin ruta ni credenciales); descarta el resto. */
+/**
+ * Host apto para la CSP: letras, digitos, puntos y guiones, con puerto opcional. `new URL` acepta `;`, `,` o `*` en el
+ * host, y eso agregaria directivas o una segunda politica a la CSP.
+ */
+export function isSafeHost(host: string): boolean {
+  return /^[a-z0-9.-]+(:\d+)?$/i.test(host);
+}
+
+/** Acepta solo un origen `https://host` (sin ruta ni credenciales, host seguro); descarta el resto. */
 export function sanitizeOrigins(values: ReadonlyArray<string | undefined>): string[] {
   const origins: string[] = [];
   for (const value of values) {
     if (!value) continue;
     try {
       const url = new URL(value);
-      if (url.protocol === "https:" && !url.username && !url.password) origins.push(url.origin);
+      if (url.protocol === "https:" && !url.username && !url.password && isSafeHost(url.host))
+        origins.push(url.origin);
     } catch {
       // origen invalido: se ignora (falla cerrado, no se agrega a la CSP)
     }

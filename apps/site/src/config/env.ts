@@ -1,5 +1,6 @@
 import "server-only";
 import { z } from "zod";
+import { isSafeHost } from "./security-headers";
 import { CLIENT_IP_HEADERS, type VisitorConfig } from "@/lib/visitor/request-info";
 import { isProductionEnv } from "./indexing";
 
@@ -88,7 +89,13 @@ export function parseMediaEnv(source: Source): MediaConfig {
     try {
       const url = new URL(rawOrigin);
       const path = source.MAP_TILES_PATH?.trim() || "/{z}/{x}/{y}.png";
-      if (url.protocol === "https:" && !url.username && !url.password && isTilePath(path)) {
+      if (
+        url.protocol === "https:" &&
+        !url.username &&
+        !url.password &&
+        isSafeHost(url.host) &&
+        isTilePath(path)
+      ) {
         map = {
           tileUrl: `${url.origin}${path}`,
           attribution: (source.MAP_TILES_ATTRIBUTION?.trim() || "© OpenStreetMap").slice(0, 200),

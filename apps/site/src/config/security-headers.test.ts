@@ -115,6 +115,15 @@ describe("securityHeaders", () => {
 });
 
 describe("sanitizeOrigins", () => {
+  it("descarta hosts con caracteres que romperian la CSP (; , *)", () => {
+    expect(
+      sanitizeOrigins(["https://a.com;sandbox", "https://a.com,b.com", "https://*.evil.com"]),
+    ).toEqual([]);
+    expect(sanitizeOrigins(["https://tiles.example.com:8443"])).toEqual([
+      "https://tiles.example.com:8443",
+    ]);
+  });
+
   it("normaliza a origen y quita duplicados", () => {
     expect(sanitizeOrigins(["https://a.example/x", "https://a.example", undefined, ""])).toEqual([
       "https://a.example",

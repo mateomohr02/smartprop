@@ -198,5 +198,5 @@ El backoffice pide un token (`POST /admin/tenants/:id/site/preview`, 300 s, `jti
 
 Ver `.env.example`. `SITE_API_KEY`, `REVALIDATE_SECRET` y `CF_ORIGIN_SECRET` solo en servidor, nunca `NEXT_PUBLIC_`. `TURNSTILE_SITE_KEY` es publica (va al navegador) y `CLIENT_IP_HEADER` elige la cabecera de la IP del visitante; ambas de lectura en runtime. `CLOUDINARY_CLOUD_NAME` (nombre publico de la
 cuenta; sin el no se dibujan fotos) y `MAP_TILES_ORIGIN` (+ `MAP_TILES_PATH`, `MAP_TILES_ATTRIBUTION`; sin el no hay mapa) se leen en
-runtime; ademas `MAP_TILES_ORIGIN` agrega el origen de las teselas a `img-src` de la CSP, y eso se fija en el **build**. Las cabeceras de `next.config.ts` se fijan en el **build**
+runtime; ademas `MAP_TILES_ORIGIN` agrega el origen de las teselas a `img-src` de la CSP **en runtime** (lo hace `src/proxy.ts`; `next.config.ts` solo fija la CSP base). Las cabeceras de `next.config.ts` se fijan en el **build**
 (`VERCEL_ENV` debe estar disponible al compilar, como en Vercel).
