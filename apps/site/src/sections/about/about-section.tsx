@@ -22,7 +22,7 @@ export function AboutSection({ props, locale, defaultLocale }: SectionComponentP
         className={`mx-auto max-w-6xl ${imageSrc ? "grid items-center gap-8 md:grid-cols-2" : "max-w-3xl"}`}
       >
         <div>
-          <h2 className="text-2xl font-bold sm:text-4xl">
+          <h2 className="text-center text-2xl font-bold sm:text-left sm:text-4xl">
             {sectionText(props.title, locale, defaultLocale)}
           </h2>
           {paragraphs.map((paragraph, index) => (

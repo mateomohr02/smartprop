@@ -1,6 +1,6 @@
 # Diseño: plantilla del sitio de cada inmobiliaria
 
-Sistema visual (rediseño 2026-11-16). Referencias: `docs/desarrollo/diseno-ui.md` y las pantallas 5 a 11 del humano.
+Sistema visual (rediseño 2026-11-21: chasis de color del tenant, dirección fijada por los wireframes del humano). Referencias: `docs/desarrollo/diseno-ui.md` y las pantallas 5 a 11 del humano.
 
 ## Tokens (todo sale del tema del tenant)
 
@@ -24,19 +24,21 @@ Familias del tema (lista cerrada, `next/font`). Titulares con `tracking-tight` (
 
 ## Superficies y profundidad
 
-Borde de 1 px (`line`) y sin sombra en tarjetas; una sola sombra suave (`shadow-sm` con offset y desenfoque) solo en el buscador que flota sobre la portada y en el menú. Sin degradés decorativos. El único scrim es el de la foto de portada, para que el texto cumpla contraste.
+El color primario del tenant es el chasis: cabecera, banda de "Destacadas" (continua con la parte baja del hero) y pie. Texto siempre `on-primary`. El lienzo es blanco; las tarjetas de propiedad, servicios y blog son blancas con borde de 1 px (`line`) y sin sombra. Una sola sombra (`shadow-lg`) en la tarjeta del buscador, que se apoya sobre el borde inferior de la foto. La acción de buscar y aplicar es oscura y sólida (`foreground` sobre `background`). Sin degradés decorativos; el único scrim es el de la foto de portada.
 
 ## Componentes
 
-- **Cabecera**: pegajosa, 64 px, logo a la izquierda, menú (icono hamburguesa de 44 px) a la derecha; desde 768 px navegación en línea e idiomas. El menú móvil es una hoja a pantalla completa con enlaces grandes.
-- **Portada**: foto grande con titular corto; el buscador es una tarjeta que se superpone al borde inferior de la foto (selects en dos columnas, un botón primario).
-- **Tarjeta de propiedad**: foto 4:3, chip "Destacada", precio grande, título, ubicación y tres datos con icono. Un solo enlace cubre la tarjeta.
-- **Servicios**: tarjetas sobre fondo `surface` con icono en círculo tintado.
-- **Blog**: tarjeta con foto 16:9, fecha, título y extracto recortado.
-- **Pie**: oscuro (foreground/background invertidos), contacto con iconos, navegación y enlaces legales.
-- **Filtros**: en mobile, hoja a pantalla completa con cabecera, campos con scroll y pie fijo con "Limpiar" y "Aplicar"; desde 768 px, panel lateral pegajoso. Los filtros viven en la URL (`<form method="get">`).
-- **Detalle**: galería (principal + miniaturas; en escritorio mosaico), precio, datos con icono, descripción, comodidades, mapa con esqueleto de carga, panel de contacto con WhatsApp como acción primaria.
-- **Carga**: esqueletos con la forma final (`.sp-skeleton`), animación solo si no hay `prefers-reduced-motion`.
+- **Cabecera**: primario, 72 px, marca en una placa del color de fondo (logo o nombre) a la izquierda, hamburguesa de 44 px a la derecha; desde 768 px navegación en línea e idiomas. El menú móvil es una hoja a pantalla completa: repite la cabecera de color con la X y debajo una hoja blanca con enlaces centrados separados por líneas.
+- **Barra «Ver mapa / Filtrar»** (solo home, solo móvil): dos enlaces partidos al medio. «Ver mapa» lleva a `/propiedades?vista=mapa`; «Filtrar» lleva a `/propiedades` (los filtros no se abren por URL).
+- **Portada**: con foto, foto a todo el ancho con scrim y titular blanco; sin foto, fondo claro (primario al 7 % sobre el fondo) con titular en el color de texto, para que el color sea el chasis y no el lienzo. Titular centrado; el buscador es una tarjeta blanca: operación segmentada (radios), tipo y dormitorios en dos columnas, ubicación y Buscar a todo el ancho. En escritorio es una barra horizontal.
+- **Tarjeta de propiedad**: foto 4:3, chip "Destacada", precio grande, título, ubicación y datos con icono. Un solo enlace cubre la tarjeta.
+- **Destacadas**: banda primaria, título centrado, tarjetas blancas en la grilla de siempre (alineadas a la izquierda), botón "Ver todas".
+- **Servicios**: tarjetas blancas centradas sobre `surface`, icono en círculo primario.
+- **Blog**: tarjeta con foto 16:9, fecha, título y extracto, sobre `surface`.
+- **Pie**: primario; marca, razón social y matrícula, navegación (la misma del menú), contacto con iconos y legales.
+- **Filtros**: en móvil, hoja a pantalla completa con la cabecera de color, campos en dos columnas (operación y tipo; dormitorios y ambientes) y pie fijo con "Limpiar" (contorno) y "Aplicar" (oscuro); desde 768 px, panel lateral pegajoso. Los filtros viven en la URL (`<form method="get">`).
+- **Detalle**: galería, precio con la operación al lado, datos con icono, descripción, comodidades, mapa con esqueleto de carga, panel de contacto con WhatsApp como acción primaria.
+- **Carga y vacíos**: esqueletos con la forma final (`.sp-skeleton`); 404, aviso de propiedad no disponible, error y "sin resultados" llevan un icono en círculo primario.
 
 ## Iconos
 
@@ -44,4 +46,4 @@ SVG propios en un solo trazo de 1.75 px (`modules/ui/icons.tsx`), `currentColor`
 
 ## Movimiento
 
-Solo transiciones de color/borde de 150 ms en controles y un leve zoom de la foto de la tarjeta al pasar el mouse (desde puntero fino). Todo se apaga con `prefers-reduced-motion`.
+Un solo momento: las hojas de menú y filtros se despliegan desde arriba (280 ms, ease-out exponencial). Además, transiciones de color/borde de 150 ms en controles y un leve zoom de la foto de la tarjeta al pasar el mouse (desde puntero fino). Todo se apaga con `prefers-reduced-motion`.

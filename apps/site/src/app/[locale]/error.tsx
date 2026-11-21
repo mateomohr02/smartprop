@@ -22,7 +22,7 @@ export default function ErrorPage({
       <button
         type="button"
         onClick={reset}
-        className="bg-primary text-on-primary hover:bg-primary/90 mt-6 inline-flex min-h-11 items-center rounded-md px-5 font-semibold transition-colors"
+        className="bg-foreground text-background hover:bg-foreground/85 mt-8 inline-flex min-h-12 items-center rounded-md px-6 font-semibold transition-colors"
       >
         {t.retry}
       </button>

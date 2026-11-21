@@ -56,6 +56,18 @@
     line-height: 1.15;
     text-wrap: balance;
   }
+  /* Superficies del navegador que tambien llevan el diseno: barra de desplazamiento y cursor de texto. */
+  html {
+    scrollbar-color: color-mix(in srgb, var(--color-foreground) 35%, var(--color-background))
+      var(--color-background);
+  }
+  input,
+  textarea {
+    caret-color: var(--color-primary);
+  }
+  a:not([class]) {
+    text-underline-offset: 0.2em;
+  }
   ::selection {
     background: color-mix(in srgb, var(--color-primary) 28%, var(--color-background));
     color: var(--color-foreground);
@@ -106,6 +118,24 @@ html[data-consent-set] [data-consent-banner] {
   min-height: 24px;
   color: var(--color-primary);
   text-decoration: underline;
+}
+
+/*
+ * Hojas a pantalla completa (menu y filtros): se despliegan desde arriba, una sola vez. Con `reduced-motion`
+ * aparecen sin movimiento. Parte de un estado visible (sin ocultar contenido si la animacion no corre).
+ */
+@media (prefers-reduced-motion: no-preference) {
+  .sp-sheet {
+    animation: sp-sheet-in 280ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+}
+@keyframes sp-sheet-in {
+  from {
+    clip-path: inset(0 0 100% 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
 }
 
 /* Cifras alineadas en precios y datos. */

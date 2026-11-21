@@ -7,6 +7,7 @@ import { mediaBaseUrl } from "@/lib/images/media-url";
 import { buildPageAlternates } from "@/lib/seo/hreflang";
 import { buildOrganizationJsonLd } from "@/lib/seo/json-ld";
 import { loadRouteSite } from "@/lib/site/route-site";
+import { QuickBar } from "@/modules/site-shell/components/quick-bar";
 import { SectionRenderer } from "@/sections/registry";
 
 export function generateStaticParams(): Array<{ locale: string }> {
@@ -42,6 +43,7 @@ export default async function HomePage({ params }: PageProps) {
         <MetricsBeacon pageType="home" locale={locale} />
       ) : null}
       <JsonLd data={buildOrganizationJsonLd(site, siteUrl, logoUrl)} />
+      <QuickBar site={site} locale={locale} />
       <SectionRenderer sections={site.sections} locale={locale} defaultLocale={defaultLocale} />
     </>
   );

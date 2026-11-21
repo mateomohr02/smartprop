@@ -155,10 +155,7 @@ export default async function ListingDetailPage({ params }: PageProps) {
           <PropertyGallery images={images} labels={ui.gallery} />
 
           <header>
-            <p className="bg-primary-soft text-primary inline-block rounded-full px-3 py-1 text-sm font-semibold">
-              {to(listing.operation)}
-            </p>
-            <h1 className="mt-3 text-[1.75rem] leading-tight font-bold text-balance sm:text-4xl">
+            <h1 className="text-[1.75rem] leading-tight font-bold text-balance sm:text-4xl">
               {listing.title}
             </h1>
             {where || address ? (
@@ -170,8 +167,13 @@ export default async function ListingDetailPage({ params }: PageProps) {
                 </span>
               </p>
             ) : null}
-            <p className="sp-num mt-4 text-3xl font-bold sm:text-4xl">
-              {priceText ?? t("consultPrice")}
+            <p className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+              <span className="sp-num text-3xl font-bold sm:text-4xl">
+                {priceText ?? t("consultPrice")}
+              </span>
+              <span className="bg-primary-soft text-foreground rounded-full px-3 py-1 text-sm font-semibold">
+                {to(listing.operation)}
+              </span>
             </p>
             {listing.expensesAmountArs !== null ? (
               <p className="text-muted sp-num mt-1">

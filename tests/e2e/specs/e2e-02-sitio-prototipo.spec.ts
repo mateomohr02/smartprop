@@ -98,7 +98,7 @@ test.describe("Cotejo con el prototipo · S1 a S4", () => {
     // Redaccion distinta: el prototipo dice "Temporario" y el sitio "Alquiler temporario".
     expect(s1).toContain("Temporario");
     await expect(
-      page.getByLabel("Operación").locator("option", { hasText: /temporario/i }),
+      page.getByRole("group", { name: "Operación" }).getByText(/temporario/i),
     ).toHaveCount(1);
   });
 

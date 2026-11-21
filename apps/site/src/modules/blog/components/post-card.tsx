@@ -29,7 +29,7 @@ export function PostCard({
   return (
     <article
       data-post-card=""
-      className="sp-card border-line bg-background text-foreground focus-within:ring-primary relative flex w-full flex-col overflow-hidden rounded-lg border transition-colors focus-within:ring-2 hover:border-foreground/30"
+      className="sp-card border-line bg-background text-foreground relative flex w-full flex-col overflow-hidden rounded-lg border transition-colors focus-within:ring-2 focus-within:ring-foreground focus-within:ring-offset-2 focus-within:ring-offset-background hover:border-foreground/30"
     >
       <div className="sp-card-photo bg-surface relative aspect-[16/9] overflow-hidden">
         <ListingImage

@@ -16,8 +16,10 @@ const NO_FILTERS: ListingFilters = { sort: LISTING_SORTS[0], page: 1 };
 
 /**
  * Hero (S1), solo presentacion. Es el `h1` de la home. Con imagen de fondo (Cloudinary, es el LCP: se precarga)
- * lleva una capa del color primario para que el texto sobre ella cumpla el contraste; sin imagen el fondo es el
- * color primario del tema. `search` es el buscador (un `<form method="get">` hacia el listado).
+ * lleva una capa oscura para que el texto sobre ella cumpla el contraste; sin imagen el fondo es el color primario
+ * del tema. `search` es el buscador (un `<form method="get">` hacia el listado): una tarjeta blanca que se apoya
+ * sobre el borde inferior de la foto y cuya mitad de abajo cae sobre una banda del color primario, la misma que
+ * sigue con "Destacadas".
  */
 export function HeroView({
   props,
@@ -35,11 +37,13 @@ export function HeroView({
   const subheadline = sectionText(props.subheadline, locale, defaultLocale);
   const hasSearch = Boolean(search);
   return (
-    <section data-section="hero">
+    <section data-section="hero" {...(hasSearch ? { "data-has-search": "" } : {})}>
       <div
-        className={`bg-primary text-on-primary relative isolate overflow-hidden px-4 pt-12 sm:pt-24 ${
-          hasSearch ? "pb-28 sm:pb-36" : "pb-12 sm:pb-24"
-        }`}
+        className={`relative isolate overflow-hidden px-4 pt-14 text-center sm:pt-24 ${
+          imageSrc
+            ? "bg-primary text-on-primary"
+            : "text-foreground bg-[color-mix(in_srgb,var(--color-primary)_7%,var(--color-background))]"
+        } ${hasSearch ? "pb-36 sm:pb-40" : "pb-14 sm:pb-24"}`}
       >
         {imageSrc ? (
           <>
@@ -54,9 +58,9 @@ export function HeroView({
             <div aria-hidden="true" className="bg-foreground/60 absolute inset-0 -z-10" />
           </>
         ) : null}
-        <div className="mx-auto max-w-6xl">
+        <div className="mx-auto max-w-4xl">
           <h1
-            className={`max-w-3xl text-[2rem] leading-[1.1] font-bold text-balance sm:text-6xl ${
+            className={`text-[1.875rem] leading-[1.12] font-bold text-balance sm:text-5xl lg:text-6xl ${
               imageSrc ? "text-background" : ""
             }`}
           >
@@ -64,7 +68,7 @@ export function HeroView({
           </h1>
           {subheadline ? (
             <p
-              className={`mt-4 max-w-xl text-base sm:text-xl ${imageSrc ? "text-background/90" : "opacity-90"}`}
+              className={`mx-auto mt-4 max-w-xl text-base text-balance sm:text-xl ${imageSrc ? "text-background/90" : "text-foreground/80"}`}
             >
               {subheadline}
             </p>
@@ -72,8 +76,12 @@ export function HeroView({
         </div>
       </div>
       {search ? (
-        <div className="relative z-10 -mt-20 px-4 sm:-mt-24">
-          <div className="bg-background text-foreground border-line mx-auto max-w-6xl rounded-lg border p-4 shadow-md sm:p-6">
+        <div className="relative isolate -mt-28 px-4 pb-10 sm:-mt-24 sm:pb-12">
+          <div
+            aria-hidden="true"
+            className="bg-primary absolute inset-x-0 top-28 bottom-0 -z-10 sm:top-24"
+          />
+          <div className="bg-background text-foreground mx-auto max-w-xl rounded-lg p-3.5 shadow-lg sm:p-5 lg:max-w-6xl">
             {search}
           </div>
         </div>

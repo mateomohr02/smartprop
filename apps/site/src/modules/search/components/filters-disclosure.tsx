@@ -13,12 +13,15 @@ export function FiltersDisclosure({
   label,
   closeLabel,
   activeCount = 0,
+  brand,
   children,
 }: {
   label: string;
   closeLabel: string;
   /** Cantidad de filtros aplicados (se muestra en el boton). */
   activeCount?: number;
+  /** Marca ya dibujada por el servidor: la hoja a pantalla completa repite la cabecera de color. */
+  brand?: ReactNode;
   children: ReactNode;
 }) {
   const id = useId();
@@ -52,7 +55,7 @@ export function FiltersDisclosure({
         aria-expanded={open}
         aria-controls={id}
         onClick={() => setOpen(true)}
-        className="border-line hover:bg-surface inline-flex min-h-11 items-center gap-2 rounded-md border px-4 font-semibold transition-colors md:hidden"
+        className="border-foreground/40 hover:bg-surface inline-flex min-h-12 items-center gap-2 rounded-md border px-5 font-semibold transition-colors md:hidden"
       >
         <SlidersIcon />
         {label}
@@ -69,13 +72,13 @@ export function FiltersDisclosure({
         aria-label={open ? label : undefined}
         className={
           open
-            ? "bg-background text-foreground fixed inset-0 z-[60] flex flex-col"
-            : "border-line hidden md:sticky md:top-20 md:block md:rounded-lg md:border md:p-5"
+            ? "sp-sheet bg-background text-foreground fixed inset-0 z-[60] flex flex-col"
+            : "border-line hidden md:sticky md:top-24 md:block md:rounded-lg md:border md:p-5"
         }
       >
         {open ? (
-          <div className="border-line flex h-16 shrink-0 items-center justify-between border-b px-4 md:hidden">
-            <p className="font-heading text-lg font-bold">{label}</p>
+          <div className="bg-primary text-on-primary flex h-[4.5rem] shrink-0 items-center justify-between px-4 md:hidden">
+            {brand ?? <p className="font-heading text-lg font-bold">{label}</p>}
             <button
               ref={closeButton}
               type="button"
@@ -83,9 +86,9 @@ export function FiltersDisclosure({
                 setOpen(false);
                 trigger.current?.focus();
               }}
-              className="border-line hover:bg-surface inline-flex size-11 items-center justify-center rounded-md border transition-colors"
+              className="hover:bg-on-primary/12 inline-flex size-11 items-center justify-center rounded-md transition-colors"
             >
-              <CloseIcon width={22} height={22} />
+              <CloseIcon width={26} height={26} />
               <span className="sr-only">{closeLabel}</span>
             </button>
           </div>
