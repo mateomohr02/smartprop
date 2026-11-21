@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { expect, exclusiveWorker, test } from "../fixtures";
 import { createApi } from "../support/api";
+import { loginAs } from "../support/catalog";
 import type { TestDb } from "../support/db";
 import {
   asVisitor,
@@ -474,7 +475,8 @@ test.describe("E2E-01 · emails de la consulta (Mailpit)", () => {
     const beforeB = (await fullMailsTo(B.owner.email)).length;
     await setSender(db, A.id, verified);
     try {
-      const owner = await api.login(A.owner.email, world.password);
+      // Sesion compartida del dueno de A (un login por vida del token, no uno por prueba): ver support/login-budget.ts.
+      const owner = { access: await loginAs(api, world, A.owner) };
       const invited = await api.post("/api/v1/users", {
         token: owner.access,
         data: { email: invitee, name: "Ines Invitada", role: "agent" },

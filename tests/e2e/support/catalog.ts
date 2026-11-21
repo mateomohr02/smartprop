@@ -6,6 +6,7 @@ import {
 import { expect } from "../fixtures";
 import { envelope, type Api, type ApiResult } from "./api";
 import type { TestDb } from "./db";
+import { sharedAccessToken } from "./session-cache";
 import { totpFor } from "./totp";
 import type { World, WorldUser } from "./world";
 
@@ -15,17 +16,18 @@ import type { World, WorldUser } from "./world";
  * todavia no tienen pantallas (llegan en M3/M9).
  */
 
-/** Tokens de acceso por cuenta (un login por cuenta y por proceso: el 2FA del superadmin sirve una vez por paso). */
-const tokens = new Map<string, string>();
-
+/**
+ * Sesion de una cuenta: el access token se comparte entre archivos y procesos de la corrida (`support/session-cache.ts`) y
+ * solo se vuelve a iniciar sesion cuando le quedan menos de 2 min de vida. Cada login con contrasena cuenta para el
+ * presupuesto de `support/login-budget.ts`: no se loguee a mano con `api.login` solo para obtener un token.
+ */
 export async function loginAs(api: Api, world: World, user: WorldUser): Promise<string> {
-  const cached = tokens.get(user.email);
-  if (cached) return cached;
-  const { result, access } = await api.login(user.email, world.password);
-  expect(result.status, `login de ${user.email}`).toBe(200);
-  expect(access).not.toBe("");
-  tokens.set(user.email, access);
-  return access;
+  return sharedAccessToken(user.email, async () => {
+    const { result, access } = await api.login(user.email, world.password);
+    expect(result.status, `login de ${user.email}`).toBe(200);
+    expect(access).not.toBe("");
+    return access;
+  });
 }
 
 /** Sesion del superadmin dedicado a la prueba `key` (contrasena + 2FA con el secreto sembrado). */
@@ -36,21 +38,20 @@ export async function adminLogin(
 ): Promise<string> {
   const admin = world.catalogAdmins[key];
   if (!admin) throw new Error(`No hay superadmin sembrado para "${key}"`);
-  const cached = tokens.get(admin.email);
-  if (cached) return cached;
-  const first = await api.login(admin.email, world.password);
-  expect(first.result.status).toBe(200);
-  expect(first.challenge).not.toBe("");
-  expect(first.access, "el primer paso del superadmin no abre sesion").toBe("");
-  const second = await api.post("/api/v1/auth/login/2fa", {
-    cookie: `sp_2fa=${first.challenge}`,
-    data: { code: totpFor(admin.totpSecretBase32) },
+  return sharedAccessToken(admin.email, async () => {
+    const first = await api.login(admin.email, world.password);
+    expect(first.result.status).toBe(200);
+    expect(first.challenge).not.toBe("");
+    expect(first.access, "el primer paso del superadmin no abre sesion").toBe("");
+    const second = await api.post("/api/v1/auth/login/2fa", {
+      cookie: `sp_2fa=${first.challenge}`,
+      data: { code: totpFor(admin.totpSecretBase32) },
+    });
+    expect(second.status).toBe(200);
+    const access = second.setCookies.sp_access?.value ?? "";
+    expect(access).not.toBe("");
+    return access;
   });
-  expect(second.status).toBe(200);
-  const access = second.setCookies.sp_access?.value ?? "";
-  expect(access).not.toBe("");
-  tokens.set(admin.email, access);
-  return access;
 }
 
 /** Un 4xx cumple el contrato de error de `@smartprop/shared`. */
