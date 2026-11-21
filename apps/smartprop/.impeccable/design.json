@@ -1,0 +1,434 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-20T12:00:00.000Z",
+  "title": "Design System: SmartProp",
+  "extensions": {
+    "colorMeta": {
+      "primary": {
+        "role": "primary",
+        "displayName": "Azul SmartProp",
+        "canonical": "#0046ce",
+        "tonalRamp": [
+          "#04102e",
+          "#071a4a",
+          "#0a2c7a",
+          "#0046ce",
+          "#0b5be0",
+          "#1c7ef2",
+          "#7fd8ff",
+          "#eef4ff"
+        ]
+      },
+      "brand-700": {
+        "role": "primary",
+        "displayName": "Azul SmartProp (escala)",
+        "canonical": "#0046ce",
+        "tonalRamp": [
+          "#04102e",
+          "#071a4a",
+          "#0a2c7a",
+          "#0046ce",
+          "#0b5be0",
+          "#1c7ef2",
+          "#dbe8ff",
+          "#eef4ff"
+        ]
+      },
+      "brand-600": {
+        "role": "primary",
+        "displayName": "Azul vivo",
+        "canonical": "#0b5be0",
+        "tonalRamp": [
+          "#071a4a",
+          "#0a2c7a",
+          "#0046ce",
+          "#0b5be0",
+          "#1c7ef2",
+          "#5aa2f5",
+          "#dbe8ff",
+          "#eef4ff"
+        ]
+      },
+      "primary-soft": {
+        "role": "primary",
+        "displayName": "Azul pálido",
+        "canonical": "#e8f0fe",
+        "tonalRamp": [
+          "#0a2c7a",
+          "#0046ce",
+          "#1c7ef2",
+          "#7fa9f0",
+          "#b4c7ea",
+          "#dbe8ff",
+          "#e8f0fe",
+          "#eef4ff"
+        ]
+      },
+      "secondary": {
+        "role": "secondary",
+        "displayName": "Cian de realce",
+        "canonical": "#22b8f5",
+        "tonalRamp": [
+          "#04425e",
+          "#06668f",
+          "#0b88c4",
+          "#22b8f5",
+          "#5cc9f8",
+          "#7fd8ff",
+          "#bfebff",
+          "#eaf8ff"
+        ]
+      },
+      "background": {
+        "role": "neutral",
+        "displayName": "Lienzo azulado",
+        "canonical": "#f3f6fb",
+        "tonalRamp": [
+          "#0c1630",
+          "#4a5670",
+          "#8590a6",
+          "#c3cfe3",
+          "#dde4ef",
+          "#ebf0f8",
+          "#f3f6fb",
+          "#ffffff"
+        ]
+      },
+      "surface": {
+        "role": "neutral",
+        "displayName": "Tarjeta blanca",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "#0c1630",
+          "#4a5670",
+          "#8590a6",
+          "#c3cfe3",
+          "#dde4ef",
+          "#ebf0f8",
+          "#f3f6fb",
+          "#ffffff"
+        ]
+      },
+      "foreground": {
+        "role": "neutral",
+        "displayName": "Tinta marina",
+        "canonical": "#0c1630",
+        "tonalRamp": [
+          "#04102e",
+          "#0c1630",
+          "#2b3650",
+          "#4a5670",
+          "#6b7690",
+          "#8590a6",
+          "#c3cfe3",
+          "#ebf0f8"
+        ]
+      },
+      "muted-foreground": {
+        "role": "neutral",
+        "displayName": "Gris azulado",
+        "canonical": "#4a5670",
+        "tonalRamp": [
+          "#0c1630",
+          "#2b3650",
+          "#4a5670",
+          "#6b7690",
+          "#8590a6",
+          "#a9b3c7",
+          "#c3cfe3",
+          "#ebf0f8"
+        ]
+      },
+      "sidebar": {
+        "role": "primary",
+        "displayName": "Barra metálica",
+        "canonical": "#0a47c2",
+        "tonalRamp": [
+          "#071a4a",
+          "#093fae",
+          "#0a47c2",
+          "#0a4cc8",
+          "#0d5fda",
+          "#3a6fd6",
+          "#c9dafb",
+          "#f2f7ff"
+        ]
+      },
+      "ok": {
+        "role": "semantic",
+        "displayName": "Correcto",
+        "canonical": "#1e6b45",
+        "tonalRamp": [
+          "#0d3322",
+          "#14502f",
+          "#1e6b45",
+          "#2f8a5e",
+          "#5aa583",
+          "#97c8b0",
+          "#e4f2ea",
+          "#f3faf6"
+        ]
+      },
+      "warn": {
+        "role": "semantic",
+        "displayName": "Atención",
+        "canonical": "#8a5a00",
+        "tonalRamp": [
+          "#3d2800",
+          "#5f3d00",
+          "#8a5a00",
+          "#b07a14",
+          "#cf9c40",
+          "#e6c079",
+          "#fbf0d9",
+          "#fdf8ec"
+        ]
+      },
+      "err": {
+        "role": "semantic",
+        "displayName": "Error",
+        "canonical": "#b3261e",
+        "tonalRamp": [
+          "#4a0f0b",
+          "#7a1914",
+          "#b3261e",
+          "#cf4a42",
+          "#df7a73",
+          "#ecaaa5",
+          "#fbe7e5",
+          "#fdf4f3"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "h1 del hero y de las páginas comerciales. Plus Jakarta Sans 800."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Títulos de sección del sitio comercial y h1 del panel."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Títulos de tarjeta y de estados vacíos o de error."
+      },
+      "figure": {
+        "displayName": "Figure",
+        "purpose": "Números grandes (KPI, precios) con cifras tabulares."
+      },
+      "body": { "displayName": "Body", "purpose": "Texto corrido en Inter 1rem." },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Botones, chips, ítems de navegación, rótulos de campo."
+      },
+      "caption": { "displayName": "Caption", "purpose": "Badges y texto de apoyo." }
+    },
+    "shadows": [
+      {
+        "name": "card",
+        "value": "0 1px 2px rgb(12 32 80 / 0.06), 0 8px 24px -6px rgb(12 32 80 / 0.1)",
+        "purpose": "Tarjetas, chips, filas apiladas. Reemplaza al borde."
+      },
+      {
+        "name": "raised",
+        "value": "0 2px 4px rgb(12 32 80 / 0.08), 0 18px 40px -12px rgb(12 32 80 / 0.22)",
+        "purpose": "Modales."
+      },
+      {
+        "name": "brand",
+        "value": "0 6px 16px -4px rgb(0 70 206 / 0.45)",
+        "purpose": "Sombra azul bajo superficies metal."
+      },
+      {
+        "name": "metal-sheen",
+        "value": "inset 0 1px 0 rgb(255 255 255 / 0.28), inset 0 -1px 0 rgb(4 16 46 / 0.22)",
+        "purpose": "Filo interior del metal."
+      },
+      {
+        "name": "bottom-bar",
+        "value": "0 -8px 24px -10px rgb(12 32 80 / 0.2)",
+        "purpose": "Navegación inferior del celular."
+      }
+    ],
+    "gradients": [
+      {
+        "name": "metal",
+        "value": "linear-gradient(135deg, #0a3db5 0%, #0b5be0 40%, #2a8df2 62%, #0b54d2 100%)",
+        "purpose": "Acción primaria y chip de ícono; nunca en texto."
+      },
+      {
+        "name": "metal-vertical",
+        "value": "linear-gradient(180deg, #0b3fb2 0%, #0a4cc8 46%, #0d5fda 72%, #093fae 100%)",
+        "purpose": "Barra lateral y barra del gráfico."
+      },
+      {
+        "name": "metal-deep",
+        "value": "linear-gradient(135deg, #0a3db5 0%, #0b52d6 55%, #0b5be0 100%)",
+        "purpose": "Tarjeta destacada con texto blanco (AA)."
+      }
+    ],
+    "motion": [
+      { "name": "control", "value": "150ms", "purpose": "Color, filtro y sombra de controles." },
+      {
+        "name": "ease-out-expo",
+        "value": "cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "Botones del sitio y entrada del hero."
+      },
+      {
+        "name": "hero-rise",
+        "value": "620ms cubic-bezier(0.16, 1, 0.3, 1) 60ms",
+        "purpose": "Única entrada orquestada; solo transforma."
+      },
+      {
+        "name": "skeleton-pulse",
+        "value": "1.4s linear infinite",
+        "purpose": "Esqueletos de carga; sin animación con reduced-motion."
+      }
+    ],
+    "breakpoints": [
+      { "name": "sm", "value": "640px" },
+      { "name": "md", "value": "768px" },
+      { "name": "lg", "value": "1024px" },
+      { "name": "stack-tables", "value": "1180px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Acción primaria: píldora en metal diagonal con sombra azul.",
+      "html": "<button class=\"ds-btn-primary\">Guardar cambios</button>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; justify-content: center; height: 44px; padding: 8px 16px; border: 0; border-radius: 999px; font: 500 0.875rem/1.4 var(--font-sans, Inter, system-ui, sans-serif); color: #fff; cursor: pointer; background-color: #0046ce; background-image: linear-gradient(135deg, #0a3db5 0%, #0b5be0 40%, #2a8df2 62%, #0b54d2 100%); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.28), inset 0 -1px 0 rgb(4 16 46 / 0.22), 0 6px 16px -4px rgb(0 70 206 / 0.45); transition: filter 150ms, box-shadow 150ms, transform 150ms; } .ds-btn-primary:hover { filter: brightness(1.08) saturate(1.05); } .ds-btn-primary:active { transform: translateY(1px); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.28), inset 0 -1px 0 rgb(4 16 46 / 0.22); } .ds-btn-primary:focus-visible { outline: 3px solid #0b5be0; outline-offset: 2px; }"
+    },
+    {
+      "name": "Outline Button",
+      "kind": "button",
+      "refersTo": "button-outline",
+      "description": "Acción secundaria: píldora blanca con sombra y anillo azul pálido.",
+      "html": "<button class=\"ds-btn-outline\">Cancelar</button>",
+      "css": ".ds-btn-outline { display: inline-flex; align-items: center; justify-content: center; height: 44px; padding: 8px 16px; border: 0; border-radius: 999px; font: 500 0.875rem/1.4 var(--font-sans, Inter, system-ui, sans-serif); color: #0c1630; background: #fff; cursor: pointer; box-shadow: 0 1px 2px rgb(12 32 80 / 0.06), 0 8px 24px -6px rgb(12 32 80 / 0.1), inset 0 0 0 1px #dbe8ff; transition: background-color 150ms, color 150ms; } .ds-btn-outline:hover { background: #e8f0fe; color: #0046ce; } .ds-btn-outline:focus-visible { outline: 3px solid #0b5be0; outline-offset: 2px; }"
+    },
+    {
+      "name": "Landing Pill",
+      "kind": "button",
+      "refersTo": "pill-landing",
+      "description": "Botón del sitio comercial: metal oscuro que se desliza en hover.",
+      "html": "<a class=\"ds-pill\" href=\"#\">Quiero ser cliente piloto</a>",
+      "css": ".ds-pill { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 24px; border-radius: 999px; font: 700 0.9375rem/1.1 var(--font-display, 'Plus Jakarta Sans', system-ui, sans-serif); color: #fff; text-decoration: none; white-space: nowrap; background-color: #0b4fcb; background-image: linear-gradient(135deg, #0a3db5 0%, #0b52d0 42%, #1a6fe3 68%, #0b4cc4 100%); background-size: 160% 160%; background-position: 0% 0%; box-shadow: 0 6px 16px -4px rgb(0 70 206 / 0.45), inset 0 1px 0 rgb(255 255 255 / 0.28), inset 0 -1px 0 rgb(4 16 46 / 0.22); transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 180ms cubic-bezier(0.16, 1, 0.3, 1), background-position 320ms cubic-bezier(0.16, 1, 0.3, 1); } .ds-pill:hover { background-position: 100% 100%; transform: translateY(-1px); box-shadow: 0 10px 22px -6px rgb(0 70 206 / 0.55), inset 0 1px 0 rgb(255 255 255 / 0.28), inset 0 -1px 0 rgb(4 16 46 / 0.22); } .ds-pill:focus-visible { outline: 3px solid #0b5be0; outline-offset: 2px; }"
+    },
+    {
+      "name": "Text Input",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Campo blanco de 44 px con borde de 3:1 y foco de 3 px.",
+      "html": "<input class=\"ds-input\" type=\"text\" placeholder=\"Nombre de la propiedad\" />",
+      "css": ".ds-input { box-sizing: border-box; width: 100%; height: 44px; padding: 0 12px; border: 1px solid #8590a6; border-radius: 12px; background: #fff; color: #0c1630; font: 400 1rem/1.5 var(--font-sans, Inter, system-ui, sans-serif); } .ds-input::placeholder { color: #4a5670; } .ds-input:focus-visible { outline: 3px solid #0b5be0; outline-offset: 2px; } .ds-input[aria-invalid='true'] { border-color: #b3261e; }"
+    },
+    {
+      "name": "Card",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "Tarjeta blanca de radio 16, solo sombra, con una cifra destacada.",
+      "html": "<div class=\"ds-card\"><p class=\"ds-card-label\">Visitas, 7 días</p><p class=\"ds-card-num\">1.284</p></div>",
+      "css": ".ds-card { padding: 20px; border-radius: 16px; background: #fff; box-shadow: 0 1px 2px rgb(12 32 80 / 0.06), 0 8px 24px -6px rgb(12 32 80 / 0.1); } .ds-card-label { margin: 0; font: 400 0.875rem/1.4 var(--font-sans, Inter, system-ui, sans-serif); color: #4a5670; } .ds-card-num { margin: 4px 0 0; font: 700 1.875rem/1 var(--font-display, 'Plus Jakarta Sans', system-ui, sans-serif); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; color: #071a4a; }"
+    },
+    {
+      "name": "Featured Card",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "Tarjeta destacada en azul metálico profundo con texto blanco.",
+      "html": "<div class=\"ds-feature\"><p class=\"ds-feature-label\">Plan actual</p><p class=\"ds-feature-num\">Profesional</p></div>",
+      "css": ".ds-feature { padding: 20px; border-radius: 16px; color: #fff; background-color: #0046ce; background-image: linear-gradient(135deg, #0a3db5 0%, #0b52d6 55%, #0b5be0 100%); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.28), inset 0 -1px 0 rgb(4 16 46 / 0.22), 0 6px 16px -4px rgb(0 70 206 / 0.45); } .ds-feature-label { margin: 0; font: 400 0.875rem/1.4 var(--font-sans, Inter, system-ui, sans-serif); opacity: 0.9; } .ds-feature-num { margin: 4px 0 0; font: 700 1.5rem/1.1 var(--font-display, 'Plus Jakarta Sans', system-ui, sans-serif); letter-spacing: -0.02em; }"
+    },
+    {
+      "name": "Filter Chip",
+      "kind": "chip",
+      "refersTo": "chip",
+      "description": "Chip de filtro en píldora; el activo va en azul pálido y con peso.",
+      "html": "<button class=\"ds-chip\">Todas</button> <button class=\"ds-chip\" aria-pressed=\"true\">Activas</button>",
+      "css": ".ds-chip { display: inline-flex; align-items: center; min-height: 36px; padding: 0 16px; border: 0; border-radius: 999px; background: #fff; color: #4a5670; font: 400 0.875rem/1.4 var(--font-sans, Inter, system-ui, sans-serif); cursor: pointer; box-shadow: 0 1px 2px rgb(12 32 80 / 0.06), 0 8px 24px -6px rgb(12 32 80 / 0.1); transition: background-color 150ms, color 150ms; } .ds-chip:hover { color: #0c1630; } .ds-chip[aria-pressed='true'] { background: #e8f0fe; color: #0046ce; font-weight: 600; } .ds-chip:focus-visible { outline: 3px solid #0b5be0; outline-offset: 2px; }"
+    },
+    {
+      "name": "Status Badge",
+      "kind": "chip",
+      "refersTo": "badge-ok",
+      "description": "Etiqueta de estado: fondo suave y texto del mismo matiz, siempre con texto.",
+      "html": "<span class=\"ds-badge ds-badge-ok\">Activa</span> <span class=\"ds-badge ds-badge-warn\">Pendiente</span> <span class=\"ds-badge ds-badge-err\">Vencida</span>",
+      "css": ".ds-badge { display: inline-flex; align-items: center; padding: 6px 10px; border-radius: 999px; font: 600 0.75rem/1 var(--font-sans, Inter, system-ui, sans-serif); white-space: nowrap; } .ds-badge-ok { background: #e4f2ea; color: #1e6b45; } .ds-badge-warn { background: #fbf0d9; color: #8a5a00; } .ds-badge-err { background: #fbe7e5; color: #b3261e; }"
+    },
+    {
+      "name": "Sidebar Navigation",
+      "kind": "nav",
+      "refersTo": "nav-sidebar-item",
+      "description": "Barra lateral metálica con ítems en píldora; el activo es una píldora blanca.",
+      "html": "<nav class=\"ds-side\"><a class=\"ds-side-item\" href=\"#\">Inicio</a><a class=\"ds-side-item\" href=\"#\" aria-current=\"page\">Propiedades</a><a class=\"ds-side-item\" href=\"#\">Consultas</a></nav>",
+      "css": ".ds-side { display: flex; flex-direction: column; gap: 4px; width: 240px; padding: 20px; border-radius: 16px; background-color: #0a47c2; background-image: linear-gradient(180deg, #0b3fb2 0%, #0a4cc8 46%, #0d5fda 72%, #093fae 100%); box-shadow: inset -1px 0 0 rgb(255 255 255 / 0.14), inset 0 1px 0 rgb(255 255 255 / 0.2); } .ds-side-item { display: flex; align-items: center; min-height: 44px; padding: 8px 16px; border-radius: 999px; color: #f2f7ff; font: 400 0.875rem/1.4 var(--font-sans, Inter, system-ui, sans-serif); text-decoration: none; transition: background-color 150ms; } .ds-side-item:hover { background: rgb(255 255 255 / 0.12); } .ds-side-item[aria-current='page'] { background: #fff; color: #0046ce; font-weight: 600; box-shadow: 0 4px 12px -4px rgb(4 16 46 / 0.5); } .ds-side-item:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "El chasis metálico",
+    "overview": "SmartProp lleva el azul del logo, en símil metal con un degradé leve, como la estructura de la interfaz y no como un acento perdido sobre gris. La marca aparece donde hay función: la barra lateral y la superior, la acción primaria, el dato destacado y el período actual de un gráfico. Todo lo demás es calma: un lienzo claro de tinte azul (#F3F6FB) con tarjetas blancas que flotan sobre él solo por sombra.\n\nEl mismo lenguaje sirve a tres superficies. El panel de la inmobiliaria y el backoffice de superadmin son la misma interfaz (cambia quién entra y qué secciones ve; el backoffice suma una marca \"Backoffice\" en la cabecera). El sitio comercial y las pantallas de acceso lo llevan a un registro más aireado: blanco, un halo suave del azul detrás del hero y una banda oscura (#071A4A) para el producto. Se usa a pleno día y desde el celular, por eso no hay modo oscuro, los objetivos táctiles miden 44 px y el texto blanco sobre metal sostiene 4.5:1 en todo el degradé.",
+    "keyCharacteristics": [
+      "Metal solo como fondo (barra, acción primaria, tarjeta destacada, chip de ícono, barra del gráfico); nunca en texto.",
+      "Píldoras (radio 999 px) para acciones, chips, ítems de navegación y badges; 12 a 16 px para tarjetas y campos.",
+      "Profundidad por sombra con desplazamiento, sin borde adicional en las tarjetas.",
+      "Cifras destacadas en Plus Jakarta Sans con números tabulares.",
+      "Íconos SVG de trazo uniforme, sin emojis."
+    ],
+    "rules": [
+      {
+        "name": "The Metal Is Chassis Rule",
+        "body": "El metal es estructura y acción: barra, píldora primaria, tarjeta destacada y una barra del gráfico. Si aparece en una superficie de lectura larga o en texto, está mal.",
+        "section": "colors"
+      },
+      {
+        "name": "The Diagonal Sheen Rule",
+        "body": "El degradé es leve y lleva un brillo interior de 1 px arriba y una sombra interior oscura abajo. Sin ese filo no es metal, es un degradé plano.",
+        "section": "colors"
+      },
+      {
+        "name": "The Contrast Floor Rule",
+        "body": "Cualquier fondo metal con texto blanco usa la variante oscura (shell-metal-bar, bg-metal-deep, cm-pill-metal), no el degradé claro de --metal.",
+        "section": "colors"
+      },
+      {
+        "name": "The Tabular Figures Rule",
+        "body": "Toda cifra que se compara (KPI, tabla, precio) usa números tabulares (.num, .num-display) para que las columnas alineen.",
+        "section": "typography"
+      },
+      {
+        "name": "The Title Speaks Alone Rule",
+        "body": "Los títulos no llevan etiquetas pequeñas arriba. La jerarquía se hace con tamaño y peso.",
+        "section": "typography"
+      },
+      {
+        "name": "The Stack-Don't-Scroll Rule",
+        "body": "Debajo de 1180 px una tabla se vuelve una lista de tarjetas con el rótulo de cada columna en la celda; la celda título va sin rótulo y las secundarias se omiten.",
+        "section": "layout"
+      },
+      {
+        "name": "The Shadow-Not-Border Rule",
+        "body": "Una tarjeta se separa del lienzo por sombra y no lleva borde. Los contornos de 1 px son para campos, separadores y botón secundario.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do usar el metal como fondo de barra, acción primaria, tarjeta destacada o barra del gráfico, con el filo interior de 1 px.",
+      "Do separar las tarjetas del lienzo por sombra (shadow-card) y radio 16.",
+      "Do poner cifras tabulares en Plus Jakarta Sans para todo número que se compare.",
+      "Do mantener objetivos táctiles de 44 px y texto de campo de 1rem en el celular.",
+      "Do acompañar cada color de estado con texto, y usar la variante oscura del metal bajo texto blanco.",
+      "Do definir los colores nuevos en globals.css y consumirlos como token; el sitio comercial solo agrega clases con prefijo cm-."
+    ],
+    "donts": [
+      "Don't usar el metal en texto, ni degradés fuera de la familia azul del logo.",
+      "Don't agregar borde a una tarjeta que ya tiene sombra.",
+      "Don't hacer un modo oscuro del panel: se usa a pleno día.",
+      "Don't usar emojis ni íconos de relleno; los íconos son SVG de trazo uniforme.",
+      "Don't colocar etiquetas pequeñas sobre los títulos.",
+      "Don't dejar scroll horizontal de página: las tablas se apilan por debajo de 1180 px."
+    ]
+  }
+}
