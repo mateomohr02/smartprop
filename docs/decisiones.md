@@ -970,3 +970,26 @@ Además: el rol `owner` en `Invitation` solo lo crea `migrator` (script de onboa
 5. Tope global del formulario (200 por hora, 1000 por día), contado solo para consultas que llegan a guardarse (después de honeypot, Turnstile, validación y límite por email).
 
 **Motivo.** Registrar el acceso real que ya existía, con el mínimo privilegio y sin ampliar la lectura del superadmin a datos de tenants (D20, D25.4).
+
+## D28 — Inicio de sesión con Google · Cerrada (aprobada por el humano el 2026-11-21)
+
+**Contexto.** El humano pidió que los usuarios puedan entrar con su cuenta de Google. No estaba en el MVP-A y toca autenticación.
+
+**Decisión.**
+1. **Quién.** Solo usuarios de inmobiliarias (dueño, admin, agente). El superadmin sigue entrando con contraseña + 2FA; el botón de Google no le da acceso (la API rechaza a un superadmin por esta vía con el mismo 401 genérico).
+2. **Sin alta propia.** Google solo inicia sesión en una cuenta que **ya existe y está activa**. No crea usuarios ni tenants, y no acepta invitaciones (la invitación se sigue aceptando con contraseña).
+3. **Vínculo.** La primera vez se busca al usuario por el **email verificado** de Google (`email_verified = true`) y se guarda el `sub` de Google en el usuario. Desde entonces se exige que coincida el `sub` (un cambio de dueño del email no da acceso). Email no verificado, `sub` distinto, usuario inexistente, desactivado o de un tenant bloqueado → el mismo 401 genérico que el login con contraseña (D21.3, SEC-14); no se revela si la cuenta existe.
+4. **Flujo.** OpenID Connect con *authorization code* + PKCE, del lado de la API: `state` y `nonce` en cookie `httpOnly` de corta vida; el `id_token` se valida (firma con las claves publicadas de Google, `iss`, `aud` = client id, `exp`, `nonce`). La sesión resultante es la misma que la del login con contraseña (cookies `httpOnly`, refresh, auditoría).
+5. **Búsqueda antes del tenant.** Usa la función existente `auth_lookup_user_by_email` (D20 ampliada). **No se crean funciones `SECURITY DEFINER` nuevas.** Apenas se conoce el tenant, todo sigue con `SET LOCAL app.tenant_id` y RLS.
+6. **Integración.** Detrás de una interfaz (`apps/api/src/integrations/google-oauth`) con implementación real y falsa; los tests y la demo usan un proveedor OIDC falso. El *client id* y el secreto van solo en variables de entorno; el humano crea las credenciales en Google Cloud (ningún agente crea recursos en cuentas externas).
+7. **Datos personales.** Nada del perfil de Google se guarda salvo el `sub`; ni el `id_token` ni el email van a logs, `ErrorLog`, `AuditLog` u outbox.
+
+**Motivo.** Facilitar el acceso sin abrir un camino de alta sin control ni debilitar el acceso privilegiado del superadmin.
+
+## D29 — Token de los emails de recuperación e invitación · Cerrada (aprobada por el humano el 2026-11-21)
+
+**Contexto.** Los emails de recuperación de contraseña y de invitación no se enviaban: el worker no tenía plantilla y el outbox no puede guardar el token (solo IDs).
+
+**Decisión.** El **worker genera el token al enviar** el email: guarda solo su **hash**, vence a los **30 minutos**, es de **un solo uso**, y **reenviar invalida el anterior**. El outbox guarda solo IDs (`userId`, `invitationId`). El enlace apunta a las pantallas existentes (`/smartprop/restablecer`, `/smartprop/invitacion`). Pasa por revisión de seguridad y pruebas de aislamiento antes de integrarse.
+
+**Motivo.** Cumplir "el outbox no guarda datos personales ni secretos" sin dejar tokens vivos en la base ni en la cola.
