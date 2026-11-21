@@ -1,4 +1,3 @@
-import { FilterDisclosure } from "@/components/ui/filter-disclosure";
 import { METRICS_PRESETS, daysInclusive, type MetricsGranularity } from "@smartprop/shared";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -124,9 +123,7 @@ export default async function MetricsPage({
         <h1 id="titulo-metricas" className="text-2xl font-bold md:text-3xl">
           {t.title}
         </h1>
-        <FilterDisclosure label={t.periodLabel}>
-          <RangeForm search={search} listingId={listingParam} />
-        </FilterDisclosure>
+        <RangeForm search={search} listingId={listingParam} />
         <Alert variant="error" className="space-y-2">
           <p className="font-medium">{MESSAGES.shared.errorTitle}</p>
           <p>{MESSAGES.shared.errorText}</p>
@@ -170,9 +167,7 @@ export default async function MetricsPage({
         <h1 id="titulo-metricas" className="text-2xl font-bold md:text-3xl">
           {t.title}
         </h1>
-        <FilterDisclosure label={t.periodLabel}>
-          <RangeForm search={search} listingId={funnelId} />
-        </FilterDisclosure>
+        <RangeForm search={search} listingId={funnelId} />
       </div>
 
       {search.invalidRange ? <Alert variant="warning">{t.invalidRange}</Alert> : null}
