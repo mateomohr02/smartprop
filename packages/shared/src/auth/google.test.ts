@@ -15,11 +15,31 @@ describe("contratos de Google (D28)", () => {
     });
   });
 
-  it("GoogleExchange: ticket de texto con largo acotado", () => {
-    expect(GoogleExchangeSchema.safeParse({ ticket: "t".repeat(40) }).success).toBe(true);
-    expect(GoogleExchangeSchema.safeParse({ ticket: "corto" }).success).toBe(false);
-    expect(GoogleExchangeSchema.safeParse({ ticket: "t".repeat(301) }).success).toBe(false);
-    expect(GoogleExchangeSchema.safeParse({}).success).toBe(false);
-    expect(GoogleExchangeSchema.safeParse({ ticket: 123 }).success).toBe(false);
+  it("GoogleExchange: ticket de texto con largo acotado y binding de 43 caracteres base64url", () => {
+    const binding = "b".repeat(43);
+    expect(GoogleExchangeSchema.safeParse({ ticket: "t".repeat(40), binding }).success).toBe(true);
+    expect(GoogleExchangeSchema.safeParse({ ticket: "corto", binding }).success).toBe(false);
+    expect(GoogleExchangeSchema.safeParse({ ticket: "t".repeat(401), binding }).success).toBe(
+      false,
+    );
+    expect(GoogleExchangeSchema.safeParse({ binding }).success).toBe(false);
+    expect(GoogleExchangeSchema.safeParse({ ticket: 123, binding }).success).toBe(false);
+  });
+
+  it("GoogleExchange: sin binding, o con uno mal formado, no valida", () => {
+    const ticket = "t".repeat(40);
+    expect(GoogleExchangeSchema.safeParse({ ticket }).success).toBe(false);
+    for (const binding of [
+      "",
+      "b".repeat(42),
+      "b".repeat(44),
+      "b".repeat(42) + "=",
+      "b".repeat(42) + "!",
+      5,
+    ]) {
+      expect(GoogleExchangeSchema.safeParse({ ticket, binding }).success, String(binding)).toBe(
+        false,
+      );
+    }
   });
 });
