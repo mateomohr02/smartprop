@@ -19,7 +19,15 @@
         "CLOUDINARY_API_KEY",
         "CLOUDINARY_API_SECRET",
         "TURNSTILE_SECRET_KEY"
-      ]
+      ],
+      "optional": {
+        "D28 inicio de sesion con Google (las cuatro juntas o ninguna; sin ellas la ruta de inicio responde 404 y el panel no muestra el boton)": [
+          "GOOGLE_CLIENT_ID",
+          "GOOGLE_CLIENT_SECRET",
+          "GOOGLE_REDIRECT_URI",
+          "APP_BASE_URL"
+        ]
+      }
     },
     "worker": {
       "config": "infra/railway/api-worker.railway.json",

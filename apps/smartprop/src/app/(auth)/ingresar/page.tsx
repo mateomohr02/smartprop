@@ -1,5 +1,8 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
+import { BASE_PATH, ROUTES } from "@/config/routes";
+import { googleLoginEnabled } from "@/lib/api/server/auth-api";
+import { authCallContext } from "@/lib/api/server/context";
 import { getSessionView } from "@/lib/auth/session";
 import { sanitizeNext } from "@/lib/auth/safe-next";
 import { signedInLanding } from "@/lib/auth/guard";
@@ -11,6 +14,7 @@ export const metadata: Metadata = { title: "Ingresar" };
 function noticeFrom(aviso: string | undefined, error: string | undefined): LoginNotice | null {
   if (error === "unavailable") return "unavailable";
   if (error === "session") return "session-ended";
+  if (error === "google") return "google";
   if (aviso === "two-factor-expired") return aviso;
   if (aviso === "password-updated" || aviso === "account-created") return aviso;
   return null;
@@ -37,6 +41,11 @@ export default async function LoginPage({
     if (landing !== null) redirect(landing);
   }
 
+  // D28: el boton solo existe si la API confirma que Google esta habilitado (sin secretos: un booleano).
+  const googleHref = (await googleLoginEnabled(await authCallContext()))
+    ? `${BASE_PATH}${ROUTES.googleStart}`
+    : null;
+
   return (
     <>
       <h1 className="mb-4 font-display text-[1.75rem] font-extrabold leading-tight tracking-[-0.015em] text-brand-950">
@@ -46,6 +55,7 @@ export default async function LoginPage({
         action={loginAction}
         next={sanitizeNext(pick("next"))}
         notice={noticeFrom(pick("aviso"), pick("error"))}
+        googleHref={googleHref}
       />
     </>
   );

@@ -120,4 +120,32 @@ describe("LoginForm", () => {
     render(<LoginForm action={vi.fn<LoginAction>()} next={null} notice="password-updated" />);
     expect(screen.getByRole("status").textContent).toContain("cambiaste tu contraseña");
   });
+
+  describe("Google (D28)", () => {
+    const START = "/smartprop/sesion/google/inicio";
+
+    it("sin googleHref no hay boton ni separador", () => {
+      setup();
+      expect(screen.queryByRole("link", { name: "Continuar con Google" })).toBeNull();
+      expect(screen.queryByRole("separator")).toBeNull();
+    });
+
+    it("con googleHref muestra el enlace debajo del formulario, con separador «o» y sin violaciones", async () => {
+      const view = render(
+        <LoginForm action={vi.fn<LoginAction>()} next={null} googleHref={START} />,
+      );
+      const link = screen.getByRole("link", { name: "Continuar con Google" });
+      expect(link.getAttribute("href")).toBe(START);
+      expect(link.querySelector("svg[aria-hidden='true']")).not.toBeNull();
+      expect(screen.getByRole("separator").textContent).toBe("o");
+      expect(await seriousViolations(view.container)).toEqual([]);
+    });
+
+    it("el aviso del rechazo de Google es generico", () => {
+      render(<LoginForm action={vi.fn<LoginAction>()} next={null} notice="google" />);
+      expect(screen.getByRole("alert").textContent).toContain(
+        "No pudimos iniciar sesión con Google",
+      );
+    });
+  });
 });

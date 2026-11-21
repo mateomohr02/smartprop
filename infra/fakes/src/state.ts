@@ -85,6 +85,24 @@ export interface ResendDomain {
   status: "not_started" | "pending" | "verified" | "failed";
 }
 
+/** Cuenta que ofrece la pantalla "elegir cuenta" del proveedor OIDC falso (D28). */
+export interface GoogleAccount {
+  sub: string;
+  email: string;
+  name: string;
+  emailVerified: boolean;
+}
+export interface GoogleCode {
+  account: GoogleAccount;
+  nonce: string;
+  codeChallenge: string;
+  redirectUri: string;
+  expiresAt: number;
+}
+/** Defecto que se aplica al proximo `id_token` que firme el fake. */
+export type GoogleTokenFault =
+  "bad_signature" | "wrong_nonce" | "wrong_audience" | "expired" | "email_unverified";
+
 /** Estado en memoria de todos los fakes. `reset()` lo deja como recien arrancado. */
 export class FakeState {
   faults: Fault[] = [];
@@ -116,7 +134,14 @@ export class FakeState {
   emailIdempotency = new Map<string, { id: string; fingerprint: string }>();
   resendDomains = new Map<string, ResendDomain>();
 
+  googleAccounts: GoogleAccount[] = [];
+  googleCodes = new Map<string, GoogleCode>();
+  googleTokenFaults: GoogleTokenFault[] = [];
+
   reset(): void {
+    this.googleAccounts = [];
+    this.googleCodes.clear();
+    this.googleTokenFaults = [];
     this.faults = [];
     this.latencyMs = {};
     this.counters = {};

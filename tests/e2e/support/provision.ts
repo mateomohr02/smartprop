@@ -214,6 +214,12 @@ export async function provision(): Promise<Provisioned> {
             { key: "disposable", email: "descartable.alfa@example.com", role: "agent" },
             { key: "expired", email: "vencido.alfa@example.com", role: "agent" },
             { key: "noSession", email: "sinsesion.alfa@example.com", role: "agent" },
+            // D28 (inicio de sesion con Google): una cuenta por escenario, para que las pruebas no se pisen.
+            { key: "google", email: "google.alfa@example.com", role: "agent" },
+            { key: "googleTicket", email: "google.ticket.alfa@example.com", role: "agent" },
+            { key: "googleBinding", email: "google.binding.alfa@example.com", role: "agent" },
+            { key: "googleMismatch", email: "google.cruce.alfa@example.com", role: "agent" },
+            { key: "googleFault", email: "google.falla.alfa@example.com", role: "agent" },
           ],
         },
         passwordHash,

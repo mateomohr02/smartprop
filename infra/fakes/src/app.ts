@@ -2,6 +2,7 @@ import express, { type Express, type RequestHandler } from "express";
 import { controlRouter } from "./routes/control.js";
 import { cloudinaryRouter } from "./routes/cloudinary.js";
 import { georefRouter } from "./routes/georef.js";
+import { googleRouter } from "./routes/google.js";
 import { ibgeRouter } from "./routes/ibge.js";
 import { mercadoPagoRouter } from "./routes/mercadopago.js";
 import { resendRouter, type MailpitRelay } from "./routes/resend.js";
@@ -57,6 +58,7 @@ export function createApp(state: FakeState = new FakeState(), options: AppOption
   app.use("/resend", chaos(state, "resend"), resendRouter(state, options.mailpit));
   app.use("/georef", chaos(state, "georef"), georefRouter());
   app.use("/ibge", chaos(state, "ibge"), ibgeRouter());
+  app.use("/google", chaos(state, "google"), googleRouter(state));
 
   app.use((_req, res) => {
     res.status(404).json({ error: "not_found" });

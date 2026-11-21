@@ -136,6 +136,13 @@ Formato: **Dado / Cuando / Entonces**. Prioridad: 🔴 bloqueante para lanzar ·
 | SEC-15 | 🔴 | **Dado** un superadmin autenticado con 2FA, con o sin contexto de auditoría de un tenant, **cuando** consulta `User`, `RefreshToken`, `Invitation` o `PasswordResetToken` (o la PII de cualquier tenant), **entonces** solo obtiene sus propias filas sin tenant y nunca filas de un tenant; y no puede insertar ni modificar filas de tenant fuera de `AuditLog` (segunda ampliación de D20). |
 | SEC-08 | 🟠 | Ningún log, `ErrorLog`, `AuditLog` ni `OutboxJob` contiene contraseñas, tokens, emails ni teléfonos completos. *Verificación automatizada con datos de prueba marcados.* |
 
+**Notas de SEC-14 sobre el inicio de sesión con Google (D28).**
+
+- **Mismo resultado, no mismo tiempo.** Los rechazos de Google (cuenta inexistente, desactivada, superadmin, tenant `blocked`/`purged`, `sub` distinto, email sin verificar) son idénticos en lo observable: la misma redirección de fallo y las mismas cookies; el intercambio del ticket da el mismo 401 que un login inválido. **No están igualados en tiempo**: una cuenta existente hace una consulta más (la transacción del tenant) que una inexistente. No habilita una enumeración útil porque la persona no elige el email: sale del `id_token` firmado por Google (`email_verified = true`), y para llegar a esa búsqueda tiene que tener una cuenta de Google propia con ese email verificado, es decir, ser su dueña. Quien no lo es no puede probar emails ajenos.
+- **Sin contador por email de D21.3.** El inicio de sesión con Google no pasa por el contador por email del login con contraseña (no hay contraseña que adivinar): solo tiene límite por IP en `start`, `callback` e `exchange`.
+- **El ticket está atado al navegador (anti login CSRF).** El botón apunta a `/smartprop/sesion/google/inicio`, que guarda un `binding` aleatorio en la cookie httpOnly `sp_google_bind` y manda a la API solo su hash (`bh`). La API lo guarda dentro del ticket firmado y el canje exige el `binding` original, comparado con `timingSafeEqual` **antes** de consumir el nonce: un ticket robado no sirve en otro navegador ni quema el de la víctima.
+- **Tenant `blocked`.** Por D28 punto 3, Google rechaza a un usuario de un tenant `blocked`; con contraseña sí entra, para poder pagar.
+
 ### 6.2 Funcionales críticos
 
 | ID | Prioridad | Caso |

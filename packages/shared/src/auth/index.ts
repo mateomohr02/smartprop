@@ -6,3 +6,4 @@ export * from "./refresh-response.schema.js";
 export * from "./accept-invitation.schema.js";
 export * from "./password-reset.schema.js";
 export * from "./forgot-password.schema.js";
+export * from "./google.schema.js";

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AccessClaims } from "@/lib/auth/claims";
 
-const state = vi.hoisted(() => ({ claims: null as AccessClaims | null }));
+const state = vi.hoisted(() => ({ claims: null as AccessClaims | null, google: false }));
 
 vi.mock("next/navigation", () => ({
   redirect: (to: string) => {
@@ -16,6 +16,8 @@ vi.mock("@/lib/auth/session", () => ({
 }));
 vi.mock("@/modules/auth/actions/login.action", () => ({ loginAction: vi.fn() }));
 vi.mock("@/modules/auth/components/login-form", () => ({ LoginForm: () => null }));
+vi.mock("@/lib/api/server/context", () => ({ authCallContext: async () => ({ clientIp: {} }) }));
+vi.mock("@/lib/api/server/auth-api", () => ({ googleLoginEnabled: async () => state.google }));
 
 import LoginPage from "./page";
 
@@ -23,6 +25,7 @@ const soon = () => Math.floor(Date.now() / 1000) + 600;
 
 afterEach(() => {
   state.claims = null;
+  state.google = false;
 });
 
 function render(params: Record<string, string> = {}) {
@@ -57,5 +60,21 @@ describe("/ingresar usa la misma decision que el guard", () => {
 
   it("sin sesion muestra el formulario", async () => {
     await expect(render()).resolves.toBeTruthy();
+  });
+
+  // D28: el boton solo existe si la API confirma que Google esta habilitado.
+  type FormProps = { googleHref: string | null; notice: string | null };
+  const formProps = (tree: unknown): FormProps | undefined =>
+    (tree as { props: { children: { props: FormProps }[] } }).props.children[1]?.props;
+
+  it("sin Google habilitado no pasa el enlace de Google al formulario", async () => {
+    expect(formProps(await render())?.googleHref).toBeNull();
+  });
+
+  it("con Google habilitado pasa la ruta de inicio del panel (la que fija el binding del navegador) y el aviso del rechazo", async () => {
+    state.google = true;
+    const props = formProps(await render({ error: "google" }));
+    expect(props?.googleHref).toBe("/smartprop/sesion/google/inicio");
+    expect(props?.notice).toBe("google");
   });
 });

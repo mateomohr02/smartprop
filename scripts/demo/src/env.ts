@@ -1,4 +1,5 @@
 import { HOST, portsFor, urlsFor } from "./config.js";
+import type { DemoGoogleReal } from "./google.js";
 import { DEMO_TENANTS } from "./seed-db.js";
 import { dbUrls, type DemoState } from "./state.js";
 
@@ -11,12 +12,40 @@ export function fakesCloudinary(): { cloudName: string; apiKey: string; apiSecre
   };
 }
 
+/**
+ * D28 · inicio de sesion con Google. Con credenciales reales: Google de verdad (el redirect URI es el registrado). Sin ellas: la
+ * misma implementacion contra el proveedor OIDC falso del servidor de fakes (credenciales publicas de prueba).
+ */
+export function googleEnv(state: DemoState, real: DemoGoogleReal | null): Record<string, string> {
+  const u = urlsFor(state.portBase);
+  if (real) {
+    return {
+      GOOGLE_CLIENT_ID: real.clientId,
+      GOOGLE_CLIENT_SECRET: real.clientSecret,
+      GOOGLE_REDIRECT_URI: real.redirectUri,
+      APP_BASE_URL: u.smartpropOrigin,
+    };
+  }
+  return {
+    GOOGLE_CLIENT_ID: ["smartprop-test", "apps", "googleusercontent", "fake"].join("."),
+    GOOGLE_CLIENT_SECRET: ["test", "google", "client", "secret"].join("-"),
+    GOOGLE_REDIRECT_URI: `${u.api}/api/v1/auth/google/callback`,
+    GOOGLE_OIDC_BASE_URL: `${u.fakes}/google`,
+    APP_BASE_URL: u.smartpropOrigin,
+  };
+}
+
 /** Variables de la API (mismo patron que el entorno E2E: rol `app` con RLS, secretos explicitos, fakes por HTTP). */
-export function apiEnv(state: DemoState): Record<string, string> {
+export function apiEnv(
+  state: DemoState,
+  /** Credenciales reales de Google (de `apps/api/.env.local`); `null` = proveedor OIDC falso del servidor de fakes. */
+  realGoogle: DemoGoogleReal | null = null,
+): Record<string, string> {
   const p = portsFor(state.portBase);
   const u = urlsFor(state.portBase);
   const cloud = fakesCloudinary();
   return {
+    ...googleEnv(state, realGoogle),
     NODE_ENV: "test",
     PORT: String(p.api),
     LOG_LEVEL: "info",
