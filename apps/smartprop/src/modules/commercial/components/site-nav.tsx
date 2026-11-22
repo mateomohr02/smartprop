@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { cn } from "@/lib/utils";
+import { clsx } from "clsx";
 import { Icon } from "./icons";
 import { pill } from "./pill";
 
@@ -42,7 +42,7 @@ export function SiteNav({ items, login, cta }: SiteNavProps) {
       <nav aria-label="Principal" className="lg:flex lg:flex-1 lg:justify-center">
         <ul
           id="menu-principal"
-          className={cn(
+          className={clsx(
             "absolute inset-x-0 top-full flex-col gap-1 bg-white px-5 pb-6 pt-3 shadow-raised sm:px-8 lg:static lg:flex lg:flex-row lg:gap-1 lg:bg-transparent lg:p-0 lg:shadow-none",
             open ? "flex" : "hidden",
           )}
@@ -52,7 +52,7 @@ export function SiteNav({ items, login, cta }: SiteNavProps) {
               <Link
                 href={item.href}
                 aria-current={current(item.href)}
-                className={cn(linkClass, "w-full lg:w-auto")}
+                className={clsx(linkClass, "w-full lg:w-auto")}
                 onClick={() => setOpen(false)}
               >
                 {item.label}

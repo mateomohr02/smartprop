@@ -1,7 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { TotpVerifySchema, type TotpVerifyInput } from "@smartprop/shared";
+import { TotpVerifySchema, type TotpVerifyInput } from "@smartprop/shared/auth";
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { useForm } from "react-hook-form";
