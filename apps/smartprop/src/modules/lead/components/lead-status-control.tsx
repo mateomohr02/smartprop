@@ -176,7 +176,7 @@ export function LeadStatusControl({ leadId, status, role }: LeadStatusControlPro
             <Button type="button" variant="outline" onClick={closeLost} disabled={isPending}>
               {MESSAGES.lost.cancel}
             </Button>
-            <Button type="submit" disabled={isPending} className="bg-err text-background">
+            <Button type="submit" variant="danger" disabled={isPending}>
               {MESSAGES.lost.confirm}
             </Button>
           </div>
