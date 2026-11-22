@@ -21,7 +21,7 @@
 | RF-11 | Pipeline con motivo de pérdida y visitas | UC-07 | E2E-03 | M5 | ✅ (las 42 combinaciones estado × destino de L04, motivo de pérdida obligatorio solo para `lost`, `firstResponseAt`, reabrir, visitas que no mueven el estado: `e2e-03-l04-transiciones`, `e2e-03-panel-leads`) |
 | RF-12 | Métricas generales y segmentadas por plan | UC-09 | E2E-07, E2E-10, MET-01..07 | M6 | 🟧 ✅ de punta a punta (M6-06): beacon real del sitio de Omega → ingesta con sus capas → resumen nocturno con el reloj del worker → panel (API y pantallas P1/P6) con números exactos, RT-12 (CL visible, UY oculto), embudo, rechazos y retención a 31 días (`e2e-07-completo`, `e2e-07-sitio-beacon`, `e2e-07-panel-metricas`), más integración (`metrics-ingest`, `metrics-summary`, `metrics-panel`), aislamiento (`metrics.iso`, `jobs.iso`) y el gating por plan con la fuente de features inyectada; 🟥 BUG-M6-06-1 (tope por visitante evadible con lotes concurrentes) y BUG-M6-06-2 (los rechazos de leads no se muestran: pedido de contracts ya registrado); falta E2E-10 (blog, M7) y el plan real (M8) |
 | RF-13 | Links con UTM | UC-10 | E2E-07 (clasificación), unit del generador | M6 | ✅ (P7 y el generador ✅ en `e2e-07-panel-metricas`; la clasificación `organic_social`/`instagram` de un link con UTM llega al resumen y al panel en `e2e-07-completo`; `POST /utm-links` ✅ con el dominio del tenant, la campaña y el lugar, y la publicación de otro tenant rechazada: `e2e-07-completo`) |
-| RF-14 | Usuarios: invitar y desactivar | UC-11 | E2E-04, SEC-05 | M1 | 🟧 (API ✅: `user.int`, `routes.iso`; E2E-04 ✅: invitar → el worker envía el email (D29) → aceptar con el enlace leído en Mailpit, de un uso → login con el rol invitado, desactivar con sesión viva (`recovery-invitation`, `api-l01`); falta la pantalla "Usuarios" del panel (no existe aún): la prueba es por API) |
+| RF-14 | Usuarios: invitar y desactivar | UC-11 | E2E-04, SEC-05 | M1 | 🟧 (API ✅: `user.int`, `routes.iso`; E2E-04 ✅: invitar → el worker envía el email (D29) → aceptar con el enlace leído en Mailpit, de un uso → login con el rol invitado, desactivar con sesión viva (`recovery-invitation`, `api-l01`); la pantalla «Usuarios» del panel existe y se prueba en E2E-04 `usuarios` (ver §5.8); comparación con el prototipo pendiente 🟧) |
 | RF-15 | Suscripción en ARS y ciclo por falta de pago | UC-12 | E2E-06, SEC-03, FUN-10 | M8 | ✅ por API + worker (M8 backend): historia encadenada con el reloj inyectado y Mercado Pago falso: punto de partida y planes vendibles (Pro y Full «Próximamente»), alta de cobro (el precio lo fija el servidor, un `price` del cuerpo es 422; el cambio queda pendiente hasta el pago aprobado y consultado al proveedor; un rechazado se registra y no cambia nada; el mismo webhook reentregado no se aplica dos veces), mora y gracia POR TIEMPO (día 0 `past_due` con aviso, día 6 sigue con el panel, día 7 `blocked` con 403 `SUBSCRIPTION_BLOCKED` salvo la pantalla de pago; el cron dos veces no cambia nada), D24.6 regularizar bloqueada con OTRO plan, ciclo completo (día 15 `site_suspended`, día 30 `canceled`: 403 y el checkout 409), D25 y purga (`e2e-06-billing-ciclo`, 7; más `billing-lifecycle.int`, `billing-panel.int`, `billing-webhook.int`, `billing-reconcile.int`, `billing-features.int`, `billing-repositories.int`). 🟧 la pantalla P8 del panel no está integrada: no hay E2E de navegador del cobro |
 | RF-16 | Alta de inmobiliaria y editor del sitio con versiones | UC-13, UC-14 | E2E-05, E2E-12 | M9 | ⬜ |
 | RF-17 | Revisión de ubicaciones, errores y envíos fallidos | UC-15 | E2E-08, unit de `ErrorLog` | M2, M9 | 🟧 (revisión de ubicaciones por API ✅ en M2; `ErrorLog` ✅ unit; pantalla del backoffice y envíos fallidos: M9) |
@@ -537,6 +537,63 @@ OpenID Connect con _authorization code_ + PKCE del lado de la API (`GET /api/v1/
 | `email_verified` como texto `"true"` solo con el proveedor falso; con Google real, solo el booleano | `google-oauth.test` | ✅ |
 | Botón oculto en el **panel** del E2E sin configuración de Google                                                                                                                                                                     | `ingresar/page.test` (unitaria) y, en el E2E, el 404 y el `false` de la API sin configuración: el E2E no levanta un segundo panel contra una API apagada                              | 🟧     |
 | Google real (cuenta de Google verdadera)                                                                                                                                                                                             | Fuera de alcance de las pruebas: nunca llaman a Google; lo prueba el humano con la demo y credenciales propias                                                                       | ⬜     |
+
+## 5.8 Usuarios, D30 y D31 (cierre M5-M10, 2026-11-22, sobre `main` `ed6875f`)
+
+### Usuarios del panel (RF-14, UC-11, D10, D21.4, D29)
+
+| Caso | Pruebas | Estado |
+|---|---|---|
+| Invitar (owner y admin; agente 403; no se invita a un `owner`; 409 si el email ya es usuario del tenant; el tenant sale de la sesión) | `user.int` (POST /users), `routes.iso` SEC-01 generado, E2E-04 `usuarios` («dueño · invita, ve la pendiente…») | ✅ |
+| Invitar un email que ya existe en otra inmobiliaria: queda pendiente, no se rechaza (D21.4); B no cambia | E2E-04 `usuarios` («D21.4 · invitar un email que ya existe…») | ✅ |
+| Cambiar rol (rige de inmediato, audita el rol; 404 de otro tenant; 409 sobre el titular; 422 con `owner`) | `user.int` (PUT /users/:id), E2E-04 `usuarios` | ✅ |
+| Desactivar (revoca todas las sesiones, idempotente, 409 al titular y a uno mismo, 404 de B) | `user.int` (SEC-05), `auth-hardening-users.int`, E2E-04 `usuarios` y `api-l01` | ✅ |
+| Transferir titularidad (solo el titular, con su contraseña, 5 intentos, destino de otro tenant 404, inactivo o uno mismo 409; quedan admin y titular nuevo; aviso a ambos) | `user.int` (transfer-ownership), `auth.iso`, `invitation-owner.iso`, E2E-04 `usuarios` («D10 dueño · transfiere…») y el aviso en Mailpit | ✅ |
+| Reenviar invitación (enlace anterior muerto, nuevo de 30 min, 404 / 409 aceptada / 409 vencida / 429; pantalla desactualizada) | `user-resend-invitation.int`, `auth.iso`, E2E-04 `usuarios` (dos pruebas D29) | ✅ |
+| Permisos por rol en la pantalla: el admin no ve la transferencia, el agente no ve el menú (404) y la API responde 403 | E2E-04 `usuarios` (D10 admin y agente) | ✅ |
+| Accesibilidad y móvil de la pantalla (axe, diálogos abiertos, sin desborde) | E2E-04 `usuarios` («accesibilidad · N px») | ✅ |
+| Contrato: `GET /users` y `/users/invitations` sin hash, token ni datos de otro tenant | `user.int`, E2E-04 `usuarios` («contrato») | ✅ |
+| Comparación de la pantalla «Usuarios» con el prototipo (`docs/prototipo/index.html`) | No hay prueba automática de comparación | 🟧 |
+
+### D30 · Resend y Cloudinary reales en la demo
+
+| Caso | Pruebas | Estado |
+|---|---|---|
+| Solo las direcciones de la lista salen por el proveedor real (sin distinguir mayúsculas); el resto va al envío local; mensajes mezclados se parten; lista vacía no envía por el real; mensaje inválido no sale | `recipient-routing-sender.test` | ✅ |
+| El aviso de lo desviado es solo un contador (ni log ni outbox llevan direcciones); si falla el proveedor real el job se reintenta | `recipient-routing-sender.test`, `email-recipient-routing.int` | ✅ |
+| `EMAIL_ALLOWED_RECIPIENTS`: normaliza, rechaza entradas inválidas, se rechaza en producción, el desvío exige base local y entrega loopback | `worker-env.test` | ✅ |
+| Demo: real solo con todas las variables de `apps/api/.env.local`; si falta una, falso y el aviso nombra la variable (sin valores); inmobiliaria real con dos direcciones distintas; el estado local no guarda direcciones; la clave real de Resend nunca va sin la lista | `scripts/demo/src/accounts.test` | ✅ |
+| Limpieza de Cloudinary en `demo:reset`: solo por prefijo `smartprop/<uuid>/` | `scripts/demo/src/accounts.test` | ✅ |
+| Resend y Cloudinary reales (cuentas del humano) | Fuera de alcance de las pruebas: nunca llaman a servicios reales; lo prueba el humano con la demo | ⬜ |
+
+### D31 · Emails en HTML con los colores de la inmobiliaria
+
+| Caso | Pruebas | Estado |
+|---|---|---|
+| Tema desde el `TenantSite` publicado (primario, `onPrimary`, nombre); sin sitio o sin colores, azul SmartProp; `onPrimary` sin contraste AA cae a blanco o negro | `email-theme.test`, `email-theme.int` | ✅ |
+| Logo solo de Cloudinary bajo `smartprop/<tenantId>/` del mismo tenant; el de otra inmobiliaria se descarta; host inyectado no arma logo | `email-theme.test`, `email-theme.int` | ✅ |
+| Layout: tablas, 600 px, estilos en línea, sin recursos remotos ni JS; texto plano acompaña | `html-layout.test`, `email-html.test` | ✅ |
+| Seguridad: todo texto escapado y neutralizado (SEC-06), colores solo `#RRGGBB` (si no, lanza), botones solo `http(s)` sin credenciales, comillas en atributos | `html-layout.test`, `email-html.test` | ✅ |
+| El lead de A usa el color de A y nunca el de B; el cambio de tema se ve en el email siguiente | `email-theme.int` | ✅ |
+| Emails de cuenta (D29) y avisos de suscripción con el color de su tenant; sin tenant (alertas al equipo, consulta comercial): azul SmartProp | `email-theme.int`, `email-html.test` | ✅ |
+| El outbox sigue guardando solo IDs (sin colores ni nombres) | `email-theme.int` | ✅ |
+| Idioma del visitante en el documento; aviso sin `panelUrl` sin botón | `email-html.test` | ✅ |
+| De punta a punta: el HTML llega a Mailpit con el tema del tenant (invitación, recuperación, aviso de lead) | E2E-01 `emails-mailpit`, E2E-04 `recovery-invitation` | ✅ |
+| Aislamiento: el job de A no lee el tema de B | `email-theme.int` (A vs B); sin caso `.iso` propio | 🟧 |
+| Render en clientes de correo reales (Gmail, Outlook) y modo oscuro | No automatizable | ⬜ |
+
+### NF-02 / NF-03 · Lighthouse mobile, remedición del cierre (2026-11-22, builds de producción, Lighthouse 12.8.2, mediana de 3)
+
+| Página | Perf | A11y | Best practices | SEO | LCP | CLS | TBT | Estado |
+|---|---|---|---|---|---|---|---|---|
+| Sitio de Omega · home | 98–99 | 100 | 100 | 92 | 1,99–2,39 s | 0,000 | 30–33 ms | ✅ |
+| Sitio de Omega · detalle | 99–100 | 100 | 100 | 100 | 1,83 s | 0,000 | 28–35 ms | ✅ |
+| Comercial · home | 94–97 | 100 | 100 | sin fallas (salvo `is-crawlable`, noindex fuera de producción) | 2,35–2,92 s | 0,000 | 32–50 ms | 🟧 LCP intermitente |
+| Comercial · planes | 96–98 | 100 | 100 | ídem | 2,20–2,77 s | 0,023 | 28–43 ms | 🟧 LCP intermitente |
+| Comercial · ingresar | 96 | 100 | 96 | ídem | 2,57 s (3 de 3 corridas, 2 sesiones) | 0,000 | 83–91 ms | 🟥 LCP > 2,5 s |
+| Comercial · privacidad | 96–99 | 100 | 100 | ídem | 2,12–2,69 s | 0,022 | 38–62 ms | 🟧 LCP intermitente |
+
+Todo ≥ 90 en las cuatro categorías; lo único fuera de meta es el LCP del sitio comercial (NF-02 < 2,5 s). Causas y propuesta en el reporte de QA (el LCP es texto, el 80 % del simulado es retraso de render por 2 CSS bloqueantes de 14 KB y ≈ 220 KB de JS; en `/ingresar` además un 63 KB propio de la pantalla). Hallazgo aparte: en `/ingresar` zod 4 prueba `Function("")` y la CSP de producción (sin `unsafe-eval`) lo registra como incidencia (`inspector-issues`, best practices 96).
 
 ## 6. Cómo se mantiene la compuerta de aislamiento
 
