@@ -161,11 +161,7 @@ export function TransferOwnership({ candidates }: TransferOwnershipProps) {
               <Button type="button" variant="outline" onClick={close} disabled={isPending}>
                 {t.cancel}
               </Button>
-              <Button
-                type="submit"
-                disabled={isPending}
-                className="bg-err! bg-none! text-white shadow-none! hover:bg-err!"
-              >
+              <Button type="submit" variant="danger" disabled={isPending}>
                 {isPending ? t.sending : t.submit}
               </Button>
             </div>

@@ -30,6 +30,17 @@ export async function inviteUserAction(input: unknown): Promise<ActionResult<Inv
   return callAction("/users", { method: "POST", body: parsed.data, schema: InvitationDtoSchema });
 }
 
+/** `POST /users/invitations/:id/resend`: emite un enlace nuevo (el anterior deja de servir) y lo manda por email. */
+export async function resendInvitationAction(
+  invitationId: string,
+): Promise<ActionResult<InvitationDto>> {
+  if (!Id.safeParse(invitationId).success) return invalidInput();
+  return callAction(`/users/invitations/${invitationId}/resend`, {
+    method: "POST",
+    schema: ResendInvitationResponseSchema,
+  });
+}
+
 /** `PUT /users/:id`: cambia el rol. */
 export async function changeUserRoleAction(
   userId: string,
