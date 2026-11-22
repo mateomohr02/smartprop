@@ -17,7 +17,7 @@ import { failureText, MESSAGES } from "../messages";
 import {
   TransferOwnershipFormSchema,
   type TransferOwnershipFormValues,
-} from "../schemas/transfer-ownership.schema";
+} from "../schemas/transfer-ownership-form.schema";
 
 const EMPTY: TransferOwnershipFormValues = { userId: "", password: "", confirm: false };
 const FIELDS = ["userId", "password"] as const;

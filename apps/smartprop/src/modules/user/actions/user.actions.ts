@@ -3,18 +3,17 @@
 import {
   InvitationDtoSchema,
   InviteUserSchema,
+  ResendInvitationResponseSchema,
+  TransferOwnershipResponseSchema,
+  TransferOwnershipSchema,
   UpdateUserSchema,
   UserDtoSchema,
   type InvitationDto,
+  type TransferOwnershipResponse,
   type UserDto,
 } from "@smartprop/shared";
 import { z } from "zod";
 import { callAction } from "@/lib/api/server/action-call";
-import {
-  TransferOwnershipBodySchema,
-  TransferOwnershipResultSchema,
-  type TransferOwnershipResult,
-} from "../schemas/transfer-ownership.schema";
 import { invalidInput, type ActionResult } from "../types/action-result";
 
 const Id = z.uuid();
@@ -55,12 +54,12 @@ export async function deactivateUserAction(userId: string): Promise<ActionResult
 /** `POST /tenant/transfer-ownership`: solo el dueño, con su contraseña. Cierra la sesion del dueño anterior. */
 export async function transferOwnershipAction(
   input: unknown,
-): Promise<ActionResult<TransferOwnershipResult>> {
-  const parsed = TransferOwnershipBodySchema.safeParse(input);
+): Promise<ActionResult<TransferOwnershipResponse>> {
+  const parsed = TransferOwnershipSchema.safeParse(input);
   if (!parsed.success) return invalidInput();
   return callAction("/tenant/transfer-ownership", {
     method: "POST",
     body: parsed.data,
-    schema: TransferOwnershipResultSchema,
+    schema: TransferOwnershipResponseSchema,
   });
 }
