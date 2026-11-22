@@ -1,5 +1,5 @@
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -8,7 +8,7 @@ import { expect, test } from "../fixtures";
 
 /**
  * NF-02 y NF-03 sobre el sitio comercial de smartbusiness.ar/smartprop (M10-01): Lighthouse mobile (version fija en
- * `tools/lighthouse`) sobre home, planes, como funciona y contacto, build de PRODUCCION de `apps/smartprop`, mediana de 3
+ * `tools/lighthouse`) sobre home, planes, como funciona, contacto, ingresar y privacidad, build de PRODUCCION de `apps/smartprop`, mediana de 3
  * corridas. Performance, Accesibilidad y Best practices >= 90; LCP < 2,5 s, CLS < 0,1 y TBT < 200 ms (sustituto de INP).
  *
  * SEO: el E2E no define `VERCEL_ENV=production` (el sitio comercial se niega a construirse en produccion con precios de
@@ -102,9 +102,14 @@ test("NF-02 / NF-03 · Lighthouse mobile en el sitio comercial (mediana de 3 cor
       ["planes", `${smartpropUrl}/planes`],
       ["como-funciona", `${smartpropUrl}/como-funciona`],
       ["contacto", `${smartpropUrl}/contacto`],
+      ["ingresar", `${smartpropUrl}/ingresar`],
+      ["privacidad", `${smartpropUrl}/privacidad`],
     ];
-    const only = process.env.LIGHTHOUSE_ONLY;
-    for (const [name, url] of pages.filter(([n]) => !only || n === only)) {
+    // `LIGHTHOUSE_ONLY=planes,ingresar` mide solo esas paginas; `LIGHTHOUSE_REPORT_DIR=<carpeta>` guarda el informe JSON de cada corrida.
+    const only = process.env.LIGHTHOUSE_ONLY?.split(",");
+    const reportDir = process.env.LIGHTHOUSE_REPORT_DIR;
+    if (reportDir) mkdirSync(reportDir, { recursive: true });
+    for (const [name, url] of pages.filter(([n]) => !only || only.includes(n))) {
       const warm = await context.newPage();
       await warm.goto(url);
       await warm.close();
@@ -113,6 +118,9 @@ test("NF-02 / NF-03 · Lighthouse mobile en el sitio comercial (mediana de 3 cor
       let seoFailures: string[] = [];
       for (let run = 0; run < RUNS; run += 1) {
         const lhr = await runLighthouse(url);
+        if (reportDir) {
+          writeFileSync(join(reportDir, `${name}-run${String(run)}.json`), JSON.stringify(lhr));
+        }
         const score = (id: string): number => Math.round((lhr.categories[id]?.score ?? 0) * 100);
         const metric = (id: string): number => lhr.audits[id]?.numericValue ?? Number.NaN;
         rows.push({
