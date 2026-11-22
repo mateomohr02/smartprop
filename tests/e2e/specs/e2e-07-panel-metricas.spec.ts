@@ -510,8 +510,9 @@ test.describe("E2E-07 · panel de métricas", () => {
     await expect(kpiValue(page, "Conversión")).toHaveText(/^(\d+(,\d)?%|—)$/);
     await expect(kpis(page)).toContainText("Leads sobre visitas");
 
-    // El aviso de que el día en curso todavía no está resumido.
-    await expect(page.getByText("llegan con un día de demora")).toBeVisible();
+    // El aviso de que los datos son en tiempo real (el día de hoy ya cuenta); nada de "llegan con demora".
+    await expect(page.getByText(/en tiempo real, incluido el día de hoy/)).toBeVisible();
+    await expect(page.getByText(/demora/)).toHaveCount(0);
     await expect(page.getByText(/días de America\/Argentina\/Cordoba/)).toBeVisible();
 
     // Gráfico: el alto de las barras no es el único dato; la tabla trae cada día con su cantidad.

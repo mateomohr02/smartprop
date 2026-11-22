@@ -230,6 +230,74 @@ test.describe("E2E-07 · del beacon al panel (completo)", () => {
     ).toBe(0);
   });
 
+  test("MET-06 tiempo real · un visitante entra al sitio de F y el panel suma la visita al volver el foco, SIN esperar al cron (el dia no tiene resumen todavia); B no cambia", async ({
+    page,
+    browser,
+    world,
+    db,
+    smartpropUrl,
+    clientIp,
+  }) => {
+    const F = world.tenants.F;
+    run.ips.push(clientIp);
+    await submitLogin(page, smartpropUrl, F.owner.email, world.password);
+    await expect(page).toHaveURL(`${smartpropUrl}/panel`);
+    await openHydrated(
+      page,
+      `${smartpropUrl}/panel/metricas?desde=${day.value}&hasta=${day.value}`,
+    );
+    const visits = page
+      .locator("main .grid > div")
+      .filter({ has: page.getByText("Visitas", { exact: true }) })
+      .locator("p")
+      .first();
+    // Lo que dejo el visitante anterior (home + detalle) ya esta en el panel: el dia en curso no tiene resumen.
+    const markers = () =>
+      db.count(`SELECT 1 FROM "MetricSummaryDay" WHERE "tenantId" = $1 AND "day" = $2`, [
+        F.id,
+        day.value,
+      ]);
+    expect(await markers(), "sin marcador: el cron no resumio el dia").toBe(0);
+    await expect(visits).not.toHaveText(/^(0|—)$/);
+    const shown = Number((await visits.innerText()).replace(/\./g, ""));
+    expect(shown).toBeGreaterThanOrEqual(2);
+    // Ya no dice que el dia de hoy llega con demora.
+    await expect(page.getByText(/en tiempo real, incluido el día de hoy/)).toBeVisible();
+    await expect(page.getByText(/demora/)).toHaveCount(0);
+
+    // Un visitante nuevo entra al sitio de F (otra IP, otra campana).
+    const campaign = unique("e2e07-live");
+    const visitorIp = `10.251.${String(1 + Math.floor(Math.random() * 250))}.${String(1 + Math.floor(Math.random() * 250))}`;
+    run.ips.push(visitorIp);
+    const visitorContext = await browser.newContext({
+      extraHTTPHeaders: { "x-real-ip": visitorIp },
+    });
+    try {
+      const visitor = await visitorContext.newPage();
+      await stubExternalImages(visitor);
+      await visitor.goto(
+        `${omegaUrl()}/?utm_source=instagram&utm_medium=social&utm_campaign=${campaign}`,
+      );
+      await visitor
+        .getByRole("region", { name: "Cookies" })
+        .getByRole("button", { name: "Rechazar" })
+        .click();
+      await expect.poll(() => rawCount(db, F.id, `"campaign" = $2`, [campaign]), WAIT).toBe(1);
+    } finally {
+      await visitorContext.close();
+    }
+
+    // El panel (pestana abierta) pide los datos de nuevo cuando vuelve el foco: sube en 1, sin recargar ni esperar al cron.
+    await expect(async () => {
+      await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+      await expect(visits).toHaveText(String(shown + 1), { timeout: 2_500 });
+    }).toPass({ timeout: 30_000 });
+    expect(await markers(), "el cron sigue sin resumir el dia").toBe(0);
+    expect(
+      `${await summaryFingerprint(db, world.tenants.B.id)}|${await rawCount(db, world.tenants.B.id)}`,
+    ).toBe(run.bSummaryBefore);
+  });
+
   test("L05 · capas de la ingesta con el sitio real: valido, bot, spam, exceso por visitante y duplicado (cada rechazo suma 1 en MetricRejection y NO deja evento); el visitante nunca declara su IP, user-agent ni tenant", async ({
     request,
     world,
