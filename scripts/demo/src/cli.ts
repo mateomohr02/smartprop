@@ -7,6 +7,8 @@ import {
   HOST,
   PORT_BASE_ENV,
 } from "./config.js";
+import { describeAccounts, readAccounts, sendsReal, type DemoAccounts } from "./accounts.js";
+import { CLOUDINARY_REAL_API_ORIGIN, deleteDemoFolders } from "./cloudinary.js";
 import { totp } from "./crypto.js";
 import { apiEnv, siteEnv, smartpropEnv, workerEnv } from "./env.js";
 import { offerDemoGoogleAccounts, readRealGoogle } from "./google.js";
@@ -24,19 +26,29 @@ import {
   seedCatalog,
 } from "./infra.js";
 import { simulatePayment } from "./pay.js";
-import { seedContent } from "./seed-api.js";
+import { inviteRealUser, seedContent, seedRealContent } from "./seed-api.js";
 import {
+  DEMO_REAL_TENANT,
   DEMO_TENANTS,
   listingIdsOf,
   makePlansSellable,
   markSurPastDue,
   seedErrorLog,
   seedMetrics,
+  seedRealTenant,
   seedTenants,
   userEmail,
 } from "./seed-db.js";
 import { httpOk, isOurs, startDetached, stopProc, waitFor } from "./sh.js";
-import { clearState, dbUrls, loadState, newState, saveState, type DemoState } from "./state.js";
+import {
+  clearState,
+  dbUrls,
+  loadState,
+  newState,
+  newTenantState,
+  saveState,
+  type DemoState,
+} from "./state.js";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
 
@@ -71,7 +83,7 @@ async function withDb<T>(state: DemoState, work: (db: pg.Client) => Promise<T>):
   }
 }
 
-function startAll(state: DemoState): void {
+function startAll(state: DemoState, accounts: DemoAccounts): void {
   const p = portsFor(state.portBase);
   const up = (name: string): boolean => {
     const proc = state.procs[name];
@@ -87,7 +99,7 @@ function startAll(state: DemoState): void {
   if (!up("api")) {
     state.procs["api"] = startDetached("api", process.execPath, ["dist/server.js"], {
       cwd: dirOf("api"),
-      env: apiEnv(state, readRealGoogle()),
+      env: apiEnv(state, readRealGoogle(), accounts),
       match: "dist/server.js",
     });
   }
@@ -98,15 +110,17 @@ function startAll(state: DemoState): void {
       ["--import", WORKER_PRELOAD, "dist/worker/worker.js"],
       {
         cwd: dirOf("api"),
-        env: workerEnv(state),
+        env: workerEnv(state, accounts),
         match: "dist/worker/worker.js",
       },
     );
   }
-  for (const [key, port] of [
+  const sites: (readonly ["norte" | "sur" | "real", number])[] = [
     ["norte", p.siteNorte],
     ["sur", p.siteSur],
-  ] as const) {
+    ...(state.tenants.real ? [["real", p.siteReal] as const] : []),
+  ];
+  for (const [key, port] of sites) {
     const name = `site-${key}`;
     if (up(name)) continue;
     const distDir = cloneSiteBuild(`demo-${key}`);
@@ -116,7 +130,7 @@ function startAll(state: DemoState): void {
       [nextBin("site"), "start", "-H", HOST, "-p", String(port)],
       {
         cwd: dirOf("site"),
-        env: { ...siteEnv(state, key), NEXT_DIST_DIR: distDir },
+        env: { ...siteEnv(state, key, accounts), NEXT_DIST_DIR: distDir },
         match: `-p ${String(port)}`,
       },
     );
@@ -132,6 +146,47 @@ function startAll(state: DemoState): void {
   saveState(state);
 }
 
+/** D30: con Cloudinary real las fotos se suben a `api.cloudinary.com`; sin cuenta, al Cloudinary falso. */
+function uploadTarget(accounts: DemoAccounts): { cloudinaryUploadBase?: string } {
+  return accounts.cloudinary ? { cloudinaryUploadBase: CLOUDINARY_REAL_API_ORIGIN } : {};
+}
+
+/**
+ * D30: contenido de la inmobiliaria real de prueba y sus dos invitaciones. Cada paso deja su bandera en el estado (solo
+ * banderas: las direcciones salen de `apps/api/.env.local` en cada corrida y no se guardan ni se imprimen).
+ */
+async function seedRealTenantContent(
+  state: DemoState,
+  accounts: DemoAccounts,
+  u: ReturnType<typeof urlsFor>,
+): Promise<void> {
+  if (!state.steps.realContent) {
+    await seedRealContent({
+      apiUrl: u.api,
+      fakesUrl: u.fakes,
+      password: state.password,
+      ...uploadTarget(accounts),
+    });
+    state.steps.realContent = true;
+    saveState(state);
+  }
+  const users = accounts.realUsers;
+  if (!users) return;
+  const invites = [
+    { flag: "realInviteAdmin", role: "admin", email: users.adminEmail, name: "Admin Prueba Real" },
+    { flag: "realInviteAgent", role: "agent", email: users.agentEmail, name: "Agente Prueba Real" },
+  ] as const;
+  for (const invite of invites) {
+    if (state.steps[invite.flag]) continue;
+    await inviteRealUser(
+      { apiUrl: u.api, password: state.password },
+      { email: invite.email, name: invite.name, role: invite.role },
+    );
+    state.steps[invite.flag] = true;
+    saveState(state);
+  }
+}
+
 async function up(flags: Set<string>): Promise<void> {
   const base = resolveBase();
   let state = loadState();
@@ -144,8 +199,20 @@ async function up(flags: Set<string>): Promise<void> {
   state ??= newState(base);
   const p = portsFor(state.portBase);
 
+  // D30: cuentas reales de Resend y Cloudinary y direcciones de la inmobiliaria real (de apps/api/.env.local, sin imprimir valores).
+  const accounts = readAccounts();
+  if (accounts.realUsers && !state.tenants.real) state.tenants.real = newTenantState();
+
   const running = Object.values(state.procs).some((proc) => isOurs(proc));
-  if (!running) await assertPortsFree(state.portBase, ["api", "siteNorte", "siteSur", "smartprop"]);
+  if (!running) {
+    await assertPortsFree(state.portBase, [
+      "api",
+      "siteNorte",
+      "siteSur",
+      "smartprop",
+      ...(state.tenants.real ? (["siteReal"] as const) : []),
+    ]);
+  }
 
   const missing = missingBuilds();
   if (missing.length > 0 || flags.has("--build")) {
@@ -189,9 +256,14 @@ async function up(flags: Set<string>): Promise<void> {
     state.steps.tenants = true;
     saveState(state);
   }
+  if (state.tenants.real && !state.steps.realTenant) {
+    await withDb(state, (db) => seedRealTenant(db, state));
+    state.steps.realTenant = true;
+    saveState(state);
+  }
 
   log("4/6 API, worker, sitios y smartprop...");
-  startAll(state);
+  startAll(state, accounts);
   await new Promise((resolve) => setTimeout(resolve, 4000));
   const dead = Object.entries(state.procs)
     .filter(([, proc]) => !isOurs(proc))
@@ -207,6 +279,9 @@ async function up(flags: Set<string>): Promise<void> {
   const direct = (port: number): string => `http://${HOST}:${String(port)}`; // `*.localhost` lo resuelve el navegador, no Node
   await waitFor("sitio Del Norte", httpOk(`${direct(p.siteNorte)}/robots.txt`), 180_000);
   await waitFor("sitio Costa Sur", httpOk(`${direct(p.siteSur)}/robots.txt`), 180_000);
+  if (state.tenants.real) {
+    await waitFor("sitio Prueba Real", httpOk(`${direct(p.siteReal)}/robots.txt`), 180_000);
+  }
   await waitFor("smartprop", httpOk(u.smartprop), 180_000);
 
   // D28: sin credenciales reales en apps/api/.env.local, el login con Google usa el proveedor falso; se cargan sus cuentas.
@@ -225,6 +300,7 @@ async function up(flags: Set<string>): Promise<void> {
         apiUrl: u.api,
         fakesUrl: u.fakes,
         password: state.password,
+        ...uploadTarget(accounts),
       });
       await withDb(state, async (db) => {
         await seedMetrics(
@@ -251,12 +327,14 @@ async function up(flags: Set<string>): Promise<void> {
     saveState(state);
   }
 
+  if (state.tenants.real) await seedRealTenantContent(state, accounts, u);
+
   log(`6/6 Listo${fresh ? "" : " (ya estaba sembrada)"}.`);
-  printSummary(state);
+  printSummary(state, accounts);
   await printReadiness(state);
 }
 
-function printSummary(state: DemoState): void {
+function printSummary(state: DemoState, accounts: DemoAccounts): void {
   const u = urlsFor(state.portBase);
   const pw = state.password;
   log();
@@ -265,13 +343,31 @@ function printSummary(state: DemoState): void {
   log(`Sitio Costa Sur (en mora, plan Base)     ${u.siteSur}`);
   log(`Comercial / login / panel / admin        ${u.smartprop}   (/panel · /admin)`);
   log(`API                                      ${u.api}/health`);
+  if (state.tenants.real) {
+    log(`Sitio Prueba Real (cuentas reales, D30)  ${u.siteReal}`);
+  }
   log(`Mailpit (emails de la demo)              ${u.mailpit}`);
+  log();
+  for (const line of describeAccounts(accounts)) log(line);
   log();
   log("Cuentas (contrasena unica, FICTICIA, generada en esta instalacion):");
   for (const t of DEMO_TENANTS) {
     log(`  ${t.name}`);
     for (const role of ["owner", "admin", "agent"] as const)
       log(`    ${role.padEnd(6)} ${userEmail(t.slug, role)}`);
+  }
+  if (state.tenants.real) {
+    log(`  ${DEMO_REAL_TENANT.name}`);
+    log(`    owner  ${userEmail(DEMO_REAL_TENANT.slug, "owner")}`);
+    const users = accounts.realUsers;
+    if (users) {
+      const where = (address: string): string =>
+        sendsReal(accounts, address) ? "email REAL enviado" : "email en Mailpit";
+      log(
+        `    admin y agente: invitaciones pendientes con las direcciones de DEMO_REAL_* (no se muestran): admin ${where(users.adminEmail)}, agente ${where(users.agentEmail)}.`,
+      );
+      log("    Aceptalas desde el enlace del email y elegi tu contrasena.");
+    }
   }
   log(`  Superadmin   ${state.superadmin.email}`);
   log(`  Contrasena   ${pw}`);
@@ -292,6 +388,9 @@ async function printReadiness(state: DemoState): Promise<void> {
   const probes: [string, string][] = [
     ["Sitio Del Norte", `http://${HOST}:${String(p.siteNorte)}`],
     ["Sitio Costa Sur", `http://${HOST}:${String(p.siteSur)}`],
+    ...(state.tenants.real
+      ? [["Sitio Prueba Real", `http://${HOST}:${String(p.siteReal)}`] as [string, string]]
+      : []),
     ["Comercial", u.smartprop],
     ["Login", `${u.smartprop}/ingresar`],
     ["Planes", `${u.smartprop}/planes`],
@@ -337,10 +436,29 @@ async function stop(): Promise<void> {
   log("Demo detenida. Los datos se conservan: pnpm demo la vuelve a levantar.");
 }
 
+/**
+ * D30: con Cloudinary real, `reset` borra las fotos de la demo y SOLO ellas: los archivos de `smartprop/<id>/` de las
+ * inmobiliarias de ESTA instalacion (ids del estado local). Nada fuera de esas carpetas. Informa cantidades, no valores.
+ */
+async function cleanCloudinary(state: DemoState): Promise<void> {
+  const cloud = readAccounts().cloudinary;
+  if (!cloud) return;
+  const ids = [state.tenants.norte.id, state.tenants.sur.id];
+  if (state.tenants.real) ids.push(state.tenants.real.id);
+  const result = await deleteDemoFolders(cloud, ids);
+  log(
+    `Cloudinary REAL: ${String(result.deleted)} archivos de las carpetas smartprop/<id> de la demo borrados` +
+      (result.failedFolders > 0
+        ? ` (no se pudieron limpiar ${String(result.failedFolders)} carpetas: revisalas a mano en tu cuenta)`
+        : "."),
+  );
+}
+
 async function reset(flags: Set<string>): Promise<void> {
   const state = loadState();
   if (state) {
     for (const proc of Object.values(state.procs)) stopProc(proc);
+    await cleanCloudinary(state);
     await composeDownVolumes(state).catch((error: unknown) => {
       log(`docker compose down: ${error instanceof Error ? error.message : String(error)}`);
     });

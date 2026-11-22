@@ -1,6 +1,6 @@
 # Demo final: guion de ~20 minutos y entorno local
 
-Todo corre en tu máquina, **sin servicios reales** (sin Mercado Pago, Cloudinary, Resend, Vercel ni Cloudflare de verdad). Los datos y las cuentas son ficticios. Cada paso del guion lleva una marca de qué se **verificó** al preparar la demo (ver sección 4) y cómo.
+Todo corre en tu máquina, **sin servicios reales** por defecto (sin Mercado Pago, Cloudinary, Resend, Vercel ni Cloudflare de verdad). Los datos y las cuentas son ficticios. Opcionalmente, Google (D28), Resend y Cloudinary (D30) pueden ser **reales** con tus credenciales (sección "Cuentas reales (D30)"). Cada paso del guion lleva una marca de qué se **verificó** al preparar la demo (ver sección 4) y cómo.
 
 ## 1. Preparación (antes de la demo, 5 minutos)
 
@@ -16,7 +16,7 @@ pnpm demo:reset      # borra TODO y vuelve a levantar desde cero (--no-up: solo 
 ```
 
 - La primera vez compila (`turbo`, con caché) y construye la imagen de los fakes: varios minutos. Después arranca en ~1 minuto. **`pnpm demo --build` fuerza recompilar: hacelo cada vez que cambies de rama o integres cambios** (sin esa opción solo compila si faltan los builds).
-- **Puertos:** base `DEMO_PORT_BASE` (por defecto **7100**): API +0, sitio Del Norte +1, sitio Costa Sur +2, smartprop +3, fakes +4, Mercado Pago de la demo +5, Postgres +10, Mailpit web +11 y SMTP +12. Si un puerto está ocupado el script lo dice (puerto y variable) antes de tocar nada: `DEMO_PORT_BASE=8350 pnpm demo`. La base queda fijada en el estado; para cambiarla, `pnpm demo:reset`.
+- **Puertos:** base `DEMO_PORT_BASE` (por defecto **7100**): API +0, sitio Del Norte +1, sitio Costa Sur +2, smartprop +3, fakes +4, Mercado Pago de la demo +5, sitio de la inmobiliaria real de prueba +6 (solo si se crea, D30), Postgres +10, Mailpit web +11 y SMTP +12. Si un puerto está ocupado el script lo dice (puerto y variable) antes de tocar nada: `DEMO_PORT_BASE=8350 pnpm demo`. La base queda fijada en el estado; para cambiarla, `pnpm demo:reset`. Para una segunda demo en paralelo (otra copia del repo), además de `DEMO_PORT_BASE` usá `DEMO_COMPOSE_PROJECT=<otro nombre>`: sin eso comparte los contenedores y el volumen de la primera.
 - **Estado local:** `scripts/demo/.state/` (ignorado por git): secretos y contraseña **aleatorios por instalación**, pids y logs (`.state/logs/*.log`).
 - **Contenedores:** proyecto de Compose `smartprop-demo` con su propio volumen; no toca tu entorno de desarrollo.
 - Al final imprime una tabla de pantallas (200 = pública; 307 = existe y pide sesión; 404 = no integrada en esta rama). **No falla** si faltan.
@@ -27,12 +27,44 @@ pnpm demo:reset      # borra TODO y vuelve a levantar desde cero (--no-up: solo 
 | --- | --- |
 | **Inmobiliaria Del Norte** (`demo-norte`) | Al día, plan **Premium**. Sitio azul `http://norte.localhost:<base+1>`. 4 publicaciones (Crespo y Paraná), 6 consultas (2 contactadas, 1 perdida por precio), 1 nota de blog publicada, 14 días de métricas. Historial del sitio con la versión 1. |
 | **Costa Sur Propiedades** (`demo-sur`) | **En mora** (`past_due`, período vencido hace 5 días), plan **Base**. Sitio bordó `http://sur.localhost:<base+2>`. 2 publicaciones (Rosario), 2 consultas. |
+| **Inmobiliaria Prueba Real** (`demo-real`, D30) | **Solo si** `apps/api/.env.local` trae `DEMO_REAL_ADMIN_EMAIL` y `DEMO_REAL_AGENT_EMAIL`. Plan Premium, sitio verde `http://real.localhost:<base+6>`, 2 publicaciones con foto. Owner de ejemplo `dueno@demo-real.example.com` (contraseña de la demo) y **dos invitaciones pendientes** (admin y agente) a esas direcciones. |
 | Usuarios | `dueno@`, `admin@`, `agente@` + `demo-norte.example.com` / `demo-sur.example.com`. |
 | Superadmin | `superadmin@demo.example.com` con **2FA**: el secreto se imprime al levantar (para una app de autenticación) y `pnpm demo totp` da el código. |
 | Contraseña | Una sola, **ficticia**, generada en cada instalación (`Demo-xxxxxxxx-NN`); se imprime al levantar. |
 | Planes | Los 4 de D5. **Base** (ARS 1.111,00) y **Premium** (ARS 2.222,00) **a la venta**, con precios de **PRUEBA** claramente falsos (`scripts/demo/src/seed-db.ts`, `DEMO_PLAN_PRICES`). Pro y Full "Próximamente". El seed real (`db:seed:plans`) no se toca: ahí los planes nacen no vendibles (D24) y el humano carga los precios reales. |
 | Errores (B3) | 3 errores de ejemplo (sin datos personales): un timeout del sitio, un límite de formulario y un error de módulo ya resuelto. |
-| Emails | El worker "envía" por el fake de Resend, que reenvía a **Mailpit** (`http://127.0.0.1:<base+11>`). |
+| Emails | El worker "envía" por el fake de Resend, que reenvía a **Mailpit** (`http://127.0.0.1:<base+11>`). Con Resend real (D30), solo las direcciones de `EMAIL_ALLOWED_RECIPIENTS` salen por Resend; el resto sigue yendo a Mailpit. |
+
+## 1.1 Cuentas reales (D30)
+
+Por defecto la demo no usa servicios reales. Si querés probar los emails y las fotos de verdad, ponés tus credenciales en **`apps/api/.env.local`** (ignorado por git; el mismo archivo de Google, D28). `pnpm demo` las lee **en memoria**, las pasa solo a los procesos de la demo y **nunca las imprime**: al levantar dice únicamente `REAL` o `FALSO` y, si falta alguna, **el nombre** de la variable que falta. Ningún agente crea recursos en tus cuentas ni lee ese archivo.
+
+### Variables (nombres exactos)
+
+| Variable | Para qué | Obligatoria para el modo real |
+| --- | --- | --- |
+| `RESEND_API_KEY` | API key de Resend | Resend real: **las tres** |
+| `EMAIL_FALLBACK_FROM_ADDRESS` | Remitente de SmartProp (D17), en un dominio verificado | Resend real: **las tres** |
+| `EMAIL_ALLOWED_RECIPIENTS` | Direcciones (separadas por coma) que SÍ reciben emails reales | Resend real: **las tres** |
+| `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | Cuenta de Cloudinary | Cloudinary real: **las tres** |
+| `CLOUDINARY_UPLOAD_PRESET` | Preset firmado de la cuenta | Solo si tu cuenta lo exige |
+| `DEMO_REAL_ADMIN_EMAIL`, `DEMO_REAL_AGENT_EMAIL` | Direcciones del admin y del agente de la inmobiliaria real | Para crearla: **las dos** (distintas) |
+
+`EMAIL_ALLOWED_RECIPIENTS` es **independiente** de `DEMO_REAL_*`: cargá en la lista las mismas direcciones que pusiste ahí, si querés que sus emails salgan de verdad.
+
+### Qué crear en cada cuenta (lo hacés vos)
+
+- **Resend:** una API key con permiso de **envío** (*Sending access*) y un **dominio verificado** (registros DKIM y SPF publicados en tu DNS) desde el que sale `EMAIL_FALLBACK_FROM_ADDRESS`. Mientras una inmobiliaria no tenga su dominio verificado, sus emails salen de ese remitente de respaldo (D17).
+- **Cloudinary:** *cloud name*, *API key* y *API secret* de tu cuenta (Settings > API Keys). Si tu cuenta exige un `upload_preset` firmado, crealo (modo *signed*, formatos `jpg,png,webp,mp4`) y poné su nombre en `CLOUDINARY_UPLOAD_PRESET`. Requisitos de la cuenta: `apps/api/src/modules/media/README.md`.
+
+### Cómo se comporta
+
+- **Resend real** (las tres variables): el worker envía por Resend **solo** a las direcciones de `EMAIL_ALLOWED_RECIPIENTS` (sin distinguir mayúsculas). Cualquier otro destinatario (`*.example.com` de las inmobiliarias de ejemplo, alertas del equipo) va al fake local y se ve en **Mailpit**: no sale a internet ni rebota contra direcciones inventadas. Un email desviado queda en el log del worker solo como contador (`[desviado]`), sin la dirección. Esta lista **solo existe fuera de producción**: en producción `EMAIL_ALLOWED_RECIPIENTS` y `EMAIL_LOCAL_BASE_URL` se rechazan al arrancar.
+- **Sin ellas** (o si falta alguna): todo va a Mailpit y la consola lista **por nombre** las que faltan.
+- **Cloudinary real** (las tres): la API firma las subidas con tu cuenta y las fotos del seed (propiedades y portada del blog) se suben a **`smartprop/<id de la inmobiliaria>/...`**, como en producción. Las entrega `res.cloudinary.com` y la subida del panel va a `api.cloudinary.com`: ambos orígenes ya están permitidos en la CSP del sitio y del panel (el nombre de la nube va en la ruta, se lee en runtime y no está en el repo). **`pnpm demo:reset` borra los archivos de esas carpetas (una por inmobiliaria de ESTA instalación) y nada más**: nada de lo demás de tu cuenta se lista ni se toca. Si no se pudo limpiar alguna carpeta, lo dice y la revisás a mano.
+- **Sin ellas:** el Cloudinary falso del servidor de fakes, como antes.
+- **Inmobiliaria Prueba Real:** se crea solo con las dos direcciones `DEMO_REAL_*`. Sus dos usuarios son **invitaciones pendientes** (no hay contraseña precargada): llega el email con el enlace y vos elegís tu contraseña. Si la dirección no está en `EMAIL_ALLOWED_RECIPIENTS` (o Resend es falso), la invitación llega a Mailpit. Las direcciones **nunca** van al repositorio, a los logs, a `state.json` ni a la consola.
+- Si ya tenías la demo corriendo, `pnpm demo:stop` y `pnpm demo` para que la API y el worker tomen las variables nuevas (los datos se conservan; la tercera inmobiliaria se agrega sola).
 
 ## 2. Guion (≈ 20 min)
 
@@ -113,7 +145,7 @@ Aislamiento entre inmobiliarias como requisito crítico (suite bloqueante en CI,
 ## 3. Limitaciones y qué es simulado (lista honesta)
 
 - **Emails de recuperación de contraseña e invitación:** **no se envían todavía** (brecha conocida, se está resolviendo; el worker no tiene su handler y el job queda reintentando). Sí se envían los de consultas, cobro, exportación y alertas.
-- **Fotos:** las imágenes son PNG de color generados en el momento y subidos al **Cloudinary falso**. La app pide las imágenes a `res.cloudinary.com` (fijo), que en local no existe: **no hay miniaturas** (se ve el texto alternativo). La firma y la subida sí corren contra el fake.
+- **Fotos:** las imágenes son PNG de color generados en el momento y subidos al **Cloudinary falso** (o a tu cuenta real si la configuraste, D30: ahí sí hay miniaturas). La app pide las imágenes a `res.cloudinary.com` (fijo), que en local no existe: **no hay miniaturas** (se ve el texto alternativo). La firma y la subida sí corren contra el fake.
 - **Métricas sembradas:** los 14 días están escritos directo en el resumen diario. El beacon solo cuenta en producción y los sitios de la demo no lo son: navegar no mueve los números ni se puede mostrar la atribución en vivo.
 - **Turnstile necesita Internet:** el formulario carga el script de prueba de Cloudflare (`challenges.cloudflare.com`); con la clave de prueba siempre pasa, pero sin Internet no se puede enviar desde el navegador.
 - **Cobros:** no hay Mercado Pago real. La API usa su cliente HTTP real contra un **servidor local de la demo** (`scripts/demo/src/mp-server.ts`); la página de pago no existe y el "pago" lo dispara `pnpm demo pay`. La mora de Costa Sur está **sembrada en la base**, no ocurrió por un cobro rechazado. Precios de prueba. El estado del servidor vive en memoria: si lo reiniciás en medio de un checkout, repetí el checkout.
