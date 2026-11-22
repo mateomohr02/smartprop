@@ -3,18 +3,17 @@
 import {
   InvitationDtoSchema,
   InviteUserSchema,
+  ResendInvitationResponseSchema,
+  TransferOwnershipResponseSchema,
+  TransferOwnershipSchema,
   UpdateUserSchema,
   UserDtoSchema,
   type InvitationDto,
+  type TransferOwnershipResponse,
   type UserDto,
 } from "@smartprop/shared";
 import { z } from "zod";
 import { callAction } from "@/lib/api/server/action-call";
-import {
-  TransferOwnershipBodySchema,
-  TransferOwnershipResultSchema,
-  type TransferOwnershipResult,
-} from "../schemas/transfer-ownership.schema";
 import { invalidInput, type ActionResult } from "../types/action-result";
 
 const Id = z.uuid();
@@ -29,6 +28,17 @@ export async function inviteUserAction(input: unknown): Promise<ActionResult<Inv
   const parsed = InviteUserSchema.safeParse(input);
   if (!parsed.success) return invalidInput();
   return callAction("/users", { method: "POST", body: parsed.data, schema: InvitationDtoSchema });
+}
+
+/** `POST /users/invitations/:id/resend`: emite un enlace nuevo (el anterior deja de servir) y lo manda por email. */
+export async function resendInvitationAction(
+  invitationId: string,
+): Promise<ActionResult<InvitationDto>> {
+  if (!Id.safeParse(invitationId).success) return invalidInput();
+  return callAction(`/users/invitations/${invitationId}/resend`, {
+    method: "POST",
+    schema: ResendInvitationResponseSchema,
+  });
 }
 
 /** `PUT /users/:id`: cambia el rol. */
@@ -55,12 +65,12 @@ export async function deactivateUserAction(userId: string): Promise<ActionResult
 /** `POST /tenant/transfer-ownership`: solo el dueño, con su contraseña. Cierra la sesion del dueño anterior. */
 export async function transferOwnershipAction(
   input: unknown,
-): Promise<ActionResult<TransferOwnershipResult>> {
-  const parsed = TransferOwnershipBodySchema.safeParse(input);
+): Promise<ActionResult<TransferOwnershipResponse>> {
+  const parsed = TransferOwnershipSchema.safeParse(input);
   if (!parsed.success) return invalidInput();
   return callAction("/tenant/transfer-ownership", {
     method: "POST",
     body: parsed.data,
-    schema: TransferOwnershipResultSchema,
+    schema: TransferOwnershipResponseSchema,
   });
 }

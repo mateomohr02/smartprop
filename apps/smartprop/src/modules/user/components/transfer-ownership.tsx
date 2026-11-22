@@ -17,7 +17,7 @@ import { failureText, MESSAGES } from "../messages";
 import {
   TransferOwnershipFormSchema,
   type TransferOwnershipFormValues,
-} from "../schemas/transfer-ownership.schema";
+} from "../schemas/transfer-ownership-form.schema";
 
 const EMPTY: TransferOwnershipFormValues = { userId: "", password: "", confirm: false };
 const FIELDS = ["userId", "password"] as const;
@@ -161,11 +161,7 @@ export function TransferOwnership({ candidates }: TransferOwnershipProps) {
               <Button type="button" variant="outline" onClick={close} disabled={isPending}>
                 {t.cancel}
               </Button>
-              <Button
-                type="submit"
-                disabled={isPending}
-                className="bg-err! bg-none! text-white shadow-none! hover:bg-err!"
-              >
+              <Button type="submit" variant="danger" disabled={isPending}>
                 {isPending ? t.sending : t.submit}
               </Button>
             </div>

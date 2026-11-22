@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { TransferOwnershipFormSchema } from "./transfer-ownership.schema";
+import { TransferOwnershipFormSchema } from "./transfer-ownership-form.schema";
 
 const ID = "7d1c5f0e-2a3b-4c4d-8e9f-0a1b2c3d4e5f";
 

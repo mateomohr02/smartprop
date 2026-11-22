@@ -1,11 +1,12 @@
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
-import { expect, test } from "../fixtures";
+import { expect, exclusiveWorker, test } from "../fixtures";
+import { accountLink, newestMailTo } from "../support/account-emails";
 import { envelope } from "../support/api";
 import { hasHorizontalOverflow, seriousViolations } from "../support/axe";
 import { expectFail, loginAs } from "../support/catalog";
 import type { TestDb } from "../support/db";
-import { submitLogin } from "../support/ui";
+import { clickAndWaitAction, mainAlert, submitLogin, TEXT, waitForHydration } from "../support/ui";
 import type { World, WorldUser } from "../support/world";
 
 /**
@@ -23,6 +24,8 @@ import type { World, WorldUser } from "../support/world";
  * Diferencias con el prototipo: no hay pantalla de usuarios dibujada (solo el item del menu); el diseño sale de DESIGN.md.
  */
 test.describe.configure({ mode: "serial" });
+// El reenvio de invitaciones corre el worker (email por outbox): se serializa con las demas pruebas que lo usan.
+exclusiveWorker();
 
 const DESKTOP = { width: 1440, height: 900 };
 const MOBILE = { width: 375, height: 812 };
@@ -249,6 +252,93 @@ test.describe("E2E-04 · usuarios del panel", () => {
     ).toBeVisible();
     // Ni se cambio la otra inmobiliaria ni se creo un usuario nuevo en esta.
     expect(await usersOf(db, world.tenants.B.id)).toBe(fingerprintB);
+  });
+
+  test("E2E-04 · D29 · reenviar la invitación: llega un email nuevo, el enlace anterior ya no sirve y el nuevo sí", async ({
+    page,
+    smartpropUrl,
+    world,
+    db,
+    worker,
+  }) => {
+    await page.setViewportSize(DESKTOP);
+    const email = `reenvio.panel.${Date.now()}@example.com`;
+    const origin = new URL(smartpropUrl).origin;
+    const password = `${randomBytes(12).toString("base64url")}9!`;
+    await signIn(page, smartpropUrl, world, team.owner.email);
+    await openUsers(page, smartpropUrl);
+
+    await page.getByRole("button", { name: "Invitar usuario" }).first().click();
+    const dialog = page.getByRole("dialog", { name: "Invitar usuario" });
+    await dialog.getByLabel("Nombre y apellido").fill("Rita Reenvio");
+    await dialog.getByLabel("Email").fill(email);
+    await dialog.getByRole("button", { name: "Enviar invitación" }).click();
+    await expect(page.getByText(`Invitación enviada a ${email}.`)).toBeVisible();
+    await worker.runOnce({ tenantIds: [team.id] });
+    const first = accountLink(await newestMailTo(email, 1), origin, "invitacion");
+
+    // Reenviar: confirmacion breve en una region aria-live, y el boton vuelve a quedar disponible.
+    const resend = page.getByRole("button", { name: "Reenviar invitación a Rita Reenvio" });
+    await expect(resend).toBeVisible();
+    await resend.click();
+    const live = page.getByText("Enviamos un enlace nuevo");
+    await expect(live).toHaveText("Enviamos un enlace nuevo a Rita Reenvio; vence en 30 minutos.");
+    await expect(resend).toBeEnabled();
+    await worker.runOnce({ tenantIds: [team.id] });
+    const second = accountLink(await newestMailTo(email, 2), origin, "invitacion");
+    expect(second.token).not.toBe(first.token);
+
+    // El enlace anterior ya no sirve.
+    await page.goto(first.url);
+    await waitForHydration(page);
+    await page.getByLabel("Contraseña nueva").fill(password);
+    await page.getByLabel("Repetir contraseña").fill(password);
+    await clickAndWaitAction(page, page.getByRole("button", { name: /Activar mi cuenta/ }));
+    await expect(mainAlert(page)).toContainText(TEXT.invalidLink);
+    expect(await db.count(`SELECT 1 FROM "User" WHERE "emailNorm" = $1`, [email])).toBe(0);
+
+    // El nuevo si.
+    await page.goto(second.url);
+    await waitForHydration(page);
+    await page.getByLabel("Contraseña nueva").fill(password);
+    await page.getByLabel("Repetir contraseña").fill(password);
+    await clickAndWaitAction(page, page.getByRole("button", { name: /Activar mi cuenta/ }));
+    await expect(page.getByRole("status")).toContainText("Tu cuenta quedó activa.");
+    expect(await db.count(`SELECT 1 FROM "User" WHERE "emailNorm" = $1`, [email])).toBe(1);
+  });
+
+  test("E2E-04 · D29 · reenviar con la pantalla desactualizada: ya aceptada y vencida muestran su mensaje", async ({
+    page,
+    smartpropUrl,
+    world,
+    db,
+  }) => {
+    await page.setViewportSize(DESKTOP);
+    await signIn(page, smartpropUrl, world, team.owner.email);
+    await openUsers(page, smartpropUrl);
+    const pending = page.getByRole("table", { name: "Invitaciones pendientes" });
+    await expect(pending.getByRole("row", { name: /Nueva Persona/ })).toBeVisible();
+    await expect(pending.getByRole("row", { name: /Ya Tiene Cuenta/ })).toBeVisible();
+
+    // Cambia el estado por detras de la pantalla abierta.
+    await db.exec(
+      `UPDATE "Invitation" SET "expiresAt" = now() - interval '1 minute'
+        WHERE "tenantId" = $1 AND "emailNorm" = $2`,
+      [team.id, world.tenants.B.agent!.email.toLowerCase()],
+    );
+    await page.getByRole("button", { name: "Reenviar invitación a Ya Tiene Cuenta" }).click();
+    await expect(page.getByText("La invitación a Ya Tiene Cuenta venció")).toContainText(
+      "Invitala de nuevo",
+    );
+
+    await db.exec(
+      `UPDATE "Invitation" SET "acceptedAt" = now()
+        WHERE "tenantId" = $1 AND "emailNorm" = 'nueva.persona@example.com'`,
+      [team.id],
+    );
+    await page.getByRole("button", { name: "Reenviar invitación a Nueva Persona" }).click();
+    await expect(page.getByText("Nueva Persona ya aceptó la invitación")).toBeVisible();
+    await expect(pending.getByRole("row", { name: /Nueva Persona/ })).toHaveCount(0);
   });
 
   test("E2E-04 · D10 admin · ve la pantalla y no la transferencia; la API le responde 403", async ({
