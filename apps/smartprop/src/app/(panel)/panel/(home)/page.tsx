@@ -290,6 +290,12 @@ export default async function PanelHomePage({
             </Link>
           </nav>
           <p className="text-xs text-muted-foreground">{MESSAGES.shared.liveNotice}</p>
+          {(kpi.ok && kpi.data.range.hasPendingDays) ||
+          (chart.ok && chart.data.range.hasPendingDays) ? (
+            <Alert variant="warning" data-testid="pending-days-notice">
+              {MESSAGES.shared.pendingDays}
+            </Alert>
+          ) : null}
           <LiveRefresh />
         </>
       )}

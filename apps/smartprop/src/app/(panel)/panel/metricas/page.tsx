@@ -176,6 +176,11 @@ export default async function MetricsPage({
         {t.rangeShown(formatDay(data.range.from), formatDay(data.range.to), data.range.timezone)}{" "}
         {MESSAGES.shared.liveNotice}
       </p>
+      {data.range.hasPendingDays ? (
+        <Alert variant="warning" data-testid="pending-days-notice">
+          {MESSAGES.shared.pendingDays}
+        </Alert>
+      ) : null}
       <LiveRefresh />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">

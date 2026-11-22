@@ -60,6 +60,8 @@ export const MESSAGES = {
     dash: "—",
     liveNotice:
       "Los datos están en tiempo real, incluido el día de hoy: se actualizan solos cada minuto y al volver a esta pestaña.",
+    pendingDays:
+      "Hay días pendientes de procesar; los números de esas fechas pueden estar incompletos.",
     lockedTitle: "Disponible en otro plan",
     lockedText: "Esta sección no está incluida en tu plan actual.",
     lockedCta: "Ver mi suscripción",

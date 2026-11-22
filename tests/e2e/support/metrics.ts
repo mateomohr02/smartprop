@@ -125,6 +125,22 @@ export async function seedSummary(db: TestDb, tenantId: string, summary: Summary
       [tenantId, day, uniqueVisitors],
     );
   }
+  // Todo dia con filas de resumen tiene su marcador (el cron escribe filas y marcador juntos); un dia sin marcador se calcula
+  // en vivo del crudo y no mira el resumen (tiempo real). Los dias sin visitantes unicos declarados quedan en 0.
+  const summarizedDays = new Set<string>([
+    ...summary.pageViews.map((row) => row.day),
+    ...summary.events.map((row) => row.day),
+    ...summary.searches.map((row) => row.day),
+  ]);
+  for (const day of summarizedDays) {
+    await db.exec(
+      `INSERT INTO "MetricSummaryDay" ("tenantId","day","timezone","windowStart","windowEnd","events","searches","uniqueVisitors")
+       SELECT $1, $2::date, t."timezone", $2::date::timestamptz, ($2::date + 1)::timestamptz, 0, 0, 0
+       FROM "Tenant" t WHERE t."id" = $1
+       ON CONFLICT ("tenantId","day") DO NOTHING`,
+      [tenantId, day],
+    );
+  }
   for (const row of summary.rejections) {
     await db.exec(
       `INSERT INTO "MetricRejection" ("tenantId","day","reason","layer","count") VALUES ($1,$2,$3,$4,$5)`,

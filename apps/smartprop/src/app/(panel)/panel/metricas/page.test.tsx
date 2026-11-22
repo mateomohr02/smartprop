@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { seriousViolations } from "@/test/axe";
 import {
@@ -86,6 +86,26 @@ afterEach(() => vi.clearAllMocks());
 async function renderPage(search: Record<string, string> = {}) {
   return render(await MetricsPage({ searchParams: Promise.resolve(search) }));
 }
+
+describe("P6 · dias pendientes de procesar (tiempo real con tope)", () => {
+  it("avisa que los numeros de esas fechas pueden estar incompletos solo cuando la API manda hasPendingDays", async () => {
+    mockPremium();
+    await renderPage();
+    expect(screen.queryByTestId("pending-days-notice")).toBeNull();
+    cleanup();
+
+    const base = overview({ access: PREMIUM });
+    loaders.loadOverview.mockResolvedValue(
+      ok({ ...base, range: { ...base.range, hasPendingDays: true } }),
+    );
+    await renderPage();
+    const notice = screen.getByTestId("pending-days-notice");
+    expect(notice.textContent).toBe(
+      "Hay días pendientes de procesar; los números de esas fechas pueden estar incompletos.",
+    );
+    expect(notice.getAttribute("role")).toBe("alert");
+  });
+});
 
 describe("P6 · plan con todas las secciones", () => {
   it("KPIs, grafico con su tabla, intencion, origen, geografia, embudo, leads, demanda y rechazos", async () => {
