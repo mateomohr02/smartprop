@@ -1,4 +1,4 @@
-import { NewPasswordSchema } from "@smartprop/shared";
+import { NewPasswordSchema } from "@smartprop/shared/common";
 import { z } from "zod";
 
 /**
