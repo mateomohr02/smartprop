@@ -363,6 +363,13 @@ test.describe("E2E-10 · panel del blog", () => {
        VALUES ($1,$2,'post_view',$3,7,5,0)`,
       [A.id, day, aPostId],
     );
+    // El dia resumido lleva su marcador (sin el, el panel lo calcularia en vivo del crudo).
+    await db.exec(
+      `INSERT INTO "MetricSummaryDay" ("tenantId","day","timezone","windowStart","windowEnd","events","searches","uniqueVisitors")
+       SELECT $1, $2::date, t."timezone", $2::date::timestamptz, ($2::date + 1)::timestamptz, 7, 0, 5
+       FROM "Tenant" t WHERE t."id" = $1 ON CONFLICT ("tenantId","day") DO NOTHING`,
+      [A.id, day],
+    );
     await signIn(page, smartpropUrl, world, A.owner);
     await page.goto(`${smartpropUrl}/panel/blog`);
     const row = page.getByRole("row").filter({ has: page.getByRole("link", { name: TITLE }) });

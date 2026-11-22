@@ -73,5 +73,11 @@ export const MetricsRangeDtoSchema = z.object({
   to: DayKeySchema,
   granularity: MetricsGranularitySchema,
   timezone: TenantTimezoneSchema,
+  /**
+   * Tiempo real (expand, D4): `true` si el rango tiene días sin resumir MÁS VIEJOS que el tope que la API calcula en vivo
+   * (el cron lleva atraso): los números de esas fechas pueden estar incompletos y el panel lo avisa. Opcional: una API que
+   * todavía no lo manda sigue siendo válida durante un canary; ausente = sin días pendientes.
+   */
+  hasPendingDays: z.boolean().optional(),
 });
 export type MetricsRangeDto = z.infer<typeof MetricsRangeDtoSchema>;

@@ -133,6 +133,10 @@ Cada prueba E2E indica los casos de uso y las ramas de diagrama que recorre. **U
 5. **Verificación visual:** las pantallas implementadas se comparan con `docs/prototipo/index.html` (mismas secciones, estados y textos clave). Las diferencias se reportan; no se "arreglan" cambiando el prototipo.
 6. **Verificación manual guiada:** en cada demo de hito, el humano recorre los casos de uso del hito con el guion del orquestador.
 
+### Aserciones de latencia de las métricas en tiempo real (`pnpm test:perf`)
+
+Las lecturas del panel que agregan el día en curso en vivo (`overview`, `traffic`, embudo, demanda insatisfecha, `GET /listings` con «Visitas 30d» y `GET /metrics/posts`) tienen aserciones de **p95 < 300 ms** en `apps/api/test/perf/metrics-realtime-latency.perf.test.ts`, incluido el **peor caso** (cron caído, ningún marcador y rango de 366 días: el tope de 7 días abiertos acota el costo). Dentro de `pnpm test:integration` corren decenas de bases en paralelo y el tiempo de pared no es confiable (y el reporter estricto prohíbe pruebas saltadas), así que esas aserciones viven en su propio gate, `pnpm test:perf` (`vitest.perf.config.ts`, una base a la vez), y **se ejecutan en el gate de carga de M11 (k6)**, no en el de integración ni en el CI de cada push. El `EXPLAIN` del plan (particiones podadas, índice por tenant), que es determinista, corre siempre en `test/integration/metrics-realtime-perf.int.test.ts`. Referencia medida (1.500 eventos/día en el tenant, 50.000/día en otro): lecturas normales p95 de 35 a 100 ms; peor caso de 366 días p95 de 40 a 220 ms.
+
 ---
 
 ## 8. Reglas para los agentes

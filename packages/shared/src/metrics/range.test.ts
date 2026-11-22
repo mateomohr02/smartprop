@@ -3,6 +3,7 @@ import { firstIssue } from "../collect-keys.fixtures.js";
 import {
   MAX_METRICS_RANGE_DAYS,
   METRICS_PRESETS,
+  MetricsRangeDtoSchema,
   MetricsRangeQuerySchema,
   MetricsRangeSchema,
   UnmetDemandQuerySchema,
@@ -89,5 +90,28 @@ describe("rango de métricas", () => {
       UnmetDemandQuerySchema.safeParse({ from: "2026-11-01", to: "2026-11-14", pageSize: 101 })
         .success,
     ).toBe(false);
+  });
+});
+
+describe("eco del rango: hasPendingDays (tiempo real, expand)", () => {
+  const base = {
+    from: "2026-11-01",
+    to: "2026-11-14",
+    granularity: "day",
+    timezone: "America/Argentina/Cordoba",
+  };
+
+  it("es opcional (una API anterior sigue siendo valida) y booleano cuando viene", () => {
+    expect(MetricsRangeDtoSchema.parse(base).hasPendingDays).toBeUndefined();
+    expect(MetricsRangeDtoSchema.parse({ ...base, hasPendingDays: true }).hasPendingDays).toBe(
+      true,
+    );
+    expect(MetricsRangeDtoSchema.parse({ ...base, hasPendingDays: false }).hasPendingDays).toBe(
+      false,
+    );
+    expect(MetricsRangeDtoSchema.safeParse({ ...base, hasPendingDays: 1 }).success).toBe(false);
+    expect(MetricsRangeDtoSchema.safeParse({ ...base, hasPendingDays: "true" }).success).toBe(
+      false,
+    );
   });
 });

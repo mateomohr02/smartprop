@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { seriousViolations } from "@/test/axe";
 import {
@@ -28,6 +28,7 @@ const loaders = vi.hoisted(() => ({
   loadListingOptions: vi.fn(),
 }));
 
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock("@/modules/metric/server/loaders", () => ({
   loadOverview: loaders.loadOverview,
   loadTraffic: loaders.loadTraffic,
@@ -86,6 +87,26 @@ async function renderPage(search: Record<string, string> = {}) {
   return render(await MetricsPage({ searchParams: Promise.resolve(search) }));
 }
 
+describe("P6 · dias pendientes de procesar (tiempo real con tope)", () => {
+  it("avisa que los numeros de esas fechas pueden estar incompletos solo cuando la API manda hasPendingDays", async () => {
+    mockPremium();
+    await renderPage();
+    expect(screen.queryByTestId("pending-days-notice")).toBeNull();
+    cleanup();
+
+    const base = overview({ access: PREMIUM });
+    loaders.loadOverview.mockResolvedValue(
+      ok({ ...base, range: { ...base.range, hasPendingDays: true } }),
+    );
+    await renderPage();
+    const notice = screen.getByTestId("pending-days-notice");
+    expect(notice.textContent).toBe(
+      "Hay días pendientes de procesar; los números de esas fechas pueden estar incompletos.",
+    );
+    expect(notice.getAttribute("role")).toBe("alert");
+  });
+});
+
 describe("P6 · plan con todas las secciones", () => {
   it("KPIs, grafico con su tabla, intencion, origen, geografia, embudo, leads, demanda y rechazos", async () => {
     mockPremium();
@@ -99,11 +120,12 @@ describe("P6 · plan con todas las secciones", () => {
     expect(kpis).toContain("41");
     expect(kpis).toContain("0,8%");
 
-    // Rango efectivo y zona del tenant, y el aviso de que los datos llegan con un dia de demora.
+    // Rango efectivo y zona del tenant, y el aviso de que los datos son en tiempo real (incluido hoy).
     expect(
       screen.getByText(/Del 16\/10\/2026 al 14\/11\/2026 \(días de America\/Argentina\/Cordoba\)/),
     ).toBeTruthy();
-    expect(screen.getByText(/llegan con un día de demora/)).toBeTruthy();
+    expect(screen.getByText(/en tiempo real, incluido el día de hoy/)).toBeTruthy();
+    expect(screen.queryByText(/demora/)).toBeNull();
 
     // Grafico: no depende del color; los mismos datos estan en una tabla.
     const visitas = screen.getByRole("region", { name: "Visitas por período" });
