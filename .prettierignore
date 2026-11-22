@@ -22,3 +22,4 @@ COWORK.md
 **/.impeccable/mocks/
 **/.impeccable/questions/
 scripts/demo/.state/
+.playwright-mcp/

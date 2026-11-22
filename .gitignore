@@ -22,3 +22,6 @@ Thumbs.db
 
 # worktrees de agentes
 .claude/worktrees/
+
+# capturas locales del MCP de Playwright
+.playwright-mcp/
