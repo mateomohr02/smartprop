@@ -1,4 +1,4 @@
-import { cn } from "@/lib/utils";
+import { clsx } from "clsx";
 
 export interface PillOptions {
   variant?: "metal" | "ghost" | "ghost-dark";
@@ -15,7 +15,7 @@ export function pill({
   block = false,
   wrap = false,
 }: PillOptions = {}): string {
-  return cn(
+  return clsx(
     "cm-pill",
     variant === "metal" && "cm-pill-metal",
     variant === "ghost" && "cm-pill-ghost",

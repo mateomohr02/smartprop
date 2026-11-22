@@ -1,0 +1,3 @@
+/* Tipografias de la marca (variables, solo el subconjunto latino). Las carga `DeferredFonts` despues de `load`. */
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/plus-jakarta-sans";
