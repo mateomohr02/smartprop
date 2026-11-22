@@ -5,7 +5,7 @@ import {
   PublicSearchEventSchema,
 } from "@smartprop/shared/metrics";
 import {
-  resolveClientIp,
+  resolveVisitorIp,
   resolveGeo,
   resolveUserAgent,
   type VisitorConfig,
@@ -88,8 +88,7 @@ export async function handleBeacon(request: Request, deps: BeaconHandlerDeps): P
   const parsed = BeaconBatchSchema.safeParse(await readJson(request));
   if (!parsed.success) return noContent();
 
-  const clientIp =
-    resolveClientIp(request.headers, deps.visitor()) ?? deps.fallbackClientIp?.() ?? null;
+  const clientIp = resolveVisitorIp(request.headers, deps.visitor(), deps.fallbackClientIp?.());
   const userAgent = resolveUserAgent(request.headers);
   if (clientIp === null || userAgent === null) return noContent();
 
@@ -117,8 +116,7 @@ export async function handleSearchBeacon(
   const parsed = PublicSearchEventSchema.safeParse(await readJson(request));
   if (!parsed.success) return noContent();
 
-  const clientIp =
-    resolveClientIp(request.headers, deps.visitor()) ?? deps.fallbackClientIp?.() ?? null;
+  const clientIp = resolveVisitorIp(request.headers, deps.visitor(), deps.fallbackClientIp?.());
   const userAgent = resolveUserAgent(request.headers);
   if (clientIp === null || userAgent === null) return noContent();
 

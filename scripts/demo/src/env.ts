@@ -140,6 +140,10 @@ export function apiEnv(
     INVENTORY_WRITE_RATE_LIMIT_USER_PER_MINUTE: "3000",
     MEDIA_RATE_LIMIT_TENANT_PER_HOUR: "5000",
     MEDIA_RATE_LIMIT_USER_PER_HOUR: "3000",
+    // Los sitios de la demo mandan todos la IP 127.0.0.1 (ver `SITE_METRICS_BEACON=local`): el cupo por IP del visitante
+    // (10/h) y por contacto (5/h) se agotaria en la primera pasada. Se elevan SOLO aca; en produccion rigen los defectos.
+    LEADS_VISITOR_IP_PER_HOUR: "1000",
+    LEADS_CONTACT_PER_HOUR: "100",
     LEADS_WRITE_RATE_LIMIT_TENANT_PER_MINUTE: "20000",
     LEADS_WRITE_RATE_LIMIT_USER_PER_MINUTE: "10000",
   };

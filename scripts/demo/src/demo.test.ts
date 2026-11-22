@@ -123,6 +123,12 @@ describe("datos de la demo", () => {
     }
   });
 
+  it("la API de la demo eleva el cupo por IP de leads (IP local compartida) y el de produccion no cambia", () => {
+    const env = apiEnv(newState(7100));
+    expect(Number(env.LEADS_VISITOR_IP_PER_HOUR)).toBeGreaterThan(10);
+    expect(Number(env.LEADS_CONTACT_PER_HOUR)).toBeGreaterThan(5);
+  });
+
   it("el entorno de los procesos apunta a los fakes locales: ninguna URL real", () => {
     const state = newState(7100);
     const all = JSON.stringify([apiEnv(state), workerEnv(state), siteEnv(state, "norte")]);

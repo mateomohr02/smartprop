@@ -55,6 +55,23 @@ export function resolveClientIp(headers: HeaderReader, config: VisitorConfig): s
   return parseIp(headers.get(config.clientIpHeader));
 }
 
+/**
+ * IP del visitante para el beacon y el formulario: la de la plataforma (`resolveClientIp`) y, SOLO si falta, la de
+ * reemplazo del modo local (`localClientIpFallback`: `SITE_METRICS_BEACON=local` sin `VERCEL_ENV`, la demo). El `??` solo
+ * actua ante ausencia: una cabecera presente pero invalida (lista con coma, texto) NO se reemplaza. Sin reemplazo
+ * (produccion y Vercel) el comportamiento no cambia: `null` y el llamador descarta o responde 503.
+ */
+export function resolveVisitorIp(
+  headers: HeaderReader,
+  config: VisitorConfig,
+  fallback: string | undefined,
+): string | null {
+  const presented = headers.get(config.clientIpHeader);
+  const resolved = resolveClientIp(headers, config);
+  if (resolved !== null) return resolved;
+  return presented === null || presented.trim() === "" ? (fallback ?? null) : null;
+}
+
 /** Largo maximo del user-agent que acepta la API (`USER_AGENT_MAX`). */
 const USER_AGENT_MAX = 512;
 
