@@ -25,3 +25,6 @@ Thumbs.db
 
 # capturas locales del MCP de Playwright
 .playwright-mcp/
+
+# vista previa local de los emails (apps/api/scripts/preview-emails.ts)
+apps/api/.email-preview/
