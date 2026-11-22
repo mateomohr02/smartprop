@@ -99,6 +99,42 @@ describe("handleLead: reenvio firmado a POST /public/leads", () => {
     expect(JSON.stringify(calls[0]!.body)).not.toContain("6.6.6.6");
   });
 
+  it("modo local de la demo: sin cabecera de IP se envia con el reemplazo; con la de la plataforma, esa gana; invalida no se reemplaza", async () => {
+    const local = setup();
+    local.deps.fallbackClientIp = () => "127.0.0.1";
+    const bare = (headers: Record<string, string> = {}) =>
+      new Request("https://inmo.example/api/leads", {
+        method: "POST",
+        headers: { "content-type": "application/json", ...headers },
+        body: JSON.stringify(VALID),
+      });
+    expect((await handleLead(bare(), local.deps)).status).toBe(200);
+    expect(
+      (await handleLead(bare({ "x-vercel-forwarded-for": "203.0.113.7" }), local.deps)).status,
+    ).toBe(200);
+    const invalid = await handleLead(
+      bare({ "x-vercel-forwarded-for": "1.1.1.1, 2.2.2.2" }),
+      local.deps,
+    );
+    expect(invalid.status).toBe(503);
+    expect(local.calls.map((c) => c.visitor.clientIp)).toEqual(["127.0.0.1", "203.0.113.7"]);
+  });
+
+  it("produccion y Vercel (sin reemplazo): sin IP sigue siendo 503 y no se envia nada", async () => {
+    const { calls, deps } = setup();
+    deps.fallbackClientIp = () => undefined;
+    const res = await handleLead(
+      new Request("https://inmo.example/api/leads", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(VALID),
+      }),
+      deps,
+    );
+    expect(res.status).toBe(503);
+    expect(calls).toHaveLength(0);
+  });
+
   it("sin IP del visitante no se envia nada y el estado es 'unavailable' (WhatsApp)", async () => {
     const { calls, deps } = setup();
     const res = await handleLead(

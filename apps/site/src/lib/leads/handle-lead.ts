@@ -9,7 +9,7 @@ import {
 } from "@smartprop/shared/leads";
 import { TrafficSignalsSchema } from "@smartprop/shared/common";
 import type { FieldError } from "@smartprop/shared/http";
-import { resolveClientIp, resolveUserAgent, type VisitorConfig } from "@/lib/visitor/request-info";
+import { resolveUserAgent, resolveVisitorIp, type VisitorConfig } from "@/lib/visitor/request-info";
 import { isSameOriginRequest, readBodyText } from "@/lib/visitor/same-origin";
 
 /** Un formulario de consulta pesa unos KiB (mensaje de hasta 5.000 caracteres); mas que esto no es un formulario. */
@@ -18,6 +18,8 @@ const MAX_RETRY_AFTER_SECONDS = 3_600;
 
 export interface LeadHandlerDeps {
   visitor: () => VisitorConfig;
+  /** IP de reemplazo SOLO del modo local de la demo (ver `resolveVisitorIp`); sin ella, sin IP -> 503. */
+  fallbackClientIp?: () => string | undefined;
   /** Envio firmado a la API (`apiSend`): nunca lanza, devuelve el resultado HTTP o `network_error`. */
   send: (
     path: string,
@@ -90,7 +92,7 @@ export async function handleLead(request: Request, deps: LeadHandlerDeps): Promi
     body = parsed.data;
   }
 
-  const clientIp = resolveClientIp(request.headers, deps.visitor());
+  const clientIp = resolveVisitorIp(request.headers, deps.visitor(), deps.fallbackClientIp?.());
   if (clientIp === null) return reply(UNAVAILABLE, 503);
   const userAgent = resolveUserAgent(request.headers) ?? undefined;
 

@@ -95,7 +95,10 @@ Ambos hablan SOLO con el servidor del propio sitio (mismo origen); el servidor f
 - **Beacon** (`modules/metrics`): solo **produccion** y fuera del modo borrador (`metricsBeaconEnabled()` de
   `config/metrics-beacon.ts` al renderizar y de nuevo en `/api/e`). Excepcion SOLO local: `SITE_METRICS_BEACON=local` (la demo)
   lo habilita sin `VERCEL_ENV`; con `VERCEL_ENV` definido el sitio no arranca (`instrumentation.ts`) y en ese modo, sin
-  cabecera de IP de plataforma, se usa `127.0.0.1`. El codigo es un chunk aparte que baja DESPUES de la carga y con el navegador ocioso (`whenIdle`): no toca LCP
+  cabecera de IP de plataforma se usa `127.0.0.1` tambien en el formulario de consulta (`resolveVisitorIp`: solo ante
+  ausencia; una cabecera invalida no se reemplaza; sin el modo local, sin IP sigue siendo descarte/503). Efecto: todas las
+  visitas y consultas locales comparten una IP (la demo sube el cupo por IP de leads de la API solo en su entorno) y el
+  arranque avisa por consola. El codigo es un chunk aparte que baja DESPUES de la carga y con el navegador ocioso (`whenIdle`): no toca LCP
   ni TBT. `page_view` tras 1 s visible (+ `property_view` en el detalle), `section_view` por bloque (`[data-section]`, una
   vez por visita), clicks por `data-track` (`whatsapp_click`, `phone_click`, `instagram_click`, `contact_click`),
   `lead_submit` desde el formulario. Lotes de hasta 20, `sendBeacon` con `fetch keepalive` de respaldo,
