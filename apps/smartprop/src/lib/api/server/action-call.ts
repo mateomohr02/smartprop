@@ -30,6 +30,8 @@ export type CallResult<T> =
       /** Texto de la API (ya en espanol): solo se muestra si no hay un texto propio para el caso. */
       message: string;
       fieldErrors: FieldError[];
+      /** Solo en un 429 con `Retry-After`: segundos hasta poder reintentar. */
+      retryAfterSeconds?: number;
     };
 
 function readFieldErrors(errors: unknown): FieldError[] {
@@ -88,6 +90,9 @@ export async function callAction<T>(
       ...(error.code ? { code: error.code } : {}),
       message: error.message,
       fieldErrors: readFieldErrors(error.errors),
+      ...(error.retryAfterSeconds !== undefined
+        ? { retryAfterSeconds: error.retryAfterSeconds }
+        : {}),
     };
   }
 }

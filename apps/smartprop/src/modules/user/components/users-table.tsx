@@ -59,8 +59,8 @@ export function UsersTable({ users, currentUserId }: UsersTableProps) {
     setRoleTarget(null);
   }
 
-  function fail(kind: Parameters<typeof failureText>[0], message: string) {
-    setFeedback({ tone: "error", text: failureText(kind, message) });
+  function fail(kind: Parameters<typeof failureText>[0], message: string, retryAfter?: number) {
+    setFeedback({ tone: "error", text: failureText(kind, message, retryAfter) });
     if (kind === "conflict" || kind === "not_found") router.refresh();
   }
 
@@ -82,7 +82,7 @@ export function UsersTable({ users, currentUserId }: UsersTableProps) {
         router.refresh();
         return;
       }
-      fail(result.kind, result.message);
+      fail(result.kind, result.message, result.retryAfterSeconds);
     });
   });
 
@@ -97,7 +97,7 @@ export function UsersTable({ users, currentUserId }: UsersTableProps) {
         router.refresh();
         return;
       }
-      fail(result.kind, result.message);
+      fail(result.kind, result.message, result.retryAfterSeconds);
     });
   }
 

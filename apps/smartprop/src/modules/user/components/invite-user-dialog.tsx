@@ -78,7 +78,7 @@ export function InviteUserDialog({
         setError(general);
         return;
       }
-      setError(failureText(result.kind, result.message));
+      setError(failureText(result.kind, result.message, result.retryAfterSeconds));
     });
   });
 
