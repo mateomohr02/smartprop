@@ -5,6 +5,7 @@ import { seriousViolations } from "@/test/axe";
 import CommercialLayout from "./layout";
 import HomePage, { metadata as homeMetadata } from "./page";
 import HowItWorksPage, { metadata as howMetadata } from "./como-funciona/page";
+import PrivacyPage, { metadata as privacyMetadata } from "./privacidad/page";
 import PlansPage, { metadata as plansMetadata } from "./planes/page";
 
 vi.mock("@/modules/commercial/actions/submit-inquiry.action", () => ({
@@ -50,8 +51,35 @@ describe("sitio comercial", { timeout: 30_000 }, () => {
     expect(await seriousViolations(view.container)).toEqual([]);
   });
 
+  it("privacidad: un h1, secciones con titulo, borrador y marcadores visibles, y sin violaciones graves", async () => {
+    const view = inLayout(<PrivacyPage />);
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Política de privacidad");
+    expect(screen.getByRole("note").textContent).toMatch(/Borrador pendiente de revisión/);
+    for (const name of [/razón social/, /CUIT/, /domicilio legal/, /email de contacto/]) {
+      expect(screen.getAllByText(name).length).toBeGreaterThan(0);
+    }
+    expect(view.container.textContent).toContain("[A COMPLETAR: CUIT]");
+    for (const provider of [
+      "Cloudinary",
+      "Resend",
+      "Mercado Pago",
+      "Cloudflare",
+      "Railway",
+      "Vercel",
+    ]) {
+      expect(view.container.textContent).toContain(provider);
+    }
+    expect(view.container.textContent).toContain("Ley 25.326");
+    const footer = within(screen.getByRole("navigation", { name: "Pie de página" }));
+    expect(footer.getByRole("link", { name: "Política de privacidad" }).getAttribute("href")).toBe(
+      "/privacidad",
+    );
+    expect(await seriousViolations(view.container)).toEqual([]);
+  });
+
   it("ninguna pagina comercial pide noindex en su metadata (el entorno lo decide el layout raiz y las cabeceras)", () => {
-    for (const meta of [homeMetadata, plansMetadata, howMetadata]) {
+    for (const meta of [homeMetadata, plansMetadata, howMetadata, privacyMetadata]) {
       expect(meta.robots).toBeUndefined();
       expect(meta.openGraph).toBeTruthy();
       expect(meta.alternates?.canonical).toBeTruthy();

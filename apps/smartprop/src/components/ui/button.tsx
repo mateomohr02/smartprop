@@ -12,6 +12,8 @@ const buttonVariants = cva(
         outline:
           "bg-surface text-foreground shadow-card ring-1 ring-brand-100 ring-inset hover:bg-primary-soft hover:text-primary",
         ghost: "hover:bg-primary-soft hover:text-primary",
+        /** Accion destructiva o negativa: rojo del sistema, sin metal (el metal es la accion primaria azul). */
+        danger: "bg-err text-white hover:brightness-110 active:translate-y-px",
       },
       size: {
         default: "h-11 px-4 py-2",

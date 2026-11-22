@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { BRAND, COMMERCIAL_NAV } from "../content/site";
+import { BRAND, COMMERCIAL_NAV, COMMERCIAL_PATHS } from "../content/site";
 import { COMMERCIAL_CONTACT, mailtoUrl } from "../content/contact";
 import { BrandMark } from "./brand-mark";
 import { Container } from "./container";
@@ -32,6 +32,11 @@ export function SiteFooter() {
                 </Link>
               </li>
             ))}
+            <li>
+              <Link href={COMMERCIAL_PATHS.privacy} className={linkClass}>
+                Política de privacidad
+              </Link>
+            </li>
           </ul>
         </nav>
         <div>

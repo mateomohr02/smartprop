@@ -39,6 +39,7 @@ describe("seo", () => {
       "https://smartbusiness.ar/smartprop/planes",
       "https://smartbusiness.ar/smartprop/como-funciona",
       "https://smartbusiness.ar/smartprop/contacto",
+      "https://smartbusiness.ar/smartprop/privacidad",
     ]);
     for (const url of urls) {
       expect(url).not.toMatch(/panel|admin|ingresar|recuperar|restablecer|invitacion|sesion/);

@@ -138,6 +138,9 @@ describe("LoginForm", () => {
       expect(link.getAttribute("href")).toBe(START);
       expect(link.querySelector("svg[aria-hidden='true']")).not.toBeNull();
       expect(screen.getByRole("separator").textContent).toBe("o");
+      expect(
+        screen.getByRole("link", { name: "Política de privacidad" }).getAttribute("href"),
+      ).toBe("/privacidad");
       expect(await seriousViolations(view.container)).toEqual([]);
     });
 

@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
 import { ROUTES } from "@/config/routes";
+import { COMMERCIAL_PATHS } from "@/modules/commercial/content/site";
 import { useLockout } from "../hooks/use-lockout";
 import type { ActionResult } from "../types/action-result";
 import { GoogleButton } from "./google-button";
@@ -137,6 +138,15 @@ export function LoginForm({ action, next, notice = null, googleHref = null }: Lo
             o
           </div>
           <GoogleButton href={googleHref} />
+          <p className="text-sm text-muted-foreground">
+            De Google solo guardamos el identificador de tu cuenta.{" "}
+            <Link
+              href={COMMERCIAL_PATHS.privacy}
+              className="text-primary underline underline-offset-2"
+            >
+              Política de privacidad
+            </Link>
+          </p>
         </div>
       ) : null}
     </>

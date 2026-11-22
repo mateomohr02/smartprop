@@ -12,6 +12,7 @@ export const COMMERCIAL_PATHS = {
   plans: "/planes",
   howItWorks: "/como-funciona",
   contact: "/contacto",
+  privacy: "/privacidad",
 } as const;
 
 export type CommercialPath = (typeof COMMERCIAL_PATHS)[keyof typeof COMMERCIAL_PATHS];
