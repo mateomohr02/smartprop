@@ -118,6 +118,8 @@ La prueba de integración crea ese mismo DDL con `IF NOT EXISTS` mientras M9-02 
 - [ ] **Verificar contra la API real de Vercel** (el cliente HTTP se escribió contra la documentación y solo se probó contra el fake): campos de `POST /v10/projects` (`rootDirectory`, `commandForIgnoringBuildStep`, rama de producción), `passwordProtection`, y el cuerpo de `POST /v13/deployments` (`gitSource`). Hacerlo con un tenant de prueba y `--real`.
 - [ ] Primer piloto: `pnpm onboard <slug> --wave 0 ...` (con `--dry-run` antes) y seguir la checklist guiada.
 - [ ] Mercado Pago, Turnstile y Resend: cargar sus credenciales en el servicio que corresponda (M8 agrega las de MP a `env-matrix.json`).
+- [ ] **Invitaciones pendientes de antes de D29** (migración 051): no tienen enlace vigente (el token de 30 min se emite al enviar el email). Listarlas desde el backoffice o la DB y **reenviarlas**; si no, el invitado recibe "enlace vencido". En una base nueva no aplica.
+- [ ] **Login con Google (D28)**: en el cliente OAuth de producción, registrar `https://<api>/api/v1/auth/google/callback` como URI de redirección y cargar `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` y `GOOGLE_REDIRECT_URI` en `web` (nunca `GOOGLE_OIDC_BASE_URL`: la API la rechaza en producción). Antes de pasar la app de "Prueba" a "En producción" en Google, publicar la política de privacidad (`/smartprop/privacidad`, con los datos de la empresa completos) y cargarla en la pantalla de consentimiento.
 
 ## 8. Decisiones tomadas en esta tarea (a aprobar con el hito)
 
