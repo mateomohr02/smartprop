@@ -52,6 +52,7 @@ function failure(response: ServerApiResponse): ApiError {
     statusCode: response.status,
     code: envelopeCode(response),
     errors,
+    retryAfterSeconds: response.retryAfterSeconds ?? undefined,
   });
 }
 

@@ -35,6 +35,21 @@ describe("callAction", () => {
     expect(result).toMatchObject({ ok: false, kind, statusCode, ...(code ? { code } : {}) });
   });
 
+  it("un 429 conserva el Retry-After y los demas fallos no lo traen", async () => {
+    authedRequest.mockRejectedValue(
+      new ApiError("mucho", { kind: "http", statusCode: 429, retryAfterSeconds: 90 }),
+    );
+    expect(await callAction("/x", { schema })).toMatchObject({
+      ok: false,
+      kind: "rate_limited",
+      retryAfterSeconds: 90,
+    });
+    authedRequest.mockRejectedValue(new ApiError("mucho", { kind: "http", statusCode: 429 }));
+    expect(await callAction("/x", { schema })).not.toHaveProperty("retryAfterSeconds");
+    authedRequest.mockRejectedValue(new ApiError("x", { kind: "http", statusCode: 404 }));
+    expect(await callAction("/x", { schema })).not.toHaveProperty("retryAfterSeconds");
+  });
+
   it("FEATURE_NOT_AVAILABLE es 'bloqueado por plan' aunque sea 403", async () => {
     authedRequest.mockRejectedValue(
       new ApiError("plan", { kind: "http", statusCode: 403, code: "FEATURE_NOT_AVAILABLE" }),

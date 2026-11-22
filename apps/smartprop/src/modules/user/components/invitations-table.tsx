@@ -49,10 +49,11 @@ export function InvitationsTable({ invitations, timeZone }: InvitationsTableProp
       } else if (result.kind === "not_found") {
         setFeedback({ tone: "error", text: t.notFound });
         router.refresh();
-      } else if (result.kind === "rate_limited") {
-        setFeedback({ tone: "error", text: t.rateLimited });
       } else {
-        setFeedback({ tone: "error", text: failureText(result.kind, result.message) });
+        setFeedback({
+          tone: "error",
+          text: failureText(result.kind, result.message, result.retryAfterSeconds),
+        });
       }
     });
   }

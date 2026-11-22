@@ -62,7 +62,6 @@ export const MESSAGES = {
     expired: (name: string) =>
       `La invitación a ${name} venció y no se puede reenviar. Invitala de nuevo con «Invitar usuario».`,
     notFound: "No encontramos esta invitación. Actualizamos la lista.",
-    rateLimited: "Hiciste muchos reenvíos seguidos. Esperá un momento y probá de nuevo.",
     expires: (date: string) => `Vence el ${date}`,
     hint: "Si la persona ya tiene cuenta en otra inmobiliaria, no puede aceptar y la invitación queda pendiente hasta que venza.",
     errorTitle: "No pudimos cargar las invitaciones",
@@ -117,20 +116,38 @@ export const MESSAGES = {
     forbidden: "Tu rol no puede hacer esto. Pedile al dueño o a un administrador.",
     notFound: "No encontramos a este usuario. Actualizamos la pantalla.",
     rateLimited: "Hiciste muchos intentos seguidos. Esperá un momento y probá de nuevo.",
+    rateLimitedWait: (wait: string) =>
+      `Hiciste muchos intentos seguidos. Esperá ${wait} y probá de nuevo.`,
     unavailable: "No pudimos conectarnos con el servidor. Probá de nuevo en unos minutos.",
     unknown: "Ocurrió un error inesperado. Probá de nuevo.",
   },
 } as const;
 
+/** `45` -> `45 segundos`; `90` -> `2 minutos`. Redondea hacia arriba: nunca promete menos espera de la real. */
+export function waitText(seconds: number): string {
+  if (seconds < 60) {
+    const s = Math.max(1, Math.ceil(seconds));
+    return `${s} ${s === 1 ? "segundo" : "segundos"}`;
+  }
+  const minutes = Math.ceil(seconds / 60);
+  return `${minutes} ${minutes === 1 ? "minuto" : "minutos"}`;
+}
+
 /** Texto de un fallo de la API: el caso propio si existe y, si no, el mensaje que mando la API (ya en español). */
-export function failureText(kind: CallFailureKind, apiMessage: string): string {
+export function failureText(
+  kind: CallFailureKind,
+  apiMessage: string,
+  retryAfterSeconds?: number,
+): string {
   switch (kind) {
     case "forbidden":
       return MESSAGES.failures.forbidden;
     case "not_found":
       return MESSAGES.failures.notFound;
     case "rate_limited":
-      return MESSAGES.failures.rateLimited;
+      return retryAfterSeconds === undefined
+        ? MESSAGES.failures.rateLimited
+        : MESSAGES.failures.rateLimitedWait(waitText(retryAfterSeconds));
     case "unavailable":
       return MESSAGES.failures.unavailable;
     case "conflict":

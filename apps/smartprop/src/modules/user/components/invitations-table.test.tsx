@@ -89,7 +89,13 @@ describe("InvitationsTable · reenviar invitacion", () => {
 
     resend.mockResolvedValueOnce(fail({ kind: "rate_limited", statusCode: 429 }));
     await user.click(button());
-    expect(await screen.findByText(/Hiciste muchos reenvíos seguidos/)).toBeTruthy();
+    expect(await screen.findByText(/Hiciste muchos intentos seguidos/)).toBeTruthy();
+
+    resend.mockResolvedValueOnce(
+      fail({ kind: "rate_limited", statusCode: 429, retryAfterSeconds: 90 }),
+    );
+    await user.click(button());
+    expect(await screen.findByText(/Esperá 2 minutos y probá de nuevo/)).toBeTruthy();
   });
 
   it("axe sin violaciones graves", async () => {

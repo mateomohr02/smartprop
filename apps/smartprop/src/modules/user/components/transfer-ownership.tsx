@@ -74,7 +74,7 @@ export function TransferOwnership({ candidates }: TransferOwnershipProps) {
         setError(general);
         return;
       }
-      setError(failureText(result.kind, result.message));
+      setError(failureText(result.kind, result.message, result.retryAfterSeconds));
       if (result.kind === "conflict" || result.kind === "not_found") router.refresh();
     });
   });
