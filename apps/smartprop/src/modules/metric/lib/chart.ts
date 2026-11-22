@@ -21,13 +21,10 @@ export function visitPoints(
 }
 
 /**
- * Barra del periodo actual (la que va en metal): la ultima con visitas. Las visitas llegan con un dia de demora, asi
- * que la ultima barra suele estar en 0; destacarla dejaria el grafico sin barra metal. Sin visitas, la ultima.
+ * Barra del periodo actual (la que va en metal): la ultima. Las visitas son en tiempo real (el dia de hoy ya cuenta),
+ * asi que la ultima barra es siempre el periodo en curso.
  */
 export function highlightIndex(values: readonly number[]): number {
-  for (let index = values.length - 1; index >= 0; index -= 1) {
-    if ((values[index] ?? 0) > 0) return index;
-  }
   return values.length - 1;
 }
 

@@ -13,6 +13,7 @@ import { ROUTES } from "@/config/routes";
 import { getSessionView } from "@/lib/auth/session";
 import { cn } from "@/lib/utils";
 import { loadLeads } from "@/modules/lead/server/loaders";
+import { LiveRefresh } from "@/modules/metric/components/live-refresh";
 import { KpiCard, PanelCard } from "@/modules/metric/components/panel-card";
 import { RecentLeads } from "@/modules/metric/components/recent-leads";
 import { MiniBars } from "@/modules/metric/components/mini-bars";
@@ -288,7 +289,8 @@ export default async function PanelHomePage({
               {t.shortcuts.utm}
             </Link>
           </nav>
-          <p className="text-xs text-muted-foreground">{MESSAGES.shared.delayNotice}</p>
+          <p className="text-xs text-muted-foreground">{MESSAGES.shared.liveNotice}</p>
+          <LiveRefresh />
         </>
       )}
     </section>

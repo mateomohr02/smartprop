@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 import { loadListingOptions } from "@/modules/lead/server/loaders";
 import { FunnelTable } from "@/modules/metric/components/funnel";
 import { LeadsMetrics } from "@/modules/metric/components/leads-metrics";
+import { LiveRefresh } from "@/modules/metric/components/live-refresh";
 import {
   BlogSummary,
   ContactIntentTable,
@@ -173,8 +174,9 @@ export default async function MetricsPage({
       {search.invalidRange ? <Alert variant="warning">{t.invalidRange}</Alert> : null}
       <p className="text-sm text-muted-foreground">
         {t.rangeShown(formatDay(data.range.from), formatDay(data.range.to), data.range.timezone)}{" "}
-        {MESSAGES.shared.delayNotice}
+        {MESSAGES.shared.liveNotice}
       </p>
+      <LiveRefresh />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <KpiCard

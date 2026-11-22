@@ -58,8 +58,8 @@ export const MESSAGES = {
     noData: "Sin dato",
     others: "Otras campañas",
     dash: "—",
-    delayNotice:
-      "Los datos de visitas llegan con un día de demora: el día de hoy se suma cuando se cierra (después de las 03:00). Los leads, las visitas agendadas y los motivos de pérdida se leen en el momento.",
+    liveNotice:
+      "Los datos están en tiempo real, incluido el día de hoy: se actualizan solos cada minuto y al volver a esta pestaña.",
     lockedTitle: "Disponible en otro plan",
     lockedText: "Esta sección no está incluida en tu plan actual.",
     lockedCta: "Ver mi suscripción",

@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   loadPanelSession: vi.fn(),
 }));
 
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock("@/lib/auth/session", () => ({ getSessionView: mocks.getSessionView }));
 vi.mock("@/modules/metric/server/loaders", () => ({
   loadOverview: mocks.loadOverview,
@@ -101,7 +102,8 @@ describe("P1 · inicio con datos", () => {
 
     const accesos = screen.getByRole("navigation", { name: "Accesos" });
     expect(within(accesos).getAllByRole("link")).toHaveLength(4);
-    expect(screen.getByText(/llegan con un día de demora/)).toBeTruthy();
+    expect(screen.getByText(/en tiempo real, incluido el día de hoy/)).toBeTruthy();
+    expect(screen.queryByText(/demora/)).toBeNull();
     expect(await seriousViolations(view.container)).toEqual([]);
   });
 

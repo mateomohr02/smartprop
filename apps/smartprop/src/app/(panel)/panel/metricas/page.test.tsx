@@ -28,6 +28,7 @@ const loaders = vi.hoisted(() => ({
   loadListingOptions: vi.fn(),
 }));
 
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock("@/modules/metric/server/loaders", () => ({
   loadOverview: loaders.loadOverview,
   loadTraffic: loaders.loadTraffic,
@@ -99,11 +100,12 @@ describe("P6 · plan con todas las secciones", () => {
     expect(kpis).toContain("41");
     expect(kpis).toContain("0,8%");
 
-    // Rango efectivo y zona del tenant, y el aviso de que los datos llegan con un dia de demora.
+    // Rango efectivo y zona del tenant, y el aviso de que los datos son en tiempo real (incluido hoy).
     expect(
       screen.getByText(/Del 16\/10\/2026 al 14\/11\/2026 \(días de America\/Argentina\/Cordoba\)/),
     ).toBeTruthy();
-    expect(screen.getByText(/llegan con un día de demora/)).toBeTruthy();
+    expect(screen.getByText(/en tiempo real, incluido el día de hoy/)).toBeTruthy();
+    expect(screen.queryByText(/demora/)).toBeNull();
 
     // Grafico: no depende del color; los mismos datos estan en una tabla.
     const visitas = screen.getByRole("region", { name: "Visitas por período" });
