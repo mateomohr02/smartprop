@@ -1005,3 +1005,14 @@ Además: el rol `owner` en `Invitation` solo lo crea `migrator` (script de onboa
 4. **Remitente.** Mientras la inmobiliaria no tenga su dominio verificado se usa el remitente de respaldo de SmartProp (D17, `EMAIL_FALLBACK_FROM_ADDRESS`), que tiene que estar en un dominio verificado en Resend por el humano.
 
 **Motivo.** Probar los flujos reales de email y fotos sin enviar a direcciones inexistentes ni dejar datos personales en el repositorio.
+
+## D31 — Emails en HTML con los colores de la inmobiliaria · Cerrada (pedida por el humano el 2026-11-22)
+
+**Contexto.** Hasta ahora los emails salían solo en texto plano, para que nada de lo que escribe un visitante pudiera llegar como marcado. El humano pidió estilarlos con los colores de cada inmobiliaria.
+
+**Decisión.**
+1. Cada email lleva HTML (layout común de tablas y estilos en línea, sin CSS externo, fuentes remotas ni JS) **y** su versión en texto plano.
+2. El tema sale del `TenantSite` publicado, leído al enviar dentro de la transacción del tenant (RLS); si falta o es inválido, azul SmartProp. Los emails sin tenant (superadmin, alertas al equipo, consulta comercial) van en azul SmartProp.
+3. Colores solo si cumplen el regex hex del schema compartido; texto de contraste AA (si no, blanco o negro); todo texto se neutraliza y se escapa; logo solo de Cloudinary bajo `smartprop/<tenantId>/` del mismo tenant; botones solo con URLs `http(s)` sin credenciales. El outbox sigue guardando solo IDs.
+
+**Motivo.** Emails con la identidad de la inmobiliaria sin abrir una vía de inyección de marcado ni de mezcla entre tenants.
