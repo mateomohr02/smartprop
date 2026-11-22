@@ -232,7 +232,7 @@ Prefijo `/api/v1`. Formato de respuesta único (skill de backend): `{ status, da
 | Métricas | `GET /metrics/overview`, `/metrics/traffic`, `/metrics/listings/:id/funnel`, `/metrics/searches/unmet`, `/metrics/leads`, `GET /metrics/posts` (vistas, interacciones y compartidos por nota; todos los planes) | según plan (`requireFeature`) |
 | UTM | `POST /utm-links` | todos |
 | Catálogos | `GET /catalog/locations?q=`, `POST /catalog/neighborhoods` (queda en revisión), `GET /catalog/property-types`, `/catalog/amenities` | todos |
-| Usuarios | `GET/POST /users` (invitar), `PUT /users/:id`, `POST /users/:id/deactivate`, `POST /tenant/transfer-ownership` | owner/admin; transferir solo owner |
+| Usuarios | `GET/POST /users` (invitar), `GET /users/invitations`, `POST /users/invitations/:id/resend` (reenviar; 200 `InvitationDto`, 404 otra inmobiliaria o inexistente, 409 `INVITATION_ALREADY_ACCEPTED` / `INVITATION_EXPIRED`, 429 con el límite de invitar), `PUT /users/:id`, `POST /users/:id/deactivate`, `POST /tenant/transfer-ownership` | owner/admin; transferir solo owner |
 | Facturación | `GET /billing/subscription`, `GET /billing/payments`, `POST /billing/checkout` | owner/admin |
 
 ### Backoffice — superadmin (cookie + 2FA)

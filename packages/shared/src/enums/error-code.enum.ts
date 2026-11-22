@@ -32,6 +32,9 @@ import { z } from "zod";
  * vende (`Plan.isSellable`). Exportación de datos (409): `EXPORT_ALREADY_ACTIVE` ya hay un pedido en curso o listo
  * para el tenant; `EXPORT_DOWNLOAD_LIMIT_REACHED` el pedido ya se descargó `MAX_EXPORT_DOWNLOADS` veces.
  *
+ * Reenvío de invitación (409, expand): `INVITATION_ALREADY_ACCEPTED` la invitación ya se aceptó; `INVITATION_EXPIRED` la
+ * invitación venció (`expiresAt`). El panel ofrece invitar de nuevo.
+ *
  * Regla de aislamiento: un recurso de otro tenant responde 404 `NOT_FOUND`, nunca 403 (D15 punto 3).
  * Por eso no existe un código "recurso de otro tenant".
  */
@@ -56,6 +59,8 @@ export const ERROR_CODES = [
   "SITE_NOT_PUBLISHED",
   "LISTING_NOT_PUBLIC",
   "ACTIVATION_BLOCKED",
+  "INVITATION_ALREADY_ACCEPTED",
+  "INVITATION_EXPIRED",
   "SUBSCRIPTION_BLOCKED",
   "FEATURE_NOT_AVAILABLE",
   "ACCOUNT_DISABLED",
