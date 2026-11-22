@@ -226,7 +226,10 @@ describe("compatibilidad hacia atrás (expand/contract, D4)", () => {
     ]) {
       expect(ERROR_CODES).toContain(code);
     }
-    expect(ERROR_CODES.length).toBe(previous.length + 9);
+    // D29: reenvío de invitación (expand) suma INVITATION_ALREADY_ACCEPTED e INVITATION_EXPIRED.
+    expect(ERROR_CODES).toContain("INVITATION_ALREADY_ACCEPTED");
+    expect(ERROR_CODES).toContain("INVITATION_EXPIRED");
+    expect(ERROR_CODES.length).toBe(previous.length + 11);
   });
 
   it("el código nuevo viaja en el sobre de error", () => {
