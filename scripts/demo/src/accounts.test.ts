@@ -12,7 +12,7 @@ import {
 } from "./accounts.js";
 import { deleteDemoFolders, demoFolderPrefix } from "./cloudinary.js";
 import { portsFor } from "./config.js";
-import { apiEnv, cloudinaryEnv, emailEnv, siteEnv, workerEnv } from "./env.js";
+import { apiEnv, cloudinaryEnv, emailEnv, inheritedToUnset, siteEnv, workerEnv } from "./env.js";
 import { demoGoogleAccounts } from "./google.js";
 import { DEMO_REAL_TENANT, sitePortOf, userEmail } from "./seed-db.js";
 import { REAL_SITE, demoSiteConfig } from "./sitecfg.js";
@@ -185,6 +185,17 @@ describe("entorno de la demo con cuentas reales (D30)", () => {
       EMAIL_LOCAL_BASE_URL: "http://127.0.0.1:7104/resend",
     });
     expect(workerEnv(state, real).RESEND_API_BASE_URL).toBeUndefined();
+  });
+
+  it("en modo real el hijo no hereda del shell las URLs de fakes; en modo falso no se quita nada", () => {
+    expect(inheritedToUnset(real, "worker")).toEqual(
+      expect.arrayContaining(["RESEND_API_BASE_URL", "EMAIL_SENDER", "CLOUDINARY_API_BASE_URL"]),
+    );
+    expect(inheritedToUnset(real, "api")).toEqual([
+      "CLOUDINARY_API_BASE_URL",
+      "CLOUDINARY_DELIVERY_BASE_URL",
+    ]);
+    expect(inheritedToUnset(NO_ACCOUNTS, "worker")).toEqual([]);
   });
 
   it("invariante: la clave real de Resend nunca va sin la lista de destinatarios permitidos", () => {

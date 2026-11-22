@@ -47,13 +47,18 @@ export function startDetached(
   name: string,
   command: string,
   args: string[],
-  options: { cwd: string; env: Record<string, string>; match: string },
+  options: { cwd: string; env: Record<string, string>; match: string; unset?: readonly string[] },
 ): DemoProc {
   mkdirSync(logDir(), { recursive: true });
   const fd = openSync(join(logDir(), `${name}.log`), "a");
+  // `unset`: variables que el hijo NO debe heredar del shell (p. ej. una URL de fakes que desviaria un servicio real).
+  const env: Record<string, string | undefined> = { ...process.env, ...options.env };
+  for (const key of options.unset ?? []) {
+    if (!(key in options.env)) delete env[key];
+  }
   const child = spawn(command, args, {
     cwd: options.cwd,
-    env: { ...process.env, ...options.env },
+    env,
     stdio: ["ignore", fd, fd],
     detached: true,
     windowsHide: true,

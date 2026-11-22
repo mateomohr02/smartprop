@@ -70,6 +70,19 @@ export function cloudinaryEnv(
 }
 
 /**
+ * D30 · Variables que un servicio en modo REAL no debe heredar del shell: una URL base de fakes (`RESEND_API_BASE_URL`,
+ * `CLOUDINARY_API_BASE_URL`, ...) desviaria la clave real hacia otro host, o desactivaria el desvio de emails.
+ */
+export function inheritedToUnset(accounts: DemoAccounts, target: "api" | "worker"): string[] {
+  return [
+    ...(accounts.resend && target === "worker" ? ["RESEND_API_BASE_URL", "EMAIL_SENDER"] : []),
+    ...(accounts.cloudinary
+      ? ["CLOUDINARY_API_BASE_URL", ...(target === "api" ? ["CLOUDINARY_DELIVERY_BASE_URL"] : [])]
+      : []),
+  ];
+}
+
+/**
  * D30 · Emails del worker. REAL: Resend de verdad solo para las direcciones de `EMAIL_ALLOWED_RECIPIENTS`; todo lo demas
  * va al fake de Resend del servidor de fakes, que lo reenvia a Mailpit. FALSO: todo por el fake (Mailpit).
  */

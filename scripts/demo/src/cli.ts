@@ -10,7 +10,7 @@ import {
 import { describeAccounts, readAccounts, sendsReal, type DemoAccounts } from "./accounts.js";
 import { CLOUDINARY_REAL_API_ORIGIN, deleteDemoFolders } from "./cloudinary.js";
 import { totp } from "./crypto.js";
-import { apiEnv, siteEnv, smartpropEnv, workerEnv } from "./env.js";
+import { apiEnv, inheritedToUnset, siteEnv, smartpropEnv, workerEnv } from "./env.js";
 import { offerDemoGoogleAccounts, readRealGoogle } from "./google.js";
 import {
   bootstrapRoles,
@@ -100,6 +100,7 @@ function startAll(state: DemoState, accounts: DemoAccounts): void {
     state.procs["api"] = startDetached("api", process.execPath, ["dist/server.js"], {
       cwd: dirOf("api"),
       env: apiEnv(state, readRealGoogle(), accounts),
+      unset: inheritedToUnset(accounts, "api"),
       match: "dist/server.js",
     });
   }
@@ -111,6 +112,7 @@ function startAll(state: DemoState, accounts: DemoAccounts): void {
       {
         cwd: dirOf("api"),
         env: workerEnv(state, accounts),
+        unset: inheritedToUnset(accounts, "worker"),
         match: "dist/worker/worker.js",
       },
     );
