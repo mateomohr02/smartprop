@@ -22,6 +22,11 @@ export interface BeaconHandlerDeps {
    */
   enabled: () => boolean | Promise<boolean>;
   visitor: () => VisitorConfig;
+  /**
+   * IP de reemplazo cuando el request no trae la cabecera de la plataforma. Solo el modo local de metricas (demo) la
+   * da: un navegador contra el sitio directo no pasa por ningun proxy. En produccion es `undefined` y sin IP se descarta.
+   */
+  fallbackClientIp?: () => string | undefined;
   /** Envio firmado a la API (`apiSend`). */
   send: (
     path: string,
@@ -83,7 +88,8 @@ export async function handleBeacon(request: Request, deps: BeaconHandlerDeps): P
   const parsed = BeaconBatchSchema.safeParse(await readJson(request));
   if (!parsed.success) return noContent();
 
-  const clientIp = resolveClientIp(request.headers, deps.visitor());
+  const clientIp =
+    resolveClientIp(request.headers, deps.visitor()) ?? deps.fallbackClientIp?.() ?? null;
   const userAgent = resolveUserAgent(request.headers);
   if (clientIp === null || userAgent === null) return noContent();
 
@@ -111,7 +117,8 @@ export async function handleSearchBeacon(
   const parsed = PublicSearchEventSchema.safeParse(await readJson(request));
   if (!parsed.success) return noContent();
 
-  const clientIp = resolveClientIp(request.headers, deps.visitor());
+  const clientIp =
+    resolveClientIp(request.headers, deps.visitor()) ?? deps.fallbackClientIp?.() ?? null;
   const userAgent = resolveUserAgent(request.headers);
   if (clientIp === null || userAgent === null) return noContent();
 

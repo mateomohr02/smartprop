@@ -1,7 +1,8 @@
 import { parseListingFilters, type Locale, type PublicSiteDto } from "@smartprop/shared/site";
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
-import { getMediaConfig, getPublicEnv } from "@/config/env";
+import { getMediaConfig } from "@/config/env";
+import { metricsBeaconEnabled } from "@/config/metrics-beacon";
 import { loadMessages } from "@/i18n/messages";
 import {
   getListingsPage,
@@ -70,10 +71,8 @@ export async function ListingsContent({
       active ? "bg-primary text-on-primary" : "text-foreground hover:bg-surface"
     }`;
 
-  // Solo en produccion y con filtros activos (una busqueda): ver `toSearchEvent`.
-  const searchEvent = getPublicEnv().isProduction
-    ? toSearchEvent(filters, locale, page.total)
-    : null;
+  // Solo con metricas habilitadas (produccion o modo local) y con filtros activos (una busqueda): ver `toSearchEvent`.
+  const searchEvent = metricsBeaconEnabled() ? toSearchEvent(filters, locale, page.total) : null;
 
   const activeCount = Object.entries(filters).filter(
     ([key, value]) => key !== "sort" && key !== "page" && value !== undefined,

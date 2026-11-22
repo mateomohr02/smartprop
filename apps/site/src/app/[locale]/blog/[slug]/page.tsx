@@ -17,6 +17,7 @@ import { loadRouteSite } from "@/lib/site/route-site";
 import { ShareButtons } from "@/modules/blog/components/share-buttons";
 import { TiptapContent } from "@/modules/blog/components/tiptap-content";
 import { formatPostDate } from "@/modules/blog/lib/format-date";
+import { metricsBeaconEnabled } from "@/config/metrics-beacon";
 import { MetricsBeacon } from "@/modules/metrics/components/metrics-beacon";
 import { ListingCard } from "@/modules/property/components/listing-card";
 import { ArrowLeftIcon } from "@/modules/ui/icons";
@@ -147,7 +148,7 @@ export default async function PostPage({ params }: PageProps) {
           logoUrl: logoBase,
         })}
       />
-      {env.isProduction && preview === null ? (
+      {metricsBeaconEnabled() && preview === null ? (
         <MetricsBeacon pageType="post_detail" locale={locale} postId={post.id} />
       ) : null}
       <Link

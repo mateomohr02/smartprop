@@ -98,6 +98,22 @@ describe("handleBeacon: /api/e", () => {
     expect(calls[0]!.visitor.clientIp).toBe("203.0.113.7");
   });
 
+  it("sin cabecera de IP y sin reemplazo: se descarta; con el reemplazo local se reenvia con esa IP", async () => {
+    const strict = setup();
+    const bare = { "x-vercel-forwarded-for": "" };
+    await handleBeacon(post({ events: [EVENT] }, bare), strict.deps);
+    await strict.settle();
+    expect(strict.calls).toHaveLength(0);
+
+    const local = setup();
+    local.deps.fallbackClientIp = () => "127.0.0.1";
+    await handleBeacon(post({ events: [EVENT] }, bare), local.deps);
+    await handleBeacon(post({ events: [EVENT] }), local.deps);
+    await local.settle();
+    // El reemplazo solo cubre la ausencia: si la plataforma manda la IP, gana la de la plataforma.
+    expect(local.calls.map((c) => c.visitor.clientIp)).toEqual(["127.0.0.1", "203.0.113.7"]);
+  });
+
   it("acepta hasta 20 eventos por lote y descarta 21", async () => {
     const { calls, deps, settle } = setup();
     await handleBeacon(post({ events: Array.from({ length: 20 }, () => EVENT) }), deps);
