@@ -38,8 +38,19 @@ export interface DemoState {
   /** Contrasena de TODAS las cuentas de la demo (ficticia). */
   password: string;
   superadmin: { email: string; totpSecret: string };
-  tenants: { norte: DemoTenantState; sur: DemoTenantState };
-  steps: { roles: boolean; catalog: boolean; tenants: boolean; content: boolean };
+  /** `real` (D30) se crea solo si `apps/api/.env.local` trae `DEMO_REAL_*`; las direcciones NUNCA se guardan aca. */
+  tenants: { norte: DemoTenantState; sur: DemoTenantState; real?: DemoTenantState };
+  steps: {
+    roles: boolean;
+    catalog: boolean;
+    tenants: boolean;
+    content: boolean;
+    /** D30: tenant real de prueba creado, su contenido sembrado y cada invitacion ya enviada (solo banderas). */
+    realTenant?: boolean;
+    realContent?: boolean;
+    realInviteAdmin?: boolean;
+    realInviteAgent?: boolean;
+  };
   procs: Record<string, DemoProc>;
 }
 
@@ -48,12 +59,14 @@ export const logDir = (): string => join(STATE_DIR, "logs");
 
 const hex = (bytes: number): string => randomBytes(bytes).toString("hex");
 
+export const newTenantState = (): DemoTenantState => ({
+  id: randomUUID(),
+  siteApiKey: hex(24),
+  revalidateSecret: hex(24),
+});
+
 export function newState(portBase: number): DemoState {
-  const tenant = (): DemoTenantState => ({
-    id: randomUUID(),
-    siteApiKey: hex(24),
-    revalidateSecret: hex(24),
-  });
+  const tenant = newTenantState;
   return {
     version: 1,
     portBase,

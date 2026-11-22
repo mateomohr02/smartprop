@@ -46,6 +46,22 @@ export const SUR_SITE: DemoSiteSpec = {
   withServices: false,
 };
 
+/** D30: inmobiliaria real de prueba (sus usuarios invitados reciben emails reales). Datos ficticios como los demas. */
+export const REAL_SITE: DemoSiteSpec = {
+  brand: "Inmobiliaria Prueba Real",
+  headline: "Probamos los emails y las fotos de verdad",
+  subtitle:
+    "Una inmobiliaria de ejemplo para ver el envio real de invitaciones y las fotos en Cloudinary.",
+  primary: "#2D5A27",
+  secondary: "#C9A227",
+  surface: "#F4F7F2",
+  phone: "+5493510000300",
+  whatsapp: "+5493510000333",
+  address: "Bulevar Oroño 100, Rosario, Santa Fe",
+  hours: "Lunes a viernes de 9 a 17",
+  withServices: false,
+};
+
 const es = (value: string): Record<string, string> => ({ es: value });
 
 export function demoSiteConfig(spec: DemoSiteSpec): TenantSite {

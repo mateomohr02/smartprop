@@ -1,7 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
-import { REPO_ROOT } from "./config.js";
-import { DEMO_TENANTS, userEmail } from "./seed-db.js";
+import { LOCAL_ENV_FILE, parseEnvVars } from "./env-file.js";
+import { DEMO_REAL_TENANT, DEMO_TENANTS, userEmail } from "./seed-db.js";
 import type { DemoState } from "./state.js";
 
 /**
@@ -20,29 +19,13 @@ export interface DemoGoogleReal {
   redirectUri: string;
 }
 
-export const GOOGLE_ENV_FILE = join(REPO_ROOT, "apps", "api", ".env.local");
+export const GOOGLE_ENV_FILE = LOCAL_ENV_FILE;
 
 const KEYS = ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GOOGLE_REDIRECT_URI"] as const;
 
 /** Lee `CLAVE=valor` (con `export`, comillas y comentarios opcionales) y devuelve SOLO las claves de Google. */
 export function parseGoogleVars(text: string): Partial<Record<(typeof KEYS)[number], string>> {
-  const out: Partial<Record<(typeof KEYS)[number], string>> = {};
-  for (const rawLine of text.split(/\r?\n/)) {
-    const line = rawLine.trim();
-    if (line === "" || line.startsWith("#")) continue;
-    const match = /^(?:export\s+)?([A-Z0-9_]+)\s*=\s*(.*)$/.exec(line);
-    const name = match?.[1];
-    if (!match || !name || !(KEYS as readonly string[]).includes(name)) continue;
-    let value = (match[2] ?? "").trim();
-    const quote = value[0];
-    if ((quote === '"' || quote === "'") && value.endsWith(quote) && value.length >= 2) {
-      value = value.slice(1, -1);
-    } else {
-      value = value.replace(/\s+#.*$/, "");
-    }
-    if (value !== "") out[name as (typeof KEYS)[number]] = value;
-  }
-  return out;
+  return parseEnvVars(text, KEYS);
 }
 
 /** Credenciales reales del archivo local, o `null` si no estan las tres (modo falso). */
@@ -71,6 +54,14 @@ export function demoGoogleAccounts(state: DemoState): {
       name: `${tenant.name} · ${role}`,
     })),
   );
+  // D30: la inmobiliaria real de prueba solo tiene un owner de ejemplo; sus dos usuarios son invitaciones pendientes.
+  if (state.tenants.real) {
+    accounts.push({
+      sub: `demo-google-${DEMO_REAL_TENANT.slug}-owner`,
+      email: userEmail(DEMO_REAL_TENANT.slug, "owner"),
+      name: `${DEMO_REAL_TENANT.name} · owner`,
+    });
+  }
   return [
     ...accounts,
     {

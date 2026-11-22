@@ -16,6 +16,8 @@ export const PORT_OFFSETS = {
   smartprop: 3,
   fakes: 4,
   mp: 5,
+  /** D30: sitio de la inmobiliaria real de prueba (solo si se crea). */
+  siteReal: 6,
   postgres: 10,
   mailpitHttp: 11,
   mailpitSmtp: 12,
@@ -88,7 +90,12 @@ export async function assertPortsFree(base: number, only?: readonly PortName[]):
 
 export const REPO_ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 export const STATE_DIR = fileURLToPath(new URL("../.state/", import.meta.url));
-export const COMPOSE_PROJECT = "smartprop-demo";
+/** Proyecto de Compose de la demo. `DEMO_COMPOSE_PROJECT` permite una segunda demo aislada (otra base de puertos Y otro volumen). */
+export const COMPOSE_PROJECT = /^[a-z0-9][a-z0-9_-]*$/.test(
+  process.env["DEMO_COMPOSE_PROJECT"] ?? "",
+)
+  ? (process.env["DEMO_COMPOSE_PROJECT"] as string)
+  : "smartprop-demo";
 
 export function urlsFor(base: number) {
   const p = portsFor(base);
@@ -97,6 +104,7 @@ export function urlsFor(base: number) {
     // `*.localhost` resuelve a loopback en los navegadores: cada inmobiliaria tiene "su dominio" local.
     siteNorte: `http://norte.localhost:${String(p.siteNorte)}`,
     siteSur: `http://sur.localhost:${String(p.siteSur)}`,
+    siteReal: `http://real.localhost:${String(p.siteReal)}`,
     smartprop: `http://${HOST}:${String(p.smartprop)}/smartprop`,
     smartpropOrigin: `http://${HOST}:${String(p.smartprop)}`,
     fakes: `http://${HOST}:${String(p.fakes)}`,

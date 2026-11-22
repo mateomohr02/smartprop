@@ -1,6 +1,7 @@
+import { NO_ACCOUNTS, type DemoAccounts } from "./accounts.js";
 import { HOST, portsFor, urlsFor } from "./config.js";
 import type { DemoGoogleReal } from "./google.js";
-import { DEMO_TENANTS } from "./seed-db.js";
+import { DEMO_REAL_TENANT, DEMO_TENANTS, sitePortOf } from "./seed-db.js";
 import { dbUrls, type DemoState } from "./state.js";
 
 /** Valores PUBLICOS de prueba del servidor de fakes (infra/fakes/src/services.ts); armados aca para no repetir literales con forma de clave. */
@@ -35,35 +36,105 @@ export function googleEnv(state: DemoState, real: DemoGoogleReal | null): Record
   };
 }
 
+/**
+ * D30 · Cloudinary. REAL (cuenta de `apps/api/.env.local`): URLs por defecto del proveedor (`api.cloudinary.com`,
+ * entrega por `res.cloudinary.com`, origenes que ya permiten la CSP del sitio y del panel; el nombre de la nube va solo
+ * en la ruta y se lee en runtime). FALSO: el servidor de fakes local, con credenciales publicas de prueba.
+ */
+export function cloudinaryEnv(
+  state: DemoState,
+  accounts: DemoAccounts,
+  target: "api" | "worker",
+): Record<string, string> {
+  const real = accounts.cloudinary;
+  if (real) {
+    return {
+      CLOUDINARY_CLOUD_NAME: real.cloudName,
+      CLOUDINARY_API_KEY: real.apiKey,
+      CLOUDINARY_API_SECRET: real.apiSecret,
+      // El `upload_preset` firmado solo lo usa la API al firmar las subidas.
+      ...(target === "api" && real.uploadPreset
+        ? { CLOUDINARY_UPLOAD_PRESET: real.uploadPreset }
+        : {}),
+    };
+  }
+  const u = urlsFor(state.portBase);
+  const cloud = fakesCloudinary();
+  return {
+    CLOUDINARY_CLOUD_NAME: cloud.cloudName,
+    CLOUDINARY_API_KEY: cloud.apiKey,
+    CLOUDINARY_API_SECRET: cloud.apiSecret,
+    CLOUDINARY_API_BASE_URL: `${u.fakes}/cloudinary`,
+    ...(target === "api" ? { CLOUDINARY_DELIVERY_BASE_URL: "https://res.cloudinary.fake" } : {}),
+  };
+}
+
+/**
+ * D30 · Variables que un servicio en modo REAL no debe heredar del shell: una URL base de fakes (`RESEND_API_BASE_URL`,
+ * `CLOUDINARY_API_BASE_URL`, ...) desviaria la clave real hacia otro host, o desactivaria el desvio de emails.
+ */
+export function inheritedToUnset(accounts: DemoAccounts, target: "api" | "worker"): string[] {
+  return [
+    ...(accounts.resend && target === "worker" ? ["RESEND_API_BASE_URL", "EMAIL_SENDER"] : []),
+    ...(accounts.cloudinary
+      ? ["CLOUDINARY_API_BASE_URL", ...(target === "api" ? ["CLOUDINARY_DELIVERY_BASE_URL"] : [])]
+      : []),
+  ];
+}
+
+/**
+ * D30 · Emails del worker. REAL: Resend de verdad solo para las direcciones de `EMAIL_ALLOWED_RECIPIENTS`; todo lo demas
+ * va al fake de Resend del servidor de fakes, que lo reenvia a Mailpit. FALSO: todo por el fake (Mailpit).
+ */
+export function emailEnv(state: DemoState, accounts: DemoAccounts): Record<string, string> {
+  const u = urlsFor(state.portBase);
+  const real = accounts.resend;
+  if (real) {
+    return {
+      RESEND_API_KEY: real.apiKey,
+      EMAIL_FALLBACK_FROM_ADDRESS: real.fromAddress,
+      EMAIL_ALLOWED_RECIPIENTS: real.allowedRecipients.join(","),
+      EMAIL_LOCAL_BASE_URL: `${u.fakes}/resend`,
+    };
+  }
+  return {
+    RESEND_API_KEY: "demo-resend-fake",
+    RESEND_API_BASE_URL: `${u.fakes}/resend`,
+    EMAIL_FALLBACK_FROM_ADDRESS: "demo@smartprop.demo.example.com",
+  };
+}
+
 /** Variables de la API (mismo patron que el entorno E2E: rol `app` con RLS, secretos explicitos, fakes por HTTP). */
 export function apiEnv(
   state: DemoState,
   /** Credenciales reales de Google (de `apps/api/.env.local`); `null` = proveedor OIDC falso del servidor de fakes. */
   realGoogle: DemoGoogleReal | null = null,
+  /** D30: cuentas reales de Cloudinary (de `apps/api/.env.local`); sin ellas, el Cloudinary falso del servidor de fakes. */
+  accounts: DemoAccounts = NO_ACCOUNTS,
 ): Record<string, string> {
   const p = portsFor(state.portBase);
   const u = urlsFor(state.portBase);
-  const cloud = fakesCloudinary();
   return {
     ...googleEnv(state, realGoogle),
+    ...cloudinaryEnv(state, accounts, "api"),
     NODE_ENV: "test",
     PORT: String(p.api),
     LOG_LEVEL: "info",
-    CORS_ORIGINS: [u.siteNorte, u.siteSur, u.smartpropOrigin].join(","),
+    CORS_ORIGINS: [
+      u.siteNorte,
+      u.siteSur,
+      ...(state.tenants.real ? [u.siteReal] : []),
+      u.smartpropOrigin,
+    ].join(","),
     DATABASE_URL: dbUrls(state, p.postgres).app,
     JWT_ACCESS_SECRET: state.secrets.jwt,
     DATA_ENCRYPTION_KEY: state.secrets.encryption,
     RATE_LIMIT_HASH_SALT: state.secrets.rateLimitSalt,
     SMARTPROP_SERVER_SECRET: state.secrets.smartpropServer,
-    CLOUDINARY_CLOUD_NAME: cloud.cloudName,
-    CLOUDINARY_API_KEY: cloud.apiKey,
-    CLOUDINARY_API_SECRET: cloud.apiSecret,
-    CLOUDINARY_API_BASE_URL: `${u.fakes}/cloudinary`,
     // Mercado Pago de la demo (scripts/demo/src/mp-server.ts): la API usa su cliente HTTP real contra este servidor local.
     MP_API_BASE_URL: u.mp,
     MP_ACCESS_TOKEN: state.secrets.mpToken,
     MP_WEBHOOK_SECRET: state.secrets.mpWebhook,
-    CLOUDINARY_DELIVERY_BASE_URL: "https://res.cloudinary.fake",
     // La demo hace decenas de altas seguidas con las mismas cuentas: se elevan los limites SOLO aca.
     INVENTORY_WRITE_RATE_LIMIT_TENANT_PER_MINUTE: "5000",
     INVENTORY_WRITE_RATE_LIMIT_USER_PER_MINUTE: "3000",
@@ -75,25 +146,22 @@ export function apiEnv(
 }
 
 /** Worker: mismo codigo, rol `app`; los emails salen por el fake de Resend, que los reenvia a Mailpit. */
-export function workerEnv(state: DemoState): Record<string, string> {
+export function workerEnv(
+  state: DemoState,
+  accounts: DemoAccounts = NO_ACCOUNTS,
+): Record<string, string> {
   const p = portsFor(state.portBase);
   const u = urlsFor(state.portBase);
-  const cloud = fakesCloudinary();
   return {
     NODE_ENV: "test",
     LOG_LEVEL: "info",
     DATABASE_URL: dbUrls(state, p.postgres).app,
     DATA_ENCRYPTION_KEY: state.secrets.encryption,
-    CLOUDINARY_CLOUD_NAME: cloud.cloudName,
-    CLOUDINARY_API_KEY: cloud.apiKey,
-    CLOUDINARY_API_SECRET: cloud.apiSecret,
-    CLOUDINARY_API_BASE_URL: `${u.fakes}/cloudinary`,
+    ...cloudinaryEnv(state, accounts, "worker"),
+    ...emailEnv(state, accounts),
     MP_API_BASE_URL: u.mp,
     MP_ACCESS_TOKEN: state.secrets.mpToken,
     MP_WEBHOOK_SECRET: state.secrets.mpWebhook,
-    RESEND_API_KEY: "demo-resend-fake",
-    RESEND_API_BASE_URL: `${u.fakes}/resend`,
-    EMAIL_FALLBACK_FROM_ADDRESS: "demo@smartprop.demo.example.com",
     ADMIN_ALERT_EMAIL: "alertas@smartprop.demo.example.com",
     // D29: base de los enlaces de invitacion y recuperacion. Es el ORIGEN de `apps/smartprop` (sin `/smartprop`: el
     // worker agrega `/smartprop/restablecer` y `/smartprop/invitacion`), asi que los enlaces del email abren la demo.
@@ -102,21 +170,27 @@ export function workerEnv(state: DemoState): Record<string, string> {
     // Dominio (ficticio) de cada inmobiliaria -> su sitio local: ver `worker-preload.mjs`.
     DEMO_REVALIDATE_MAP: JSON.stringify(
       Object.fromEntries(
-        DEMO_TENANTS.map((t) => [
+        [...DEMO_TENANTS, ...(state.tenants.real ? [DEMO_REAL_TENANT] : [])].map((t) => [
           t.domain,
-          `http://${HOST}:${String(t.key === "norte" ? p.siteNorte : p.siteSur)}`,
+          `http://${HOST}:${String(sitePortOf(t.key, p))}`,
         ]),
       ),
     ),
   };
 }
 
-export function siteEnv(state: DemoState, key: "norte" | "sur"): Record<string, string> {
+export function siteEnv(
+  state: DemoState,
+  key: "norte" | "sur" | "real",
+  accounts: DemoAccounts = NO_ACCOUNTS,
+): Record<string, string> {
   const u = urlsFor(state.portBase);
   const t = state.tenants[key];
+  if (!t) throw new Error(`No existe la inmobiliaria ${key} en el estado de la demo`);
   return {
     NODE_ENV: "production",
-    CLOUDINARY_CLOUD_NAME: fakesCloudinary().cloudName,
+    // Nombre PUBLICO de la nube (va en la ruta de las URLs de entrega, que la CSP ya permite por `res.cloudinary.com`).
+    CLOUDINARY_CLOUD_NAME: accounts.cloudinary?.cloudName ?? fakesCloudinary().cloudName,
     // Teselas reales de OpenStreetMap (ruta por defecto `/{z}/{x}/{y}.png`, atribucion "© OpenStreetMap"). SOLO para la
     // demo local: la politica de uso de OSM no admite trafico de produccion; produccion usa el proveedor comercial
     // configurable. Las pruebas E2E mantienen su origen falso (tests/e2e/environment.ts).
@@ -129,7 +203,7 @@ export function siteEnv(state: DemoState, key: "norte" | "sur"): Record<string, 
     TENANT_ID: t.id,
     SITE_API_KEY: t.siteApiKey,
     REVALIDATE_SECRET: t.revalidateSecret,
-    NEXT_PUBLIC_SITE_URL: key === "norte" ? u.siteNorte : u.siteSur,
+    NEXT_PUBLIC_SITE_URL: key === "norte" ? u.siteNorte : key === "sur" ? u.siteSur : u.siteReal,
     HOSTNAME: HOST,
   };
 }

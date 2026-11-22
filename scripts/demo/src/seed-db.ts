@@ -9,8 +9,8 @@ import bcrypt from "bcryptjs";
 import { portsFor } from "./config.js";
 import type pg from "pg";
 import { encryptSecret } from "./crypto.js";
-import { demoSiteConfig, NORTE_SITE, SUR_SITE } from "./sitecfg.js";
-import type { DemoState } from "./state.js";
+import { demoSiteConfig, NORTE_SITE, REAL_SITE, SUR_SITE, type DemoSiteSpec } from "./sitecfg.js";
+import type { DemoState, DemoTenantState } from "./state.js";
 
 /**
  * Siembra de la demo CON EL ROL DE MIGRACIONES (como `onboard` y los seeds de la API): tenants, usuarios,
@@ -22,7 +22,7 @@ export const DEMO_TIMEZONE = "America/Argentina/Cordoba";
 const BCRYPT_COST = 10;
 
 export interface TenantPlan {
-  key: "norte" | "sur";
+  key: "norte" | "sur" | "real";
   slug: string;
   name: string;
   domain: string;
@@ -49,8 +49,27 @@ export const DEMO_TENANTS: readonly TenantPlan[] = [
   },
 ];
 
+/**
+ * D30: tercera inmobiliaria, con su sitio, que se crea SOLO si `apps/api/.env.local` trae las direcciones de su admin y
+ * su agente. Su owner es de ejemplo (`@example.com`); esos dos usuarios se crean como invitaciones, por la API.
+ */
+export const DEMO_REAL_TENANT: TenantPlan = {
+  key: "real",
+  slug: "demo-real",
+  name: REAL_SITE.brand,
+  domain: "inmobiliariapruebareal.demo.example.com",
+  legalName: "Prueba Real S.R.L.",
+  plan: "premium",
+};
+
+/** Puerto del sitio de cada inmobiliaria de la demo. */
+export const sitePortOf = (key: TenantPlan["key"], ports: ReturnType<typeof portsFor>): number =>
+  key === "norte" ? ports.siteNorte : key === "sur" ? ports.siteSur : ports.siteReal;
+
 export const userEmail = (slug: string, role: "owner" | "admin" | "agent"): string =>
   `${role === "owner" ? "dueno" : role === "admin" ? "admin" : "agente"}@${slug}.example.com`;
+
+const ALL_ROLES = ["owner", "admin", "agent"] as const;
 
 const USER_NAMES = {
   owner: "Marcela Ferreyra",
@@ -84,68 +103,90 @@ export async function makePlansSellable(db: pg.Client): Promise<void> {
   }
 }
 
+const siteSpecOf = (key: TenantPlan["key"]): DemoSiteSpec =>
+  key === "norte" ? NORTE_SITE : key === "sur" ? SUR_SITE : REAL_SITE;
+
+/** Una inmobiliaria: tenant, usuarios con la contrasena de la demo, suscripcion vigente y sitio publicado. Idempotente. */
+async function seedTenantRows(
+  db: pg.Client,
+  state: DemoState,
+  spec: TenantPlan,
+  t: DemoTenantState,
+  roles: readonly ("owner" | "admin" | "agent")[],
+  passwordHash: string,
+): Promise<void> {
+  const cipherKey = state.secrets.encryption;
+  const ports = portsFor(state.portBase);
+  await db.query(
+    `INSERT INTO "Tenant" ("id","slug","timezone","status","domain","legalName","brokerLicense","siteApiKeyEnc","revalidateSecretEnc","siteUrl")
+       VALUES ($1,$2,$3,'active',$4,$5,$6,$7,$8,$9) ON CONFLICT ("id") DO NOTHING`,
+    [
+      t.id,
+      spec.slug,
+      DEMO_TIMEZONE,
+      spec.domain,
+      spec.legalName,
+      "CPI DEMO 0001",
+      encryptSecret(cipherKey, t.siteApiKey, t.id),
+      encryptSecret(cipherKey, t.revalidateSecret, t.id),
+      // La vista previa del editor exige https: en la demo se corrige a mano el esquema en la barra (ver el guion).
+      `https://${spec.key}.localhost:${String(sitePortOf(spec.key, ports))}`,
+    ],
+  );
+  for (const role of roles) {
+    const email = userEmail(spec.slug, role);
+    await db.query(
+      `INSERT INTO "User" ("tenantId","role","email","emailNorm","name","passwordHash")
+         VALUES ($1,$2,$3,$3,$4,$5) ON CONFLICT ("emailNorm") DO NOTHING`,
+      [t.id, role, email, USER_NAMES[role], passwordHash],
+    );
+  }
+  // Suscripcion vigente (se pasa a mora al final de la siembra, cuando el contenido ya esta cargado).
+  const plan = await db.query<{ id: string; priceAmount: number }>(
+    `SELECT "id","priceAmount" FROM "Plan" WHERE "slug" = $1`,
+    [spec.plan],
+  );
+  if (!plan.rows[0]) throw new Error(`Falta el plan ${spec.plan}: corra db:seed:plans`);
+  const periodEnd = addDays(toDayKey(new Date(), DEMO_TIMEZONE), 20);
+  await db.query(
+    `INSERT INTO "Subscription" ("tenantId","planId","status","featuresSnapshot","priceSnapshot","currentPeriodEnd","providerSubscriptionId")
+       VALUES ($1,$2,'active',$3::jsonb,$4,$5,$6) ON CONFLICT ("tenantId") DO NOTHING`,
+    [
+      t.id,
+      plan.rows[0].id,
+      JSON.stringify(buildFeaturesSnapshot(spec.plan, PLAN_FEATURES[spec.plan])),
+      plan.rows[0].priceAmount,
+      periodEnd,
+      // Sin id del proveedor, P8 responde 404: es la suscripcion "ya contratada" en el Mercado Pago de la demo.
+      `mpdemo-sub-${spec.key}`,
+    ],
+  );
+  const config = JSON.stringify(demoSiteConfig(siteSpecOf(spec.key)));
+  await db.query(
+    `INSERT INTO "TenantSite" ("tenantId","draftConfig","publishedConfig","publishedVersion","publishedAt")
+       VALUES ($1,$2::jsonb,$2::jsonb,1,now()) ON CONFLICT ("tenantId") DO NOTHING`,
+    [t.id, config],
+  );
+  // Historial del editor (B2): la version 1 existe, asi el rollback tiene a donde volver.
+  await db.query(
+    `INSERT INTO "TenantSiteVersion" ("tenantId","version","status","note","config","publishedAt")
+       VALUES ($1,1,'published','Version inicial de la demo',$2::jsonb,now()) ON CONFLICT ("tenantId","version") DO NOTHING`,
+    [t.id, config],
+  );
+}
+
 export async function seedTenants(db: pg.Client, state: DemoState): Promise<void> {
   const passwordHash = await bcrypt.hash(state.password, BCRYPT_COST);
   const cipherKey = state.secrets.encryption;
-  const ports = portsFor(state.portBase);
 
   for (const spec of DEMO_TENANTS) {
-    const t = state.tenants[spec.key];
-    await db.query(
-      `INSERT INTO "Tenant" ("id","slug","timezone","status","domain","legalName","brokerLicense","siteApiKeyEnc","revalidateSecretEnc","siteUrl")
-       VALUES ($1,$2,$3,'active',$4,$5,$6,$7,$8,$9) ON CONFLICT ("id") DO NOTHING`,
-      [
-        t.id,
-        spec.slug,
-        DEMO_TIMEZONE,
-        spec.domain,
-        spec.legalName,
-        "CPI DEMO 0001",
-        encryptSecret(cipherKey, t.siteApiKey, t.id),
-        encryptSecret(cipherKey, t.revalidateSecret, t.id),
-        // La vista previa del editor exige https: en la demo se corrige a mano el esquema en la barra (ver el guion).
-        `https://${spec.key}.localhost:${String(spec.key === "norte" ? ports.siteNorte : ports.siteSur)}`,
-      ],
-    );
-    for (const role of ["owner", "admin", "agent"] as const) {
-      const email = userEmail(spec.slug, role);
-      await db.query(
-        `INSERT INTO "User" ("tenantId","role","email","emailNorm","name","passwordHash")
-         VALUES ($1,$2,$3,$3,$4,$5) ON CONFLICT ("emailNorm") DO NOTHING`,
-        [t.id, role, email, USER_NAMES[role], passwordHash],
-      );
-    }
-    // Suscripcion vigente (se pasa a mora al final de la siembra, cuando el contenido ya esta cargado).
-    const plan = await db.query<{ id: string; priceAmount: number }>(
-      `SELECT "id","priceAmount" FROM "Plan" WHERE "slug" = $1`,
-      [spec.plan],
-    );
-    if (!plan.rows[0]) throw new Error(`Falta el plan ${spec.plan}: corra db:seed:plans`);
-    const periodEnd = addDays(toDayKey(new Date(), DEMO_TIMEZONE), 20);
-    await db.query(
-      `INSERT INTO "Subscription" ("tenantId","planId","status","featuresSnapshot","priceSnapshot","currentPeriodEnd","providerSubscriptionId")
-       VALUES ($1,$2,'active',$3::jsonb,$4,$5,$6) ON CONFLICT ("tenantId") DO NOTHING`,
-      [
-        t.id,
-        plan.rows[0].id,
-        JSON.stringify(buildFeaturesSnapshot(spec.plan, PLAN_FEATURES[spec.plan])),
-        plan.rows[0].priceAmount,
-        periodEnd,
-        // Sin id del proveedor, P8 responde 404: es la suscripcion "ya contratada" en el Mercado Pago de la demo.
-        `mpdemo-sub-${spec.key}`,
-      ],
-    );
-    const config = JSON.stringify(demoSiteConfig(spec.key === "norte" ? NORTE_SITE : SUR_SITE));
-    await db.query(
-      `INSERT INTO "TenantSite" ("tenantId","draftConfig","publishedConfig","publishedVersion","publishedAt")
-       VALUES ($1,$2::jsonb,$2::jsonb,1,now()) ON CONFLICT ("tenantId") DO NOTHING`,
-      [t.id, config],
-    );
-    // Historial del editor (B2): la version 1 existe, asi el rollback tiene a donde volver.
-    await db.query(
-      `INSERT INTO "TenantSiteVersion" ("tenantId","version","status","note","config","publishedAt")
-       VALUES ($1,1,'published','Version inicial de la demo',$2::jsonb,now()) ON CONFLICT ("tenantId","version") DO NOTHING`,
-      [t.id, config],
+    await seedTenantRows(
+      db,
+      state,
+      spec,
+      state.tenants[spec.key as "norte" | "sur"],
+      ALL_ROLES,
+      passwordHash,
     );
   }
 
@@ -162,6 +203,17 @@ export async function seedTenants(db: pg.Client, state: DemoState): Promise<void
       sa.rows[0].id,
     ]);
   }
+}
+
+/**
+ * D30: inmobiliaria real de prueba. Solo un owner de ejemplo con la contrasena de la demo: el admin y el agente NO se
+ * crean aca (son invitaciones por la API, para que el email llegue y la persona elija su contrasena). Idempotente.
+ */
+export async function seedRealTenant(db: pg.Client, state: DemoState): Promise<void> {
+  const t = state.tenants.real;
+  if (!t) throw new Error("Falta el estado de la inmobiliaria real de prueba");
+  const passwordHash = await bcrypt.hash(state.password, BCRYPT_COST);
+  await seedTenantRows(db, state, DEMO_REAL_TENANT, t, ["owner"], passwordHash);
 }
 
 /**

@@ -1,6 +1,6 @@
 import { DemoError } from "./config.js";
 import { placeholderPng } from "./crypto.js";
-import { userEmail } from "./seed-db.js";
+import { DEMO_REAL_TENANT, userEmail } from "./seed-db.js";
 
 /**
  * Siembra de contenido POR LA API real (sesion del owner, como el panel): propiedades y publicaciones con fotos de
@@ -429,6 +429,7 @@ async function uploadPlaceholder(
     cloudName: string;
     resourceType: string;
     allowedFormats?: string;
+    uploadPreset?: string;
   }>("POST", signPath, 200, {
     token,
     data: { type: "image", contentType: "image/png", sizeBytes: bytes.length },
@@ -440,24 +441,37 @@ async function uploadPlaceholder(
   form.set("signature", signed.signature);
   form.set("folder", signed.folder);
   if (signed.allowedFormats !== undefined) form.set("allowed_formats", signed.allowedFormats);
+  // Lo firmado se reenvia IGUAL (como el panel): con un preset configurado, Cloudinary real exige `upload_preset`.
+  if (signed.uploadPreset !== undefined) form.set("upload_preset", signed.uploadPreset);
   const uploaded = await fetch(
-    `${fakesBase}/cloudinary/v1_1/${encodeURIComponent(signed.cloudName)}/${signed.resourceType}/upload`,
+    `${uploadBase}/v1_1/${encodeURIComponent(signed.cloudName)}/${signed.resourceType}/upload`,
     { method: "POST", body: form },
   );
   const result = (await uploaded.json()) as { public_id?: string };
   if (uploaded.status !== 200 || !result.public_id)
-    throw new DemoError(`El Cloudinary falso rechazo la foto (HTTP ${String(uploaded.status)})`);
+    throw new DemoError(
+      `${uploadIsReal ? "Cloudinary" : "El Cloudinary falso"} rechazo la foto (HTTP ${String(uploaded.status)})`,
+    );
   return result.public_id;
 }
 
-let fakesBase = "";
+/** Raiz de la subida directa: el Cloudinary falso del servidor de fakes o `api.cloudinary.com` (cuenta real, D30). */
+let uploadBase = "";
+let uploadIsReal = false;
+
+function useUploadTarget(input: { fakesUrl: string; cloudinaryUploadBase?: string }): void {
+  uploadIsReal = input.cloudinaryUploadBase !== undefined;
+  uploadBase = input.cloudinaryUploadBase ?? `${input.fakesUrl}/cloudinary`;
+}
 
 export async function seedContent(input: {
   apiUrl: string;
   fakesUrl: string;
   password: string;
+  /** D30: `https://api.cloudinary.com` con la cuenta real; sin esto, el Cloudinary falso. */
+  cloudinaryUploadBase?: string;
 }): Promise<ApiSeedResult> {
-  fakesBase = input.fakesUrl;
+  useUploadTarget(input);
   const api = new Api(input.apiUrl);
   const norteToken = await login(api, userEmail("demo-norte", "owner"), input.password);
   const surToken = await login(api, userEmail("demo-sur", "owner"), input.password);
@@ -470,4 +484,68 @@ export async function seedContent(input: {
     false,
   );
   return { listingIds: { norte, sur } };
+}
+
+const REAL_PROPS: PropertySeed[] = [
+  {
+    title: "Casa de tres dormitorios con patio en Rosario",
+    description:
+      "Casa de ejemplo para probar las fotos en Cloudinary real: tres dormitorios, patio con parrilla y cochera. Datos ficticios de demostración.",
+    operation: "sale",
+    price: 16_500_000,
+    currency: "USD",
+    typeSlug: "casa",
+    locality: ["Rosario", "Santa Fe"],
+    address: "Bulevar Oroño 100",
+    bedrooms: 3,
+    coveredM2: 140,
+    featured: true,
+    color: [45, 90, 39],
+  },
+  {
+    title: "Departamento de dos ambientes en alquiler",
+    description:
+      "Departamento de ejemplo con balcón y muy buena luz natural, para ver la publicación con su foto. Datos ficticios de demostración.",
+    operation: "rent",
+    price: 38_000_000,
+    currency: "ARS",
+    typeSlug: "departamento",
+    locality: ["Paraná", "Entre Ríos"],
+    address: "Urquiza 300 4°A",
+    bedrooms: 1,
+    coveredM2: 48,
+    color: [201, 162, 39],
+  },
+];
+
+/** D30: contenido de la inmobiliaria real de prueba (dos propiedades con foto; sin consultas ni blog). */
+export async function seedRealContent(input: {
+  apiUrl: string;
+  fakesUrl: string;
+  password: string;
+  cloudinaryUploadBase?: string;
+}): Promise<string[]> {
+  useUploadTarget(input);
+  const api = new Api(input.apiUrl);
+  const token = await login(api, userEmail(DEMO_REAL_TENANT.slug, "owner"), input.password);
+  return seedTenantContent(api, token, REAL_PROPS, [], false);
+}
+
+/**
+ * D30: invita a un usuario de la inmobiliaria real de prueba (como el owner, por la API). La invitacion queda
+ * PENDIENTE y el worker envia el email con el enlace (la persona elige su contrasena). Devuelve `true` si ya existia.
+ * Los errores NUNCA llevan el cuerpo de la respuesta ni la direccion.
+ */
+export async function inviteRealUser(
+  input: { apiUrl: string; password: string },
+  user: { email: string; name: string; role: "admin" | "agent" },
+): Promise<"invited" | "already"> {
+  const api = new Api(input.apiUrl);
+  const token = await login(api, userEmail(DEMO_REAL_TENANT.slug, "owner"), input.password);
+  const r = await api.call("POST", "/api/v1/users", { token, data: user });
+  if (r.status === 201) return "invited";
+  if (r.status === 409) return "already";
+  throw new DemoError(
+    `No se pudo invitar al ${user.role} de ${DEMO_REAL_TENANT.name} (HTTP ${String(r.status)})`,
+  );
 }
