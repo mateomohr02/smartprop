@@ -1,9 +1,13 @@
 import { describe, expect, it } from "vitest";
+import { ErrorCodeSchema } from "../enums/error-code.enum.js";
 import {
   InvitationDtoSchema,
   InvitationListResponseSchema,
   InviteUserResponseSchema,
   InviteUserSchema,
+  ResendInvitationResponseSchema,
+  TransferOwnershipResponseSchema,
+  TransferOwnershipSchema,
   UpdateUserSchema,
   UserDtoSchema,
 } from "./index.js";
@@ -149,5 +153,62 @@ describe("InvitationDtoSchema", () => {
       false,
     );
     expect(InviteUserResponseSchema.safeParse(invitation).success).toBe(true);
+  });
+});
+
+describe("TransferOwnershipSchema", () => {
+  const valid = { userId: USER_ID, password: "una-clave-larga" };
+
+  it("acepta un destino y la contraseña del titular", () => {
+    expect(TransferOwnershipSchema.safeParse(valid).success).toBe(true);
+  });
+
+  it("rechaza destino que no es uuid, contraseña vacía o demasiado larga y campos faltantes", () => {
+    expect(TransferOwnershipSchema.safeParse({ ...valid, userId: "no-uuid" }).success).toBe(false);
+    expect(TransferOwnershipSchema.safeParse({ ...valid, password: "" }).success).toBe(false);
+    expect(TransferOwnershipSchema.safeParse({ ...valid, password: "x".repeat(129) }).success).toBe(
+      false,
+    );
+    expect(TransferOwnershipSchema.safeParse({ userId: USER_ID }).success).toBe(false);
+  });
+
+  it("la respuesta lleva los dos usuarios", () => {
+    const user = {
+      id: USER_ID,
+      tenantId: TENANT_ID,
+      role: "owner",
+      email: "a@example.com",
+      name: "Ana",
+      isActive: true,
+    };
+    const ok = { owner: user, previousOwner: { ...user, role: "admin" } };
+    expect(TransferOwnershipResponseSchema.safeParse(ok).success).toBe(true);
+    expect(TransferOwnershipResponseSchema.safeParse({ owner: user }).success).toBe(false);
+  });
+});
+
+describe("POST /users/invitations/:id/resend", () => {
+  const dto = {
+    id: USER_ID,
+    email: "nuevo@example.com",
+    name: "Nuevo",
+    role: "agent",
+    status: "pending",
+    expiresAt: "2026-11-29T12:00:00.000Z",
+  };
+
+  it("responde con la invitación pendiente y descarta token y hash", () => {
+    expect(ResendInvitationResponseSchema.parse({ ...dto, tokenHash: "x", token: "y" })).toEqual(
+      dto,
+    );
+    expect(ResendInvitationResponseSchema.safeParse({ ...dto, status: "accepted" }).success).toBe(
+      false,
+    );
+  });
+
+  it("los códigos 409 propios existen", () => {
+    expect(ErrorCodeSchema.safeParse("INVITATION_ALREADY_ACCEPTED").success).toBe(true);
+    expect(ErrorCodeSchema.safeParse("INVITATION_EXPIRED").success).toBe(true);
+    expect(ErrorCodeSchema.safeParse("INVITATION_UNKNOWN").success).toBe(false);
   });
 });

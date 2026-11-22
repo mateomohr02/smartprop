@@ -496,6 +496,7 @@ El worker genera el token al enviar el email (`worker/handlers/auth-email.handle
 | Vence a los 30 min con el reloj inyectado (29:59 sirve, 30:00 no) | `auth-email.int` (recuperación e invitación, `FakeClock`) | ✅ |
 | Un solo uso | `auth-email.int`, E2E-04 `recovery-invitation` (el enlace no sirve dos veces, en recuperación y en invitación) | ✅ |
 | Reenviar invalida el anterior | `auth-email.int` (recuperación con otra ventana de 5 min, invitación y reintento del job), E2E-04 «D29 · reenviar la invitación» | ✅ |
+| `POST /users/invitations/:id/resend`: el enlace anterior deja de servir al instante, el nuevo vence a los 30 min, `expiresAt` de la invitación no cambia; 404 otro tenant, 409 aceptada / vencida, 429 comparte el límite de invitar | `user-resend-invitation.int` (con el worker real), `auth.iso` SEC-01 (A↔B) y SEC-01 generado | ✅ |
 | Reintento tras fallo del proveedor: token nuevo y solo el entregado sirve | `auth-email.int` | ✅ |
 | Usuario inactivo / invitación usada o vencida: el job termina `done` sin enviar ni emitir token | `auth-email.int` | ✅ |
 | Contenido: español, enlace único del sistema, nombre sin enlaces ni ángulos, payload estricto solo IDs | `auth-email-content.test`, `auth-email.int` | ✅ |

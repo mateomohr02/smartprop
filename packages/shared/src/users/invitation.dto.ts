@@ -25,3 +25,11 @@ export type InvitationListResponse = z.infer<typeof InvitationListResponseSchema
 /** `POST /users` (201): devuelve la invitación creada. */
 export const InviteUserResponseSchema = InvitationDtoSchema;
 export type InviteUserResponse = z.infer<typeof InviteUserResponseSchema>;
+
+/**
+ * `POST /users/invitations/:id/resend` (200): la invitación reenviada, igual que la lista. `expiresAt` no cambia (es el
+ * vencimiento de la invitación, no el del enlace). Sin cuerpo en el pedido. 404 si es de otro tenant o no existe; 409
+ * `INVITATION_ALREADY_ACCEPTED` o `INVITATION_EXPIRED`; 429 si se excede el límite de envíos.
+ */
+export const ResendInvitationResponseSchema = InvitationDtoSchema;
+export type ResendInvitationResponse = z.infer<typeof ResendInvitationResponseSchema>;
