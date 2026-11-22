@@ -15,6 +15,7 @@ import {
   stubTurnstile,
 } from "../support/inquiry";
 import { accountLink, newestMailTo } from "../support/account-emails";
+import { expectThemedHtml, publishedPrimary } from "../support/email-theme";
 import { fullMailsTo, mailsTo, type Mail } from "../support/mailpit";
 import {
   detailUrl,
@@ -169,6 +170,7 @@ test.describe("E2E-01 · emails de la consulta (Mailpit)", () => {
     const token = `msg${unique}`;
     const message = `Hola <script>alert(1)</script> mire https://evil.example.test/phish?x=1 y www.otro-sitio.test, "mailto:robo@example.com" ${token}`;
     const t0 = Date.now();
+    const primaryA = await publishedPrimary(db, A.id);
 
     await submitForm(page, detailUrl("A", listing), clientIp, { name, email: visitor, message });
     const leadId = await leadIdOf(db, A.id, visitor);
@@ -205,7 +207,12 @@ test.describe("E2E-01 · emails de la consulta (Mailpit)", () => {
       );
       expect(notice!.Subject).toContain(listing.title.slice(0, 40));
       expect(notice!.Subject, "el asunto nunca lleva texto del visitante").not.toContain(token);
-      expect(notice!.HTML, "solo texto: sin parte HTML").toBe("");
+      // Con estilo de la inmobiliaria: HTML con el primario de A en el encabezado y el boton "Ver consultas".
+      expectThemedHtml(notice!.HTML, primaryA, { button: true });
+      expect(notice!.HTML, "el HTML muestra el mensaje del visitante como texto").toContain(token);
+      expect(notice!.HTML, "el HTML tampoco trae el marcado del visitante").not.toMatch(
+        /<script|<b>|evil\.example\.test/,
+      );
       expect(notice!.ReplyTo ?? [], "el aviso no lleva Reply-To").toEqual([]);
       // SEC-06 (mensajes): sin angulos, sin enlaces ni dominios del visitante; el contenido sigue legible.
       expect(notice!.Text).not.toMatch(/[<>]/);
@@ -229,7 +236,8 @@ test.describe("E2E-01 · emails de la consulta (Mailpit)", () => {
       confirmation!.From.Name,
       "el nombre visible es el de la inmobiliaria, no texto del visitante",
     ).toBe(A.slug);
-    expect(confirmation!.HTML).toBe("");
+    expectThemedHtml(confirmation!.HTML, primaryA);
+    expect(confirmation!.HTML, "la confirmacion tampoco repite el mensaje").not.toContain(token);
     expect(confirmation!.Text, "la confirmacion no repite el mensaje").not.toContain(token);
     expect(confirmation!.Text).not.toMatch(/[<>]|https?:|www\./);
 
@@ -487,7 +495,7 @@ test.describe("E2E-01 · emails de la consulta (Mailpit)", () => {
       expect(mail.From.Address).toBe(FALLBACK_FROM);
       expect(mail.From.Address).not.toBe(TENANT_FROM);
       expect(mail.ReplyTo ?? []).toEqual([]);
-      expect(mail.HTML).toBe("");
+      expectThemedHtml(mail.HTML, await publishedPrimary(db, A.id), { button: true });
       const tenant = await db.one<{ name: string }>(
         `SELECT COALESCE("legalName", "slug") AS name FROM "Tenant" WHERE "id" = $1`,
         [A.id],

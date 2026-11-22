@@ -5,6 +5,7 @@ import { hashToken } from "../../../apps/api/src/shared/crypto/index.js";
 import { expect, exclusiveWorker, test } from "../fixtures";
 import { accountLink, mailCount, newestMailTo } from "../support/account-emails";
 import { envelope } from "../support/api";
+import { expectThemedHtml, publishedPrimary } from "../support/email-theme";
 import { loginAs } from "../support/catalog";
 import { issueResetToken } from "../support/tokens";
 import {
@@ -110,7 +111,7 @@ test.describe("E2E-04 · recuperación de contraseña (T8)", () => {
     const mail = await newestMailTo(user.email, delivered + 1);
     expect(mail.Subject).toBe("Restablecé tu contraseña de SmartProp");
     expect(mail.From.Address).toBe("avisos@smartprop.example.com");
-    expect(mail.HTML).toBe("");
+    expectThemedHtml(mail.HTML, await publishedPrimary(db, A.id), { button: true });
     expect(mail.Text).toContain("30 minutos");
     const { url, token } = accountLink(mail, new URL(smartpropUrl).origin, "restablecer");
 
@@ -274,7 +275,7 @@ test.describe("E2E-04 · invitación de usuarios (RF-14, UC-11)", () => {
     const mail = await newestMailTo(email);
     expect(mail.Subject).toBe("Te invitaron a SmartProp");
     expect(mail.From.Address).toBe("avisos@smartprop.example.com");
-    expect(mail.HTML).toBe("");
+    expectThemedHtml(mail.HTML, await publishedPrimary(db, A.id), { button: true });
     expect(mail.Text).toContain("Hola, Nora Nueva:");
     expect(mail.Text).toContain(A.slug);
     expect(mail.Text).toContain("rol de agente");
