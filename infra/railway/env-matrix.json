@@ -1,5 +1,5 @@
 {
-  "$comment": "Variables de entorno REQUERIDAS por servicio de Railway en produccion (solo nombres, nunca valores). Fuente de verdad: apps/api/src/config/env.ts (la prueba scripts/onboard/src/deploy-config.test.ts verifica que cada nombre exista alli). Los valores se cargan en Railway (variables del servicio), nunca en el repo. M8 (Mercado Pago) agrega sus variables al servicio web y al worker cuando entre.",
+  "$comment": "Variables de entorno REQUERIDAS por servicio de Railway en produccion (solo nombres, nunca valores). Fuente de verdad: apps/api/src/config/env.ts (la prueba scripts/onboard/src/deploy-config.test.ts verifica que cada nombre exista alli). Los valores se cargan en Railway (variables del servicio), nunca en el repo. EMAIL_ALLOWED_RECIPIENTS y EMAIL_LOCAL_BASE_URL (D30) son solo de pruebas locales: el worker las rechaza en produccion, no se cargan en Railway. M8 (Mercado Pago) agrega sus variables al servicio web y al worker cuando entre.",
   "services": {
     "web": {
       "config": "infra/railway/api-web.railway.json",
@@ -56,6 +56,8 @@
     "BOOTSTRAP_DATABASE_URL",
     "MIGRATOR_DB_PASSWORD",
     "APP_DB_PASSWORD",
-    "READONLY_DB_PASSWORD"
+    "READONLY_DB_PASSWORD",
+    "EMAIL_ALLOWED_RECIPIENTS",
+    "EMAIL_LOCAL_BASE_URL"
   ]
 }
