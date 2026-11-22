@@ -114,6 +114,15 @@ describe("datos de la demo", () => {
     expect(a.tenants.norte.id).not.toBe(a.tenants.sur.id);
   });
 
+  it("los tres sitios registran metricas en local y ninguno define VERCEL_ENV", () => {
+    const state = newState(7100);
+    for (const key of ["norte", "sur"] as const) {
+      const env = siteEnv(state, key);
+      expect(env.SITE_METRICS_BEACON).toBe("local");
+      expect(env).not.toHaveProperty("VERCEL_ENV");
+    }
+  });
+
   it("el entorno de los procesos apunta a los fakes locales: ninguna URL real", () => {
     const state = newState(7100);
     const all = JSON.stringify([apiEnv(state), workerEnv(state), siteEnv(state, "norte")]);

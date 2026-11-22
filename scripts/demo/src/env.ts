@@ -198,6 +198,9 @@ export function siteEnv(
     // Clave de sitio de PRUEBA de Cloudflare (siempre pasa); la API valida con su verificador falso fuera de produccion.
     TURNSTILE_SITE_KEY: "1x00000000000000000000BB",
     CLIENT_IP_HEADER: "x-real-ip",
+    // Metricas de la demo: el sitio corre en `next start` sin `VERCEL_ENV`, asi que solo con esta variable (exclusiva de
+    // entornos locales; el sitio se niega a arrancar si convive con `VERCEL_ENV`) el beacon cuenta las visitas.
+    SITE_METRICS_BEACON: "local",
     NEXT_TELEMETRY_DISABLED: "1",
     API_URL: u.api,
     TENANT_ID: t.id,

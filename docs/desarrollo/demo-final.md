@@ -104,13 +104,13 @@ Convenciones: **Abrir** = pantalla; **Ver** = qué señalar; **Decir** = la idea
 1. **Panel → Consultas** (Del Norte): 6 consultas; abrir una: actividades, cambio de estado, motivo de pérdida, primera respuesta. `[HTML]` la lista con los nombres sembrados.
 2. **Carga manual** de una consulta de WhatsApp. `[API]` (así se sembraron).
 3. **Panel → Links:** armar un link con UTM (Instagram, campaña `demo-noviembre`). `[API]` — devuelve `https://<dominio del tenant>/?utm_source=instagram&utm_medium=social&utm_campaign=demo-noviembre&utm_content=bio`; el dominio es el **ficticio** del tenant, no el sitio local.
-4. **Decir:** la atribución de un lead sale de la **página de entrada** y del hash diario del visitante, sin cookies. **No se puede demostrar en vivo**: el beacon solo cuenta en producción (ver sección 3). `[sin verificar]`
+4. **Decir:** la atribución de un lead sale de la **página de entrada** y del hash diario del visitante, sin cookies. Los sitios de la demo registran las visitas (ver sección 3), así que se puede mostrar en vivo. `[API]` el beacon llega a la API; la atribución completa en pantalla `[sin verificar]`
 
 ### Bloque 6 · Métricas (2 min) · M6
 
 1. **Panel → Métricas** (Del Norte): 14 días de visitas, canales, WhatsApp/teléfono/contacto, búsquedas sin resultado. `[HTML]`
 2. **Gating por plan:** Costa Sur (Base) no tiene las vistas segmentadas: `GET /metrics/traffic` responde **403 `FEATURE_NOT_AVAILABLE`**, mientras que Del Norte (Premium) sí las ve. `[API]` Si en el bloque 8 regularizás Costa Sur con **Premium**, pasa a verlas; con **Base** sigue sin ellas.
-3. **Decir:** sin cookies ni IPs guardadas; regla de mínimo de 3 visitantes (RT-12). Las cifras están **sembradas** (sección 3).
+3. **Decir:** sin cookies ni IPs guardadas; regla de mínimo de 3 visitantes (RT-12). Los 14 días anteriores están **sembrados**; las visitas nuevas de los sitios de la demo se suman en el momento (sección 3).
 
 ### Bloque 7 · Blog (2 min) · M7
 
@@ -146,7 +146,7 @@ Aislamiento entre inmobiliarias como requisito crítico (suite bloqueante en CI,
 
 - **Emails de recuperación de contraseña e invitación:** **no se envían todavía** (brecha conocida, se está resolviendo; el worker no tiene su handler y el job queda reintentando). Sí se envían los de consultas, cobro, exportación y alertas.
 - **Fotos:** las imágenes son PNG de color generados en el momento y subidos al **Cloudinary falso** (o a tu cuenta real si la configuraste, D30: ahí sí hay miniaturas). La app pide las imágenes a `res.cloudinary.com` (fijo), que en local no existe: **no hay miniaturas** (se ve el texto alternativo). La firma y la subida sí corren contra el fake.
-- **Métricas sembradas:** los 14 días están escritos directo en el resumen diario. El beacon solo cuenta en producción y los sitios de la demo no lo son: navegar no mueve los números ni se puede mostrar la atribución en vivo.
+- **Métricas: sembradas + visitas reales.** Los 14 días anteriores están escritos directo en el resumen diario. Además, los sitios de la demo **registran las visitas**: arrancan con `SITE_METRICS_BEACON=local` (`scripts/demo/src/env.ts`), una variable exclusiva de entornos locales que habilita el beacon fuera de producción. Las visitas del sitio aparecen en el panel de métricas **en el momento** (en cuanto el beacon las envía, tras ~1 s de la página visible); el día en curso se calcula en vivo desde los eventos crudos. Notas: el sitio responde 204 siempre y el evento se reenvía a la API después de responder; todas las visitas locales comparten la IP `127.0.0.1` (no hay proxy de plataforma), así que el visitante único del día se distingue solo por el user-agent (dos pestañas o ventanas del mismo navegador cuentan como uno) y rige el límite por visitante por minuto y la deduplicación de ~10 s; un navegador sin cabeza (`HeadlessChrome`) lo descarta el filtro de bots. La vista previa protegida y el modo borrador no cuentan. En Vercel (preview, development o production) la variable no se acepta: el sitio no arranca si `VERCEL_ENV` está definido junto con ella, y en producción el beacon sigue siendo solo `VERCEL_ENV=production`.
 - **Turnstile necesita Internet:** el formulario carga el script de prueba de Cloudflare (`challenges.cloudflare.com`); con la clave de prueba siempre pasa, pero sin Internet no se puede enviar desde el navegador.
 - **Cobros:** no hay Mercado Pago real. La API usa su cliente HTTP real contra un **servidor local de la demo** (`scripts/demo/src/mp-server.ts`); la página de pago no existe y el "pago" lo dispara `pnpm demo pay`. La mora de Costa Sur está **sembrada en la base**, no ocurrió por un cobro rechazado. Precios de prueba. El estado del servidor vive en memoria: si lo reiniciás en medio de un checkout, repetí el checkout.
 - **Exportación:** se puede pedir y ver lista, no descargar (URL `http` del Cloudinary falso vs contrato `https`).

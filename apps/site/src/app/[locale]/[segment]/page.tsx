@@ -7,7 +7,6 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { Suspense } from "react";
-import { getPublicEnv } from "@/config/env";
 import { buildPageAlternates } from "@/lib/seo/hreflang";
 import { NOINDEX } from "@/lib/seo/page-metadata";
 import {
@@ -19,6 +18,7 @@ import {
 } from "@/lib/routes/site-routes";
 import { loadRouteSite } from "@/lib/site/route-site";
 import { LegalPage } from "@/modules/legal/components/legal-page";
+import { metricsBeaconEnabled } from "@/config/metrics-beacon";
 import { MetricsBeacon } from "@/modules/metrics/components/metrics-beacon";
 import { GoneNotice } from "@/modules/property/components/gone-notice";
 import { ListingGridSkeleton } from "@/modules/property/components/listing-grid";
@@ -106,7 +106,7 @@ export default async function SegmentPage({ params, searchParams }: PageProps) {
     if (!doc) notFound();
     return (
       <>
-        {getPublicEnv().isProduction && preview === null ? (
+        {metricsBeaconEnabled() && preview === null ? (
           <MetricsBeacon pageType="legal" locale={locale} />
         ) : null}
         <LegalPage doc={doc} locale={locale} defaultLocale={defaultLocale} />
@@ -117,7 +117,7 @@ export default async function SegmentPage({ params, searchParams }: PageProps) {
   const t = await getTranslations({ locale, namespace: "listings" });
   return (
     <>
-      {getPublicEnv().isProduction && preview === null ? (
+      {metricsBeaconEnabled() && preview === null ? (
         <MetricsBeacon pageType="listing" locale={locale} />
       ) : null}
       <div className="mx-auto max-w-6xl px-4 pt-8 sm:pt-12">

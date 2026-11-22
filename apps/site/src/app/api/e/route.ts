@@ -1,13 +1,15 @@
 import { draftMode } from "next/headers";
 import { after } from "next/server";
-import { getPublicEnv, getVisitorConfig } from "@/config/env";
+import { getVisitorConfig } from "@/config/env";
+import { localClientIpFallback, metricsBeaconEnabled } from "@/config/metrics-beacon";
 import { apiSend } from "@/lib/api/client";
 import { handleBeacon, type BeaconHandlerDeps } from "@/lib/metrics/handle-beacon";
 
-/** Solo produccion y fuera del modo borrador (L05); el trabajo contra la API sigue despues de responder. */
+/** Solo produccion (o el modo local de la demo, `SITE_METRICS_BEACON=local`) y fuera del modo borrador (L05); el trabajo contra la API sigue despues de responder. */
 const beaconDeps: BeaconHandlerDeps = {
-  enabled: async () => getPublicEnv().isProduction && !(await draftMode()).isEnabled,
+  enabled: async () => metricsBeaconEnabled() && !(await draftMode()).isEnabled,
   visitor: getVisitorConfig,
+  fallbackClientIp: () => localClientIpFallback(),
   send: apiSend,
   defer: (task) => after(task),
 };

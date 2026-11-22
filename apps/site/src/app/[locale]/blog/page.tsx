@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
-import { getPublicEnv } from "@/config/env";
 import { ApiNotFoundError } from "@/lib/api/errors";
 import { BLOG_PAGE_SIZE, getPostsPage } from "@/lib/api/public-posts";
 import { BLOG_PAGE_PARAM, blogPath, blogRoute, parseBlogPage } from "@/lib/routes/blog-routes";
@@ -10,6 +9,7 @@ import { buildPageAlternates } from "@/lib/seo/hreflang";
 import { NOINDEX } from "@/lib/seo/page-metadata";
 import { loadRouteSite } from "@/lib/site/route-site";
 import { PostGrid } from "@/modules/blog/components/post-card";
+import { metricsBeaconEnabled } from "@/config/metrics-beacon";
 import { MetricsBeacon } from "@/modules/metrics/components/metrics-beacon";
 
 /**
@@ -73,7 +73,7 @@ export default async function BlogPage({ params, searchParams }: PageProps) {
 
   return (
     <div className="mx-auto max-w-6xl px-4 pt-8 pb-12 sm:pt-12">
-      {getPublicEnv().isProduction && preview === null ? (
+      {metricsBeaconEnabled() && preview === null ? (
         <MetricsBeacon pageType="blog" locale={locale} />
       ) : null}
       <h1 className="text-3xl font-bold sm:text-4xl">{t("title")}</h1>
