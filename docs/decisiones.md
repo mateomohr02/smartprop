@@ -993,3 +993,15 @@ Además: el rol `owner` en `Invitation` solo lo crea `migrator` (script de onboa
 **Decisión.** El **worker genera el token al enviar** el email: guarda solo su **hash**, vence a los **30 minutos**, es de **un solo uso**, y **reenviar invalida el anterior**. El outbox guarda solo IDs (`userId`, `invitationId`). El enlace apunta a las pantallas existentes (`/smartprop/restablecer`, `/smartprop/invitacion`). Pasa por revisión de seguridad y pruebas de aislamiento antes de integrarse.
 
 **Motivo.** Cumplir "el outbox no guarda datos personales ni secretos" sin dejar tokens vivos en la base ni en la cola.
+
+## D30 — Cuentas reales de Resend y Cloudinary en la demo local · Cerrada (aprobada por el humano el 2026-11-22)
+
+**Contexto.** El humano quiere probar la demo local con sus cuentas reales de Resend y Cloudinary. Con Resend real, la demo enviaría emails de verdad a las direcciones inventadas de las inmobiliarias de ejemplo (`*.example.com`), que rebotan y dañan la reputación del dominio remitente.
+
+**Decisión.**
+1. **Igual que Google (D28).** La demo usa Resend y Cloudinary reales solo si sus claves están en `apps/api/.env.local` (ignorado por git); si faltan, sigue con Mailpit y el Cloudinary falso. Ningún agente crea recursos en esas cuentas ni lee o imprime las claves.
+2. **Destinatarios permitidos fuera de producción.** Con Resend real y `NODE_ENV` distinto de producción, solo se envía a las direcciones de una lista explícita (`EMAIL_ALLOWED_RECIPIENTS`). Cualquier otro destinatario va al envío local (Mailpit) y no sale a internet. En producción la variable se rechaza.
+3. **Inmobiliaria real de prueba.** La demo agrega una tercera inmobiliaria cuyos usuarios reciben emails reales: un admin y un agente con las direcciones que eligió el humano. Esas direcciones viven solo en `apps/api/.env.local` (no en el repositorio). Las inmobiliarias de ejemplo no cambian.
+4. **Remitente.** Mientras la inmobiliaria no tenga su dominio verificado se usa el remitente de respaldo de SmartProp (D17, `EMAIL_FALLBACK_FROM_ADDRESS`), que tiene que estar en un dominio verificado en Resend por el humano.
+
+**Motivo.** Probar los flujos reales de email y fotos sin enviar a direcciones inexistentes ni dejar datos personales en el repositorio.
