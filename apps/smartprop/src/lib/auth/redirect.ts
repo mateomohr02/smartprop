@@ -7,6 +7,9 @@ const PROBE_ORIGIN = "http://internal.invalid";
 /**
  * Redireccion a una ruta interna (sin basePath, con query opcional) usando el `nextUrl` del pedido, que
  * ya conoce el basePath y el host reales. Nunca arma URLs a partir de datos del usuario sin pasar por aca.
+ *
+ * SOLO para el proxy (middleware). En un Route Handler el `nextUrl` llega sin basePath y con el host interno del
+ * servidor: ahi se usa `appRedirect` (URL publica de la app).
  */
 export function redirectTo(
   request: NextRequest,
