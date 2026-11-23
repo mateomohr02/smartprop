@@ -7,6 +7,7 @@ import { useState, useTransition } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
 import { Alert } from "@/components/ui/alert";
+import { ColumnHeader, type ColumnSpec } from "@/components/ui/table-controls";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -16,6 +17,7 @@ import { Select } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import { changeUserRoleAction, deactivateUserAction } from "../actions/user.actions";
 import { failureText, MESSAGES, ROLE_HINTS, ROLE_TEXT } from "../messages";
+import { USERS_PREFIX, usersColumns } from "../lib/table";
 import { RolePill } from "./role-pill";
 
 const RoleFormSchema = z.object({ role: AssignableRoleSchema });
@@ -27,6 +29,8 @@ export interface UsersTableProps {
   users: readonly UserDto[];
   /** Usuario de la sesion (`GET /session`): no se puede cambiar el rol ni desactivar a uno mismo. */
   currentUserId: string | null;
+  /** D40: columnas con orden y filtro (por defecto las de la pantalla). */
+  columns?: readonly ColumnSpec[];
 }
 
 /**
@@ -34,7 +38,7 @@ export interface UsersTableProps {
  * aparte y esta separado de las demas acciones. Ocultar un boton no es control de acceso: la API decide cada cambio
  * (el dueño no se edita, nadie se desactiva a si mismo, el agente no llega aca).
  */
-export function UsersTable({ users, currentUserId }: UsersTableProps) {
+export function UsersTable({ users, currentUserId, columns = usersColumns() }: UsersTableProps) {
   const t = MESSAGES.users;
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
@@ -112,18 +116,15 @@ export function UsersTable({ users, currentUserId }: UsersTableProps) {
           <caption className="sr-only">{t.caption}</caption>
           <thead className="text-xs font-medium text-muted-foreground">
             <tr>
-              <th scope="col" className="px-4 py-3 font-medium">
-                {t.columns.name}
-              </th>
-              <th scope="col" className="px-3 py-3 font-medium">
-                {t.columns.email}
-              </th>
-              <th scope="col" className="px-3 py-3 font-medium">
-                {t.columns.role}
-              </th>
-              <th scope="col" className="px-3 py-3 font-medium">
-                {t.columns.status}
-              </th>
+              {columns.map((spec) => (
+                <ColumnHeader
+                  key={spec.name}
+                  table="users"
+                  prefix={USERS_PREFIX}
+                  pageParam={null}
+                  spec={spec}
+                />
+              ))}
               <th scope="col" className="px-4 py-3 font-medium">
                 <span className="sr-only">{t.columns.actions}</span>
               </th>

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { BRAND, COMMERCIAL_NAV, COMMERCIAL_PATHS } from "../content/site";
 import { COMMERCIAL_CONTACT, mailtoUrl } from "../content/contact";
-import { BrandMark } from "./brand-mark";
+import { AgencyMark, BrandMark } from "./brand-mark";
 import { Container } from "./container";
 
 const linkClass =
@@ -15,7 +15,7 @@ export function SiteFooter() {
       <Container className="grid gap-10 py-14 md:grid-cols-[1.4fr_1fr_1fr]">
         <div className="space-y-3">
           <p className="flex items-center gap-2.5 font-display text-xl font-extrabold tracking-tight text-white">
-            <BrandMark tone="blanco" />
+            <BrandMark plate />
             {BRAND.name}
           </p>
           <p className="max-w-xs text-[0.9375rem]">
@@ -63,7 +63,11 @@ export function SiteFooter() {
       </Container>
       <div className="border-t border-white/15">
         <Container className="py-5 text-sm">
-          <p>© {BRAND.company}. Todos los derechos reservados.</p>
+          <p className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <AgencyMark plate size={20} />
+            <span>Un producto de {BRAND.company}.</span>
+            <span>© {BRAND.company}. Todos los derechos reservados.</span>
+          </p>
         </Container>
       </div>
     </footer>

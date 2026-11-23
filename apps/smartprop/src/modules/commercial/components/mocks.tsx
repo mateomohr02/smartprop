@@ -209,7 +209,7 @@ export function PanelHomeMock({ className }: { className?: string }) {
       <div className="grid sm:grid-cols-[9.5rem_1fr]">
         <div className="bg-metal-v on-dark hidden flex-col gap-1 p-3 text-sidebar-foreground sm:flex">
           <div className="mb-3 flex items-center gap-2 px-1.5 pt-1 font-display text-[0.8125rem] font-extrabold text-white">
-            <BrandMark tone="blanco" size={20} />
+            <BrandMark plate size={20} />
             SmartProp
           </div>
           {PANEL_NAV.map((item, index) => (

@@ -231,6 +231,8 @@ table {
   }
 
   .stack-table thead {
+    /* Sin foco ni lectura: en tarjetas el orden y el filtro se abren desde la barra `TableToolbar`. */
+    visibility: hidden;
     position: absolute;
     width: 1px;
     height: 1px;

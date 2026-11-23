@@ -12,7 +12,11 @@ const { loadLeads, loadListingOptions, loadUserLookup, loadPanelSession } = vi.h
   loadPanelSession: vi.fn(),
 }));
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
+  usePathname: () => "/panel/x",
+  useSearchParams: () => new URLSearchParams(),
+}));
 vi.mock("@/modules/lead/server/loaders", () => ({ loadLeads, loadListingOptions, loadUserLookup }));
 vi.mock("@/modules/shell/server/loaders", () => ({
   loadPanelSession,

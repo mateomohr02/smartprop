@@ -1,3 +1,4 @@
+import { TableStateFields } from "@/components/ui/table-state-fields";
 import { LISTING_LOCALES, POST_STATUSES } from "@smartprop/shared";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
@@ -29,6 +30,7 @@ export function PostFiltersForm({ filters }: { filters: PostFilters }) {
           defaultValue={filters.q}
           placeholder={t.searchPlaceholder}
         />
+        <TableStateFields qs={filters.table ?? ""} />
       </div>
       <div>
         <label htmlFor="b-status" className="mb-1 block text-xs font-medium">

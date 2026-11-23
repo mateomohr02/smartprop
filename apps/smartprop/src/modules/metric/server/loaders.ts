@@ -124,13 +124,19 @@ export function loadUnmet(
   page: number,
   pageSize: number,
   returnTo: string,
+  /** D40: orden y filtros por columna (`sort=...&f.operation=in:sale`), validados con `unmetDemandTable`. */
+  tableQs = "",
 ): Promise<MetricLoaded<UnmetDemandDto>> {
+  const table = tableQs === "" ? "" : `&${tableQs}`;
   return load(() =>
-    authedRequest(`/metrics/searches/unmet?${rangeQuery}&page=${page}&pageSize=${pageSize}`, {
-      schema: UnmetDemandDtoSchema,
-      context: "render",
-      returnTo,
-    }),
+    authedRequest(
+      `/metrics/searches/unmet?${rangeQuery}&page=${page}&pageSize=${pageSize}${table}`,
+      {
+        schema: UnmetDemandDtoSchema,
+        context: "render",
+        returnTo,
+      },
+    ),
   );
 }
 

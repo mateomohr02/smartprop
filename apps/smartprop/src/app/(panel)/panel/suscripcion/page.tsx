@@ -1,3 +1,4 @@
+import { paymentTable } from "@smartprop/shared";
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
@@ -39,9 +40,16 @@ export default async function SubscriptionPage({
 }: {
   searchParams: Promise<SearchParams>;
 }) {
-  const page = pageOf((await searchParams).pagina);
+  const search = await searchParams;
+  const page = pageOf(search.pagina);
+  // D40: orden y filtros del historial de pagos; se validan con el schema compartido antes de pedirlos a la API.
+  const tableState = paymentTable.parseSearch(search);
+  const tableQs = paymentTable.serialize(tableState);
+  const returnQuery = [tableQs, page === 1 ? "" : `pagina=${String(page)}`]
+    .filter(Boolean)
+    .join("&");
   const returnTo =
-    page === 1 ? ROUTES.panelSubscription : `${ROUTES.panelSubscription}?pagina=${String(page)}`;
+    returnQuery === "" ? ROUTES.panelSubscription : `${ROUTES.panelSubscription}?${returnQuery}`;
 
   const session = await getSessionView();
   if (session === null) redirect(ROUTES.login);
@@ -52,7 +60,10 @@ export default async function SubscriptionPage({
 
   const [subscription, payments, plans] = await Promise.all([
     loadSubscription(returnTo),
-    loadPayments(`?page=${String(page)}&pageSize=${String(PAGE_SIZE)}`, returnTo),
+    loadPayments(
+      `?page=${String(page)}&pageSize=${String(PAGE_SIZE)}${tableQs === "" ? "" : `&${tableQs}`}`,
+      returnTo,
+    ),
     loadPlans(returnTo),
   ]);
 
@@ -73,6 +84,7 @@ export default async function SubscriptionPage({
       profileStatus={profileStatus}
       subscription={subscription}
       payments={payments}
+      tableQs={tableQs}
       plans={plans}
       timeZone={resolveTimezone(subscription.ok ? subscription.data.timezone : undefined)}
     />

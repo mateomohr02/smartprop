@@ -13,14 +13,19 @@ describe("blog · filtros de la URL", () => {
       idioma: "fr",
       pagina: "-3",
     });
-    expect(parsed.filters).toEqual({ q: "", status: "", locale: "" });
+    expect(parsed.filters).toEqual({ q: "", status: "", locale: "", table: "" });
     expect(parsed.page).toBe(1);
     expect(apiPostQuery(parsed.query)).toBe("");
   });
 
   it("filtros validos viajan a la API y vuelven a la URL del panel", () => {
     const parsed = parsePostSearch({ q: " casa ", estado: "published", idioma: "pt", pagina: "3" });
-    expect(parsed.filters).toEqual({ q: "casa", status: "published", locale: "pt" });
+    expect(parsed.filters).toEqual({
+      q: "casa",
+      status: "published",
+      locale: "pt",
+      table: "",
+    });
     expect(apiPostQuery(parsed.query)).toBe("?q=casa&status=published&locale=pt&page=3");
     expect(postListHref(parsed.filters, parsed.page)).toBe(
       "?q=casa&estado=published&idioma=pt&pagina=3",

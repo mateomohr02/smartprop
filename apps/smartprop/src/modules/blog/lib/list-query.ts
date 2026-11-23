@@ -1,5 +1,6 @@
 import {
   LISTING_LOCALES,
+  postTable,
   POST_STATUSES,
   PostListQuerySchema,
   type ListingLocale,
@@ -12,6 +13,8 @@ export interface PostFilters {
   q: string;
   status: PostStatus | "";
   locale: ListingLocale | "";
+  /** D40: orden y filtros por columna en el formato canonico de la URL. */
+  table?: string;
 }
 
 export interface ParsedPostSearch {
@@ -56,7 +59,14 @@ export function parsePostSearch(raw: RawSearch): ParsedPostSearch {
   }
   if (/^\d{1,4}$/.test(candidate.page) && Number(candidate.page) >= 1) input.page = candidate.page;
 
-  const parsed = PostListQuerySchema.safeParse(input);
+  // D40: el estado de la tabla se suma al de los filtros de arriba; si el conjunto no es valido se descarta entero.
+  const tableQs = postTable.serialize(postTable.parseSearch(raw));
+  const withTable = PostListQuerySchema.safeParse({
+    ...input,
+    ...Object.fromEntries(new URLSearchParams(tableQs)),
+  });
+  if (withTable.success) filters.table = tableQs;
+  const parsed = withTable.success ? withTable : PostListQuerySchema.safeParse(input);
   // Lo que no paso el filtro de arriba ya se descarto: el schema solo puede rechazar texto con controles.
   const query = parsed.success ? parsed.data : PostListQuerySchema.parse({});
   return {
@@ -73,6 +83,8 @@ export function apiPostQuery(query: PostListQuery): string {
   if (query.status) params.set("status", query.status);
   if (query.locale) params.set("locale", query.locale);
   if (query.page > 1) params.set("page", String(query.page));
+  for (const [key, value] of new URLSearchParams(postTable.serialize(query)))
+    params.set(key, value);
   const text = params.toString();
   return text === "" ? "" : `?${text}`;
 }
@@ -83,11 +95,12 @@ export function postListHref(filters: PostFilters, page: number): string {
   if (filters.q) params.set("q", filters.q);
   if (filters.status) params.set("estado", filters.status);
   if (filters.locale) params.set("idioma", filters.locale);
+  for (const [key, value] of new URLSearchParams(filters.table ?? "")) params.set(key, value);
   if (page > 1) params.set("pagina", String(page));
   const text = params.toString();
   return text === "" ? "" : `?${text}`;
 }
 
 export function hasPostFilters(filters: PostFilters): boolean {
-  return Object.values(filters).some((value) => value !== "");
+  return Object.values(filters).some((value) => value !== "" && value !== undefined);
 }

@@ -28,7 +28,11 @@ const loaders = vi.hoisted(() => ({
   loadListingOptions: vi.fn(),
 }));
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
+  usePathname: () => "/panel/x",
+  useSearchParams: () => new URLSearchParams(),
+}));
 vi.mock("@/modules/metric/server/loaders", () => ({
   loadOverview: loaders.loadOverview,
   loadTraffic: loaders.loadTraffic,
@@ -343,6 +347,7 @@ describe("P6 · plan con todas las secciones", () => {
       2,
       20,
       "/panel/metricas?periodo=7&pagina=2",
+      "",
     );
     const nav = screen.getByRole("navigation", { name: "Búsquedas sin resultados" });
     expect(within(nav).getByText("Página 2 de 3")).toBeTruthy();

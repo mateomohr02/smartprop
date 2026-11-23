@@ -43,7 +43,7 @@ export function AppShell({ area, profile, children, billingNotices = null }: App
   // Marca sobre metal: logo blanco y, en el backoffice, la etiqueta visible "Backoffice".
   const brand = (
     <span className="flex min-w-0 items-center gap-3">
-      <BrandMark tone="blanco" size={34} />
+      <BrandMark plate size={34} />
       <span className="min-w-0">
         <span className="font-display block text-lg leading-tight font-bold tracking-tight">
           SmartProp
@@ -64,7 +64,7 @@ export function AppShell({ area, profile, children, billingNotices = null }: App
   // Barra superior del movil: logo, nombre de la inmobiliaria (o "Backoffice") y avatar.
   const compactBrand = (
     <span className="flex min-w-0 items-center gap-2.5">
-      <BrandMark tone="blanco" size={30} />
+      <BrandMark plate size={30} />
       <span className="min-w-0">
         <span className="font-display block truncate text-base leading-tight font-bold">
           {area === "admin" ? "SmartProp" : (profile.tenant?.slug ?? "SmartProp")}

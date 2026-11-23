@@ -1,9 +1,11 @@
 import type { ListingListItemDto, UserRole } from "@smartprop/shared";
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
+import { ColumnHeader, type ColumnSpec } from "@/components/ui/table-controls";
 import { ROUTES, propertyPath } from "@/config/routes";
 import { formatCount } from "@/modules/metric/lib/format";
 import { formatMoney } from "../lib/money";
+import { LISTING_HEADER_COLUMNS } from "../lib/table-columns";
 import { CLOSED_LABELS, MESSAGES, OPERATION_LABELS, STATUS_LABELS } from "../messages";
 import { ListingActions } from "./listing-actions";
 
@@ -12,11 +14,22 @@ export function statusLabel(item: Pick<ListingListItemDto, "status" | "closedRea
   return STATUS_LABELS[item.status];
 }
 
+const PLAIN_LABELS = {
+  title: MESSAGES.list.columns.property,
+  operation: MESSAGES.list.columns.operation,
+  price: MESSAGES.list.columns.price,
+  status: MESSAGES.list.columns.status,
+  visits30d: MESSAGES.list.columns.views30d,
+  leadCount: MESSAGES.list.columns.leads,
+} as const;
+
 const TONES = { draft: "muted", published: "ok", paused: "warn", closed: "muted" } as const;
 
 export interface ListingsTableProps {
   items: readonly ListingListItemDto[];
   role: UserRole;
+  /** D40: columnas con orden y filtro (`listingColumns`). */
+  columns?: readonly ColumnSpec[];
 }
 
 /**
@@ -24,7 +37,7 @@ export interface ListingsTableProps {
  * con el numero exacto; `null` (o ausente) se muestra como "—", nunca como 0. El numero de leads enlaza al listado de P4
  * filtrado por esa publicacion.
  */
-export function ListingsTable({ items, role }: ListingsTableProps) {
+export function ListingsTable({ items, role, columns: specs = [] }: ListingsTableProps) {
   const columns = MESSAGES.list.columns;
   return (
     <div className="stack-wrap relative overflow-x-auto card">
@@ -32,24 +45,16 @@ export function ListingsTable({ items, role }: ListingsTableProps) {
         <caption className="sr-only">{MESSAGES.list.title}</caption>
         <thead className="text-xs font-medium text-muted-foreground">
           <tr>
-            <th scope="col" className="px-3 py-2 font-medium">
-              {columns.property}
-            </th>
-            <th scope="col" className="px-3 py-2 font-medium">
-              {columns.operation}
-            </th>
-            <th scope="col" className="px-3 py-2 font-medium">
-              {columns.price}
-            </th>
-            <th scope="col" className="px-3 py-2 font-medium">
-              {columns.status}
-            </th>
-            <th scope="col" className="px-3 py-2 font-medium">
-              {columns.views30d}
-            </th>
-            <th scope="col" className="px-3 py-2 font-medium">
-              {columns.leads}
-            </th>
+            {LISTING_HEADER_COLUMNS.map((name) => {
+              const spec = specs.find((c) => c.name === name);
+              return spec ? (
+                <ColumnHeader key={name} table="listing" spec={spec} />
+              ) : (
+                <th key={name} scope="col" className="px-3 py-2 font-medium">
+                  {PLAIN_LABELS[name]}
+                </th>
+              );
+            })}
             <th scope="col" className="px-3 py-2 font-medium">
               {MESSAGES.list.actionsHeader}
             </th>

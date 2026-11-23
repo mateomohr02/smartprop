@@ -37,6 +37,7 @@ export const MESSAGES = {
     changeRoleFor: (name: string) => `Cambiar rol de ${name}`,
     deactivate: "Desactivar",
     deactivateFor: (name: string) => `Desactivar a ${name}`,
+    noResults: "No hay usuarios con esos filtros.",
     onlyOwnerHint: "El dueño no se edita acá: su titularidad solo se transfiere.",
   },
   invitations: {
@@ -52,6 +53,7 @@ export const MESSAGES = {
       expires: "Vence",
       actions: "Acciones",
     },
+    noResults: "No hay invitaciones con esos filtros.",
     pending: "Pendiente",
     resend: "Reenviar invitación",
     resendFor: (name: string) => `Reenviar invitación a ${name}`,

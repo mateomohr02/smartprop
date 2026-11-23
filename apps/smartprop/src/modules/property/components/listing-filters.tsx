@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { ROUTES } from "@/config/routes";
+import { TableStateFields } from "@/components/ui/table-state-fields";
 import { hasFilters, type ListFilters } from "../lib/list-query";
 import { MESSAGES, OPERATION_LABELS, STATUS_LABELS } from "../messages";
 
@@ -39,6 +40,7 @@ export function ListingFilters({
           defaultValue={filters.q}
           placeholder={t.searchPlaceholder}
         />
+        <TableStateFields qs={filters.table ?? ""} />
       </div>
       <div>
         <label htmlFor="f-status" className="mb-1 block text-xs font-medium">

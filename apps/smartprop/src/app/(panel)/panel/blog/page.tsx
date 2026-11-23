@@ -12,6 +12,9 @@ import { BlogMetrics } from "@/modules/blog/components/blog-metrics";
 import { PostFiltersForm } from "@/modules/blog/components/post-filters";
 import { PostPagination } from "@/modules/blog/components/post-pagination";
 import { PostsTable } from "@/modules/blog/components/posts-table";
+import { TableToolbar } from "@/components/ui/table-controls";
+import { POST_EXTRA_COLUMNS, postColumns } from "@/modules/blog/lib/table-columns";
+import { loadUserLookup } from "@/modules/lead/server/loaders";
 import {
   apiPostQuery,
   hasPostFilters,
@@ -41,15 +44,17 @@ export default async function BlogPage({ searchParams }: { searchParams: Promise
   const { filters, page, query } = parsePostSearch(await searchParams);
   const returnTo = `${ROUTES.blog}${postListHref(filters, page)}`;
 
-  const [posts, metrics, session] = await Promise.all([
+  const [posts, metrics, session, authors] = await Promise.all([
     loadPosts(apiPostQuery(query), returnTo),
     loadPostMetrics(returnTo),
     loadPanelSession(returnTo),
+    loadUserLookup(returnTo),
   ]);
   if (!posts.ok && posts.locked) return <BlogLocked />;
 
   const timeZone = resolveTimezone(sessionTimezone(session));
   const filtered = hasPostFilters(filters);
+  const columns = postColumns(authors);
   const metricsByPost = metrics.ok
     ? new Map(metrics.data.items.map((row) => [row.postId, row]))
     : null;
@@ -98,12 +103,18 @@ export default async function BlogPage({ searchParams }: { searchParams: Promise
           <FilterDisclosure active={filtered}>
             <PostFiltersForm key={postListHref(filters, 1)} filters={filters} />
           </FilterDisclosure>
+          <TableToolbar table="post" columns={columns} extra={POST_EXTRA_COLUMNS} />
           {posts.data.items.length === 0 ? (
             <StateCard icon={<NavIcon name="search" className="size-7" />} title={t.noResultsTitle}>
               {t.noResultsText}
             </StateCard>
           ) : (
-            <PostsTable items={posts.data.items} metrics={metricsByPost} timeZone={timeZone} />
+            <PostsTable
+              items={posts.data.items}
+              metrics={metricsByPost}
+              timeZone={timeZone}
+              columns={columns}
+            />
           )}
           <PostPagination
             filters={filters}

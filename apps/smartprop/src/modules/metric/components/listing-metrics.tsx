@@ -3,6 +3,7 @@ import { formatCount, formatDay, formatPercent } from "../lib/format";
 import { dimensionLabel } from "../lib/labels";
 import { MESSAGES } from "../messages";
 import { KpiCard } from "./panel-card";
+import { StackedBarChart } from "./stacked-bar-chart";
 
 const th = "px-3 py-2 font-medium";
 
@@ -121,6 +122,24 @@ export function ListingMetrics({ metrics }: { metrics: MetricsListingDto }) {
         />
       </div>
       {empty ? <p className="text-sm text-muted-foreground">{t.emptyAll}</p> : null}
+      {/* D39: vistas del detalle por origen (solo planes con segmentacion; sin el campo no se dibuja). */}
+      {metrics.detailViewsSeriesBySource &&
+      metrics.detailViewsSeriesBySource.length > 0 &&
+      metrics.detailViews > 0 ? (
+        <div className="space-y-2">
+          <h3 className="text-sm font-semibold">{t.viewsBySourceTitle}</h3>
+          <StackedBarChart
+            series={metrics.detailViewsSeriesBySource}
+            granularity={metrics.range.granularity}
+            summary={t.viewsBySourceSummary(
+              formatCount(metrics.detailViews),
+              formatDay(metrics.range.from),
+              formatDay(metrics.range.to),
+            )}
+            periodHeader={MESSAGES.shared.periodHeader}
+          />
+        </div>
+      ) : null}
       <div className="grid gap-4 lg:grid-cols-2">
         <div className="space-y-2">
           <h3 className="text-sm font-semibold">{t.channelTitle}</h3>

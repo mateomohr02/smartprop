@@ -8,7 +8,11 @@ import type { ActionResult } from "../types/action-result";
 
 const { refresh, resend } = vi.hoisted(() => ({ refresh: vi.fn(), resend: vi.fn() }));
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh }) }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn(), refresh }),
+  usePathname: () => "/panel/x",
+  useSearchParams: () => new URLSearchParams(),
+}));
 vi.mock("../actions/user.actions", () => ({ resendInvitationAction: resend }));
 
 import { InvitationsTable } from "./invitations-table";

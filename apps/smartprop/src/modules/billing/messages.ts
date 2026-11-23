@@ -133,6 +133,8 @@ export const MESSAGES = {
     amount: "Monto",
     status: "Estado",
     reference: "Operación",
+    paidAt: "Pagado el",
+    noResults: "No hay pagos con esos filtros.",
     previous: "Anterior",
     next: "Siguiente",
     pageOf: (page: number, total: number) => `Página ${String(page)} de ${String(total)}`,
