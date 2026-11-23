@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   AA_NORMAL_TEXT,
   THEME_CONTRAST_PAIRS,
+  THEME_FONTS,
   ThemeColorsSchema,
   ThemeSchema,
   checkThemeContrast,
@@ -112,6 +113,19 @@ describe("ThemeSchema: fuentes y radio", () => {
     expect(
       ThemeSchema.safeParse({ colors: colors(), fontBody: "inter", radius: "lg" }).success,
     ).toBe(true);
+  });
+
+  it("D36: Plus Jakarta Sans y Manrope son fuentes válidas del tema (títulos y texto)", () => {
+    for (const font of ["plus-jakarta-sans", "manrope"]) {
+      const parsed = ThemeSchema.parse({ colors: colors(), fontHeading: font, fontBody: font });
+      expect(parsed.fontHeading).toBe(font);
+      expect(parsed.fontBody).toBe(font);
+    }
+    expect(THEME_FONTS).toEqual(expect.arrayContaining(["plus-jakarta-sans", "manrope"]));
+    // La lista sigue cerrada: el nombre de visualización no es un valor válido.
+    expect(
+      ThemeSchema.safeParse({ colors: colors(), fontHeading: "Plus Jakarta Sans" }).success,
+    ).toBe(false);
   });
 
   it("inválido: fuente fuera de la lista o radio desconocido", () => {

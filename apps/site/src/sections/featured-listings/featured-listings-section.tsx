@@ -44,6 +44,7 @@ export async function FeaturedListingsSection({
             locale={locale}
             defaultLocale={defaultLocale}
             heading="h3"
+            balanced
           />
         </div>
       </div>
