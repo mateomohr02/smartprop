@@ -81,6 +81,8 @@ Cifras reportadas por el orquestador al pedir esta actualización (este document
 - Una prueba del panel (el 409 del admin del sitio) es intermitente bajo carga de la máquina.
 - `e2e-02-sitio-prototipo` (el «Blog» en el menú) depende de los datos y del orden de ejecución.
 - Sin E2E propio para los filtros nuevos y la financiación (D32), ni para la ficha de la propiedad, las apariciones y el desglose por campaña (D34): están cubiertos por integración y pruebas unitarias (matriz §5.9).
+- Demo: `pnpm demo` / `demo:reset` puede arrancar la API con un `dist` viejo si el caché de Turbo no lo regenera (pasó el 2026-11-23: sitios en 500 por contrato). Hasta arreglar el script, recompilar con `turbo run build --force` antes del reset.
+- La cabecera de SmartProp en la demo muestra solo el isotipo (`smartprop-azul.svg` no trae el nombre): falta el logo completo o mostrar el nombre junto al ícono.
 - `pnpm test:perf` (latencia p95 de las lecturas en tiempo real) no corre en la CI; el gate de carga k6 de M11 (`tests/load`) todavía no existe.
 
 **Rendimiento**
