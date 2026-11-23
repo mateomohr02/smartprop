@@ -6,7 +6,8 @@ import {
   TranslationStatusSchema,
 } from "../enums/listing-locale.enum.js";
 import { PriceCurrencySchema } from "../enums/price-currency.enum.js";
-import { DESCRIPTION_MAX, MAX_AMOUNT, TITLE_MAX } from "./limits.js";
+import { multilineText } from "../common/text.schema.js";
+import { DESCRIPTION_MAX, FINANCING_DETAIL_MAX, MAX_AMOUNT, TITLE_MAX } from "./limits.js";
 import { slugifyTitle } from "./slug.js";
 
 /**
@@ -67,6 +68,17 @@ const listingCommon = {
 };
 
 /**
+ * D32: detalle de la financiación. Texto plano, sin espacios en los bordes, hasta `FINANCING_DETAIL_MAX`, sin
+ * caracteres de control (salvo saltos de línea y tabulaciones). Un texto vacío equivale a `null` (sin detalle).
+ * Solo en español en el MVP-A. Solo tiene sentido con `financingAvailable = true`: si es `false`, la API lo guarda
+ * como `null`.
+ */
+export const FinancingDetailSchema = z.preprocess(
+  (v) => (typeof v === "string" && v.trim() === "" ? null : v),
+  multilineText("El detalle de la financiación", FINANCING_DETAIL_MAX).nullish(),
+);
+
+/**
  * `POST /listings`. La publicación nace `draft`. Exige la traducción en el idioma por defecto (`es`):
  * de ella sale el slug.
  */
@@ -74,6 +86,9 @@ export const CreateListingSchema = z.object({
   propertyId: z.uuid("El inmueble no es válido"),
   operation: ListingOperationSchema,
   ...listingCommon,
+  /** D32 (expand): ausente = sin financiación. */
+  financingAvailable: z.boolean("Indicá si hay financiación").default(false),
+  financingDetail: FinancingDetailSchema,
   translations: translationsList.refine(
     (list) => list.some((t) => t.locale === DEFAULT_LISTING_LOCALE),
     "Falta la traducción en español",
@@ -88,6 +103,12 @@ export type CreateListingInput = z.infer<typeof CreateListingSchema>;
  */
 export const UpdateListingSchema = z.object({
   ...listingCommon,
+  /**
+   * D32 (expand): a diferencia del alta, ausente = SIN CAMBIOS (un panel anterior no manda el campo y no debe
+   * apagar una financiación cargada). `financingDetail`: ausente = sin cambios, `null` o vacío = borrar.
+   */
+  financingAvailable: z.boolean("Indicá si hay financiación").optional(),
+  financingDetail: FinancingDetailSchema,
   translations: translationsList.optional(),
 });
 export type UpdateListingInput = z.infer<typeof UpdateListingSchema>;

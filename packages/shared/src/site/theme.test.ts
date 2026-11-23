@@ -126,7 +126,7 @@ describe("themeToCssVariables", () => {
     expect(vars["--color-primary"]).toBe("#0B3D5C");
     expect(vars["--color-on-secondary"]).toBe("#1A1A1A");
     expect(vars["--radius"]).toBe("1rem");
-    expect(Object.keys(vars)).toHaveLength(8);
+    expect(Object.keys(vars)).toHaveLength(12);
   });
 
   it("todo valor generado es de un conjunto cerrado (no puede inyectar CSS)", () => {
