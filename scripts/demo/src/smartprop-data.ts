@@ -38,11 +38,7 @@ export interface SmartpropProperty {
   featured: boolean;
   /** `true`: la publicacion se asigna al agente de la demo (si no, queda sin agente). */
   withAgent: boolean;
-  /**
-   * D32 (todavia NO existe en la API, por eso NO se envia): financiacion de la publicacion. Los datos ya estan listos.
-   * TODO(D32): cuando la API acepte `financingAvailable` y `financingDetail` en `POST /listings`, activarlo en
-   * `buildListingBody` (abajo, buscar `TODO(D32)`) y borrar este aviso.
-   */
+  /** D32: financiacion de la publicacion (se envia como `financingAvailable` y `financingDetail`). */
   financing?: { available: true; detail: string };
 }
 
@@ -282,6 +278,10 @@ export const SMARTPROP_PROPERTIES: readonly SmartpropProperty[] = [
     ],
     featured: false,
     withAgent: true,
+    financing: {
+      available: true,
+      detail: "Anticipo del 50% y saldo en 12 cuotas en dólares, sin interés.",
+    },
   },
   {
     key: "duplex-parana",
@@ -393,11 +393,9 @@ export function buildListingBody(
     ...(prop.expenses === undefined ? {} : { expensesAmountArs: prop.expenses }),
     ...(prop.featured ? { isFeatured: true } : {}),
     ...(prop.withAgent ? { agentId } : {}),
-    // TODO(D32): ACTIVAR AQUI cuando la API acepte la financiacion (hoy un campo desconocido haria fallar el alta).
-    // Los datos de cada publicacion ya estan en `financing`. Descomentar:
-    // ...(prop.financing
-    //   ? { financingAvailable: true, financingDetail: prop.financing.detail }
-    //   : { financingAvailable: false }),
+    // D32: financiacion (booleano + detalle de texto plano, <= 500 caracteres).
+    financingAvailable: prop.financing !== undefined,
+    ...(prop.financing ? { financingDetail: prop.financing.detail } : {}),
     translations: [{ locale: "es", title: prop.title, description: prop.description }],
   };
 }

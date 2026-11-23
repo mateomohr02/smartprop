@@ -1,4 +1,4 @@
-import { TenantSiteSchema, type TenantSite } from "@smartprop/shared";
+import { TenantSiteSaveSchema, type TenantSite } from "@smartprop/shared";
 
 /**
  * Configuracion del sitio de cada inmobiliaria de la demo (`TenantSite`): MISMA plantilla, distinto dato (tema,
@@ -11,6 +11,11 @@ export interface DemoSiteSpec {
   primary: string;
   secondary: string;
   surface: string;
+  /** D36: terciario y contraste con su texto encima (blanco o negro, el que da AA). */
+  tertiary: string;
+  onTertiary: string;
+  contrast: string;
+  onContrast: string;
   phone: string;
   whatsapp: string;
   address: string;
@@ -25,6 +30,10 @@ export const NORTE_SITE: DemoSiteSpec = {
   primary: "#0B3D5C",
   secondary: "#E8A33D",
   surface: "#F3F5F7",
+  tertiary: "#2A7F8E",
+  onTertiary: "#FFFFFF",
+  contrast: "#082433",
+  onContrast: "#FFFFFF",
   phone: "+5493434000100",
   whatsapp: "+5493434000111",
   address: "San Martín 120, Crespo, Entre Ríos",
@@ -39,6 +48,10 @@ export const SUR_SITE: DemoSiteSpec = {
   primary: "#7A1F2B",
   secondary: "#2F8F83",
   surface: "#F7F1F1",
+  tertiary: "#C8553D",
+  onTertiary: "#000000",
+  contrast: "#3D0F16",
+  onContrast: "#FFFFFF",
   phone: "+5493410000200",
   whatsapp: "+5493410000222",
   address: "Bulevar Oroño 850, Rosario, Santa Fe",
@@ -55,6 +68,10 @@ export const REAL_SITE: DemoSiteSpec = {
   primary: "#2D5A27",
   secondary: "#C9A227",
   surface: "#F4F7F2",
+  tertiary: "#6B8E23",
+  onTertiary: "#000000",
+  contrast: "#173314",
+  onContrast: "#FFFFFF",
   phone: "+5493510000300",
   whatsapp: "+5493510000333",
   address: "Bulevar Oroño 100, Rosario, Santa Fe",
@@ -66,7 +83,7 @@ export const REAL_SITE: DemoSiteSpec = {
  * D37: inmobiliaria de prueba «SmartProp» (la propia marca). Azul base #0046CE (blanco encima: 7,6:1) y un ambar de
  * acento coherente con el azul (negro encima: 11,8:1); texto casi negro azulado sobre blanco y sobre el fondo de
  * secciones, todos AA. El logo (SVG azul sobre la placa blanca del sitio, y su version blanca) lo sube la siembra.
- * TODO(D36): cuando `ThemeColors` sume terciario y contraste, definirlos aca (derivarlos del primario y el secundario).
+ * Terciario cian (negro encima) y contraste azul noche (blanco encima), D36; los pares los valida la prueba.
  */
 export const SMARTPROP_SITE: DemoSiteSpec = {
   brand: "SmartProp",
@@ -76,6 +93,10 @@ export const SMARTPROP_SITE: DemoSiteSpec = {
   primary: "#0046CE",
   secondary: "#FFB400",
   surface: "#EEF3FD",
+  tertiary: "#00A6D6",
+  onTertiary: "#000000",
+  contrast: "#001F5C",
+  onContrast: "#FFFFFF",
   phone: "+5493514000700",
   whatsapp: "+5493514000777",
   address: "Av. Colón 350, Córdoba, Córdoba",
@@ -90,7 +111,7 @@ export const logoPublicId = (tenantId: string, variant: "azul" | "blanco"): stri
 const es = (value: string): Record<string, string> => ({ es: value });
 
 export function demoSiteConfig(spec: DemoSiteSpec, logoTenantId?: string): TenantSite {
-  return TenantSiteSchema.parse({
+  return TenantSiteSaveSchema.parse({
     schemaVersion: 1,
     brand: {
       name: spec.brand,
@@ -118,6 +139,10 @@ export function demoSiteConfig(spec: DemoSiteSpec, logoTenantId?: string): Tenan
         background: "#FFFFFF",
         foreground: "#1A1A1A",
         surface: spec.surface,
+        tertiary: spec.tertiary,
+        onTertiary: spec.onTertiary,
+        contrast: spec.contrast,
+        onContrast: spec.onContrast,
       },
       fontHeading: "montserrat",
     },

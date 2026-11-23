@@ -92,6 +92,11 @@ interface PropertySeed {
   address: string;
   bedrooms: number;
   coveredM2: number;
+  /** Datos para los filtros nuevos (D32): superficie total, banos, expensas (centavos de ARS) y amenities del catalogo. */
+  totalM2: number;
+  bathrooms: number;
+  expenses?: number;
+  amenities: readonly string[];
   featured?: boolean;
   color: [number, number, number];
 }
@@ -109,6 +114,9 @@ const NORTE_PROPS: PropertySeed[] = [
     address: "San Martín 120",
     bedrooms: 3,
     coveredM2: 160,
+    totalM2: 420,
+    bathrooms: 2,
+    amenities: ["pileta", "quincho", "parrilla", "cochera", "jardin", "gas-natural"],
     featured: true,
     color: [11, 61, 92],
   },
@@ -124,6 +132,10 @@ const NORTE_PROPS: PropertySeed[] = [
     address: "Urquiza 845 2°B",
     bedrooms: 1,
     coveredM2: 52,
+    totalM2: 56,
+    bathrooms: 1,
+    expenses: 4_800_000,
+    amenities: ["balcon", "ascensor", "calefaccion"],
     featured: true,
     color: [58, 110, 140],
   },
@@ -139,6 +151,9 @@ const NORTE_PROPS: PropertySeed[] = [
     address: "Belgrano 560",
     bedrooms: 2,
     coveredM2: 110,
+    totalM2: 400,
+    bathrooms: 1,
+    amenities: ["jardin", "gas-natural", "agua-corriente", "cloacas"],
     color: [120, 90, 60],
   },
   {
@@ -153,6 +168,10 @@ const NORTE_PROPS: PropertySeed[] = [
     address: "Gualeguaychú 1020 5°A",
     bedrooms: 2,
     coveredM2: 78,
+    totalM2: 84,
+    bathrooms: 2,
+    expenses: 9_500_000,
+    amenities: ["cochera", "sum", "seguridad", "ascensor", "baulera"],
     color: [80, 130, 100],
   },
 ];
@@ -170,6 +189,9 @@ const SUR_PROPS: PropertySeed[] = [
     address: "Bulevar Oroño 1500",
     bedrooms: 3,
     coveredM2: 190,
+    totalM2: 360,
+    bathrooms: 3,
+    amenities: ["parrilla", "jardin", "cochera", "aire-acondicionado", "calefaccion"],
     featured: true,
     color: [122, 31, 43],
   },
@@ -185,6 +207,10 @@ const SUR_PROPS: PropertySeed[] = [
     address: "Pellegrini 2300 3°C",
     bedrooms: 1,
     coveredM2: 44,
+    totalM2: 48,
+    bathrooms: 1,
+    expenses: 6_000_000,
+    amenities: ["gimnasio", "sum", "terraza", "ascensor", "seguridad"],
     color: [47, 143, 131],
   },
 ];
@@ -283,6 +309,12 @@ async function seedTenantContent(
     200,
     { token },
   );
+  const amenities = await api.ok<{ id: string; slug: string }[]>(
+    "GET",
+    "/api/v1/catalog/amenities",
+    200,
+    { token },
+  );
   const listingIds: string[] = [];
   for (const prop of props) {
     const typeId = types.find((t) => t.slug === prop.typeSlug)?.id;
@@ -303,7 +335,14 @@ async function seedTenantContent(
         localityId: locality.id,
         address: prop.address,
         coveredM2: prop.coveredM2,
+        totalM2: prop.totalM2,
         bedrooms: prop.bedrooms,
+        bathrooms: prop.bathrooms,
+        amenityIds: prop.amenities.map((slug) => {
+          const id = amenities.find((a) => a.slug === slug)?.id;
+          if (!id) throw new DemoError(`No existe la comodidad ${slug} en el catalogo`);
+          return id;
+        }),
       },
     });
     const listing = await api.ok<{ id: string }>("POST", "/api/v1/listings", 201, {
@@ -313,6 +352,7 @@ async function seedTenantContent(
         operation: prop.operation,
         priceCurrency: prop.currency,
         priceAmount: prop.price,
+        ...(prop.expenses === undefined ? {} : { expensesAmountArs: prop.expenses }),
         ...(prop.featured ? { isFeatured: true } : {}),
         translations: [{ locale: "es", title: prop.title, description: prop.description }],
       },
@@ -520,6 +560,9 @@ const REAL_PROPS: PropertySeed[] = [
     address: "Bulevar Oroño 100",
     bedrooms: 3,
     coveredM2: 140,
+    totalM2: 300,
+    bathrooms: 2,
+    amenities: ["parrilla", "jardin", "cochera", "gas-natural"],
     featured: true,
     color: [45, 90, 39],
   },
@@ -535,6 +578,10 @@ const REAL_PROPS: PropertySeed[] = [
     address: "Urquiza 300 4°A",
     bedrooms: 1,
     coveredM2: 48,
+    totalM2: 52,
+    bathrooms: 1,
+    expenses: 4_200_000,
+    amenities: ["balcon", "ascensor", "acepta-mascotas"],
     color: [201, 162, 39],
   },
 ];

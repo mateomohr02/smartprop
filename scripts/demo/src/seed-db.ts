@@ -344,6 +344,10 @@ function dayNumbers(back: number, scale: number): Day {
   };
 }
 
+/** D33: visitas de un grupo de `page_view` = ~68% de las paginas vistas (entero, nunca mas que ellas). */
+export const visitsOf = (pageViews: number): number =>
+  Math.min(pageViews, Math.round(pageViews * 0.68));
+
 /** Resumen diario de los ultimos 14 dias (ayer hacia atras). Idempotente por tenant: no vuelve a escribir si ya hay filas. */
 export async function seedMetrics(
   db: pg.Client,
@@ -370,8 +374,8 @@ export async function seedMetrics(
       const count = Math.round(n.views * share);
       await db.query(
         `INSERT INTO "MetricSummary"
-           ("tenantId","day","eventType","pageType","channel","platform","campaign","device","country","count","uniqueVisitors","entries")
-         VALUES ($1,$2,'page_view','home',$3,NULL,NULL,$4,'AR',$5,$6,$5)`,
+           ("tenantId","day","eventType","pageType","channel","platform","campaign","device","country","count","uniqueVisitors","entries","visits")
+         VALUES ($1,$2,'page_view','home',$3,NULL,NULL,$4,'AR',$5,$6,$5,$7)`,
         [
           tenantId,
           day,
@@ -379,6 +383,8 @@ export async function seedMetrics(
           back % 3 === 0 ? "desktop" : "mobile",
           count,
           Math.round(count * 0.62),
+          // D33: visitas (entradas del grupo) = ~68% de las paginas vistas; nunca mas (CHECK `visits <= count`).
+          visitsOf(count),
         ],
       );
     }
@@ -401,6 +407,12 @@ export async function seedMetrics(
         `INSERT INTO "MetricSummary" ("tenantId","day","eventType","pageType","entityId","count","uniqueVisitors","entries")
          VALUES ($1,$2,'property_view','property_detail',$3,$4,$5,0)`,
         [tenantId, day, listingId, count, Math.round(count * 0.7)],
+      );
+      // D34: apariciones en listados de la publicacion (siempre mas que sus vistas de detalle).
+      await db.query(
+        `INSERT INTO "ListingImpressionDay" ("tenantId","listingId","day","count")
+         VALUES ($1,$2,$3,$4) ON CONFLICT ("tenantId","listingId","day") DO NOTHING`,
+        [tenantId, listingId, day, Math.round(count * (3.2 - i * 0.3)) + 4],
       );
     }
     for (const [operation, bucket, searches, zero] of [

@@ -9,14 +9,22 @@ import {
   checkThemeContrast,
   contrastRatio,
 } from "@smartprop/shared";
+import type pg from "pg";
 import { describe, expect, it } from "vitest";
 import { NO_ACCOUNTS, resolveAccounts } from "./accounts.js";
 import { demoFolderPrefix } from "./cloudinary.js";
 import { portsFor } from "./config.js";
 import { apiEnv, siteEnv, workerEnv } from "./env.js";
 import { demoGoogleAccounts } from "./google.js";
-import { DEMO_SMARTPROP_TENANT, sitePortOf, userEmail } from "./seed-db.js";
-import { SMARTPROP_SITE, demoSiteConfig, logoPublicId } from "./sitecfg.js";
+import { DEMO_SMARTPROP_TENANT, seedMetrics, sitePortOf, userEmail, visitsOf } from "./seed-db.js";
+import {
+  NORTE_SITE,
+  REAL_SITE,
+  SMARTPROP_SITE,
+  SUR_SITE,
+  demoSiteConfig,
+  logoPublicId,
+} from "./sitecfg.js";
 import {
   LOGO_FILES,
   cachePhoto,
@@ -204,15 +212,19 @@ describe("las 10 publicaciones de SmartProp", () => {
     expect(body["roomDetails"]).toEqual([{ roomTypeId: UUID_A, quantity: withGarage!.garages }]);
   });
 
-  it("D32: algunas llevan financiacion en los datos, pero NO se envia a la API todavia", () => {
+  it("D32: las que tienen financiacion la envian (booleano + detalle valido) y las demas la apagan", () => {
     const financed = SMARTPROP_PROPERTIES.filter((p) => p.financing);
-    expect(financed.length).toBeGreaterThanOrEqual(3);
-    for (const prop of financed) {
-      expect(prop.financing?.detail.length).toBeGreaterThan(10);
-      expect(prop.financing?.detail.length).toBeLessThanOrEqual(500);
+    expect(financed).toHaveLength(5);
+    for (const prop of SMARTPROP_PROPERTIES) {
       const body = buildListingBody(prop, UUID_A, UUID_B);
-      expect(body).not.toHaveProperty("financingAvailable");
-      expect(body).not.toHaveProperty("financingDetail");
+      const parsed = CreateListingSchema.parse(body);
+      expect(parsed.financingAvailable, prop.key).toBe(prop.financing !== undefined);
+      if (prop.financing) {
+        expect(parsed.financingDetail, prop.key).toBe(prop.financing.detail);
+        expect(prop.financing.detail.length).toBeLessThanOrEqual(500);
+      } else {
+        expect(body, prop.key).not.toHaveProperty("financingDetail");
+      }
     }
   });
 
@@ -394,5 +406,60 @@ describe("subida del logo a Cloudinary", () => {
     const message = failure instanceof Error ? failure.message : "";
     expect(message).toMatch(/HTTP 401/);
     expect(message).not.toContain("cuenta-secreta");
+  });
+});
+
+describe("tema de cuatro colores de todas las inmobiliarias de la demo (D36)", () => {
+  const specs = { NORTE_SITE, SUR_SITE, REAL_SITE, SMARTPROP_SITE };
+  it.each(Object.entries(specs))(
+    "%s: pasa TenantSiteSaveSchema (once colores) con todos los pares AA",
+    (_name, spec) => {
+      const config = demoSiteConfig(spec);
+      const colors = config.theme.colors;
+      expect(colors.tertiary).toBe(spec.tertiary);
+      expect(colors.contrast).toBe(spec.contrast);
+      for (const result of checkThemeContrast(colors)) {
+        expect(result.ok, `${result.foreground} sobre ${result.background}`).toBe(true);
+      }
+      expect(contrastRatio(colors.onTertiary, colors.tertiary)).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(colors.onContrast, colors.contrast)).toBeGreaterThanOrEqual(4.5);
+    },
+  );
+});
+
+describe("metricas sembradas (D33 y D34)", () => {
+  it("visitsOf es ~68% de las paginas vistas y nunca mas que ellas", () => {
+    for (const views of [0, 1, 2, 7, 50, 123, 400]) {
+      const visits = visitsOf(views);
+      expect(visits).toBeLessThanOrEqual(views);
+      expect(visits).toBeGreaterThanOrEqual(0);
+    }
+    expect(visitsOf(100)).toBe(68);
+  });
+
+  it("seedMetrics escribe visits coherente en los page_view y mas apariciones que vistas de detalle por publicacion", async () => {
+    const calls: { sql: string; params: unknown[] }[] = [];
+    const db = {
+      query: (sql: string, params: unknown[] = []) => {
+        calls.push({ sql, params });
+        return Promise.resolve({ rowCount: 0, rows: [] });
+      },
+    } as unknown as pg.Client;
+    await seedMetrics(db, TENANT_ID, [UUID_A, UUID_B], 1);
+
+    const pageViews = calls.filter((c) => c.sql.includes("'page_view'"));
+    expect(pageViews.length).toBeGreaterThan(0);
+    for (const call of pageViews) {
+      const count = call.params[4] as number;
+      const visits = call.params[6] as number;
+      expect(visits).toBeLessThanOrEqual(count);
+      expect(visits).toBeGreaterThan(count * 0.5);
+    }
+    const detail = calls.filter((c) => c.sql.includes("'property_view'"));
+    const impressions = calls.filter((c) => c.sql.includes('"ListingImpressionDay"'));
+    expect(impressions).toHaveLength(detail.length);
+    for (const [i, call] of impressions.entries()) {
+      expect(call.params[3] as number).toBeGreaterThan(detail[i]?.params[3] as number);
+    }
   });
 });
