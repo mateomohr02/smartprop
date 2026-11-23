@@ -27,6 +27,8 @@ export const ADDRESS_MAX = 200;
 export const TITLE_MAX = 150;
 export const TITLE_MIN_TO_PUBLISH = 10;
 export const DESCRIPTION_MAX = 5000;
+/** D32: detalle de financiación de una publicación (texto plano). */
+export const FINANCING_DETAIL_MAX = 500;
 export const DESCRIPTION_MIN_TO_PUBLISH = 50;
 
 export const ALT_TEXT_MAX = 200;

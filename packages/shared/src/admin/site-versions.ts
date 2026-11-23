@@ -12,7 +12,11 @@ import {
   buildSiteRevalidationTags,
 } from "../site/revalidate.js";
 import { PublicSiteDtoSchema } from "../site/public/site.dto.js";
-import { TenantSiteSchema, type SiteConfigIssue } from "../site/tenant-site.schema.js";
+import {
+  TenantSiteSaveSchema,
+  TenantSiteSchema,
+  type SiteConfigIssue,
+} from "../site/tenant-site.schema.js";
 
 /**
  * Editor de `TenantSite` del backoffice (UC-14, L07, D1.5 "Configuración", D1.7: solo el superadmin edita).
@@ -94,7 +98,8 @@ export type SiteDraftResponse = z.infer<typeof SiteDraftResponseSchema>;
  * si otro superadmin guardó en el medio, la API responde 409 `CONFLICT` en vez de pisar su trabajo.
  */
 export const SaveSiteDraftSchema = z.strictObject({
-  config: TenantSiteSchema,
+  /** D36: al guardar, el tema exige los once colores (`TenantSiteSaveSchema`). */
+  config: TenantSiteSaveSchema,
   expectedUpdatedAt: UtcInstantSchema.optional(),
 });
 export type SaveSiteDraft = z.infer<typeof SaveSiteDraftSchema>;
