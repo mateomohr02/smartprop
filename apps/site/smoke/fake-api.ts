@@ -275,6 +275,15 @@ export async function startFakeApi(options: {
         );
       }
 
+      if (path === "/api/v1/public/amenities") {
+        const bySlug = new Map<string, { name: string; slug: string }>();
+        for (const l of visible(params.get("locale") ?? "es")) {
+          for (const amenity of l.amenities) bySlug.set(amenity.slug, amenity);
+        }
+        const amenities = [...bySlug.values()].sort((a, b) => a.name.localeCompare(b.name, "es"));
+        return ok({ amenities }, "listings");
+      }
+
       if (path === "/api/v1/public/sitemap") {
         const published = listings.filter((l) => l.status === "published");
         return ok(
