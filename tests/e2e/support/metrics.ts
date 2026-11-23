@@ -23,6 +23,8 @@ export interface PageViewRow {
   uniqueVisitors: number;
   /** Solo las filas de entrada llevan origen (`channel`) y `entries = count`. */
   entries?: number;
+  /** D33: entradas al sitio. Ausente = igual a `count` (como los dias resumidos antes de D33). */
+  visits?: number;
 }
 
 export interface EventRow {
@@ -78,8 +80,8 @@ export async function seedSummary(db: TestDb, tenantId: string, summary: Summary
   for (const row of summary.pageViews) {
     await db.exec(
       `INSERT INTO "MetricSummary"
-         ("tenantId","day","eventType","pageType","channel","platform","campaign","device","country","count","uniqueVisitors","entries")
-       VALUES ($1,$2,'page_view','home',$3,$4,$5,$6,$7,$8,$9,$10)`,
+         ("tenantId","day","eventType","pageType","channel","platform","campaign","device","country","count","uniqueVisitors","entries","visits")
+       VALUES ($1,$2,'page_view','home',$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
       [
         tenantId,
         row.day,
@@ -91,6 +93,7 @@ export async function seedSummary(db: TestDb, tenantId: string, summary: Summary
         row.count,
         row.uniqueVisitors,
         row.entries ?? 0,
+        row.visits ?? row.count,
       ],
     );
   }
@@ -156,6 +159,7 @@ export async function summaryFingerprint(db: TestDb, tenantId: string): Promise<
     "MetricSummary",
     "SearchSummary",
     "MetricSummaryDay",
+    "ListingImpressionDay",
     "MetricRejection",
     "MetricEvent",
   ]) {
