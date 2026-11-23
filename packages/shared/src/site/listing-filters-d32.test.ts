@@ -20,7 +20,6 @@ describe("D32: filtros nuevos en la URL (parseo leniente)", () => {
     expect(LISTING_URL_PARAMS).toMatchObject({
       amenities: "comodidades",
       bathrooms: "banos",
-      garages: "cocheras",
       totalM2Min: "sup",
       expensesMax: "expensas",
       financing: "financiacion",
@@ -29,12 +28,11 @@ describe("D32: filtros nuevos en la URL (parseo leniente)", () => {
 
   it("válido: todos los filtros nuevos", () => {
     const f = parseListingFilters(
-      "comodidades=pileta,parrilla&banos=2&cocheras=1&sup=120&expensas=150000&financiacion=si",
+      "comodidades=pileta,parrilla&banos=2&sup=120&expensas=150000&financiacion=si",
     );
     expect(f).toMatchObject({
       amenities: ["parrilla", "pileta"],
       bathrooms: 2,
-      garages: 1,
       totalM2Min: 120,
       expensesMax: 150000,
       financing: true,
@@ -44,11 +42,10 @@ describe("D32: filtros nuevos en la URL (parseo leniente)", () => {
 
   it("inválido: cada parámetro roto se descarta por separado y el resto sobrevive (nunca lanza)", () => {
     const f = parseListingFilters(
-      "comodidades=%%%,Pileta Grande,,pileta&banos=0&cocheras=11&sup=-3&expensas=abc&financiacion=no&tipo=casa",
+      "comodidades=%%%,Pileta Grande,,pileta&banos=0&sup=-3&expensas=abc&financiacion=no&tipo=casa",
     );
     expect(f.amenities).toEqual(["pileta"]);
     expect(f.bathrooms).toBeUndefined();
-    expect(f.garages).toBeUndefined();
     expect(f.totalM2Min).toBeUndefined();
     expect(f.expensesMax).toBeUndefined();
     expect(f.financing).toBeUndefined();
@@ -70,10 +67,10 @@ describe("D32: filtros nuevos en la URL (parseo leniente)", () => {
 
   it("serialización canónica e idempotente, con el orden fijo", () => {
     const q = canonicalListingQuery(
-      "financiacion=si&expensas=100&sup=50&cocheras=1&banos=2&comodidades=pileta,parrilla&dorm=2",
+      "financiacion=si&expensas=100&sup=50&banos=2&comodidades=pileta,parrilla&dorm=2",
     );
     expect(q).toBe(
-      "dorm=2&comodidades=parrilla,pileta&banos=2&cocheras=1&sup=50&expensas=100&financiacion=si",
+      "dorm=2&comodidades=parrilla,pileta&banos=2&sup=50&expensas=100&financiacion=si",
     );
     expect(canonicalListingQuery(q)).toBe(q);
     expect(serializeListingFilters(parseListingFilters(""))).toBe("");
@@ -85,13 +82,12 @@ describe("D32: query de la API (estricta)", () => {
   it("toPublicListingsQuery: expensas ×100, comodidades separadas por coma y financing=true", () => {
     const q = toPublicListingsQuery(
       parseListingFilters(
-        "comodidades=pileta,parrilla&banos=2&cocheras=1&sup=120&expensas=150000&financiacion=si",
+        "comodidades=pileta,parrilla&banos=2&sup=120&expensas=150000&financiacion=si",
       ),
     );
     expect(q).toMatchObject({
       amenities: "parrilla,pileta",
       bathrooms: "2",
-      garages: "1",
       totalM2Min: "120",
       expensesMax: "15000000",
       financing: "true",
@@ -104,7 +100,6 @@ describe("D32: query de la API (estricta)", () => {
     const r = PublicListingsQuerySchema.parse({
       amenities: "pileta,parrilla",
       bathrooms: "2",
-      garages: "1",
       totalM2Min: "120",
       expensesMax: "15000000",
       financing: "true",
@@ -112,7 +107,6 @@ describe("D32: query de la API (estricta)", () => {
     expect(r).toMatchObject({
       amenities: ["pileta", "parrilla"],
       bathrooms: 2,
-      garages: 1,
       totalM2Min: 120,
       expensesMax: 15000000,
       financing: true,
@@ -130,7 +124,6 @@ describe("D32: query de la API (estricta)", () => {
       [{ amenities: "" }, ""],
       [{ bathrooms: "0" }, "Los baños: el mínimo es 1"],
       [{ bathrooms: "11" }, "Los baños: el máximo es 10"],
-      [{ garages: "x" }, ""],
       [{ totalM2Min: "0" }, "La superficie mínima: el mínimo es 1"],
       [{ expensesMax: "-1" }, ""],
       [{ financing: "false" }, "El filtro de financiación no es válido"],

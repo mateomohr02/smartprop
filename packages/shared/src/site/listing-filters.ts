@@ -29,7 +29,7 @@ import { LocaleSchema } from "./locale.js";
  *  - `min` > `max` en la URL se intercambian; en la API es un error.
  *  - `barrio` exige `localidad` (un barrio no es único en el país).
  *  - D32: `comodidades` (slugs del catálogo separados por coma; se exigen TODAS; tope `MAX_FILTER_AMENITIES`),
- *    `banos`, `cocheras` y `sup` (superficie total, m²) son MÍNIMOS; `expensas` es un MÁXIMO en ARS (unidades
+ *    `banos` y `sup` (superficie total, m²) son MÍNIMOS; `expensas` es un MÁXIMO en ARS (unidades
  *    enteras en la URL, ×100 en la API como los precios; sin `moneda`: siempre ARS; una publicación sin expensas
  *    cargadas no cumple el filtro); `financiacion=si` es el único valor válido del filtro "con financiación".
  *  - Los parámetros desconocidos (utm_*, fbclid...) se ignoran y NO entran a la URL canónica.
@@ -50,7 +50,6 @@ export const LISTING_URL_PARAMS = {
   bedrooms: "dorm",
   amenities: "comodidades",
   bathrooms: "banos",
-  garages: "cocheras",
   totalM2Min: "sup",
   expensesMax: "expensas",
   financing: "financiacion",
@@ -71,7 +70,6 @@ const CANONICAL_ORDER = [
   "bedrooms",
   "amenities",
   "bathrooms",
-  "garages",
   "totalM2Min",
   "expensesMax",
   "financing",
@@ -106,8 +104,6 @@ export const MAX_FILTER_COUNT = 10;
 export const MAX_FILTER_AMENITIES = 10;
 /** D32: tope de la superficie total mínima (m²), igual que el de `Property.totalM2`. */
 export const MAX_FILTER_SURFACE_M2 = 100_000_000;
-/** D32: baños y cocheras mínimos ("N+"): de 1 a 10. */
-export const MAX_FILTER_ROOM_COUNT = MAX_FILTER_COUNT;
 /** Valor de la URL que activa "con financiación" (`financiacion=si`). */
 export const FINANCING_URL_VALUE = "si";
 /** Largo máximo del valor de `comodidades` en la URL: 10 slugs de hasta 60 caracteres y sus comas. */
@@ -139,8 +135,6 @@ export const ListingFiltersSchema = z.object({
   amenities: amenitySlugs.optional(),
   /** D32: mínimo de baños (`Property.bathrooms`). */
   bathrooms: minCount.optional(),
-  /** D32: mínimo de cocheras. `Property` no tiene un campo propio (ver `PublicListingsQuerySchema`). */
-  garages: minCount.optional(),
   /** D32: superficie total mínima en m² (`Property.totalM2`). */
   totalM2Min: z.number().int().min(1).max(MAX_FILTER_SURFACE_M2).optional(),
   /** D32: expensas máximas en ARS, unidades ENTERAS (la API las lleva ×100). */
@@ -295,10 +289,8 @@ export function parseListingFilters(input: RawSearchParams): ListingFilters {
   if (bedrooms !== undefined) draft.bedrooms = bedrooms;
   const amenities = slugListParam(get(p.amenities, AMENITIES_PARAM_MAX_LENGTH));
   if (amenities) draft.amenities = amenities;
-  const bathrooms = intParam(get(p.bathrooms), 1, MAX_FILTER_ROOM_COUNT);
+  const bathrooms = intParam(get(p.bathrooms), 1, MAX_FILTER_COUNT);
   if (bathrooms !== undefined) draft.bathrooms = bathrooms;
-  const garages = intParam(get(p.garages), 1, MAX_FILTER_ROOM_COUNT);
-  if (garages !== undefined) draft.garages = garages;
   const totalM2Min = intParam(get(p.totalM2Min), 1, MAX_FILTER_SURFACE_M2);
   if (totalM2Min !== undefined) draft.totalM2Min = totalM2Min;
   const expensesMax = intParam(get(p.expensesMax), 0, MAX_FILTER_PRICE);
@@ -407,12 +399,7 @@ const apiFilterShape = {
         .refine((list) => new Set(list).size === list.length, "Hay comodidades repetidas"),
     )
     .optional(),
-  bathrooms: queryInt("Los baños", 1, MAX_FILTER_ROOM_COUNT).optional(),
-  /**
-   * Cocheras mínimas. `Property` no tiene un campo de cocheras: la API las resuelve con `roomDetails` del tipo de
-   * ambiente cuyo slug es `cochera` (a confirmar por backend; ver el informe del contrato).
-   */
-  garages: queryInt("Las cocheras", 1, MAX_FILTER_ROOM_COUNT).optional(),
+  bathrooms: queryInt("Los baños", 1, MAX_FILTER_COUNT).optional(),
   /** Superficie total mínima en m². */
   totalM2Min: queryInt("La superficie mínima", 1, MAX_FILTER_SURFACE_M2).optional(),
   /** Expensas máximas en la unidad mínima de ARS (centavos), como los precios. Sin expensas cargadas: no cumple. */
@@ -514,7 +501,6 @@ export function toPublicListingsQuery(
   if (f.bedrooms !== undefined) out.bedrooms = String(f.bedrooms);
   if (f.amenities) out.amenities = f.amenities.join(",");
   if (f.bathrooms !== undefined) out.bathrooms = String(f.bathrooms);
-  if (f.garages !== undefined) out.garages = String(f.garages);
   if (f.totalM2Min !== undefined) out.totalM2Min = String(f.totalM2Min);
   if (f.expensesMax !== undefined) out.expensesMax = String(f.expensesMax * CURRENCY_MINOR_UNITS);
   if (f.financing) out.financing = "true";
