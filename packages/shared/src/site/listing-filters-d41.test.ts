@@ -25,9 +25,9 @@ describe("D41: orden por popularidad", () => {
     expect(parseListingFilters("orden=populares&pagina=2")).toEqual({ sort: "popular", page: 2 });
   });
 
-  it("URL: un orden inválido sigue cayendo en recientes y el de precio sin moneda también", () => {
+  it("URL: un orden inválido sigue cayendo en recientes; el de precio sin moneda se conserva (D41)", () => {
     expect(parseListingFilters("orden=popular").sort).toBe("recent");
-    expect(parseListingFilters("orden=precio-asc").sort).toBe("recent");
+    expect(parseListingFilters("orden=precio-asc").sort).toBe("price_asc");
   });
 
   it("serializa a la forma canónica y es idempotente", () => {
@@ -44,9 +44,10 @@ describe("D41: orden por popularidad", () => {
     expect(f.priceMin).toBeUndefined();
   });
 
-  it("API: sort=popular es válido sin moneda; el de precio sigue exigiéndola", () => {
+  it("API: ningún orden exige moneda; el filtro de precio sí", () => {
     expect(PublicListingsQuerySchema.safeParse({ sort: "popular" }).success).toBe(true);
-    expect(PublicListingsQuerySchema.safeParse({ sort: "price_asc" }).success).toBe(false);
+    expect(PublicListingsQuerySchema.safeParse({ sort: "price_asc" }).success).toBe(true);
+    expect(PublicListingsQuerySchema.safeParse({ priceMin: "100" }).success).toBe(false);
     expect(
       PublicListingsQuerySchema.safeParse({ sort: "price_asc", currency: "USD" }).success,
     ).toBe(true);

@@ -91,9 +91,9 @@ describe("parseListingFilters: URL -> filtros", () => {
     expect(parse("pagina=99999999999999999999").page).toBe(1);
   });
 
-  it("reglas entre campos: precio y orden por precio exigen moneda; barrio exige localidad; min > max se intercambian", () => {
+  it("reglas entre campos: el filtro de precio exige moneda y el orden por precio no (D41); barrio exige localidad; min > max se intercambian", () => {
     expect(parse("min=100&max=200")).toEqual({ sort: "recent", page: 1 });
-    expect(parse("orden=precio-desc")).toEqual({ sort: "recent", page: 1 });
+    expect(parse("orden=precio-desc")).toEqual({ sort: "price_desc", page: 1 });
     expect(parse("orden=precio-desc&moneda=ars").sort).toBe("price_desc");
     expect(parse("barrio=centro").neighborhood).toBeUndefined();
     expect(parse("localidad=crespo&barrio=centro").neighborhood).toBe("centro");
@@ -141,7 +141,7 @@ describe("serializeListingFilters: forma canónica", () => {
   it("serializar aplica las reglas entre campos aunque el objeto llegue sin normalizar", () => {
     expect(
       serializeListingFilters({ sort: "price_asc", page: 1, priceMin: 10, neighborhood: "centro" }),
-    ).toBe("");
+    ).toBe("orden=precio-asc");
   });
 
   it("hasActiveListingFilters: el orden y la página no cuentan como filtros", () => {
@@ -236,10 +236,8 @@ describe("PublicListingsQuerySchema (API, estricto)", () => {
     const noCurrency = PublicListingsQuerySchema.safeParse({ priceMin: "100" });
     expect(noCurrency.success).toBe(false);
     if (!noCurrency.success)
-      expect(noCurrency.error.issues[0]?.message).toBe(
-        "Indicá la moneda para filtrar u ordenar por precio",
-      );
-    expect(PublicListingsQuerySchema.safeParse({ sort: "price_asc" }).success).toBe(false);
+      expect(noCurrency.error.issues[0]?.message).toBe("Indicá la moneda para filtrar por precio");
+    expect(PublicListingsQuerySchema.safeParse({ sort: "price_asc" }).success).toBe(true);
     expect(
       PublicListingsQuerySchema.safeParse({ currency: "USD", priceMin: "500", priceMax: "100" })
         .success,

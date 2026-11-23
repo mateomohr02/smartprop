@@ -25,7 +25,9 @@ import { LocaleSchema } from "./locale.js";
  * Reglas (valen en las dos):
  *  - Precios en la URL en UNIDADES ENTERAS de la moneda (el visitante escribe 145000, no 14500000);
  *    la query de la API los lleva en la unidad mínima (×100). La conversión es `toPublicListingsQuery`.
- *  - `min`/`max` y el orden por precio exigen `moneda` (D7: sin conversión entre monedas): sin moneda se descartan.
+ *  - `min`/`max` exigen `moneda` (D7: sin conversión entre monedas): sin moneda se descartan. El ORDEN por precio ya
+ *    no la exige (D41): sin moneda la API agrupa por moneda (USD primero, después ARS) y ordena por monto dentro de
+ *    cada grupo, sin convertir; con moneda, solo esa.
  *  - `min` > `max` en la URL se intercambian; en la API es un error.
  *  - `barrio` exige `localidad` (un barrio no es único en el país).
  *  - D32: `comodidades` (slugs del catálogo separados por coma; se exigen TODAS; tope `MAX_FILTER_AMENITIES`),
@@ -91,7 +93,7 @@ export const OPERATION_URL_VALUES: Readonly<Record<ListingOperation, string>> = 
   temporary: "temporario",
 };
 
-/** `popular` (D41, valor de URL `populares`) NO exige moneda: solo los dos órdenes por precio la exigen. */
+/** D41: ningún orden exige moneda (`popular` = `populares`; los de precio agrupan por moneda si no hay una elegida). */
 export const LISTING_SORTS = ["recent", "price_asc", "price_desc", "popular"] as const;
 export const ListingSortSchema = z.enum(LISTING_SORTS, "El orden no es válido");
 export type ListingSort = z.infer<typeof ListingSortSchema>;
@@ -104,13 +106,11 @@ export const SORT_URL_VALUES: Readonly<Record<ListingSort, string>> = {
   popular: "populares",
 };
 
-/** Órdenes por precio: exigen `moneda` (D7) y excluyen las publicaciones con `priceVisible = false`. */
+/** Órdenes por precio: sin moneda agrupan por moneda (nunca convierten, D7); `priceVisible = false` no participa del monto. */
 export const PRICE_LISTING_SORTS = [
   "price_asc",
   "price_desc",
 ] as const satisfies readonly ListingSort[];
-const isPriceSort = (sort: ListingSort | undefined): boolean =>
-  sort === "price_asc" || sort === "price_desc";
 
 /** Tope de página: acota el OFFSET de la consulta (DoS) sin afectar a un tenant chico. */
 export const MAX_LISTING_PAGE = 100;
@@ -176,7 +176,6 @@ export function normalizeListingFilters(filters: ListingFilters): ListingFilters
   if (next.currency === undefined) {
     delete next.priceMin;
     delete next.priceMax;
-    if (isPriceSort(next.sort)) next.sort = DEFAULT_LISTING_SORT;
   }
   if (next.priceMin !== undefined && next.priceMax !== undefined && next.priceMin > next.priceMax) {
     [next.priceMin, next.priceMax] = [next.priceMax, next.priceMin];
@@ -444,11 +443,13 @@ interface RuleSubject {
 
 function applyApiRules(value: RuleSubject, ctx: z.RefinementCtx): void {
   const hasPrice = value.priceMin !== undefined || value.priceMax !== undefined;
-  if ((hasPrice || isPriceSort(value.sort)) && !value.currency) {
+  // D41 (ajuste): el orden por precio YA NO exige moneda (sin moneda se agrupa por moneda, USD primero); solo el
+  // filtro de precio la exige.
+  if (hasPrice && !value.currency) {
     ctx.addIssue({
       code: "custom",
       path: ["currency"],
-      message: "Indicá la moneda para filtrar u ordenar por precio",
+      message: "Indicá la moneda para filtrar por precio",
     });
   }
   if (
