@@ -77,6 +77,11 @@ export const MESSAGES = {
     periodHeader: "Período",
     tableOf: (title: string) => `Tabla: ${title}`,
     noVisits: (from: string, to: string) => `Todavía no hay visitas entre ${from} y ${to}.`,
+    /** D39: barras apiladas por origen. */
+    sourceLegend: "Origen de las visitas",
+    sourceTotal: "en total",
+    sourceTotalHeader: "Total",
+    sourceNone: "sin visitas",
   },
   home: {
     title: "Inicio",
@@ -220,6 +225,7 @@ export const MESSAGES = {
     lockedInline: "No incluido en tu plan.",
     unmetTitle: "Búsquedas sin resultados",
     unmetIntro: "Lo que la gente busca en tu sitio y no encuentra, de mayor a menor.",
+    unmetNoResults: "No hay combinaciones con esos filtros.",
     unmetColumns: {
       operation: "Operación",
       type: "Tipo",
@@ -255,6 +261,9 @@ export const MESSAGES = {
     impressions: "Apariciones en búsquedas",
     impressionsHint: "Veces que salió en un listado de resultados",
     views: "Vistas del detalle",
+    viewsBySourceTitle: "Vistas del detalle por origen",
+    viewsBySourceSummary: (total: string, from: string, to: string) =>
+      `Vistas del detalle por origen: ${total} entre ${from} y ${to}.`,
     viewsHint: "Veces que se abrió su página",
     unique: "Visitantes únicos",
     uniqueHint: "Suma de únicos por día",

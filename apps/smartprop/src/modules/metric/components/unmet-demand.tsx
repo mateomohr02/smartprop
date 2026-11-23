@@ -1,7 +1,9 @@
 import type { UnmetDemandDto } from "@smartprop/shared";
 import Link from "next/link";
+import { ColumnHeader, TableToolbar, type ColumnSpec } from "@/components/ui/table-controls";
 import { formatCount } from "../lib/format";
 import { isMissing } from "../lib/labels";
+import { unmetColumns } from "../lib/table-columns";
 import { unmetParts } from "../lib/unmet";
 import { MESSAGES } from "../messages";
 
@@ -9,19 +11,44 @@ import { MESSAGES } from "../messages";
 export function UnmetTable({
   unmet,
   pageHref,
+  tableQs = "",
 }: {
   unmet: UnmetDemandDto;
   /** Arma el link a una pagina del detalle (solo con el plan completo). */
   pageHref: (page: number) => string;
+  /** D40: orden y filtros activos (query canonica de la tabla); vacio si no hay. */
+  tableQs?: string;
 }) {
   const t = MESSAGES.report;
+  const columns: readonly ColumnSpec[] = unmetColumns();
+  // Con el plan basico la API devuelve solo el top: no hay orden ni filtros por columna.
+  const interactive = !unmet.isLimited;
+  const toolbar = interactive ? <TableToolbar table="unmet" columns={columns} /> : null;
   if (unmet.items.length === 0) {
-    return <p className="text-sm text-muted-foreground">{t.unmetEmpty}</p>;
+    return tableQs !== "" && interactive ? (
+      <div className="space-y-3">
+        {toolbar}
+        <p className="text-sm text-muted-foreground">{t.unmetNoResults}</p>
+      </div>
+    ) : (
+      <p className="text-sm text-muted-foreground">{t.unmetEmpty}</p>
+    );
   }
+  const header = (name: string, plain: string, className = "") => {
+    const spec = columns.find((c) => c.name === name);
+    return interactive && spec ? (
+      <ColumnHeader key={name} table="unmet" spec={spec} className={className} />
+    ) : (
+      <th key={name} scope="col" className={`px-3 py-2 font-medium ${className}`}>
+        {plain}
+      </th>
+    );
+  };
   const totalPages = Math.max(1, Math.ceil(unmet.total / unmet.pageSize));
   const cols = t.unmetColumns;
   return (
     <div className="space-y-3">
+      {toolbar}
       <p className="text-sm text-muted-foreground">
         {t.unmetTotal(unmet.total)}.{" "}
         {unmet.isLimited && unmet.limit !== null ? t.unmetLimited(unmet.limit) : null}
@@ -36,9 +63,7 @@ export function UnmetTable({
           <caption className="sr-only">{t.unmetTitle}</caption>
           <thead className="text-xs font-medium text-muted-foreground">
             <tr>
-              <th scope="col" className="px-3 py-2 font-medium">
-                {cols.operation}
-              </th>
+              {header("operation", cols.operation)}
               <th scope="col" className="px-3 py-2 font-medium">
                 {cols.type}
               </th>
@@ -51,12 +76,8 @@ export function UnmetTable({
               <th scope="col" className="px-3 py-2 font-medium">
                 {cols.price}
               </th>
-              <th scope="col" className="px-3 py-2 text-right font-medium">
-                {cols.searches}
-              </th>
-              <th scope="col" className="px-3 py-2 text-right font-medium">
-                {cols.zero}
-              </th>
+              {header("searches", cols.searches, "text-right")}
+              {header("zeroResults", cols.zero, "text-right")}
             </tr>
           </thead>
           <tbody>
