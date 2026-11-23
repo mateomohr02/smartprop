@@ -399,7 +399,7 @@ test.describe("E2E-10 · panel del blog", () => {
     await expect(page.getByRole("link", { name: TITLE })).toBeVisible();
     // Con el filtro de idioma, el texto se busca en el titulo de ESE idioma (la fila sigue mostrando el principal).
     await page.getByLabel("Buscar por título").fill("COMO CALCULAR O VALOR DA SUA");
-    await page.getByLabel("Idioma").selectOption("pt");
+    await page.getByLabel("Idioma", { exact: true }).selectOption("pt");
     await page.getByRole("button", { name: "Filtrar" }).click();
     await expect(page.getByRole("link", { name: TITLE })).toBeVisible();
     // Next aplica el titulo al terminar la navegacion: axe corre recien despues.

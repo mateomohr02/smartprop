@@ -771,9 +771,13 @@ test.describe("E2E-07 · panel de métricas", () => {
       "aria-current",
       "true",
     );
-    await expect(region(page, "Visitas").getByRole("img")).toHaveAttribute(
+    // D39: en el plan segmentado el resumen del gráfico va en el grupo de barras (cada barra es una imagen con su desglose).
+    await expect(
+      region(page, "Visitas").getByRole("group", { name: /Visitas: 206 entre/ }),
+    ).toBeVisible();
+    await expect(region(page, "Visitas").getByTestId("stacked-bar").first()).toHaveAttribute(
       "aria-label",
-      /Visitas: 206 entre/,
+      /^Sem\. \d{2}\/\d{2}: \d+ en total/,
     );
 
     // D35: la demanda insatisfecha ya no está en Inicio (sigue en Métricas).
@@ -1055,8 +1059,13 @@ test.describe("E2E-07 · panel de métricas", () => {
     await check("/panel/metricas", () =>
       expect(region(page, "Origen del tráfico").getByText("Disponible en otro plan")).toBeVisible(),
     );
+    // A 375 px la tabla pasa a tarjetas sin encabezado (D40): la columna sigue disponible como chip de orden y filtro.
     await check("/panel/propiedades", () =>
-      expect(page.getByRole("columnheader", { name: "Visitas 30d" })).toBeVisible(),
+      expect(
+        page
+          .getByRole("list", { name: "Ordenar y filtrar por columna" })
+          .getByRole("button", { name: /^Visitas 30d/ }),
+      ).toBeVisible(),
     );
     await check("/panel/links", () =>
       expect(page.getByRole("button", { name: "Generar link" })).toBeVisible(),
