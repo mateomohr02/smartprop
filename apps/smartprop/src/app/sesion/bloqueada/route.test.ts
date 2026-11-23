@@ -29,9 +29,7 @@ describe("GET /sesion/bloqueada (L12 H2)", () => {
     "marca la inmobiliaria como bloqueada aunque sp_profile diga %s y va a la pantalla de pago",
     (status) => {
       const response = call({ site: "same-origin", profile: profileValue(status) });
-      expect(response.headers.get("location")).toBe(
-        "http://localhost:3001/smartprop/panel/suscripcion",
-      );
+      expect(response.headers.get("location")).toBe("/smartprop/panel/suscripcion");
       const cookie = profileSetCookie(response);
       expect(cookie).toBeDefined();
       const value = /^sp_profile=([^;]*)/.exec(cookie ?? "")?.[1];
@@ -46,9 +44,7 @@ describe("GET /sesion/bloqueada (L12 H2)", () => {
 
   it("sin perfil: solo redirige, sin fijar cookies", () => {
     const response = call({ site: "none" });
-    expect(response.headers.get("location")).toBe(
-      "http://localhost:3001/smartprop/panel/suscripcion",
-    );
+    expect(response.headers.get("location")).toBe("/smartprop/panel/suscripcion");
     expect(response.headers.getSetCookie()).toEqual([]);
   });
 
@@ -56,7 +52,7 @@ describe("GET /sesion/bloqueada (L12 H2)", () => {
     "Sec-Fetch-Site=%s: no toca cookies",
     (site) => {
       const response = call({ site, profile: profileValue("active") });
-      expect(response.headers.get("location")).toBe("http://localhost:3001/smartprop/panel");
+      expect(response.headers.get("location")).toBe("/smartprop/panel");
       expect(response.headers.getSetCookie()).toEqual([]);
     },
   );

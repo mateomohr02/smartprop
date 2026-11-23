@@ -75,7 +75,7 @@ describe("GET /sesion/renovar: Sec-Fetch-Site", () => {
       const response = await call({ site, cookies: { sp_refresh: refresh } });
       expect(response.status).toBe(307);
       expect(response.headers.get("location")).toBe(
-        `http://localhost:3001/smartprop/ingresar?next=${encodeURIComponent("/panel/leads")}&error=session`,
+        `/smartprop/ingresar?next=${encodeURIComponent("/panel/leads")}&error=session`,
       );
       // El login no debe rebotar al panel con `error=session` (evita el bucle de redirecciones).
       expect(response.headers.get("location")).toContain("error=session");
@@ -88,7 +88,7 @@ describe("GET /sesion/renovar: Sec-Fetch-Site", () => {
     vi.stubGlobal("fetch", fetchMock);
     fetchMock.mockResolvedValue(okResponse());
     const response = await call({ site, cookies: { sp_refresh: refresh } });
-    expect(response.headers.get("location")).toBe("http://localhost:3001/smartprop/panel/leads");
+    expect(response.headers.get("location")).toBe("/smartprop/panel/leads");
     const cookies = response.headers.getSetCookie();
     expect(cookies.some((c) => c.startsWith("sp_access="))).toBe(true);
     expect(cookies.some((c) => c.startsWith("sp_renewed=1"))).toBe(true);
@@ -100,7 +100,7 @@ describe("GET /sesion/renovar: ramas", () => {
     vi.stubGlobal("fetch", fetchMock);
     const response = await call({ cookies: { sp_refresh: refresh, sp_renewed: "1" } });
     expect(response.headers.get("location")).toBe(
-      `http://localhost:3001/smartprop/ingresar?next=${encodeURIComponent("/panel/leads")}&error=session`,
+      `/smartprop/ingresar?next=${encodeURIComponent("/panel/leads")}&error=session`,
     );
     expect(response.headers.getSetCookie()).toEqual([]);
     expect(fetchMock).not.toHaveBeenCalled();
@@ -135,9 +135,19 @@ describe("GET /sesion/renovar: ramas", () => {
     vi.stubGlobal("fetch", fetchMock);
     fetchMock.mockRejectedValue(new TypeError("caida"));
     const response = await call({ cookies: { sp_refresh: "caida-r".padEnd(43, "x") } });
-    expect(response.headers.get("location")).toBe(
-      "http://localhost:3001/smartprop/ingresar?error=unavailable",
-    );
+    expect(response.headers.get("location")).toBe("/smartprop/ingresar?error=unavailable");
     expect(response.headers.getSetCookie()).toEqual([]);
+  });
+});
+
+describe("GET /sesion/renovar · pedido como lo entrega Next a un Route Handler", () => {
+  it("sin basePath en nextUrl y con el host interno: el destino igual lleva /smartprop y no expone el host", async () => {
+    const response = await GET(
+      new NextRequest("http://localhost:7103/sesion/renovar?next=%2Fpanel", {
+        headers: { "sec-fetch-site": "same-origin" },
+      }),
+    );
+    expect(response.status).toBe(307);
+    expect(response.headers.get("location")).toBe("/smartprop/ingresar?next=%2Fpanel");
   });
 });
