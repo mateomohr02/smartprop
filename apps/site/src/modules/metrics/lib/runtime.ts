@@ -1,6 +1,6 @@
 import type { BeaconEvent } from "@smartprop/shared/metrics";
 import { TRACK_EVENT, type TrackRequest } from "./emit";
-import { readEntrySignals } from "./entry-signals";
+import { isEntryVisit, readEntrySignals } from "./entry-signals";
 import { BeaconQueue } from "./queue";
 import { sendEvents, sendSearch } from "./transport";
 
@@ -15,7 +15,9 @@ import { sendEvents, sendSearch } from "./transport";
  *  - clicks: cualquier elemento con `data-track="whatsapp_click|instagram_click|phone_click|contact_click|property_share"`;
  *  - en una nota del blog: `post_view` junto con la vista, y los clicks `data-track="post_interaction|post_share"`
  *    (tarjetas y CTAs de la nota, compartir; D5) con el `postId` de la pagina (nunca con `listingId`);
- *  - `lead_submit` cuando el formulario lo informa (`emit.ts`).
+ *  - `lead_submit` cuando el formulario lo informa (`emit.ts`);
+ *  - `search_impression` (D34) con los ids de las publicaciones de cada pagina de resultados;
+ *  - `page_view` lleva `entry` (D33): `true` solo en la entrada al sitio (ver `isEntryVisit`).
  * Las senales de origen (UTM, tipo de click id, host del referrer) viajan SOLO en el primer `page_view` de la carga.
  * Un fallo en cualquier punto se ignora: el beacon jamas rompe la pagina.
  */
@@ -44,6 +46,8 @@ let queue: BeaconQueue<BeaconEvent> | null = null;
 let current: BeaconPage | null = null;
 let globalListeners = false;
 let entryRead = false;
+/** D33: el documento ya tuvo su primera pagina (las siguientes son navegaciones del cliente: no son entradas). */
+let documentStarted = false;
 const sectionsSeen = new Set<string>();
 const searchesSent = new Set<string>();
 
@@ -107,7 +111,17 @@ function attachGlobalListeners(): void {
   window.addEventListener("pagehide", flush);
 }
 
-function viewEvents(page: BeaconPage): BeaconEvent[] {
+/** `PerformanceNavigationTiming.type` de la carga actual, si el navegador lo informa. */
+function navigationType(): string | undefined {
+  try {
+    const [entry] = performance.getEntriesByType("navigation") as PerformanceNavigationTiming[];
+    return entry?.type;
+  } catch {
+    return undefined;
+  }
+}
+
+function viewEvents(page: BeaconPage, initialPage: boolean): BeaconEvent[] {
   const signals = entryRead
     ? undefined
     : readEntrySignals({
@@ -119,6 +133,13 @@ function viewEvents(page: BeaconPage): BeaconEvent[] {
   const view: BeaconEvent = {
     ...base(page),
     type: "page_view",
+    // D33: `entry` distingue la visita (entrada al sitio) de las paginas vistas dentro de ella.
+    entry: isEntryVisit({
+      initialPage,
+      referrer: document.referrer,
+      hostname: location.hostname,
+      navigationType: navigationType(),
+    }),
     ...(page.listingId ? { listingId: page.listingId } : {}),
     ...(signals ? { signals } : {}),
   };
@@ -166,6 +187,9 @@ function observeSections(page: BeaconPage): () => void {
 export function startBeacon(page: BeaconPage): () => void {
   current = page;
   attachGlobalListeners();
+  // La primera pagina que el beacon ve en esta carga del documento; las siguientes llegan por navegacion del cliente.
+  const initialPage = !documentStarted;
+  documentStarted = true;
 
   let timer: ReturnType<typeof setTimeout> | undefined;
   let sent = false;
@@ -174,7 +198,7 @@ export function startBeacon(page: BeaconPage): () => void {
     timer = setTimeout(() => {
       timer = undefined;
       sent = true;
-      for (const event of viewEvents(page)) enqueue(event);
+      for (const event of viewEvents(page, initialPage)) enqueue(event);
     }, VIEW_VISIBLE_MS);
   };
   const onVisibility = () => {
@@ -193,6 +217,14 @@ export function startBeacon(page: BeaconPage): () => void {
     stopSections();
     if (current === page) current = null;
   };
+}
+
+/**
+ * D34: las publicaciones que mostro una pagina de resultados (`search_impression`). Se manda una vez por pagina
+ * renderizada: el componente que lo pide se monta una vez por pagina y no re-envia en un re-render.
+ */
+export function reportImpression(event: BeaconEvent): void {
+  enqueue(event);
 }
 
 /** Una busqueda del listado (`PublicSearchEvent`): una vez por combinacion y por carga. */

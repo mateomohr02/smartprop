@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readEntrySignals } from "./entry-signals";
+import { isEntryVisit, readEntrySignals } from "./entry-signals";
 
 const HOST = "inmo.example";
 const read = (search: string, referrer = "") =>
@@ -73,5 +73,50 @@ describe("readEntrySignals: solo URL y referrer de la carga actual", () => {
 
   it("ignora parametros que no son de atribucion (filtros, email, telefono)", () => {
     expect(read("?operacion=venta&email=a@b.com&tel=123")).toEqual({});
+  });
+});
+
+describe("isEntryVisit (D33): la entrada es la primera pagina de la carga, no una recarga ni un atras", () => {
+  const entry = (over: Partial<Parameters<typeof isEntryVisit>[0]> = {}) =>
+    isEntryVisit({
+      initialPage: true,
+      referrer: "",
+      hostname: HOST,
+      navigationType: "navigate",
+      ...over,
+    });
+
+  it("primera pagina, sin referrer: entrada", () => {
+    expect(entry()).toBe(true);
+  });
+
+  it("primera pagina con referrer de OTRO sitio: entrada", () => {
+    expect(entry({ referrer: "https://www.google.com/search?q=casas" })).toBe(true);
+  });
+
+  it("primera pagina con referrer del MISMO host: no es entrada", () => {
+    expect(entry({ referrer: `https://${HOST}/propiedades` })).toBe(false);
+    expect(entry({ referrer: `https://${HOST.toUpperCase()}/` })).toBe(false);
+  });
+
+  it("una navegacion del cliente (no es la primera pagina de la carga): no es entrada", () => {
+    expect(entry({ initialPage: false })).toBe(false);
+    expect(entry({ initialPage: false, referrer: "https://www.google.com/" })).toBe(false);
+  });
+
+  it("una recarga o un atras/adelante no es entrada, aunque el referrer sea externo o este vacio", () => {
+    expect(entry({ navigationType: "reload" })).toBe(false);
+    expect(entry({ navigationType: "back_forward", referrer: "https://www.google.com/" })).toBe(
+      false,
+    );
+  });
+
+  it("otros tipos de navegacion (prerender) o sin dato siguen contando", () => {
+    expect(entry({ navigationType: "prerender" })).toBe(true);
+    expect(entry({ navigationType: undefined })).toBe(true);
+  });
+
+  it("un referrer ilegible cuenta como externo (no es el mismo sitio)", () => {
+    expect(entry({ referrer: "no es una url" })).toBe(true);
   });
 });

@@ -1,7 +1,11 @@
-import { PublicSearchEventSchema } from "@smartprop/shared/metrics";
+import {
+  BeaconEventSchema,
+  MAX_SEARCH_IMPRESSION_LISTINGS,
+  PublicSearchEventSchema,
+} from "@smartprop/shared/metrics";
 import { parseListingFilters } from "@smartprop/shared/site";
 import { describe, expect, it } from "vitest";
-import { toSearchEvent } from "./search-event";
+import { toImpressionEvent, toSearchEvent } from "./search-event";
 
 const event = (query: string, count = 7) => toSearchEvent(parseListingFilters(query), "es", count);
 
@@ -65,5 +69,66 @@ describe("toSearchEvent: el evento `search` del listado", () => {
       expect(PublicSearchEventSchema.safeParse(e).success, query).toBe(true);
       expect(JSON.stringify(e)).not.toMatch(/http|utm|\?/);
     }
+  });
+});
+
+describe("toSearchEvent con los filtros nuevos (D32)", () => {
+  it("una busqueda que solo usa filtros nuevos no genera evento (el contrato no los acepta)", () => {
+    expect(
+      toSearchEvent(
+        {
+          sort: "recent",
+          page: 1,
+          amenities: ["pileta"],
+          bathrooms: 2,
+          totalM2Min: 80,
+          expensesMax: 150000,
+          financing: true,
+        },
+        "es",
+        4,
+      ),
+    ).toBeNull();
+  });
+
+  it("con un filtro conocido el evento sale y NO lleva los nuevos", () => {
+    const event = toSearchEvent(
+      { sort: "recent", page: 1, operation: "sale", amenities: ["pileta"], financing: true },
+      "es",
+      4,
+    );
+    expect(event).toEqual({ locale: "es", operation: "sale", resultCount: 4 });
+    expect(JSON.stringify(event)).not.toMatch(/pileta|financ|amenit|bathroom/);
+  });
+});
+
+describe("toImpressionEvent (D34)", () => {
+  const A = "5b7f1c2e-9a3d-4e8f-8c61-2d4a6b8c0e1f";
+  const B = "6c8f2d3f-0b4e-4f90-9d72-3e5b7c9d1f20";
+
+  it("un evento por pagina con los ids mostrados, sin repetidos", () => {
+    expect(toImpressionEvent([A, B, A], "es")).toEqual({
+      type: "search_impression",
+      pageType: "listing",
+      locale: "es",
+      listingIds: [A, B],
+    });
+  });
+
+  it("respeta el tope del contrato", () => {
+    const ids = Array.from(
+      { length: MAX_SEARCH_IMPRESSION_LISTINGS + 5 },
+      (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`,
+    );
+    expect(toImpressionEvent(ids, "es")?.listingIds).toHaveLength(MAX_SEARCH_IMPRESSION_LISTINGS);
+  });
+
+  it("sin publicaciones no hay evento", () => {
+    expect(toImpressionEvent([], "es")).toBeNull();
+  });
+
+  it("el evento es valido para el contrato del beacon", () => {
+    const event = toImpressionEvent([A, B], "pt");
+    expect(BeaconEventSchema.safeParse(event).success).toBe(true);
   });
 });
