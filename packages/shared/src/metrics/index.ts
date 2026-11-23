@@ -40,4 +40,5 @@ export * from "./utm-link.js";
 export * from "./summary.schema.js";
 export * from "./gating.js";
 export * from "./small-cells.js";
+export * from "./source-series.js";
 export * from "./metrics.dto.js";

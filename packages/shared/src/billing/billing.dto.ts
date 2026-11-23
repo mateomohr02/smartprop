@@ -7,12 +7,13 @@ import {
 } from "../enums/billing-notice-code.enum.js";
 import { BlockReasonSchema } from "../enums/block-reason.enum.js";
 import { PaymentProviderSchema } from "../enums/payment-provider.enum.js";
-import { PaymentStatusSchema } from "../enums/payment-status.enum.js";
+import { PAYMENT_STATUSES, PaymentStatusSchema } from "../enums/payment-status.enum.js";
 import { PlanSlugSchema } from "../enums/plan-slug.enum.js";
 import { SubscriptionStatusSchema } from "../enums/subscription-status.enum.js";
 import { TenantStatusSchema, type TenantStatus } from "../enums/tenant-status.enum.js";
 import { TenantTimezoneSchema } from "../tenants/tenant-timezone.schema.js";
 import { paginationShape } from "../common/pagination.schema.js";
+import { defineTableQuery } from "../common/table-query.js";
 import { apiSuccessSchema } from "../http/api-response.schema.js";
 import { paginatedSchema } from "../inventory/paginated.dto.js";
 import { DayKeySchema, type DayKey } from "../metrics/day-key.js";
@@ -164,12 +165,28 @@ export const PaymentDtoSchema = z.object({
 });
 export type PaymentDto = z.infer<typeof PaymentDtoSchema>;
 
-/** `GET /billing/payments?page&pageSize&order` (paginado, más nuevo primero por defecto). */
-export const PaymentListQuerySchema = z.object({
-  page: paginationShape.page,
-  pageSize: paginationShape.pageSize,
-  order: paginationShape.order,
+/** D40: columnas de la tabla de pagos (P8) que se pueden ordenar y filtrar en la API. LISTA BLANCA. */
+export const PAYMENT_TABLE_COLUMNS = {
+  status: { type: "enum", values: PAYMENT_STATUSES },
+  reference: { type: "text" },
+  createdAt: { type: "date" },
+  paidAt: { type: "date" },
+} as const;
+export const paymentTable = defineTableQuery(PAYMENT_TABLE_COLUMNS, {
+  defaultSort: { field: "createdAt", dir: "desc" },
 });
+
+/**
+ * `GET /billing/payments?page&pageSize&order` (paginado, más nuevo primero por defecto). D40: suma `sort`
+ * (`campo:dir,...`) y `f.<columna>` de `PAYMENT_TABLE_COLUMNS`; `order` sigue valiendo para el orden por defecto.
+ */
+export const PaymentListQuerySchema = paymentTable.extend(
+  z.object({
+    page: paginationShape.page,
+    pageSize: paginationShape.pageSize,
+    order: paginationShape.order,
+  }),
+);
 export type PaymentListQuery = z.infer<typeof PaymentListQuerySchema>;
 export const PaymentListDtoSchema = paginatedSchema(PaymentDtoSchema);
 export type PaymentListDto = z.infer<typeof PaymentListDtoSchema>;

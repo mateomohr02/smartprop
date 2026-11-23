@@ -33,6 +33,14 @@ import { LocaleSchema } from "./locale.js";
  *    enteras en la URL, ×100 en la API como los precios; sin `moneda`: siempre ARS; una publicación sin expensas
  *    cargadas no cumple el filtro); `financiacion=si` es el único valor válido del filtro "con financiación".
  *  - Los parámetros desconocidos (utm_*, fbclid...) se ignoran y NO entran a la URL canónica.
+ * D41, orden (`orden=`: recientes | precio-asc | precio-desc | populares):
+ *  - Las publicaciones DESTACADAS van siempre primero en CUALQUIER orden, sin importar su popularidad; el orden
+ *    elegido se aplica dentro de las destacadas y, aparte, dentro del resto. Lo implementa la API (`isFeatured DESC`
+ *    como primera clave de orden); el sitio no reordena.
+ *  - `popular` = vistas del detalle (`property_view`) de los últimos 30 días (días cerrados del resumen más los
+ *    abiertos en vivo), desempate por más reciente. NO exige moneda y NO expone números al visitante (el DTO
+ *    público no lleva el conteo).
+ *  - El orden aplica al listado (`GET /public/listings`); el mapa (`/public/listings/map`) no ordena.
  * Seguridad (el backend debe respetarlo): una publicación con `priceVisible = false` NO participa del filtro
  * de precio ni del orden por precio; si no, un visitante podría deducir el monto oculto por bisección.
  */
@@ -83,7 +91,8 @@ export const OPERATION_URL_VALUES: Readonly<Record<ListingOperation, string>> = 
   temporary: "temporario",
 };
 
-export const LISTING_SORTS = ["recent", "price_asc", "price_desc"] as const;
+/** `popular` (D41, valor de URL `populares`) NO exige moneda: solo los dos órdenes por precio la exigen. */
+export const LISTING_SORTS = ["recent", "price_asc", "price_desc", "popular"] as const;
 export const ListingSortSchema = z.enum(LISTING_SORTS, "El orden no es válido");
 export type ListingSort = z.infer<typeof ListingSortSchema>;
 export const DEFAULT_LISTING_SORT: ListingSort = "recent";
@@ -92,7 +101,16 @@ export const SORT_URL_VALUES: Readonly<Record<ListingSort, string>> = {
   recent: "recientes",
   price_asc: "precio-asc",
   price_desc: "precio-desc",
+  popular: "populares",
 };
+
+/** Órdenes por precio: exigen `moneda` (D7) y excluyen las publicaciones con `priceVisible = false`. */
+export const PRICE_LISTING_SORTS = [
+  "price_asc",
+  "price_desc",
+] as const satisfies readonly ListingSort[];
+const isPriceSort = (sort: ListingSort | undefined): boolean =>
+  sort === "price_asc" || sort === "price_desc";
 
 /** Tope de página: acota el OFFSET de la consulta (DoS) sin afectar a un tenant chico. */
 export const MAX_LISTING_PAGE = 100;
@@ -158,7 +176,7 @@ export function normalizeListingFilters(filters: ListingFilters): ListingFilters
   if (next.currency === undefined) {
     delete next.priceMin;
     delete next.priceMax;
-    if (next.sort !== "recent") next.sort = DEFAULT_LISTING_SORT;
+    if (isPriceSort(next.sort)) next.sort = DEFAULT_LISTING_SORT;
   }
   if (next.priceMin !== undefined && next.priceMax !== undefined && next.priceMin > next.priceMax) {
     [next.priceMin, next.priceMax] = [next.priceMax, next.priceMin];
@@ -426,7 +444,7 @@ interface RuleSubject {
 
 function applyApiRules(value: RuleSubject, ctx: z.RefinementCtx): void {
   const hasPrice = value.priceMin !== undefined || value.priceMax !== undefined;
-  if ((hasPrice || (value.sort !== undefined && value.sort !== "recent")) && !value.currency) {
+  if ((hasPrice || isPriceSort(value.sort)) && !value.currency) {
     ctx.addIssue({
       code: "custom",
       path: ["currency"],

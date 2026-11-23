@@ -82,6 +82,11 @@ describe("rango de métricas", () => {
       to: "2026-11-14",
       page: 1,
       pageSize: 20,
+      // D40 (expand): orden por defecto (el anterior: más búsquedas sin resultados primero) y filtros por columna
+      sort: "zeroResults",
+      order: "desc",
+      sorts: [{ field: "zeroResults", dir: "desc" }],
+      filters: {},
     });
     expect(UnmetDemandQuerySchema.safeParse({ from: "2026-11-14", to: "2026-11-01" }).success).toBe(
       false,

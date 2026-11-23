@@ -169,6 +169,9 @@ describe("LeadListQuerySchema (P4)", () => {
       pageSize: 20,
       order: "desc",
       sort: "createdAt",
+      // D40 (expand): campos nuevos
+      sorts: [{ field: "createdAt", dir: "desc" }],
+      filters: {},
     });
   });
 

@@ -332,7 +332,8 @@ describe("consultas del panel y públicas", () => {
       { locale: "fr" },
       { page: "0" },
       { pageSize: "101" },
-      { sort: "title" },
+      // D40: `title` ahora es ordenable; el cuerpo no.
+      { sort: "body" },
       { q: "a".repeat(81) },
     ]) {
       expect(PostListQuerySchema.safeParse(bad).success, JSON.stringify(bad)).toBe(false);

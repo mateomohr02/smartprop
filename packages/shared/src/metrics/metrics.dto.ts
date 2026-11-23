@@ -1,13 +1,19 @@
 import { z } from "zod";
 import { paginationShape } from "../common/pagination.schema.js";
+import { defineTableQuery } from "../common/table-query.js";
 import { LeadLostReasonSchema } from "../enums/lead-lost-reason.enum.js";
 import { LeadSourceSchema } from "../enums/lead-source.enum.js";
-import { ListingOperationSchema } from "../enums/listing-operation.enum.js";
+import { LISTING_OPERATIONS, ListingOperationSchema } from "../enums/listing-operation.enum.js";
 import { METRIC_PAGE_TYPES, MetricPageTypeSchema } from "../enums/metric-page-type.enum.js";
 import { TrafficChannelSchema } from "../enums/traffic-channel.enum.js";
 import { DayKeySchema } from "./day-key.js";
 import { MetricsAccessSchema } from "./gating.js";
-import { MetricsRangeDtoSchema, MetricsRangeSchema, checkMetricsRange } from "./range.schema.js";
+import {
+  MetricsRangeDtoSchema,
+  MetricsRangeQuerySchema,
+  checkMetricsRange,
+} from "./range.schema.js";
+import { MetricsSourceSeriesSchema } from "./source-series.js";
 import {
   MetricDimensionSchema,
   MetricRejectionRowSchema,
@@ -106,6 +112,12 @@ export const MetricsOverviewDtoSchema = z.object({
   topListings: z.array(TopListingSchema).max(MAX_TOP_LISTINGS),
   /** D33 (expand): páginas vistas por tipo de página, de más a menos vistas. Ausente = sin dato. */
   pageViewsByPage: z.array(PageViewsByPageRowSchema).max(MAX_PAGE_VIEW_ROWS).optional(),
+  /**
+   * D39 (expand): visitas por origen para las barras apiladas, una barra por punto de `series` (mismo `period`).
+   * SOLO con `access.segmented`: sin esa feature la API lo omite y el panel dibuja la barra simple. Ausente = sin
+   * dato (no es cero). `count` = visitas (D33).
+   */
+  seriesBySource: MetricsSourceSeriesSchema.optional(),
   /** Qué secciones de plan puede ver el tenant (el panel dibuja los bloqueos de Base sin probar y fallar). */
   access: MetricsAccessSchema,
 });
@@ -247,8 +259,11 @@ export type MetricsListingFunnelDto = z.infer<typeof MetricsListingFunnelDtoSche
 // GET /metrics/listings/:id (D34, ficha de la propiedad en el panel; el embudo sigue en .../funnel)
 // ---------------------------------------------------------------------------------------------------------
 
-/** `GET /metrics/listings/:id?from&to`: rango de días (los mismos topes que el resto de las métricas). */
-export const MetricsListingQuerySchema = MetricsRangeSchema;
+/**
+ * `GET /metrics/listings/:id?from&to&granularity`: rango de días (los mismos topes que el resto de las métricas).
+ * D39 (expand): `granularity` es opcional (`day` por defecto) y fija las barras de `detailViewsSeriesBySource`.
+ */
+export const MetricsListingQuerySchema = MetricsRangeQuerySchema;
 export type MetricsListingQuery = z.infer<typeof MetricsListingQuerySchema>;
 
 /** Tope de campañas del desglose (las de más vistas; el resto no se informa). */
@@ -285,6 +300,11 @@ export const MetricsListingDtoSchema = z.object({
   leads: count,
   byChannel: z.array(ListingChannelBreakdownRowSchema).max(TrafficChannelSchema.options.length + 1),
   byCampaign: z.array(ListingCampaignBreakdownRowSchema).max(MAX_LISTING_CAMPAIGN_ROWS),
+  /**
+   * D39 (expand): vistas del detalle por origen para las barras apiladas (`count` = `property_view`), con la
+   * granularidad de `range.granularity`. SOLO con `metrics.segmented` (la API lo omite si no); ausente = sin dato.
+   */
+  detailViewsSeriesBySource: MetricsSourceSeriesSchema.optional(),
 });
 export type MetricsListingDto = z.infer<typeof MetricsListingDtoSchema>;
 
@@ -317,14 +337,32 @@ export type MetricsLeadsDto = z.infer<typeof MetricsLeadsDtoSchema>;
 // GET /metrics/searches/unmet (todos los planes; el detalle completo es search.unmet.full)
 // ---------------------------------------------------------------------------------------------------------
 
-/** `GET /metrics/searches/unmet`: "lo que buscan y no tenés". Sin `search.unmet.full` solo se devuelve el top. */
-export const UnmetDemandQuerySchema = z
-  .object({
-    from: DayKeySchema,
-    to: DayKeySchema,
-    page: paginationShape.page,
-    pageSize: paginationShape.pageSize,
-  })
+/**
+ * D40: columnas de la tabla "lo que buscan y no tenés" que se pueden ordenar y filtrar en la API. LISTA BLANCA;
+ * por defecto va por `zeroResults` descendente (el orden anterior).
+ */
+export const UNMET_DEMAND_TABLE_COLUMNS = {
+  operation: { type: "enum", values: LISTING_OPERATIONS },
+  searches: { type: "number", min: 0, max: 1_000_000_000 },
+  zeroResults: { type: "number", min: 0, max: 1_000_000_000 },
+} as const;
+export const unmetDemandTable = defineTableQuery(UNMET_DEMAND_TABLE_COLUMNS, {
+  defaultSort: { field: "zeroResults", dir: "desc" },
+});
+
+/**
+ * `GET /metrics/searches/unmet`: "lo que buscan y no tenés". Sin `search.unmet.full` solo se devuelve el top
+ * (y el orden por columna no aplica). D40: suma `sort` y `f.<columna>` de `UNMET_DEMAND_TABLE_COLUMNS`.
+ */
+export const UnmetDemandQuerySchema = unmetDemandTable
+  .extend(
+    z.object({
+      from: DayKeySchema,
+      to: DayKeySchema,
+      page: paginationShape.page,
+      pageSize: paginationShape.pageSize,
+    }),
+  )
   .superRefine(checkMetricsRange);
 export type UnmetDemandQuery = z.infer<typeof UnmetDemandQuerySchema>;
 

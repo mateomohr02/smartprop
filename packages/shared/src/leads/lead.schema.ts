@@ -1,12 +1,22 @@
 import { z } from "zod";
 import { PersonNameSchema } from "../common/person-name.schema.js";
 import { paginationShape, queryBoolean, searchTextSchema } from "../common/pagination.schema.js";
+import { defineTableQuery } from "../common/table-query.js";
 import { blankToUndefined, multilineText } from "../common/text.schema.js";
-import { LeadLostReasonSchema } from "../enums/lead-lost-reason.enum.js";
-import { LeadSourceSchema, ManualLeadSourceSchema } from "../enums/lead-source.enum.js";
-import { LeadStatusSchema, LeadTransitionTargetSchema } from "../enums/lead-status.enum.js";
+import { LEAD_LOST_REASONS, LeadLostReasonSchema } from "../enums/lead-lost-reason.enum.js";
+import {
+  LEAD_SOURCES,
+  LeadSourceSchema,
+  ManualLeadSourceSchema,
+} from "../enums/lead-source.enum.js";
+import {
+  LEAD_STATUSES,
+  LeadStatusSchema,
+  LeadTransitionTargetSchema,
+} from "../enums/lead-status.enum.js";
 import { ManualActivityTypeSchema } from "../enums/lead-activity-type.enum.js";
-import { TrafficChannelSchema } from "../enums/traffic-channel.enum.js";
+import { TRAFFIC_CHANNELS, TrafficChannelSchema } from "../enums/traffic-channel.enum.js";
+import { TRAFFIC_PLATFORMS } from "../enums/traffic-platform.enum.js";
 import { optionalEmail, optionalRawPhone, requireEmailOrPhone } from "./contact.schema.js";
 import { ACTIVITY_BODY_MAX } from "./limits.js";
 
@@ -96,25 +106,49 @@ const AssigneeFilterSchema = z.union(
 const dayKey = (label: string) => z.iso.date(`${label} no es una fecha válida (AAAA-MM-DD)`);
 
 /**
- * `GET /leads` (P4): filtros de la bandeja y paginación. "Mis leads" es `assignee=me` (el usuario sale de la
- * sesión). `from`/`to` son días del calendario de `Tenant.timezone`, ambos inclusive.
+ * D40: columnas de la bandeja de leads (P4) que se pueden ordenar y filtrar en la API. LISTA BLANCA. Sin datos
+ * personales del contacto (nombre, email, teléfono): se buscan con `q`, que ya resuelve la API. `assignedUser` y
+ * `listing` filtran por UUID (`f.assignedUser=in:<id>`); la bandeja "sin asignar" sigue siendo `assignee=unassigned`.
  */
-export const LeadListQuerySchema = z
-  .object({
-    ...paginationShape,
-    q: searchTextSchema,
-    status: LeadStatusSchema.optional(),
-    source: LeadSourceSchema.optional(),
-    channel: TrafficChannelSchema.optional(),
-    lostReason: LeadLostReasonSchema.optional(),
-    listingId: z.uuid("La publicación no es válida").optional(),
-    assignee: AssigneeFilterSchema.optional(),
-    /** Solo los que ningún usuario abrió todavía (`seenAt` nulo): la columna ● de P4. */
-    unseen: queryBoolean("El filtro de no leídos"),
-    from: dayKey("La fecha inicial").optional(),
-    to: dayKey("La fecha final").optional(),
-    sort: z.enum(LEAD_SORT_FIELDS, "El campo de orden no es válido").default("createdAt"),
-  })
+export const LEAD_TABLE_COLUMNS = {
+  status: { type: "enum", values: LEAD_STATUSES },
+  source: { type: "enum", values: LEAD_SOURCES },
+  channel: { type: "enum", values: TRAFFIC_CHANNELS },
+  platform: { type: "enum", values: TRAFFIC_PLATFORMS },
+  campaign: { type: "text" },
+  lostReason: { type: "enum", values: LEAD_LOST_REASONS },
+  assignedUser: { type: "id", sortable: false },
+  listing: { type: "id", sortable: false },
+  createdAt: { type: "date" },
+  updatedAt: { type: "date" },
+  firstResponseAt: { type: "date" },
+} as const;
+export const leadTable = defineTableQuery(LEAD_TABLE_COLUMNS, {
+  defaultSort: { field: "createdAt", dir: "desc" },
+});
+
+const leadListQueryBase = z.object({
+  ...paginationShape,
+  q: searchTextSchema,
+  status: LeadStatusSchema.optional(),
+  source: LeadSourceSchema.optional(),
+  channel: TrafficChannelSchema.optional(),
+  lostReason: LeadLostReasonSchema.optional(),
+  listingId: z.uuid("La publicación no es válida").optional(),
+  assignee: AssigneeFilterSchema.optional(),
+  /** Solo los que ningún usuario abrió todavía (`seenAt` nulo): la columna ● de P4. */
+  unseen: queryBoolean("El filtro de no leídos"),
+  from: dayKey("La fecha inicial").optional(),
+  to: dayKey("La fecha final").optional(),
+});
+
+/**
+ * `GET /leads` (P4): filtros de la bandeja y paginación. "Mis leads" es `assignee=me` (el usuario sale de la
+ * sesión). `from`/`to` son días del calendario de `Tenant.timezone`, ambos inclusive. D40: suma `sort`
+ * (`campo:dir,...`) y `f.<columna>` de `LEAD_TABLE_COLUMNS`, que se combinan con AND con los parámetros anteriores.
+ */
+export const LeadListQuerySchema = leadTable
+  .extend(leadListQueryBase)
   .refine((v) => v.from === undefined || v.to === undefined || v.from <= v.to, {
     message: "La fecha inicial no puede ser posterior a la final",
     path: ["from"],

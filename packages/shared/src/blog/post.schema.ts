@@ -1,11 +1,17 @@
 import { z } from "zod";
 import { paginationShape, searchTextSchema } from "../common/pagination.schema.js";
+import { defineTableQuery } from "../common/table-query.js";
 import {
   DEFAULT_LISTING_LOCALE,
+  LISTING_LOCALES,
   ListingLocaleSchema,
   TranslationStatusSchema,
 } from "../enums/listing-locale.enum.js";
-import { PostStatusSchema, PostTransitionTargetSchema } from "../enums/post-status.enum.js";
+import {
+  POST_STATUSES,
+  PostStatusSchema,
+  PostTransitionTargetSchema,
+} from "../enums/post-status.enum.js";
 import { ALT_TEXT_MAX } from "../inventory/limits.js";
 import { MediaSignRequestSchema } from "../inventory/media.schema.js";
 import { ListingSlugSchema, slugifyTitle } from "../inventory/slug.js";
@@ -224,16 +230,35 @@ export type PostMediaSignRequest = z.infer<typeof PostMediaSignRequestSchema>;
 export const POST_SORT_FIELDS = ["createdAt", "updatedAt", "publishedAt"] as const;
 
 /**
- * `GET /posts` (panel): filtros por estado, idioma (notas que tienen traducción en ese idioma) y texto
- * (título, sin acentos), con paginación.
+ * D40: columnas de la tabla del blog (panel) que se pueden ordenar y filtrar en la API. LISTA BLANCA. `locale`
+ * filtra las notas que tienen traducción en ese idioma; `title` es el del idioma principal.
  */
-export const PostListQuerySchema = z.object({
-  ...paginationShape,
-  q: searchTextSchema,
-  status: PostStatusSchema.optional(),
-  locale: ListingLocaleSchema.optional(),
-  sort: z.enum(POST_SORT_FIELDS, "El campo de orden no es válido").default("updatedAt"),
+export const POST_TABLE_COLUMNS = {
+  title: { type: "text" },
+  status: { type: "enum", values: POST_STATUSES },
+  locale: { type: "enum", values: LISTING_LOCALES, sortable: false },
+  author: { type: "id", sortable: false },
+  publishedAt: { type: "date" },
+  createdAt: { type: "date" },
+  updatedAt: { type: "date" },
+} as const;
+export const postTable = defineTableQuery(POST_TABLE_COLUMNS, {
+  defaultSort: { field: "updatedAt", dir: "desc" },
 });
+
+/**
+ * `GET /posts` (panel): filtros por estado, idioma (notas que tienen traducción en ese idioma) y texto
+ * (título, sin acentos), con paginación. D40: suma `sort` (`campo:dir,...`) y `f.<columna>` de
+ * `POST_TABLE_COLUMNS`, que se combinan con AND con los parámetros anteriores.
+ */
+export const PostListQuerySchema = postTable.extend(
+  z.object({
+    ...paginationShape,
+    q: searchTextSchema,
+    status: PostStatusSchema.optional(),
+    locale: ListingLocaleSchema.optional(),
+  }),
+);
 export type PostListQuery = z.infer<typeof PostListQuerySchema>;
 
 /** Tamaño de página por defecto de la lista pública. */

@@ -5,4 +5,5 @@ export * from "./token.schema.js";
 export * from "./text.schema.js";
 export * from "./phone.schema.js";
 export * from "./pagination.schema.js";
+export * from "./table-query.js";
 export * from "./traffic-signals.schema.js";
