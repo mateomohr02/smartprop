@@ -82,7 +82,10 @@ Cifras reportadas por el orquestador al pedir esta actualización (este document
 - `e2e-02-sitio-prototipo` (el «Blog» en el menú) depende de los datos y del orden de ejecución.
 - Sin E2E propio para los filtros nuevos y la financiación (D32), ni para la ficha de la propiedad, las apariciones y el desglose por campaña (D34): están cubiertos por integración y pruebas unitarias (matriz §5.9).
 - Demo: `pnpm demo` / `demo:reset` puede arrancar la API con un `dist` viejo si el caché de Turbo no lo regenera (pasó el 2026-11-23: sitios en 500 por contrato). Hasta arreglar el script, recompilar con `turbo run build --force` antes del reset.
-- La cabecera de SmartProp en la demo muestra solo el isotipo (`smartprop-azul.svg` no trae el nombre): falta el logo completo o mostrar el nombre junto al ícono.
+- Caché de Turbo: a veces sirve builds viejos de `next build`/`dist` (sitios en 500, «Failed to find Server Action» en E2E). Mitigado en la demo con huella de build y `--force`; falta corregir la causa (entradas/salidas de las tareas en `turbo.json`). Mientras tanto, compuertas con `TURBO_FORCE=true`.
+- D40: el filtro `contains` de las tablas no usa índice (p95 medido 253 ms en el peor caso combinado); vigilar en el k6 de M11 y, si crece, índice trigram o tope de filtros agregados.
+- D40: el 422 de una clave `f.*` desconocida refleja la clave (recortada a 60, en JSON); opcional usar un path genérico.
+- El prototipo `docs/prototipo` no refleja D35–D41 (Inicio, tablas tipo planilla, barras apiladas).
 - `pnpm test:perf` (latencia p95 de las lecturas en tiempo real) no corre en la CI; el gate de carga k6 de M11 (`tests/load`) todavía no existe.
 
 **Rendimiento**
