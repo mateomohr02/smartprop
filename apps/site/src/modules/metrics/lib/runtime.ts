@@ -1,8 +1,8 @@
 import type { BeaconEvent } from "@smartprop/shared/metrics";
 import { TRACK_EVENT, type TrackRequest } from "./emit";
-import { isEntryVisit, readEntrySignals } from "./entry-signals";
 import { BeaconQueue } from "./queue";
 import { sendEvents, sendSearch } from "./transport";
+import { resolveVisit, withVisitSignals, type Visit } from "./visit";
 
 /**
  * Beacon de metricas propias del navegador (D3, L05, RT-07): sin cookies, sin storage, sin IP ni identificadores.
@@ -18,7 +18,8 @@ import { sendEvents, sendSearch } from "./transport";
  *  - `lead_submit` cuando el formulario lo informa (`emit.ts`);
  *  - `search_impression` (D34) con los ids de las publicaciones de cada pagina de resultados;
  *  - `page_view` lleva `entry` (D33): `true` solo en la entrada al sitio (ver `isEntryVisit`).
- * Las senales de origen (UTM, tipo de click id, host del referrer) viajan SOLO en el primer `page_view` de la carga.
+ * Las senales de origen (UTM, tipo de click id, host del referrer) se calculan en la entrada y, en memoria, acompanan a
+ * los eventos posteriores de esa carga (`visit.ts`), salvo `search_impression`.
  * Un fallo en cualquier punto se ignora: el beacon jamas rompe la pagina.
  */
 export interface BeaconPage {
@@ -45,15 +46,16 @@ const SECTION_VISIBLE_RATIO = 0.5;
 let queue: BeaconQueue<BeaconEvent> | null = null;
 let current: BeaconPage | null = null;
 let globalListeners = false;
-let entryRead = false;
 /** D33: el documento ya tuvo su primera pagina (las siguientes son navegaciones del cliente: no son entradas). */
 let documentStarted = false;
+/** La visita de esta carga (D33/D34), calculada en la primera pagina; en memoria, nunca en storage. */
+let visit: Visit | undefined;
 const sectionsSeen = new Set<string>();
 const searchesSent = new Set<string>();
 
 function enqueue(event: BeaconEvent, flushNow = false): void {
   queue ??= new BeaconQueue<BeaconEvent>((batch) => sendEvents(batch));
-  queue.push(event);
+  queue.push(withVisitSignals(event, visit));
   if (flushNow) queue.flush();
 }
 
@@ -122,26 +124,16 @@ function navigationType(): string | undefined {
 }
 
 function viewEvents(page: BeaconPage, initialPage: boolean): BeaconEvent[] {
-  const signals = entryRead
-    ? undefined
-    : readEntrySignals({
-        search: location.search,
-        referrer: document.referrer,
-        hostname: location.hostname,
-      });
-  entryRead = true;
+  // La entrada se decide una vez por carga; una pagina interna (navegacion del cliente) nunca lo es.
+  const entry = initialPage && visit?.entry === true;
   const view: BeaconEvent = {
     ...base(page),
     type: "page_view",
     // D33: `entry` distingue la visita (entrada al sitio) de las paginas vistas dentro de ella.
-    entry: isEntryVisit({
-      initialPage,
-      referrer: document.referrer,
-      hostname: location.hostname,
-      navigationType: navigationType(),
-    }),
+    entry,
     ...(page.listingId ? { listingId: page.listingId } : {}),
-    ...(signals ? { signals } : {}),
+    // Las senales viajan en la entrada; las paginas internas las reciben de `enqueue` (`withVisitSignals`).
+    ...(entry && visit?.signals ? { signals: visit.signals } : {}),
   };
   const events = [view];
   if (page.pageType === "property_detail" && page.listingId) {
@@ -190,6 +182,15 @@ export function startBeacon(page: BeaconPage): () => void {
   // La primera pagina que el beacon ve en esta carga del documento; las siguientes llegan por navegacion del cliente.
   const initialPage = !documentStarted;
   documentStarted = true;
+  if (initialPage) {
+    visit = resolveVisit({
+      initialPage,
+      search: location.search,
+      referrer: document.referrer,
+      hostname: location.hostname,
+      navigationType: navigationType(),
+    });
+  }
 
   let timer: ReturnType<typeof setTimeout> | undefined;
   let sent = false;
