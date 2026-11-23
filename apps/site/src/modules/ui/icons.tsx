@@ -132,3 +132,19 @@ export const MailIcon = (p: P) => (
     <path d="m4 8 8 5.500L20 8" />
   </Icon>
 );
+export const ChevronDownIcon = (p: P) => (
+  <Icon {...p}>
+    <path d="m6 9 6 6 6-6" />
+  </Icon>
+);
+/** Financiacion: un banco (frontis con columnas). */
+export const BankIcon = (p: P) => (
+  <Icon {...p}>
+    <path d="M3 10 12 4l9 6M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18" />
+  </Icon>
+);
+export const ReceiptIcon = (p: P) => (
+  <Icon {...p}>
+    <path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6" />
+  </Icon>
+);

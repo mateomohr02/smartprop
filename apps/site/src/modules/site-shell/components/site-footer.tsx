@@ -9,13 +9,13 @@ import { mainNav } from "../lib/nav";
 import { BrandMark } from "./brand-mark";
 
 const LINK =
-  "text-on-primary/90 hover:text-on-primary inline-flex min-h-11 items-center gap-2.5 underline-offset-4 transition-colors hover:underline";
-const HEADING = "font-heading text-base font-bold";
+  "sp-link text-on-contrast/85 hover:text-on-contrast inline-flex min-h-11 items-center gap-2.5 transition-colors";
+const HEADING = "font-heading text-on-contrast text-sm font-semibold tracking-[0.08em] uppercase";
 
 /**
- * Pie en un tono mas profundo del primario del tenant (texto `on-primary`). Marca, razon social y matricula del
- * corredor (Tenant), la misma navegacion del menu, contacto con iconos, enlaces legales y, si el tenant usa
- * tracking, las preferencias de cookies.
+ * Pie sobre el color de contraste del tenant (texto `on-contrast`; el secundario marca el filo y los iconos). Marca,
+ * razon social y matricula del corredor (Tenant), la misma navegacion del menu, contacto con iconos, enlaces legales
+ * y, si el tenant usa tracking, las preferencias de cookies.
  */
 export async function SiteFooter({
   site,
@@ -43,22 +43,22 @@ export async function SiteFooter({
     ...(site.legal.cookies ? [{ doc: "cookies" as const, label: t("cookies") }] : []),
   ];
   return (
-    <footer className="bg-primary-deep text-on-primary border-on-primary/15 border-t px-4 pt-12 pb-6 text-sm">
-      <div className="mx-auto grid max-w-6xl gap-10 md:grid-cols-[1.2fr_1fr_1.4fr]">
+    <footer className="bg-contrast text-on-contrast border-secondary border-t-4 pt-14 pb-6 text-sm">
+      <div className="sp-wrap grid gap-10 md:grid-cols-[1.3fr_1fr_1.4fr]">
         <div>
-          <BrandMark site={site} locale={locale} />
-          <p className="font-heading mt-4 text-lg font-bold tracking-tight">
+          <BrandMark site={site} locale={locale} plate />
+          <p className="font-heading mt-5 text-lg font-semibold tracking-tight">
             {broker.legalName ?? site.brand.name}
           </p>
           {broker.licenseNumber ? (
-            <p className="text-on-primary/90 mt-1">
+            <p className="text-on-contrast/85 mt-1">
               {t("license")}: {broker.licenseNumber}
             </p>
           ) : null}
         </div>
         <nav aria-label={tl("footerNav")}>
           <p className={HEADING}>{tl("menuTitle")}</p>
-          <ul className="mt-2">
+          <ul className="mt-3">
             {nav.map((item) => (
               <li key={item.href}>
                 <Link href={item.href} className={LINK}>
@@ -68,25 +68,25 @@ export async function SiteFooter({
             ))}
           </ul>
         </nav>
-        <address className="not-italic">
+        <address id="contacto" className="not-italic">
           <p className={HEADING}>{t("contact")}</p>
-          <ul className="mt-2">
+          <ul className="mt-3">
             {contact.address ? (
-              <li className="text-on-primary/90 flex min-h-11 items-center gap-2.5">
-                <MapPinIcon className="shrink-0" />
+              <li className="text-on-contrast/85 flex min-h-11 items-center gap-2.5">
+                <MapPinIcon className="text-secondary shrink-0" />
                 {contact.address}
               </li>
             ) : null}
             {hours ? (
-              <li className="text-on-primary/90 flex min-h-11 items-center gap-2.5">
-                <ClockIcon className="shrink-0" />
+              <li className="text-on-contrast/85 flex min-h-11 items-center gap-2.5">
+                <ClockIcon className="text-secondary shrink-0" />
                 {hours}
               </li>
             ) : null}
             {contact.phone ? (
               <li>
                 <a href={`tel:${contact.phone}`} className={LINK}>
-                  <PhoneIcon className="shrink-0" />
+                  <PhoneIcon className="text-secondary shrink-0" />
                   {t("call")}: {contact.phone}
                 </a>
               </li>
@@ -98,7 +98,7 @@ export async function SiteFooter({
                   rel="noopener noreferrer"
                   className={LINK}
                 >
-                  <WhatsAppIcon className="shrink-0" />
+                  <WhatsAppIcon className="text-secondary shrink-0" />
                   {t("whatsapp")}
                 </a>
               </li>
@@ -106,23 +106,25 @@ export async function SiteFooter({
           </ul>
         </address>
       </div>
-      <div className="border-on-primary/30 mx-auto mt-10 flex max-w-6xl flex-col gap-1 border-t pt-4 md:flex-row md:items-center md:justify-between">
-        <nav aria-label={tl("legalNav")}>
-          <ul className="flex flex-wrap gap-x-5">
-            {legalLinks.map((link) => (
-              <li key={link.doc}>
-                <Link href={legalPath(link.doc, locale, def)} className={LINK}>
-                  {link.label}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </nav>
-        {cookiePreferences ? (
-          <div className="text-on-primary/90 [&_button]:hover:text-on-primary [&_button]:inline-flex [&_button]:min-h-11 [&_button]:items-center [&_button]:underline-offset-4 [&_button]:hover:underline">
-            {cookiePreferences}
-          </div>
-        ) : null}
+      <div className="sp-wrap mt-10">
+        <div className="border-on-contrast/20 flex flex-col gap-1 border-t pt-4 md:flex-row md:items-center md:justify-between">
+          <nav aria-label={tl("legalNav")}>
+            <ul className="flex flex-wrap gap-x-5">
+              {legalLinks.map((link) => (
+                <li key={link.doc}>
+                  <Link href={legalPath(link.doc, locale, def)} className={LINK}>
+                    {link.label}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </nav>
+          {cookiePreferences ? (
+            <div className="text-on-contrast/85 [&_button]:hover:text-on-contrast [&_button]:inline-flex [&_button]:min-h-11 [&_button]:items-center [&_button]:underline-offset-4 [&_button]:hover:underline">
+              {cookiePreferences}
+            </div>
+          ) : null}
+        </div>
       </div>
     </footer>
   );

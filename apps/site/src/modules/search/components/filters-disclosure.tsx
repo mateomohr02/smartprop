@@ -55,7 +55,7 @@ export function FiltersDisclosure({
         aria-expanded={open}
         aria-controls={id}
         onClick={() => setOpen(true)}
-        className="border-foreground/40 hover:bg-surface inline-flex min-h-12 items-center gap-2 rounded-md border px-5 font-semibold transition-colors md:hidden"
+        className="sp-btn sp-btn-outline md:hidden"
       >
         <SlidersIcon />
         {label}
@@ -73,11 +73,11 @@ export function FiltersDisclosure({
         className={
           open
             ? "sp-sheet bg-background text-foreground fixed inset-0 z-[60] flex flex-col"
-            : "border-line hidden md:sticky md:top-24 md:block md:rounded-lg md:border md:p-5"
+            : "border-line hidden md:sticky md:top-24 md:block md:max-h-[calc(100vh-7rem)] md:overflow-y-auto md:rounded-xl md:border md:p-5"
         }
       >
         {open ? (
-          <div className="bg-primary text-on-primary flex h-[4.5rem] shrink-0 items-center justify-between px-4 md:hidden">
+          <div className="border-line bg-background flex h-16 shrink-0 items-center justify-between border-b px-4 md:hidden">
             {brand ?? <p className="font-heading text-lg font-bold">{label}</p>}
             <button
               ref={closeButton}
@@ -86,7 +86,7 @@ export function FiltersDisclosure({
                 setOpen(false);
                 trigger.current?.focus();
               }}
-              className="hover:bg-on-primary/12 inline-flex size-11 items-center justify-center rounded-md transition-colors"
+              className="border-line hover:bg-surface inline-flex size-11 items-center justify-center rounded-md border transition-colors"
             >
               <CloseIcon width={26} height={26} />
               <span className="sr-only">{closeLabel}</span>

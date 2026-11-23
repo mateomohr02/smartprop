@@ -56,6 +56,10 @@ export function isVolatileQuery(filters: ListingFilters): boolean {
   return (
     filters.priceMin !== undefined ||
     filters.priceMax !== undefined ||
+    // D32: superficie y expensas son numeros libres; las comodidades se combinan sin fin.
+    filters.totalM2Min !== undefined ||
+    filters.expensesMax !== undefined ||
+    filters.amenities !== undefined ||
     filters.page >= VOLATILE_PAGE_FROM
   );
 }
@@ -178,4 +182,39 @@ export async function getPropertyTypeOptions(
   const bySlug = new Map<string, PublicRef>();
   for (const item of page.items) bySlug.set(item.propertyType.slug, item.propertyType);
   return [...bySlug.values()].sort((a, b) => a.name.localeCompare(b.name, "es"));
+}
+
+/** Cuantas publicaciones se revisan para armar las opciones del filtro de comodidades (ver `getAmenityOptions`). */
+export const AMENITY_SCAN_LIMIT = 30;
+const AMENITY_OPTIONS_REVALIDATE_SECONDS = 600;
+
+/**
+ * Comodidades del catalogo con publicaciones activas (opciones del filtro "Comodidades", D32).
+ *
+ * INTERINO: el contrato publico todavia no tiene `GET /public/amenities` (como `/public/locations`). Mientras tanto se
+ * juntan de los detalles (ya cacheados por `getListingDetail`) de las primeras `AMENITY_SCAN_LIMIT` publicaciones
+ * activas: alcanza para una inmobiliaria chica; con mas publicaciones una comodidad poco frecuente podria no ofrecerse
+ * (la URL con `comodidades=` sigue funcionando). Reportado como pregunta de contrato: al existir el endpoint solo
+ * cambia esta funcion. Un detalle que falla se saltea: el filtro nunca rompe el listado.
+ */
+export function getAmenityOptions(locale: Locale): Promise<PublicRef[]> {
+  return cachedApiCall<PublicRef[]>(
+    ["public-amenities", tenantId(), locale],
+    PUBLIC_RESOURCE_TAGS.listings(tenantId()),
+    async () => {
+      const page = await getListingsPage({ sort: "recent", page: 1 }, locale, {
+        pageSize: AMENITY_SCAN_LIMIT,
+      });
+      const lookups = await Promise.all(
+        page.items.map((item) => getListingDetail(locale, item.slug).catch(() => null)),
+      );
+      const bySlug = new Map<string, PublicRef>();
+      for (const lookup of lookups) {
+        if (lookup?.kind !== "ok") continue;
+        for (const amenity of lookup.listing.amenities) bySlug.set(amenity.slug, amenity);
+      }
+      return [...bySlug.values()].sort((a, b) => a.name.localeCompare(b.name, locale));
+    },
+    { revalidate: AMENITY_OPTIONS_REVALIDATE_SECONDS },
+  )();
 }

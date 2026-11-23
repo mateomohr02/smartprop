@@ -8,14 +8,16 @@ import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { localizedPath } from "@/i18n/routing";
 import { mainNav } from "../lib/nav";
+import { contactCta } from "../lib/contact-cta";
 import { BrandMark } from "./brand-mark";
 import { MobileMenu, type MenuContact, type MenuLink } from "./mobile-menu";
 
 /**
- * Encabezado en el color primario del tenant (texto `on-primary`): la marca en su placa a la izquierda, la
- * navegacion (datos, no JSX por item) y el selector de idioma si el tenant tiene mas de uno. En pantallas chicas la
- * navegacion es un Sheet (Dialog de shadcn/Radix). El selector lleva a la home de cada idioma; la version de una
- * propiedad en otro idioma se ofrece en su detalle.
+ * Cabecera clara y pegajosa (fondo del tema con leve desenfoque): la marca a la izquierda, la navegacion (datos, no
+ * JSX por item), el selector de idioma si el tenant tiene mas de uno y el boton de contacto en el color secundario
+ * (WhatsApp, o el telefono, o el pie si no hay canal). En pantallas chicas la navegacion es una hoja (Dialog de
+ * shadcn/Radix). El selector lleva a la home de cada idioma; la version de una propiedad en otro idioma se ofrece
+ * en su detalle.
  */
 export async function SiteHeader({ site, locale }: { site: PublicSiteDto; locale: Locale }) {
   const [t, tp, tf] = await Promise.all([
@@ -31,6 +33,7 @@ export async function SiteHeader({ site, locale }: { site: PublicSiteDto; locale
   });
   const { contact } = site;
   const hours = resolveLocalizedText(contact.hours, locale, def);
+  const cta = contactCta(contact);
   const menuContact: MenuContact | undefined =
     contact.whatsapp || contact.phone || hours
       ? {
@@ -55,16 +58,16 @@ export async function SiteHeader({ site, locale }: { site: PublicSiteDto; locale
       : [];
 
   return (
-    <header className="bg-primary text-on-primary sticky top-0 z-40">
-      <div className="mx-auto flex h-[4.5rem] max-w-6xl items-center justify-between gap-4 px-4">
+    <header className="bg-background/90 border-line sticky top-0 z-40 border-b backdrop-blur-md">
+      <div className="sp-wrap flex h-16 items-center gap-4 md:h-[4.5rem] md:gap-6">
         <BrandMark site={site} locale={locale} />
-        <nav aria-label={t("mainNavigation")} className="ml-auto hidden md:block">
+        <nav aria-label={t("mainNavigation")} className="ml-4 hidden md:block">
           <ul className="flex items-center gap-1">
             {nav.map((item) => (
               <li key={item.href}>
                 <Link
                   href={item.href}
-                  className="hover:bg-on-primary/12 inline-flex min-h-11 items-center rounded-md px-3.5 font-semibold transition-colors"
+                  className="hover:bg-surface inline-flex min-h-11 items-center rounded-md px-3.5 text-[0.9375rem] font-semibold transition-colors"
                 >
                   {item.label}
                 </Link>
@@ -72,38 +75,49 @@ export async function SiteHeader({ site, locale }: { site: PublicSiteDto; locale
             ))}
           </ul>
         </nav>
-        {languages.length > 0 ? (
-          <nav aria-label={t("languageNav")} className="hidden md:block">
-            <ul className="border-on-primary/30 flex items-center gap-1 border-l pl-3">
-              {languages.map((language) => (
-                <li key={language.href}>
-                  <Link
-                    href={language.href}
-                    lang={language.lang}
-                    hrefLang={language.lang}
-                    aria-current={language.current ? "true" : undefined}
-                    className="text-on-primary/85 hover:text-on-primary aria-[current=true]:text-on-primary inline-flex min-h-11 items-center px-2 text-sm font-medium transition-colors aria-[current=true]:font-bold aria-[current=true]:underline aria-[current=true]:underline-offset-8"
-                  >
-                    {language.label}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </nav>
-        ) : null}
-        <MobileMenu
-          contact={menuContact}
-          items={nav}
-          languages={languages}
-          brand={<BrandMark site={site} locale={locale} />}
-          labels={{
-            openMenu: t("openMenu"),
-            closeMenu: t("closeMenu"),
-            menuTitle: t("menuTitle"),
-            mainNavigation: t("mainNavigation"),
-            languageNav: t("languageNav"),
-          }}
-        />
+        <div className="ml-auto flex items-center gap-3">
+          {languages.length > 0 ? (
+            <nav aria-label={t("languageNav")} className="hidden md:block">
+              <ul className="border-line flex items-center gap-0.5 rounded-full border p-0.5">
+                {languages.map((language) => (
+                  <li key={language.href}>
+                    <Link
+                      href={language.href}
+                      lang={language.lang}
+                      hrefLang={language.lang}
+                      aria-current={language.current ? "true" : undefined}
+                      className="text-muted hover:text-foreground aria-[current=true]:bg-primary aria-[current=true]:text-on-primary inline-flex min-h-9 min-w-9 items-center justify-center rounded-full px-2.5 text-xs font-bold tracking-wide uppercase transition-colors"
+                    >
+                      {(language.lang ?? "").slice(0, 2)}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </nav>
+          ) : null}
+          {cta ? (
+            <a
+              href={cta.href}
+              {...(cta.external ? { rel: "noopener noreferrer" } : {})}
+              className="sp-btn sp-btn-sm sp-btn-accent"
+            >
+              {t("contactCta")}
+            </a>
+          ) : null}
+          <MobileMenu
+            contact={menuContact}
+            items={nav}
+            languages={languages}
+            brand={<BrandMark site={site} locale={locale} />}
+            labels={{
+              openMenu: t("openMenu"),
+              closeMenu: t("closeMenu"),
+              menuTitle: t("menuTitle"),
+              mainNavigation: t("mainNavigation"),
+              languageNav: t("languageNav"),
+            }}
+          />
+        </div>
       </div>
     </header>
   );

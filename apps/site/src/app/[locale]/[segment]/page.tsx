@@ -120,17 +120,20 @@ export default async function SegmentPage({ params, searchParams }: PageProps) {
       {metricsBeaconEnabled() && preview === null ? (
         <MetricsBeacon pageType="listing" locale={locale} />
       ) : null}
-      <div className="mx-auto max-w-6xl px-4 pt-8 sm:pt-12">
-        <h1 className="text-3xl font-bold sm:text-4xl">{t("title")}</h1>
+      <div className="bg-surface border-line border-b py-8 sm:py-12">
+        <div className="sp-wrap">
+          <span aria-hidden="true" className="bg-secondary mb-4 block h-1 w-12 rounded-full" />
+          <h1 className="sp-title">{t("title")}</h1>
+        </div>
       </div>
       <Suspense
         fallback={
-          <div className="mx-auto max-w-6xl px-4 pt-5 pb-12">
+          <div className="sp-wrap pt-6 pb-16">
             <p role="status" className="sr-only">
               {t("loading")}
             </p>
-            <div className="grid items-start gap-5 md:grid-cols-[18rem_1fr] md:gap-8">
-              <div className="sp-skeleton h-11 w-32 md:h-[28rem] md:w-auto" />
+            <div className="grid items-start gap-5 md:grid-cols-[19rem_1fr] md:gap-10">
+              <div className="sp-skeleton h-12 w-32 md:h-[28rem] md:w-auto" />
               <ListingGridSkeleton />
             </div>
           </div>

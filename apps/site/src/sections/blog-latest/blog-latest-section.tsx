@@ -29,22 +29,20 @@ export async function BlogLatestSection({
   if (page.items.length === 0) return null;
   const t = await getTranslations({ locale, namespace: "blog" });
   return (
-    <section data-section="blog_latest" className="bg-surface text-foreground px-4 py-14 sm:py-20">
-      <div className="mx-auto max-w-6xl">
-        <h2 className="text-center text-2xl font-bold sm:text-4xl">
-          {sectionText(props.title, locale, defaultLocale)}
-        </h2>
-        <div className="mt-8 sm:mt-10">
-          <PostGrid posts={page.items} locale={locale} defaultLocale={defaultLocale} heading="h3" />
-        </div>
-        <div className="mt-8 flex justify-center">
+    <section data-section="blog_latest" className="bg-surface text-foreground py-16 sm:py-24">
+      <div className="sp-wrap">
+        <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+          <h2 className="sp-title">{sectionText(props.title, locale, defaultLocale)}</h2>
           <Link
             href={blogPath(locale, defaultLocale)}
-            className="border-foreground/40 hover:bg-background inline-flex min-h-12 items-center gap-2 rounded-md border px-6 font-semibold transition-colors"
+            className="text-primary sp-link inline-flex min-h-11 items-center gap-2 font-semibold"
           >
             {t("viewAll")}
             <ArrowRightIcon width={18} height={18} />
           </Link>
+        </div>
+        <div className="mt-8 sm:mt-10">
+          <PostGrid posts={page.items} locale={locale} defaultLocale={defaultLocale} heading="h3" />
         </div>
       </div>
     </section>

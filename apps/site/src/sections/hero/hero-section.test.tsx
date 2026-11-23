@@ -23,7 +23,7 @@ describe("HeroView (S1)", () => {
     expect(html).toContain("Frase propia");
   });
 
-  it("con imagen de fondo: decorativa (alt vacio) y con la capa del color primario para el contraste", () => {
+  it("con imagen de fondo: decorativa (alt vacio) y con el velo del color de contraste del tema", () => {
     const html = renderIntl(
       <HeroView
         props={props}
@@ -34,7 +34,7 @@ describe("HeroView (S1)", () => {
       />,
     );
     expect(html).toContain('alt=""');
-    expect(html).toContain("bg-foreground/60");
+    expect(html).toContain("sp-hero-scrim");
   });
 
   it("el buscador (si hay) va dentro del hero, sobre una superficie con contraste propio", () => {

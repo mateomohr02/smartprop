@@ -20,7 +20,7 @@ Sobrio, claro e inmobiliario. Fotos grandes de las propiedades reales, mucho air
 ## Principios
 
 1. La foto de la propiedad manda; la interfaz la enmarca y no compite.
-2. Un solo acento (el color primario del tenant); el resto es neutro derivado del tema.
+2. Cuatro colores del tema con roles fijos (primario, secundario, terciario y contraste, cada uno con su texto encima); el resto es neutro derivado del tema (ver `DESIGN.md`).
 3. Todo color, radio y tipografía sale de variables CSS del tema. La plantilla no fija una marca. El tema por defecto es neutro (blanco, grises, acento azul `#004E98`).
 4. Rendimiento como parte del diseño: sin imágenes sin dimensiones, sin fuentes bloqueantes, estados de carga con la forma final (sin saltos de layout).
 5. Accesibilidad: contraste AA, foco visible, objetivos táctiles de 44 px, `prefers-reduced-motion`.

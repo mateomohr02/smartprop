@@ -14,12 +14,21 @@
   --color-background: #ffffff;
   --color-foreground: #070707;
   --color-surface: #f4f4f2;
-  /* Derivados del tema (siguen al tenant): texto secundario, bordes de 1px y fondos tintados con su primario. */
+  /*
+   * D36: terciario y contraste. El tema del tenant los trae resueltos (el contrato los deriva si faltan); estos
+   * valores solo cubren una pagina sin tema o un tema viejo: terciario = mitad primario, mitad secundario;
+   * contraste = el primario oscurecido (fondo oscuro de pie y bandas).
+   */
+  --color-tertiary: color-mix(in srgb, var(--color-primary) 50%, var(--color-secondary));
+  --color-on-tertiary: #ffffff;
+  --color-contrast: color-mix(in srgb, var(--color-primary) 35%, black);
+  --color-on-contrast: #ffffff;
+  /* Derivados del tema (siguen al tenant): texto secundario, bordes de 1px y fondos tintados con sus colores. */
   --color-muted: color-mix(in srgb, var(--color-foreground) 68%, var(--color-background));
-  --color-line: color-mix(in srgb, var(--color-foreground) 16%, var(--color-background));
-  /* Pie: el mismo primario, mas profundo, para que no se funda con la banda de Destacadas. */
-  --color-primary-deep: color-mix(in srgb, var(--color-primary) 80%, black);
-  --color-primary-soft: color-mix(in srgb, var(--color-primary) 10%, var(--color-background));
+  --color-line: color-mix(in srgb, var(--color-foreground) 14%, var(--color-background));
+  --color-primary-soft: color-mix(in srgb, var(--color-primary) 9%, var(--color-background));
+  --color-secondary-soft: color-mix(in srgb, var(--color-secondary) 22%, var(--color-background));
+  --color-tertiary-soft: color-mix(in srgb, var(--color-tertiary) 12%, var(--color-background));
 }
 
 :root {
@@ -35,6 +44,7 @@
   --radius-sm: calc(var(--radius) * 0.5);
   --radius-md: var(--radius);
   --radius-lg: calc(var(--radius) * 2);
+  --radius-xl: calc(var(--radius) * 3);
 }
 
 @layer base {
@@ -54,8 +64,8 @@
   h2,
   h3 {
     font-family: var(--font-heading);
-    letter-spacing: -0.02em;
-    line-height: 1.15;
+    letter-spacing: -0.025em;
+    line-height: 1.12;
     text-wrap: balance;
   }
   /* Superficies del navegador que tambien llevan el diseno: barra de desplazamiento y cursor de texto. */
@@ -163,6 +173,7 @@ html:not([data-consent-set]) body:has([data-consent-banner]) .sp-contact-bar {
   color: var(--color-foreground);
   padding: 0 0.75rem;
   font: inherit;
+  font-size: 0.9375rem;
   transition: border-color 150ms ease;
 }
 .sp-control:hover {
@@ -202,12 +213,227 @@ textarea.sp-control {
   }
 }
 
-/* Zoom suave de la foto de una tarjeta al pasar el puntero (solo punteros finos y sin `reduced-motion`). */
-@media (hover: hover) and (prefers-reduced-motion: no-preference) {
-  .sp-card-photo img {
-    transition: transform 400ms cubic-bezier(0.16, 1, 0.3, 1);
+/*
+ * Sistema visual (D36). Cuatro colores con roles fijos, todos del tema del tenant:
+ *  - primario: la accion principal (Buscar, WhatsApp, enlaces, foco) y el color de marca;
+ *  - secundario: el acento calido (CTA de la cabecera, "Destacada", subrayados y detalles);
+ *  - terciario: la identidad de la operacion (Venta / Alquiler) y los bloques de apoyo (financiacion, chips);
+ *  - contraste: las superficies oscuras (portada sin foto, velo de la foto, pie, bandas).
+ * Cada uno lleva su `on-*` encima: el contraste AA lo valida el contrato del tema.
+ */
+@layer components {
+  .sp-wrap {
+    margin-inline: auto;
+    width: 100%;
+    max-width: 76rem;
+    padding-inline: 1rem;
   }
-  .sp-card:hover .sp-card-photo img {
-    transform: scale(1.03);
+  @media (min-width: 640px) {
+    .sp-wrap {
+      padding-inline: 1.5rem;
+    }
   }
+  @media (min-width: 1024px) {
+    .sp-wrap {
+      padding-inline: 2rem;
+    }
+  }
+
+  .sp-display {
+    font-size: clamp(2.25rem, 1.35rem + 3.6vw, 4.25rem);
+    line-height: 1.04;
+    letter-spacing: -0.035em;
+    font-weight: 700;
+  }
+  .sp-title {
+    font-size: clamp(1.75rem, 1.3rem + 1.6vw, 2.625rem);
+    line-height: 1.1;
+    letter-spacing: -0.03em;
+    font-weight: 700;
+  }
+  .sp-eyebrow {
+    font-size: 0.8125rem;
+    line-height: 1.2;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    font-weight: 600;
+  }
+
+  /* Botones: un solo juego. Suben 1px al pasar el puntero y se hunden al apretar. */
+  .sp-btn {
+    display: inline-flex;
+    min-height: 3rem;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    border: 1px solid transparent;
+    border-radius: var(--radius);
+    padding: 0.5rem 1.375rem;
+    font-weight: 600;
+    line-height: 1.2;
+    white-space: nowrap;
+    transition:
+      background-color 160ms ease,
+      border-color 160ms ease,
+      color 160ms ease,
+      box-shadow 160ms ease,
+      transform 160ms ease;
+  }
+  .sp-btn:active {
+    transform: translateY(0) scale(0.985);
+  }
+  @media (hover: hover) {
+    .sp-btn:hover {
+      transform: translateY(-1px);
+    }
+    .sp-btn:active {
+      transform: translateY(0) scale(0.985);
+    }
+  }
+  .sp-btn-primary {
+    background-color: var(--color-primary);
+    color: var(--color-on-primary);
+  }
+  .sp-btn-primary:hover {
+    background-color: color-mix(in srgb, var(--color-primary) 86%, black);
+    box-shadow: 0 6px 16px -6px color-mix(in srgb, var(--color-primary) 70%, transparent);
+  }
+  .sp-btn-accent {
+    background-color: var(--color-secondary);
+    color: var(--color-on-secondary);
+  }
+  .sp-btn-accent:hover {
+    background-color: color-mix(in srgb, var(--color-secondary) 88%, black);
+    box-shadow: 0 6px 16px -6px color-mix(in srgb, var(--color-secondary) 80%, transparent);
+  }
+  .sp-btn-outline {
+    border-color: color-mix(in srgb, var(--color-foreground) 28%, var(--color-background));
+    background-color: transparent;
+    color: var(--color-foreground);
+  }
+  .sp-btn-outline:hover {
+    background-color: var(--color-surface);
+    border-color: var(--color-foreground);
+  }
+  .sp-btn-on-dark {
+    border-color: color-mix(in srgb, var(--color-on-contrast) 45%, transparent);
+    color: var(--color-on-contrast);
+  }
+  .sp-btn-on-dark:hover {
+    background-color: color-mix(in srgb, var(--color-on-contrast) 12%, transparent);
+    border-color: var(--color-on-contrast);
+  }
+  .sp-btn-sm {
+    min-height: 2.75rem;
+    padding-inline: 1.125rem;
+    font-size: 0.9375rem;
+  }
+
+  /* Enlace de texto con subrayado que se dibuja al pasar el puntero. */
+  .sp-link {
+    background-image: linear-gradient(currentColor, currentColor);
+    background-repeat: no-repeat;
+    background-position: 0 100%;
+    background-size: 0% 1.5px;
+    transition: background-size 220ms ease;
+  }
+  .sp-link:hover,
+  .sp-link:focus-visible {
+    background-size: 100% 1.5px;
+  }
+
+  /* Entrada unica de la portada: solo transform (el LCP no espera a una opacidad). */
+  @media (prefers-reduced-motion: no-preference) {
+    [data-enter] > * {
+      animation: sp-rise 640ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+    }
+    [data-enter] > *:nth-child(2) {
+      animation-delay: 70ms;
+    }
+    [data-enter] > *:nth-child(3) {
+      animation-delay: 140ms;
+    }
+  }
+  @keyframes sp-rise {
+    from {
+      transform: translateY(14px);
+    }
+    to {
+      transform: translateY(0);
+    }
+  }
+
+  /* Tarjeta de propiedad: sube 2px, su sombra se afirma y la foto hace un zoom leve (solo punteros finos). */
+  .sp-card {
+    transition:
+      transform 220ms cubic-bezier(0.16, 1, 0.3, 1),
+      box-shadow 220ms ease,
+      border-color 220ms ease;
+  }
+  @media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    .sp-card:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 14px 30px -18px color-mix(in srgb, var(--color-foreground) 55%, transparent);
+      border-color: color-mix(in srgb, var(--color-foreground) 28%, var(--color-background));
+    }
+    .sp-card-photo img {
+      transition: transform 500ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .sp-card:hover .sp-card-photo img,
+    .sp-card-photo:hover img {
+      transform: scale(1.03);
+    }
+  }
+
+  /* Grupos del panel de filtros (los filtros nuevos de D32 entran como un grupo mas). */
+  .sp-filter-group {
+    border-top: 1px solid var(--color-line);
+    padding-block: 1rem;
+  }
+  .sp-filter-group:first-child {
+    border-top: 0;
+    padding-top: 0;
+  }
+  .sp-filter-group > summary,
+  .sp-filter-group > legend {
+    font-weight: 600;
+  }
+  .sp-filter-group > summary {
+    cursor: pointer;
+    list-style: none;
+    display: flex;
+    min-height: 2.75rem;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .sp-filter-group > summary::-webkit-details-marker {
+    display: none;
+  }
+  .sp-filter-group[open] > summary svg {
+    transform: rotate(180deg);
+  }
+}
+
+/* Portada: velo del color de contraste sobre la foto (el texto claro u oscuro, `on-contrast`, siempre cumple AA) y,
+ * sin foto, un fondo de contraste con luces del primario y el terciario. */
+.sp-hero-scrim {
+  background: linear-gradient(
+    100deg,
+    color-mix(in srgb, var(--color-contrast) 90%, transparent) 0%,
+    color-mix(in srgb, var(--color-contrast) 68%, transparent) 55%,
+    color-mix(in srgb, var(--color-contrast) 45%, transparent) 100%
+  );
+}
+.sp-hero-ground {
+  background:
+    radial-gradient(
+      60% 100% at 90% 0%,
+      color-mix(in srgb, var(--color-primary) 60%, transparent),
+      transparent 70%
+    ),
+    radial-gradient(
+      45% 70% at 0% 100%,
+      color-mix(in srgb, var(--color-tertiary) 38%, transparent),
+      transparent 70%
+    );
 }

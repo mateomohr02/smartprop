@@ -1,8 +1,9 @@
 import { sectionText, type SectionComponentProps } from "../section-props";
 
 /**
- * Servicios: columnas sin caja (regla fina arriba, titulo y texto). El dato del servicio (`ServiceItem`) no trae
- * icono, asi que no se dibuja ninguno. Con menos servicios que columnas, la fila queda centrada bajo el titulo.
+ * Servicios: tarjetas numeradas sobre el fondo de seccion. El dato del servicio (`ServiceItem`) no trae icono, asi que
+ * el orden (1, 2, 3...) va en un sello del color secundario. Con menos servicios que columnas, la fila queda alineada
+ * a la izquierda bajo el titulo.
  */
 export function ServicesSection({
   props,
@@ -10,21 +11,25 @@ export function ServicesSection({
   defaultLocale,
 }: SectionComponentProps<"services">) {
   return (
-    <section data-section="services" className="bg-surface text-foreground px-4 py-14 sm:py-20">
-      <div className="mx-auto max-w-6xl">
-        <h2 className="text-center text-2xl font-bold sm:text-4xl">
-          {sectionText(props.title, locale, defaultLocale)}
-        </h2>
-        <ul className="mt-8 flex flex-wrap justify-center gap-x-10 gap-y-8 sm:mt-12">
+    <section data-section="services" className="bg-surface text-foreground py-16 sm:py-24">
+      <div className="sp-wrap">
+        <h2 className="sp-title max-w-2xl">{sectionText(props.title, locale, defaultLocale)}</h2>
+        <ul className="mt-8 grid gap-5 sm:mt-12 sm:grid-cols-2 lg:grid-cols-3">
           {props.items.map((item, index) => (
             <li
               key={index}
-              className="border-foreground/25 w-full border-t pt-5 sm:w-[calc((100%-2.5rem)/2)] lg:w-[calc((100%-5rem)/3)]"
+              className="bg-background border-line rounded-xl border p-6 transition-colors sm:p-7"
             >
-              <h3 className="text-lg font-bold">
+              <span
+                aria-hidden="true"
+                className="bg-secondary text-on-secondary font-heading sp-num inline-flex size-11 items-center justify-center rounded-lg text-lg font-bold"
+              >
+                {index + 1}
+              </span>
+              <h3 className="mt-5 text-xl font-bold">
                 {sectionText(item.title, locale, defaultLocale)}
               </h3>
-              <p className="text-muted mt-2">
+              <p className="text-muted mt-2 text-pretty">
                 {sectionText(item.description, locale, defaultLocale)}
               </p>
             </li>

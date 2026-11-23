@@ -56,7 +56,7 @@ export function ListingGridSkeleton({ count = 6 }: { count?: number }) {
   return (
     <ul aria-hidden="true" className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
       {Array.from({ length: count }, (_, i) => (
-        <li key={i} className="border-line flex flex-col overflow-hidden rounded-lg border">
+        <li key={i} className="border-line flex flex-col overflow-hidden rounded-xl border">
           <div className="sp-skeleton aspect-[4/3] rounded-none" />
           <div className="flex flex-col gap-2 p-4">
             <div className="sp-skeleton h-8 w-1/3" />

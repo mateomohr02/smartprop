@@ -52,14 +52,14 @@ export function PropertyFacts({ listing }: { listing: PublicListingDetailDto }) 
   if (rows.length === 0) return null;
   return (
     <section aria-labelledby="facts-title">
-      <h2 id="facts-title" className="text-xl font-bold">
+      <h2 id="facts-title" className="text-2xl font-bold">
         {t("facts")}
       </h2>
       <dl className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
         {rows.map((row) => (
           <div
             key={row.label}
-            className="border-line relative rounded-lg border py-3 pr-3 pl-16 sm:py-4"
+            className="border-line bg-background relative rounded-xl border py-3 pr-3 pl-16 sm:py-4"
           >
             <dt className="text-muted text-sm">
               <span className="bg-primary-soft text-primary absolute top-1/2 left-3 inline-flex size-10 -translate-y-1/2 items-center justify-center rounded-full">
