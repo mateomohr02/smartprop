@@ -144,7 +144,9 @@ export function demoSiteConfig(spec: DemoSiteSpec, logoTenantId?: string): Tenan
         contrast: spec.contrast,
         onContrast: spec.onContrast,
       },
-      fontHeading: "montserrat",
+      // D36: una sola familia moderna para titulares y texto (mejor LCP que dos familias).
+      fontHeading: "plus-jakarta-sans",
+      fontBody: "plus-jakarta-sans",
     },
     locales: { default: "es", enabled: ["es"] },
     contact: {

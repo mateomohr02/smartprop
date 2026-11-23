@@ -627,6 +627,8 @@ export const MESSAGES = {
       poppins: "Poppins",
       lora: "Lora",
       "playfair-display": "Playfair Display",
+      "plus-jakarta-sans": "Plus Jakarta Sans",
+      manrope: "Manrope",
     },
     radii: { none: "Sin redondeo", sm: "Chico", md: "Medio", lg: "Grande" },
     locales: { es: "Español", pt: "Portugués", en: "Inglés" },
