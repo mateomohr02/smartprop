@@ -1065,3 +1065,27 @@ Además: el rol `owner` en `Invitation` solo lo crea `migrator` (script de onboa
 ## D37 — Inmobiliaria de prueba «SmartProp» en la demo · Cerrada (pedida por el humano el 2026-11-22)
 
 **Decisión.** La demo local suma el tenant **SmartProp** (logo de la marca), con 10 publicaciones con todos los datos completos y **fotos reales** con licencia libre (Unsplash License), subidas al Cloudinary de la demo bajo `smartprop/<tenantId>/` (D30). Las fuentes y créditos de las fotos quedan listados en `scripts/demo/`. Solo para la demo: no se usa en producción.
+
+## D38 — Marcas: SmartProp es producto de SmartBusiness · Cerrada (indicada por el humano el 2026-11-23)
+
+**Contexto.** El isotipo usado hasta ahora como «SmartProp» (`smartprop-azul.svg`, `smartprop-blanco.svg`, `smart-metal.svg`, dos flechas) es en realidad el de **SmartBusiness**, la agencia. SmartProp tiene su propio isotipo (casa con flecha, degradado azul a celeste).
+
+**Decisión.**
+1. Archivos de marca en `apps/smartprop/public/brand/`: `smartprop-isotipo.png` (SmartProp) y `smartbusiness-isotipo.png` (SmartBusiness), provistos por el humano.
+2. El producto (panel, login, páginas comerciales de SmartProp, emails sin tenant y el tenant de prueba «SmartProp» de la demo) usa el isotipo de **SmartProp**. La marca de **SmartBusiness** queda para la atribución de la agencia («un producto de SmartBusiness») donde corresponda.
+3. Los archivos `smartprop-*.svg` y `smart-metal.svg` se renombran o reemplazan para que el nombre diga la marca real.
+
+## D39 — Métricas por origen en barras apiladas · Cerrada (pedida por el humano el 2026-11-23)
+
+**Decisión.** En los planes que incluyen segmentación (gating existente de métricas), los gráficos de visitas del panel (Métricas e Inicio si muestra la serie, y la ficha de la propiedad para vistas del detalle) muestran **barras apiladas por origen**: cada barra (día, semana o mes) se divide por plataforma/fuente de atribución (Instagram, TikTok, Google, WhatsApp, email, otras con UTM, directo/sin atribución). Las fuentes con poco volumen se agrupan en «Otras» (tope de series para que se lea). Los planes sin segmentación siguen con la barra simple. Mismas reglas de tiempo real y de celdas chicas que el resto de las métricas.
+
+## D40 — Tablas del panel con filtros y orden por columna · Cerrada (pedida por el humano el 2026-11-23)
+
+**Decisión.** Todas las tablas del panel de la inmobiliaria (`/smartprop/panel`) tienen, en el encabezado de cada columna, un menú al estilo planilla: ordenar ascendente/descendente y filtrar (lista de valores con casillas para columnas categóricas, texto «contiene», rango para números y fechas). Los filtros y el orden quedan en la URL (compartibles). Las tablas paginadas en el servidor filtran y ordenan **en la API** con una lista blanca de campos por tabla (nunca SQL armado con nombres del cliente); las que se cargan completas pueden hacerlo en el cliente. Accesible con teclado y lector de pantalla. El backoffice de superadmin queda fuera de esta decisión.
+
+## D41 — Sitio: orden por popularidad, filtros desde el inicio en mobile · Cerrada (pedida por el humano el 2026-11-23)
+
+**Decisión.**
+1. **Orden del listado:** se muestra el selector con «Más recientes», «Precio: menor a mayor», «Precio: mayor a menor» y el nuevo **«Más populares»** (`orden=populares`): vistas del detalle de los últimos 30 días (días cerrados del resumen más los abiertos en vivo), desempate por más reciente. La regla de `priceVisible` del orden por precio no cambia. La popularidad no expone números al visitante.
+2. **Mobile:** desde el inicio se pueden abrir y aplicar todos los filtros; al aplicar, se navega al listado con los filtros en la URL. En el panel de filtros (mobile y desktop) el botón **Aplicar** queda siempre visible (fijo al pie), sin tener que desplazarse.
+3. El acceso a la vista de mapa en mobile debe funcionar con **un** toque (el arreglo anterior no alcanzó; se verifica en un dispositivo móvil emulado con toque).
