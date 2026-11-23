@@ -112,6 +112,7 @@ export async function ListingsContent({
             >
               <Link
                 href={viewLink("list")}
+                prefetch={false}
                 aria-current={view === "list" ? "page" : undefined}
                 className={viewClass(view === "list")}
               >
@@ -119,6 +120,7 @@ export async function ListingsContent({
               </Link>
               <Link
                 href={viewLink("map")}
+                prefetch={false}
                 aria-current={view === "map" ? "page" : undefined}
                 className={viewClass(view === "map")}
               >
