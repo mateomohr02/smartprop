@@ -3,7 +3,7 @@ import { ROUTES } from "@/config/routes";
 import { refreshSession } from "@/lib/api/server/auth-api";
 import { authCallContext } from "@/lib/api/server/context";
 import { clearSessionCookies, COOKIE } from "@/lib/auth/cookies";
-import { redirectTo } from "@/lib/auth/redirect";
+import { appRedirect } from "@/lib/auth/app-redirect";
 import { sanitizeNext } from "@/lib/auth/safe-next";
 
 /** Segundos que dura la marca anti-bucle: si se vuelve a pedir renovar en este lapso, la sesion no sirve. */
@@ -30,32 +30,32 @@ export async function GET(request: NextRequest) {
   const fetchSite = request.headers.get("sec-fetch-site");
   if (fetchSite === null || !ALLOWED_FETCH_SITES.has(fetchSite)) {
     // `error=session`: sin esto el login rebota al panel (claims vigentes) y se arma un bucle de redirecciones.
-    return redirectTo(request, `${toLogin}&error=session`);
+    return appRedirect(`${toLogin}&error=session`);
   }
 
   const refresh = request.cookies.get(COOKIE.refresh)?.value;
-  if (!refresh) return redirectTo(request, toLogin, clearSessionCookies());
+  if (!refresh) return appRedirect(toLogin, clearSessionCookies());
 
   // Ya se renovo hace segundos y la API sigue diciendo 401: no se vuelve a renovar. NO se borran cookies
   // (podria ser una carrera con otro pedido); `error=session` hace que el login no rebote al panel.
   if (request.cookies.get(COOKIE.renewed)?.value !== undefined) {
-    return redirectTo(request, `${toLogin}&error=session`);
+    return appRedirect(`${toLogin}&error=session`);
   }
 
   const outcome = await refreshSession(refresh, await authCallContext());
   if (outcome.kind === "ok") {
-    return redirectTo(request, next, [
+    return appRedirect(next, [
       ...outcome.cookies,
       { name: COOKIE.renewed, value: "1", maxAge: RENEWED_MARK_SECONDS },
     ]);
   }
-  if (outcome.kind === "rejected") return redirectTo(request, toLogin, outcome.cookies);
+  if (outcome.kind === "rejected") return appRedirect(toLogin, outcome.cookies);
   if (outcome.kind === "raced") {
     // Otro pedido ya roto el token: si sus cookies llegaron, el login manda a cada uno a su area. La marca
     // corta el bucle si no (la proxima vez cae en la rama `error=session`).
-    return redirectTo(request, toLogin, [
+    return appRedirect(toLogin, [
       { name: COOKIE.renewed, value: "1", maxAge: RENEWED_MARK_SECONDS },
     ]);
   }
-  return redirectTo(request, `${ROUTES.login}?error=unavailable`);
+  return appRedirect(`${ROUTES.login}?error=unavailable`);
 }

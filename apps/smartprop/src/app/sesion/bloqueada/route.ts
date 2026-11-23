@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
 import { ROUTES } from "@/config/routes";
 import { blockedProfileCookie, COOKIE, readProfile } from "@/lib/auth/cookies";
-import { redirectTo } from "@/lib/auth/redirect";
+import { appRedirect } from "@/lib/auth/app-redirect";
 
 export const dynamic = "force-dynamic";
 
@@ -20,9 +20,9 @@ const ALLOWED_FETCH_SITES = new Set(["same-origin", "none"]);
 export function GET(request: NextRequest) {
   const fetchSite = request.headers.get("sec-fetch-site");
   if (fetchSite === null || !ALLOWED_FETCH_SITES.has(fetchSite)) {
-    return redirectTo(request, ROUTES.panelHome);
+    return appRedirect(ROUTES.panelHome);
   }
   const profile = readProfile(request.cookies.get(COOKIE.profile)?.value);
   const cookie = profile === null ? null : blockedProfileCookie(profile);
-  return redirectTo(request, ROUTES.panelSubscription, cookie === null ? [] : [cookie]);
+  return appRedirect(ROUTES.panelSubscription, cookie === null ? [] : [cookie]);
 }

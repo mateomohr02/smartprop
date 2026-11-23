@@ -75,7 +75,7 @@ describe("GET /sesion/renovar: Sec-Fetch-Site", () => {
       const response = await call({ site, cookies: { sp_refresh: refresh } });
       expect(response.status).toBe(307);
       expect(response.headers.get("location")).toBe(
-        `/smartprop/ingresar?next=${encodeURIComponent("/panel/leads")}&error=session`,
+        `https://example.test/smartprop/ingresar?next=${encodeURIComponent("/panel/leads")}&error=session`,
       );
       // El login no debe rebotar al panel con `error=session` (evita el bucle de redirecciones).
       expect(response.headers.get("location")).toContain("error=session");
@@ -88,7 +88,7 @@ describe("GET /sesion/renovar: Sec-Fetch-Site", () => {
     vi.stubGlobal("fetch", fetchMock);
     fetchMock.mockResolvedValue(okResponse());
     const response = await call({ site, cookies: { sp_refresh: refresh } });
-    expect(response.headers.get("location")).toBe("/smartprop/panel/leads");
+    expect(response.headers.get("location")).toBe("https://example.test/smartprop/panel/leads");
     const cookies = response.headers.getSetCookie();
     expect(cookies.some((c) => c.startsWith("sp_access="))).toBe(true);
     expect(cookies.some((c) => c.startsWith("sp_renewed=1"))).toBe(true);
@@ -100,7 +100,7 @@ describe("GET /sesion/renovar: ramas", () => {
     vi.stubGlobal("fetch", fetchMock);
     const response = await call({ cookies: { sp_refresh: refresh, sp_renewed: "1" } });
     expect(response.headers.get("location")).toBe(
-      `/smartprop/ingresar?next=${encodeURIComponent("/panel/leads")}&error=session`,
+      `https://example.test/smartprop/ingresar?next=${encodeURIComponent("/panel/leads")}&error=session`,
     );
     expect(response.headers.getSetCookie()).toEqual([]);
     expect(fetchMock).not.toHaveBeenCalled();
@@ -113,7 +113,9 @@ describe("GET /sesion/renovar: ramas", () => {
     rejected.headers.append("set-cookie", "sp_refresh=; Max-Age=0; Path=/api/v1/auth");
     fetchMock.mockResolvedValue(rejected);
     const response = await call({ cookies: { sp_refresh: "rechazo".padEnd(43, "x") } });
-    expect(response.headers.get("location")).toContain("/smartprop/ingresar?next=");
+    expect(response.headers.get("location")).toContain(
+      "https://example.test/smartprop/ingresar?next=",
+    );
     expect(
       response.headers
         .getSetCookie()
@@ -125,7 +127,9 @@ describe("GET /sesion/renovar: ramas", () => {
     vi.stubGlobal("fetch", fetchMock);
     fetchMock.mockResolvedValue(new Response("{}", { status: 401 }));
     const response = await call({ cookies: { sp_refresh: "carrera".padEnd(43, "x") } });
-    expect(response.headers.get("location")).toContain("/smartprop/ingresar?next=");
+    expect(response.headers.get("location")).toContain(
+      "https://example.test/smartprop/ingresar?next=",
+    );
     const cookies = response.headers.getSetCookie();
     expect(cookies.some((c) => /^sp_(access|refresh|profile)=;/.test(c))).toBe(false);
     expect(cookies.some((c) => c.startsWith("sp_renewed=1"))).toBe(true);
@@ -135,7 +139,9 @@ describe("GET /sesion/renovar: ramas", () => {
     vi.stubGlobal("fetch", fetchMock);
     fetchMock.mockRejectedValue(new TypeError("caida"));
     const response = await call({ cookies: { sp_refresh: "caida-r".padEnd(43, "x") } });
-    expect(response.headers.get("location")).toBe("/smartprop/ingresar?error=unavailable");
+    expect(response.headers.get("location")).toBe(
+      "https://example.test/smartprop/ingresar?error=unavailable",
+    );
     expect(response.headers.getSetCookie()).toEqual([]);
   });
 });
@@ -148,6 +154,8 @@ describe("GET /sesion/renovar · pedido como lo entrega Next a un Route Handler"
       }),
     );
     expect(response.status).toBe(307);
-    expect(response.headers.get("location")).toBe("/smartprop/ingresar?next=%2Fpanel");
+    expect(response.headers.get("location")).toBe(
+      "https://example.test/smartprop/ingresar?next=%2Fpanel",
+    );
   });
 });

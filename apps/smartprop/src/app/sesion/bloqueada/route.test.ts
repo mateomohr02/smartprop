@@ -1,7 +1,13 @@
 import { NextRequest } from "next/server";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { COOKIE, readProfile } from "@/lib/auth/cookies";
 import { GET } from "./route";
+
+beforeAll(() => {
+  process.env.NEXT_PUBLIC_API_URL = "https://api.example.test/api/v1";
+  process.env.NEXT_PUBLIC_APP_URL = "https://example.test/smartprop";
+  process.env.SMARTPROP_SERVER_SECRET = "p".repeat(40);
+});
 
 function profileValue(status: string): string {
   const payload = { n: "Ana Pérez", r: "owner", t: { s: "inmobiliaria-mohr", st: status } };
@@ -29,7 +35,9 @@ describe("GET /sesion/bloqueada (L12 H2)", () => {
     "marca la inmobiliaria como bloqueada aunque sp_profile diga %s y va a la pantalla de pago",
     (status) => {
       const response = call({ site: "same-origin", profile: profileValue(status) });
-      expect(response.headers.get("location")).toBe("/smartprop/panel/suscripcion");
+      expect(response.headers.get("location")).toBe(
+        "https://example.test/smartprop/panel/suscripcion",
+      );
       const cookie = profileSetCookie(response);
       expect(cookie).toBeDefined();
       const value = /^sp_profile=([^;]*)/.exec(cookie ?? "")?.[1];
@@ -44,7 +52,9 @@ describe("GET /sesion/bloqueada (L12 H2)", () => {
 
   it("sin perfil: solo redirige, sin fijar cookies", () => {
     const response = call({ site: "none" });
-    expect(response.headers.get("location")).toBe("/smartprop/panel/suscripcion");
+    expect(response.headers.get("location")).toBe(
+      "https://example.test/smartprop/panel/suscripcion",
+    );
     expect(response.headers.getSetCookie()).toEqual([]);
   });
 
@@ -52,8 +62,22 @@ describe("GET /sesion/bloqueada (L12 H2)", () => {
     "Sec-Fetch-Site=%s: no toca cookies",
     (site) => {
       const response = call({ site, profile: profileValue("active") });
-      expect(response.headers.get("location")).toBe("/smartprop/panel");
+      expect(response.headers.get("location")).toBe("https://example.test/smartprop/panel");
       expect(response.headers.getSetCookie()).toEqual([]);
     },
   );
+});
+
+describe("GET /sesion/bloqueada · pedido como lo entrega Next a un Route Handler", () => {
+  it("sin basePath en nextUrl y con el host interno: va a la URL publica de la app, con /smartprop", () => {
+    const response = GET(
+      new NextRequest("http://localhost:7103/sesion/bloqueada", {
+        headers: { "sec-fetch-site": "same-origin" },
+      }),
+    );
+    expect(response.status).toBe(307);
+    expect(response.headers.get("location")).toBe(
+      "https://example.test/smartprop/panel/suscripcion",
+    );
+  });
 });

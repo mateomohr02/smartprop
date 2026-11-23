@@ -47,7 +47,7 @@ describe("proxy: guard por prefijo y rol", () => {
     const response = await proxy(request("/panel/leads?estado=nuevo"));
     expect(response.status).toBe(307);
     expect(location(response)).toBe(
-      `/smartprop/ingresar?next=${encodeURIComponent("/panel/leads?estado=nuevo")}`,
+      `http://localhost:3001/smartprop/ingresar?next=${encodeURIComponent("/panel/leads?estado=nuevo")}`,
     );
   });
 
@@ -59,14 +59,14 @@ describe("proxy: guard por prefijo y rol", () => {
 
   it("un usuario del panel en /admin vuelve a su area y no ve nada del backoffice", async () => {
     const response = await proxy(request("/admin/tenants", { sp_access: ownerToken() }));
-    expect(location(response)).toBe("/smartprop/panel");
+    expect(location(response)).toBe("http://localhost:3001/smartprop/panel");
   });
 
   it("el superadmin con 2FA entra a /admin y en /panel va a /admin", async () => {
     const ok = await proxy(request("/admin", { sp_access: adminToken() }));
     expect(ok.headers.get("x-middleware-next")).toBe("1");
     const wrong = await proxy(request("/panel", { sp_access: adminToken() }));
-    expect(location(wrong)).toBe("/smartprop/admin");
+    expect(location(wrong)).toBe("http://localhost:3001/smartprop/admin");
   });
 
   it("un access sin la superficie correcta no entra", async () => {
@@ -175,7 +175,7 @@ describe("proxy: renovacion de sesion", () => {
       const response = await proxy(
         request("/panel", { sp_refresh: `status-${status}`.padEnd(43, "s") }),
       );
-      expect(location(response)).toBe("/smartprop/ingresar?error=unavailable");
+      expect(location(response)).toBe("http://localhost:3001/smartprop/ingresar?error=unavailable");
       expect(response.headers.getSetCookie()).toEqual([]);
     },
   );
@@ -185,7 +185,7 @@ describe("proxy: renovacion de sesion", () => {
     fetchMock.mockRejectedValue(new TypeError("caida"));
     const response = await proxy(request("/panel", { sp_refresh: "sin-api".padEnd(43, "s") }));
 
-    expect(location(response)).toBe("/smartprop/ingresar?error=unavailable");
+    expect(location(response)).toBe("http://localhost:3001/smartprop/ingresar?error=unavailable");
     expect(response.headers.getSetCookie()).toEqual([]);
   });
 
