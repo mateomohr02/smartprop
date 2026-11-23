@@ -13,9 +13,9 @@ import {
 const pageView = { type: "page_view", pageType: "home", locale: "es" };
 
 describe("tipos de evento de D3", () => {
-  it("son los 12 de D3 más `post_interaction` (M7-01); el beacon manda 12 (la búsqueda viaja aparte)", () => {
-    expect(METRIC_EVENT_TYPES).toHaveLength(13);
-    expect(BEACON_EVENT_TYPES).toHaveLength(12);
+  it("son los 12 de D3 más `post_interaction` (M7-01) y `search_impression` (D34); el beacon manda 13 (la búsqueda viaja aparte)", () => {
+    expect(METRIC_EVENT_TYPES).toHaveLength(14);
+    expect(BEACON_EVENT_TYPES).toHaveLength(13);
     expect(BEACON_EVENT_TYPES).not.toContain("search");
     expect(BeaconEventSchema.safeParse({ ...pageView, type: "search" }).success).toBe(false);
   });

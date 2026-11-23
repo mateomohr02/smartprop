@@ -28,6 +28,10 @@ import { LocaleSchema } from "./locale.js";
  *  - `min`/`max` y el orden por precio exigen `moneda` (D7: sin conversión entre monedas): sin moneda se descartan.
  *  - `min` > `max` en la URL se intercambian; en la API es un error.
  *  - `barrio` exige `localidad` (un barrio no es único en el país).
+ *  - D32: `comodidades` (slugs del catálogo separados por coma; se exigen TODAS; tope `MAX_FILTER_AMENITIES`),
+ *    `banos`, `cocheras` y `sup` (superficie total, m²) son MÍNIMOS; `expensas` es un MÁXIMO en ARS (unidades
+ *    enteras en la URL, ×100 en la API como los precios; sin `moneda`: siempre ARS; una publicación sin expensas
+ *    cargadas no cumple el filtro); `financiacion=si` es el único valor válido del filtro "con financiación".
  *  - Los parámetros desconocidos (utm_*, fbclid...) se ignoran y NO entran a la URL canónica.
  * Seguridad (el backend debe respetarlo): una publicación con `priceVisible = false` NO participa del filtro
  * de precio ni del orden por precio; si no, un visitante podría deducir el monto oculto por bisección.
@@ -44,6 +48,12 @@ export const LISTING_URL_PARAMS = {
   priceMax: "max",
   rooms: "amb",
   bedrooms: "dorm",
+  amenities: "comodidades",
+  bathrooms: "banos",
+  garages: "cocheras",
+  totalM2Min: "sup",
+  expensesMax: "expensas",
+  financing: "financiacion",
   sort: "orden",
   page: "pagina",
 } as const;
@@ -59,6 +69,12 @@ const CANONICAL_ORDER = [
   "priceMax",
   "rooms",
   "bedrooms",
+  "amenities",
+  "bathrooms",
+  "garages",
+  "totalM2Min",
+  "expensesMax",
+  "financing",
   "sort",
   "page",
 ] as const;
@@ -86,6 +102,16 @@ export const MAX_LISTING_PAGE = 100;
 export const MAX_FILTER_PRICE = 1_000_000_000;
 /** "N+" de ambientes y dormitorios: de 1 a 10. */
 export const MAX_FILTER_COUNT = 10;
+/** D32: tope de comodidades que se pueden exigir a la vez. */
+export const MAX_FILTER_AMENITIES = 10;
+/** D32: tope de la superficie total mínima (m²), igual que el de `Property.totalM2`. */
+export const MAX_FILTER_SURFACE_M2 = 100_000_000;
+/** D32: baños y cocheras mínimos ("N+"): de 1 a 10. */
+export const MAX_FILTER_ROOM_COUNT = MAX_FILTER_COUNT;
+/** Valor de la URL que activa "con financiación" (`financiacion=si`). */
+export const FINANCING_URL_VALUE = "si";
+/** Largo máximo del valor de `comodidades` en la URL: 10 slugs de hasta 60 caracteres y sus comas. */
+const AMENITIES_PARAM_MAX_LENGTH = 700;
 /** Tamaño de página del listado público por defecto (grilla de 3 columnas). */
 export const PUBLIC_PAGE_SIZE_DEFAULT = 12;
 /** Todas las monedas tienen 2 decimales: unidad mínima = unidad entera × 100. */
@@ -93,6 +119,7 @@ export const CURRENCY_MINOR_UNITS = 100;
 
 const priceUnits = z.number().int().min(0).max(MAX_FILTER_PRICE);
 const minCount = z.number().int().min(1).max(MAX_FILTER_COUNT);
+const amenitySlugs = z.array(CatalogSlugSchema).min(1).max(MAX_FILTER_AMENITIES);
 
 /** Filtros normalizados del listado (la forma que usa el sitio). */
 export const ListingFiltersSchema = z.object({
@@ -108,6 +135,18 @@ export const ListingFiltersSchema = z.object({
   rooms: minCount.optional(),
   /** Mínimo de dormitorios (`Property.bedrooms`). */
   bedrooms: minCount.optional(),
+  /** D32: slugs de comodidades del catálogo; la publicación debe tenerlas TODAS. Ordenados y sin repetir. */
+  amenities: amenitySlugs.optional(),
+  /** D32: mínimo de baños (`Property.bathrooms`). */
+  bathrooms: minCount.optional(),
+  /** D32: mínimo de cocheras. `Property` no tiene un campo propio (ver `PublicListingsQuerySchema`). */
+  garages: minCount.optional(),
+  /** D32: superficie total mínima en m² (`Property.totalM2`). */
+  totalM2Min: z.number().int().min(1).max(MAX_FILTER_SURFACE_M2).optional(),
+  /** D32: expensas máximas en ARS, unidades ENTERAS (la API las lleva ×100). */
+  expensesMax: priceUnits.optional(),
+  /** D32: `true` = solo publicaciones con financiación. Ausente = sin filtrar (nunca `false`). */
+  financing: z.literal(true).optional(),
   sort: ListingSortSchema.default(DEFAULT_LISTING_SORT),
   page: z.number().int().min(1).max(MAX_LISTING_PAGE).default(1),
 });
@@ -116,6 +155,11 @@ export type ListingFilters = z.infer<typeof ListingFiltersSchema>;
 /** Aplica las reglas entre campos (ver cabecera). Idempotente. */
 export function normalizeListingFilters(filters: ListingFilters): ListingFilters {
   const next: ListingFilters = { ...filters };
+  if (next.amenities !== undefined) {
+    const unique = [...new Set(next.amenities)].sort().slice(0, MAX_FILTER_AMENITIES);
+    if (unique.length === 0) delete next.amenities;
+    else next.amenities = unique;
+  }
   if (next.neighborhood !== undefined && next.locality === undefined) delete next.neighborhood;
   if (next.currency === undefined) {
     delete next.priceMin;
@@ -158,7 +202,9 @@ function parseQueryString(query: string): Map<string, string> {
 }
 
 /** Lector de parámetros: primer valor, recortado y en minúsculas; `undefined` si falta o viene vacío. */
-function makeReader(input: RawSearchParams): (name: string) => string | undefined {
+function makeReader(
+  input: RawSearchParams,
+): (name: string, maxLength?: number) => string | undefined {
   let raw: (name: string) => string | undefined;
   if (typeof input === "string") {
     const values = parseQueryString(input);
@@ -173,11 +219,11 @@ function makeReader(input: RawSearchParams): (name: string) => string | undefine
       return typeof value === "string" ? value : value?.[0];
     };
   }
-  return (name) => {
+  return (name, maxLength = 200) => {
     const value = raw(name);
     if (value === undefined) return undefined;
     const cleaned = value.trim().toLowerCase();
-    return cleaned === "" || cleaned.length > 200 ? undefined : cleaned;
+    return cleaned === "" || cleaned.length > maxLength ? undefined : cleaned;
   };
 }
 function intParam(value: string | undefined, min: number, max: number): number | undefined {
@@ -190,6 +236,20 @@ function slugParam(value: string | undefined): string | undefined {
   return value !== undefined && value.length <= 120 && CATALOG_SLUG_REGEX.test(value)
     ? value
     : undefined;
+}
+
+/**
+ * Lista de slugs separados por coma: cada slug inválido se descarta por separado, se quitan repetidos y se
+ * toman los primeros `MAX_FILTER_AMENITIES`. `undefined` si no queda ninguno.
+ */
+function slugListParam(value: string | undefined): string[] | undefined {
+  if (value === undefined) return undefined;
+  const slugs = value
+    .split(",")
+    .map((part) => slugParam(part.trim()))
+    .filter((slug): slug is string => slug !== undefined);
+  const unique = [...new Set(slugs)].slice(0, MAX_FILTER_AMENITIES);
+  return unique.length > 0 ? unique : undefined;
 }
 
 function invert<K extends string>(
@@ -233,6 +293,17 @@ export function parseListingFilters(input: RawSearchParams): ListingFilters {
   if (rooms !== undefined) draft.rooms = rooms;
   const bedrooms = intParam(get(p.bedrooms), 1, MAX_FILTER_COUNT);
   if (bedrooms !== undefined) draft.bedrooms = bedrooms;
+  const amenities = slugListParam(get(p.amenities, AMENITIES_PARAM_MAX_LENGTH));
+  if (amenities) draft.amenities = amenities;
+  const bathrooms = intParam(get(p.bathrooms), 1, MAX_FILTER_ROOM_COUNT);
+  if (bathrooms !== undefined) draft.bathrooms = bathrooms;
+  const garages = intParam(get(p.garages), 1, MAX_FILTER_ROOM_COUNT);
+  if (garages !== undefined) draft.garages = garages;
+  const totalM2Min = intParam(get(p.totalM2Min), 1, MAX_FILTER_SURFACE_M2);
+  if (totalM2Min !== undefined) draft.totalM2Min = totalM2Min;
+  const expensesMax = intParam(get(p.expensesMax), 0, MAX_FILTER_PRICE);
+  if (expensesMax !== undefined) draft.expensesMax = expensesMax;
+  if (get(p.financing) === FINANCING_URL_VALUE) draft.financing = true;
   return normalizeListingFilters(draft);
 }
 
@@ -257,6 +328,14 @@ export function serializeListingFilters(filters: ListingFilters): string {
         break;
       case "sort":
         if (f.sort !== DEFAULT_LISTING_SORT) out.push(queryPair(p.sort, SORT_URL_VALUES[f.sort]));
+        break;
+      case "amenities":
+        if (f.amenities) {
+          out.push(`${p.amenities}=${f.amenities.map(encodeURIComponent).join(",")}`);
+        }
+        break;
+      case "financing":
+        if (f.financing) out.push(queryPair(p.financing, FINANCING_URL_VALUE));
         break;
       case "page":
         if (f.page !== 1) out.push(queryPair(p.page, String(f.page)));
@@ -312,6 +391,41 @@ const apiFilterShape = {
   priceMax: queryInt("El precio máximo", 0, MAX_FILTER_PRICE * CURRENCY_MINOR_UNITS).optional(),
   rooms: queryInt("Los ambientes", 1, MAX_FILTER_COUNT).optional(),
   bedrooms: queryInt("Los dormitorios", 1, MAX_FILTER_COUNT).optional(),
+  /**
+   * D32 (todos opcionales: expand). Comodidades: slugs del catálogo separados por coma; se exigen TODAS; hasta
+   * `MAX_FILTER_AMENITIES`, sin repetir. Salida: `string[]`.
+   */
+  amenities: z
+    .string("Las comodidades deben ser un texto")
+    .max(AMENITIES_PARAM_MAX_LENGTH, "La lista de comodidades es demasiado larga")
+    .transform((v) => v.split(",").map((part) => part.trim()))
+    .pipe(
+      z
+        .array(CatalogSlugSchema, "Las comodidades no son válidas")
+        .min(1, "Indicá al menos una comodidad")
+        .max(MAX_FILTER_AMENITIES, `Podés exigir hasta ${MAX_FILTER_AMENITIES} comodidades`)
+        .refine((list) => new Set(list).size === list.length, "Hay comodidades repetidas"),
+    )
+    .optional(),
+  bathrooms: queryInt("Los baños", 1, MAX_FILTER_ROOM_COUNT).optional(),
+  /**
+   * Cocheras mínimas. `Property` no tiene un campo de cocheras: la API las resuelve con `roomDetails` del tipo de
+   * ambiente cuyo slug es `cochera` (a confirmar por backend; ver el informe del contrato).
+   */
+  garages: queryInt("Las cocheras", 1, MAX_FILTER_ROOM_COUNT).optional(),
+  /** Superficie total mínima en m². */
+  totalM2Min: queryInt("La superficie mínima", 1, MAX_FILTER_SURFACE_M2).optional(),
+  /** Expensas máximas en la unidad mínima de ARS (centavos), como los precios. Sin expensas cargadas: no cumple. */
+  expensesMax: queryInt(
+    "Las expensas máximas",
+    0,
+    MAX_FILTER_PRICE * CURRENCY_MINOR_UNITS,
+  ).optional(),
+  /** `true` = solo con financiación. */
+  financing: z
+    .enum(["true"], "El filtro de financiación no es válido")
+    .transform((): true => true)
+    .optional(),
 };
 
 interface RuleSubject {
@@ -398,6 +512,12 @@ export function toPublicListingsQuery(
   if (f.priceMax !== undefined) out.priceMax = String(f.priceMax * CURRENCY_MINOR_UNITS);
   if (f.rooms !== undefined) out.rooms = String(f.rooms);
   if (f.bedrooms !== undefined) out.bedrooms = String(f.bedrooms);
+  if (f.amenities) out.amenities = f.amenities.join(",");
+  if (f.bathrooms !== undefined) out.bathrooms = String(f.bathrooms);
+  if (f.garages !== undefined) out.garages = String(f.garages);
+  if (f.totalM2Min !== undefined) out.totalM2Min = String(f.totalM2Min);
+  if (f.expensesMax !== undefined) out.expensesMax = String(f.expensesMax * CURRENCY_MINOR_UNITS);
+  if (f.financing) out.financing = "true";
   out.sort = f.sort;
   out.page = String(f.page);
   out.pageSize = String(options.pageSize ?? PUBLIC_PAGE_SIZE_DEFAULT);
