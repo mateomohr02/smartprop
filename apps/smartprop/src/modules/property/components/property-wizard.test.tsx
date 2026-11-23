@@ -86,6 +86,8 @@ const listing = (over: Partial<ListingDetailDto> = {}): ListingDetailDto => ({
   priceCurrency: "USD",
   priceVisible: true,
   expensesAmountArs: null,
+  financingAvailable: false,
+  financingDetail: null,
   isFeatured: false,
   agent: null,
   translations: [
