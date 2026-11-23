@@ -28,3 +28,6 @@ Thumbs.db
 
 # vista previa local de los emails (apps/api/scripts/preview-emails.ts)
 apps/api/.email-preview/
+
+# Archivos temporales de Office (Word abierto)
+~$*
