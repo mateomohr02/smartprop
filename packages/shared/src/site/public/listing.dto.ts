@@ -4,7 +4,13 @@ import { ListingOperationSchema } from "../../enums/listing-operation.enum.js";
 import { PriceCurrencySchema } from "../../enums/price-currency.enum.js";
 import { PropertyConditionSchema } from "../../enums/property-condition.enum.js";
 import { GeoPointSchema } from "../../inventory/geo.schema.js";
-import { ALT_TEXT_MAX, DESCRIPTION_MAX, MAX_AMOUNT, TITLE_MAX } from "../../inventory/limits.js";
+import {
+  ALT_TEXT_MAX,
+  DESCRIPTION_MAX,
+  FINANCING_DETAIL_MAX,
+  MAX_AMOUNT,
+  TITLE_MAX,
+} from "../../inventory/limits.js";
 import { ListingSlugSchema } from "../../inventory/slug.js";
 import { paginatedSchema } from "../../inventory/paginated.dto.js";
 import { LocaleSchema } from "../locale.js";
@@ -109,6 +115,13 @@ export const PublicListingCardDtoSchema = z.object({
   propertyType: PublicRefSchema,
   /** Solo nombres (sin dirección ni coordenadas): la tarjeta nunca muestra ubicación exacta. */
   location: z.object(locationRefs),
+  /**
+   * D32: expensas en ARS (unidad mínima, como el detalle). Se muestran aunque el precio esté oculto. `null` = sin
+   * dato; por defecto `null` al leer (expand: una API anterior no lo manda).
+   */
+  expensesAmountArs: z.number().int().min(0).max(MAX_AMOUNT).nullable().default(null),
+  /** D32: "Financiación disponible" (etiqueta de la tarjeta). El detalle de texto solo viaja en el detalle. */
+  financingAvailable: z.boolean().default(false),
   coveredM2: nullableSurface,
   totalM2: nullableSurface,
   rooms: nullableCount,
@@ -146,6 +159,9 @@ export const PublicListingDetailDtoSchema = z.object({
   price: PublicPriceSchema,
   /** Expensas en ARS (D7). Se muestran aunque el precio esté oculto. */
   expensesAmountArs: z.number().int().min(0).max(MAX_AMOUNT).nullable(),
+  /** D32. `financingDetail` es texto plano (el sitio lo escapa); `null` si no se cargó o no hay financiación. */
+  financingAvailable: z.boolean().default(false),
+  financingDetail: z.string().max(FINANCING_DETAIL_MAX).nullable().default(null),
   propertyType: PublicRefSchema,
   location: PublicLocationSchema,
   coveredM2: nullableSurface,

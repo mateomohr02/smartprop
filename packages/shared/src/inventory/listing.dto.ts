@@ -4,6 +4,7 @@ import { ListingLocaleSchema, TranslationStatusSchema } from "../enums/listing-l
 import { ListingOperationSchema } from "../enums/listing-operation.enum.js";
 import { PriceCurrencySchema } from "../enums/price-currency.enum.js";
 import { ListingClosedReasonSchema, ListingStatusSchema } from "../enums/listing-status.enum.js";
+import { FINANCING_DETAIL_MAX } from "./limits.js";
 import { ListingSlugSchema } from "./slug.js";
 
 /** Persona por id y nombre (agente responsable, autor de un cambio). Nunca email ni rol. */
@@ -39,6 +40,9 @@ export const ListingDtoSchema = z.object({
   priceCurrency: PriceCurrencySchema,
   priceVisible: z.boolean(),
   expensesAmountArs: z.number().int().min(0).nullable(),
+  /** D32. Con valor por defecto al LEER: una API anterior no manda el campo (expand, D4). */
+  financingAvailable: z.boolean().default(false),
+  financingDetail: z.string().max(FINANCING_DETAIL_MAX).nullable().default(null),
   isFeatured: z.boolean(),
   agent: z.object({ id: z.uuid(), name: z.string() }).nullable(),
   translations: z.array(ListingTranslationDtoSchema),

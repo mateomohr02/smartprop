@@ -3,9 +3,11 @@ import { paginationShape } from "../common/pagination.schema.js";
 import { LeadLostReasonSchema } from "../enums/lead-lost-reason.enum.js";
 import { LeadSourceSchema } from "../enums/lead-source.enum.js";
 import { ListingOperationSchema } from "../enums/listing-operation.enum.js";
+import { METRIC_PAGE_TYPES, MetricPageTypeSchema } from "../enums/metric-page-type.enum.js";
+import { TrafficChannelSchema } from "../enums/traffic-channel.enum.js";
 import { DayKeySchema } from "./day-key.js";
 import { MetricsAccessSchema } from "./gating.js";
-import { MetricsRangeDtoSchema, checkMetricsRange } from "./range.schema.js";
+import { MetricsRangeDtoSchema, MetricsRangeSchema, checkMetricsRange } from "./range.schema.js";
 import {
   MetricDimensionSchema,
   MetricRejectionRowSchema,
@@ -28,10 +30,29 @@ export const MAX_TOP_LISTINGS = 10;
 // GET /metrics/overview (todos los planes)
 // ---------------------------------------------------------------------------------------------------------
 
+/**
+ * D33: "Páginas vistas" por tipo de página. D3 guarda el TIPO de página y nunca la URL, así que el desglose es por
+ * `pageType` (no hay ruta que normalizar): ver el informe del contrato. `uniqueVisitors` es por día (suma diaria).
+ */
+export const PageViewsByPageRowSchema = z.object({
+  pageType: MetricPageTypeSchema,
+  pageViews: count,
+  uniqueVisitors: count,
+});
+export type PageViewsByPageRow = z.infer<typeof PageViewsByPageRowSchema>;
+
+/** Un tipo de página aparece una sola vez: el tope es la cantidad de tipos. */
+export const MAX_PAGE_VIEW_ROWS = METRIC_PAGE_TYPES.length;
+
 /** Un punto de la serie de visitas (un día, una semana o un mes según la granularidad). */
 export const MetricsSeriesPointSchema = z.object({
   /** Primer día del período (el propio día, el lunes de la semana o el día 1 del mes). */
   period: DayKeySchema,
+  /**
+   * D33 (expand): visitas = entradas al sitio (primer `page_view` de una carga cuyo referrer no es el sitio). Opcional:
+   * una API anterior no lo manda y el panel muestra "—", nunca 0.
+   */
+  visits: count.optional(),
   pageViews: count,
   /** Suma de visitantes únicos DIARIOS: no hay únicos mensuales reales (D3). */
   uniqueVisitors: count,
@@ -60,7 +81,12 @@ export const TopListingSchema = z.object({
 export const MetricsOverviewDtoSchema = z.object({
   range: MetricsRangeDtoSchema,
   totals: z.object({
-    /** Eventos `page_view`: la "visita" que muestra el panel. */
+    /**
+     * D33 (expand): VISITAS = entradas al sitio (`page_view` con `entry` verdadero o ausente). Opcional: una API
+     * anterior solo manda `pageViews`, que antes de D33 el panel mostraba como "visitas".
+     */
+    visits: count.optional(),
+    /** Todos los eventos `page_view` ("Páginas vistas", D33). */
     pageViews: count,
     uniqueVisitors: count,
     /** Leads creados en el rango (de cualquier origen, incluida la carga manual). */
@@ -78,6 +104,8 @@ export const MetricsOverviewDtoSchema = z.object({
     postInteractions: count.optional(),
   }),
   topListings: z.array(TopListingSchema).max(MAX_TOP_LISTINGS),
+  /** D33 (expand): páginas vistas por tipo de página, de más a menos vistas. Ausente = sin dato. */
+  pageViewsByPage: z.array(PageViewsByPageRowSchema).max(MAX_PAGE_VIEW_ROWS).optional(),
   /** Qué secciones de plan puede ver el tenant (el panel dibuja los bloqueos de Base sin probar y fallar). */
   access: MetricsAccessSchema,
 });
@@ -214,6 +242,51 @@ export const MetricsListingFunnelDtoSchema = z.object({
   daysOnMarket: count.nullable(),
 });
 export type MetricsListingFunnelDto = z.infer<typeof MetricsListingFunnelDtoSchema>;
+
+// ---------------------------------------------------------------------------------------------------------
+// GET /metrics/listings/:id (D34, ficha de la propiedad en el panel; el embudo sigue en .../funnel)
+// ---------------------------------------------------------------------------------------------------------
+
+/** `GET /metrics/listings/:id?from&to`: rango de días (los mismos topes que el resto de las métricas). */
+export const MetricsListingQuerySchema = MetricsRangeSchema;
+export type MetricsListingQuery = z.infer<typeof MetricsListingQuerySchema>;
+
+/** Tope de campañas del desglose (las de más vistas; el resto no se informa). */
+export const MAX_LISTING_CAMPAIGN_ROWS = 20;
+
+/** Fila de desglose por canal. `channel: null` = sin atribución (leads cargados a mano). */
+export const ListingChannelBreakdownRowSchema = z.object({
+  channel: TrafficChannelSchema.nullable(),
+  detailViews: count,
+  leads: count,
+});
+export type ListingChannelBreakdownRow = z.infer<typeof ListingChannelBreakdownRowSchema>;
+
+/** Fila de desglose por campaña (`utm_campaign`). `campaign: null` = sin campaña. */
+export const ListingCampaignBreakdownRowSchema = z.object({
+  campaign: z.string().max(100).nullable(),
+  detailViews: count,
+  leads: count,
+});
+export type ListingCampaignBreakdownRow = z.infer<typeof ListingCampaignBreakdownRowSchema>;
+
+/**
+ * Métricas de UNA publicación (D34), en tiempo real como el resto (D3 ampliada). `searchImpressions`: apariciones
+ * en resultados de búsqueda; `detailViews`: `property_view`; `uniqueVisitors`: visitantes únicos del detalle
+ * (suma de únicos diarios); `leads`: consultas de la publicación. RT-12 NO aplica: el desglose no cruza geografía,
+ * así que no se ocultan celdas. `range.hasPendingDays` avisa si hay días sin resumir más viejos que el tope en vivo.
+ */
+export const MetricsListingDtoSchema = z.object({
+  range: MetricsRangeDtoSchema,
+  listingId: z.uuid(),
+  searchImpressions: count,
+  detailViews: count,
+  uniqueVisitors: count,
+  leads: count,
+  byChannel: z.array(ListingChannelBreakdownRowSchema).max(TrafficChannelSchema.options.length + 1),
+  byCampaign: z.array(ListingCampaignBreakdownRowSchema).max(MAX_LISTING_CAMPAIGN_ROWS),
+});
+export type MetricsListingDto = z.infer<typeof MetricsListingDtoSchema>;
 
 // ---------------------------------------------------------------------------------------------------------
 // GET /metrics/leads

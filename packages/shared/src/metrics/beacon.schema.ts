@@ -5,7 +5,7 @@ import { BeaconEventTypeSchema, type BeaconEventType } from "../enums/metric-eve
 import { ListingOperationSchema } from "../enums/listing-operation.enum.js";
 import { MetricPageTypeSchema } from "../enums/metric-page-type.enum.js";
 import { PriceCurrencySchema } from "../enums/price-currency.enum.js";
-import { MAX_AMOUNT } from "../inventory/limits.js";
+import { MAX_AMOUNT, MAX_PAGE_SIZE } from "../inventory/limits.js";
 import { MAX_FILTER_COUNT } from "../site/listing-filters.js";
 import { LocaleSchema } from "../site/locale.js";
 import { SectionTypeSchema } from "../site/sections.schema.js";
@@ -33,6 +33,12 @@ export const LISTING_EVENT_TYPES = ["property_view", "property_share"] as const;
 /** Tipos que cuentan una nota del blog: exigen `postId`. */
 export const POST_EVENT_TYPES = ["post_view", "post_share", "post_interaction"] as const;
 
+/**
+ * D34: tope de publicaciones por evento `search_impression` = el tamaño de página máximo del listado público
+ * (el sitio manda las de UNA página de resultados).
+ */
+export const MAX_SEARCH_IMPRESSION_LISTINGS = MAX_PAGE_SIZE;
+
 const isListingEvent = (t: BeaconEventType): boolean =>
   (LISTING_EVENT_TYPES as readonly string[]).includes(t);
 const isPostEvent = (t: BeaconEventType): boolean =>
@@ -45,6 +51,11 @@ const isPostEvent = (t: BeaconEventType): boolean =>
  *    un click en WhatsApp desde el detalle, que alimenta el embudo por propiedad).
  *  - `post_view`, `post_share` y `post_interaction` (clicks en tarjetas de propiedad y CTAs de la nota, D5/S5)
  *    exigen `postId`; ningún otro tipo lo lleva y no combinan con `listingId`.
+ *  - `search_impression` (D34) exige `listingIds`: 1 a `MAX_SEARCH_IMPRESSION_LISTINGS` ids, sin repetidos; ningún otro
+ *    tipo lo lleva y no combina con `listingId`, `postId` ni `section`.
+ *  - `entry` (D33) solo corresponde a `page_view`. AUSENTE = `true`: un sitio anterior a D33 no manda el campo y sus
+ *    `page_view` se cuentan como entradas (no hay forma de distinguirlos); usar `isEntryPageView(event)`. El sitio
+ *    manda `entry: false` en las navegaciones internas, recargas y atrás/adelante.
  * `signals` (UTM, tipo de click id, host del referrer) solo hace falta en la página de entrada.
  */
 export const BeaconEventSchema = z
@@ -53,6 +64,18 @@ export const BeaconEventSchema = z
     pageType: MetricPageTypeSchema,
     listingId: z.uuid("La publicación no es válida").optional(),
     postId: z.uuid("La nota no es válida").optional(),
+    /** D33: ver arriba. Ausente = `true`. */
+    entry: z.boolean("El indicador de entrada no es válido").optional(),
+    /** D34: publicaciones mostradas en una página de resultados. */
+    listingIds: z
+      .array(z.uuid("La publicación no es válida"))
+      .min(1, "Indicá al menos una publicación")
+      .max(
+        MAX_SEARCH_IMPRESSION_LISTINGS,
+        `Un evento admite hasta ${MAX_SEARCH_IMPRESSION_LISTINGS} publicaciones`,
+      )
+      .refine((ids) => new Set(ids).size === ids.length, "Hay publicaciones repetidas")
+      .optional(),
     section: SectionTypeSchema.optional(),
     locale: LocaleSchema,
     signals: TrafficSignalsSchema.optional(),
@@ -78,8 +101,32 @@ export const BeaconEventSchema = z
     if (isPostEvent(e.type) && e.listingId !== undefined) {
       issue("listingId", "Un evento de nota no lleva publicación");
     }
+    if (e.entry !== undefined && e.type !== "page_view") {
+      issue("entry", "El indicador de entrada solo corresponde a la vista de página");
+    }
+    if (e.type === "search_impression") {
+      if (e.listingIds === undefined) {
+        issue("listingIds", "El evento de apariciones necesita las publicaciones");
+      }
+      if (e.listingId !== undefined || e.postId !== undefined) {
+        issue(
+          "listingIds",
+          "El evento de apariciones no lleva una publicación ni una nota sueltas",
+        );
+      }
+    } else if (e.listingIds !== undefined) {
+      issue("listingIds", "Las publicaciones solo corresponden al evento de apariciones");
+    }
   });
 export type BeaconEvent = z.infer<typeof BeaconEventSchema>;
+
+/**
+ * D33: `true` si el evento es la ENTRADA de una visita: un `page_view` con `entry` ausente (sitio anterior a D33) o
+ * `true`. Cualquier otro tipo de evento no es una entrada.
+ */
+export function isEntryPageView(event: Pick<BeaconEvent, "type" | "entry">): boolean {
+  return event.type === "page_view" && event.entry !== false;
+}
 
 /** Cuerpo que el navegador manda a `/api/e`. */
 export const BeaconBatchSchema = z.strictObject({

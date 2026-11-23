@@ -9,7 +9,7 @@ import {
   SiteImageSchema,
   isSectionAvailable,
 } from "./sections.schema.js";
-import { ThemeSchema } from "./theme.schema.js";
+import { ThemeSaveSchema, ThemeSchema, type Theme } from "./theme.schema.js";
 
 /**
  * `TenantSite.draftConfig` / `publishedConfig` (docs/modelo-datos.md §4.1, D1, D1.1, D1.4, L07).
@@ -157,50 +157,63 @@ function forEachLocalizedText(
   }
 }
 
-export const TenantSiteSchema = z
-  .object({
-    schemaVersion: z.literal(
-      TENANT_SITE_SCHEMA_VERSION,
-      "La versión de la configuración no es válida",
-    ),
-    brand: SiteBrandSchema,
-    theme: ThemeSchema,
-    locales: SiteLocalesSchema,
-    contact: SiteContactSchema,
-    tracking: SiteTrackingSchema.default({}),
-    /** Orden de la home = orden del array. Un tipo aparece una sola vez. */
-    sections: z.array(SectionSchema).max(SECTION_TYPES.length, "Hay demasiadas secciones"),
-    legal: SiteLegalSchema,
-  })
-  .superRefine((site, ctx) => {
-    const seen = new Set<string>();
-    site.sections.forEach((s, i) => {
-      if (seen.has(s.type)) {
-        ctx.addIssue({
-          code: "custom",
-          path: ["sections", i, "type"],
-          message: `La sección «${SECTION_REGISTRY[s.type].label}» está repetida`,
-        });
-      }
-      seen.add(s.type);
-    });
-
-    // Todo texto por idioma que se cargue debe incluir el idioma principal (es el respaldo de los demás).
-    forEachLocalizedText(
-      { brand: site.brand, contact: site.contact, sections: site.sections, legal: site.legal },
-      [],
-      (text, path) => {
-        if (!(site.locales.default in text)) {
+function buildTenantSiteSchema<T extends z.ZodType<Theme>>(themeSchema: T) {
+  return z
+    .object({
+      schemaVersion: z.literal(
+        TENANT_SITE_SCHEMA_VERSION,
+        "La versión de la configuración no es válida",
+      ),
+      brand: SiteBrandSchema,
+      theme: themeSchema,
+      locales: SiteLocalesSchema,
+      contact: SiteContactSchema,
+      tracking: SiteTrackingSchema.default({}),
+      /** Orden de la home = orden del array. Un tipo aparece una sola vez. */
+      sections: z.array(SectionSchema).max(SECTION_TYPES.length, "Hay demasiadas secciones"),
+      legal: SiteLegalSchema,
+    })
+    .superRefine((site, ctx) => {
+      const seen = new Set<string>();
+      site.sections.forEach((s, i) => {
+        if (seen.has(s.type)) {
           ctx.addIssue({
             code: "custom",
-            path,
-            message: `Falta el texto en el idioma principal (${site.locales.default})`,
+            path: ["sections", i, "type"],
+            message: `La sección «${SECTION_REGISTRY[s.type].label}» está repetida`,
           });
         }
-      },
-    );
-  });
+        seen.add(s.type);
+      });
+
+      // Todo texto por idioma que se cargue debe incluir el idioma principal (es el respaldo de los demás).
+      forEachLocalizedText(
+        { brand: site.brand, contact: site.contact, sections: site.sections, legal: site.legal },
+        [],
+        (text, path) => {
+          if (!(site.locales.default in text)) {
+            ctx.addIssue({
+              code: "custom",
+              path,
+              message: `Falta el texto en el idioma principal (${site.locales.default})`,
+            });
+          }
+        },
+      );
+    });
+}
+
+/**
+ * Configuración AL LEER (BD, DTO): tolera un tema anterior a D36 (sin terciario ni contraste) y lo completa.
+ */
+export const TenantSiteSchema = buildTenantSiteSchema(ThemeSchema);
 export type TenantSite = z.infer<typeof TenantSiteSchema>;
+
+/**
+ * Configuración AL GUARDAR desde el panel o el onboarding (D36): igual que `TenantSiteSchema` pero el tema exige
+ * los once colores. Misma salida (`TenantSite`).
+ */
+export const TenantSiteSaveSchema = buildTenantSiteSchema(ThemeSaveSchema);
 
 /** Error de validación por campo, compatible con `FieldError` del sobre de la API. */
 export interface SiteConfigIssue {
