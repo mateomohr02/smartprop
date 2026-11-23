@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { COMPOSE_PROJECT, REPO_ROOT, portsFor } from "./config.js";
 import { dbUrls, type DemoState } from "./state.js";
 import { run, runNodeTs } from "./sh.js";
+import { DEMO_MAP_TILES_ORIGIN } from "./env.js";
 
 const API_DIR = join(REPO_ROOT, "apps", "api");
 export const dirOf = (app: "api" | "site" | "smartprop"): string => join(REPO_ROOT, "apps", app);
@@ -149,7 +150,8 @@ export async function build(): Promise<void> {
       "--filter=@smartprop/site",
       "--filter=@smartprop/smartprop",
     ],
-    { cwd: REPO_ROOT, label: "build" },
+    // La CSP del panel incluye el origen de las teselas al compilar (turbo.json lo declara en `build.env`).
+    { cwd: REPO_ROOT, label: "build", env: { MAP_TILES_ORIGIN: DEMO_MAP_TILES_ORIGIN } },
   );
   if (stamp !== null) writeFileSync(BUILD_STAMP, stamp);
 }

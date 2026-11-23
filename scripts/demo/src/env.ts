@@ -4,6 +4,12 @@ import type { DemoGoogleReal } from "./google.js";
 import { DEMO_REAL_TENANT, DEMO_SMARTPROP_TENANT, DEMO_TENANTS, sitePortOf } from "./seed-db.js";
 import { dbUrls, type DemoState } from "./state.js";
 
+/**
+ * Teselas de la demo local (OpenStreetMap; su politica de uso no admite trafico de produccion). El panel las necesita
+ * TAMBIEN al compilar: su CSP (`next.config.ts`) toma `MAP_TILES_ORIGIN` en el build.
+ */
+export const DEMO_MAP_TILES_ORIGIN = "https://tile.openstreetmap.org";
+
 /** Valores PUBLICOS de prueba del servidor de fakes (infra/fakes/src/services.ts); armados aca para no repetir literales con forma de clave. */
 export function fakesCloudinary(): { cloudName: string; apiKey: string; apiSecret: string } {
   return {
@@ -200,7 +206,7 @@ export function siteEnv(
     // Teselas reales de OpenStreetMap (ruta por defecto `/{z}/{x}/{y}.png`, atribucion "© OpenStreetMap"). SOLO para la
     // demo local: la politica de uso de OSM no admite trafico de produccion; produccion usa el proveedor comercial
     // configurable. Las pruebas E2E mantienen su origen falso (tests/e2e/environment.ts).
-    MAP_TILES_ORIGIN: "https://tile.openstreetmap.org",
+    MAP_TILES_ORIGIN: DEMO_MAP_TILES_ORIGIN,
     // Clave de sitio de PRUEBA de Cloudflare (siempre pasa); la API valida con su verificador falso fuera de produccion.
     TURNSTILE_SITE_KEY: "1x00000000000000000000BB",
     CLIENT_IP_HEADER: "x-real-ip",
@@ -231,7 +237,7 @@ export function smartpropEnv(state: DemoState): Record<string, string> {
     NEXT_PUBLIC_API_URL: `${u.api}/api/v1`,
     NEXT_PUBLIC_APP_URL: u.smartprop,
     // Mismo proveedor de teselas que el sitio de la demo (mapa de la ficha del panel); solo demo local.
-    MAP_TILES_ORIGIN: "https://tile.openstreetmap.org",
+    MAP_TILES_ORIGIN: DEMO_MAP_TILES_ORIGIN,
     NEXT_TELEMETRY_DISABLED: "1",
     SMARTPROP_SERVER_SECRET: state.secrets.smartpropServer,
     TURNSTILE_SITE_KEY: "1x00000000000000000000BB",
