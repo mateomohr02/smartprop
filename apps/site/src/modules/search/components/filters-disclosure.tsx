@@ -9,11 +9,14 @@ import { CloseIcon, SlidersIcon } from "@/modules/ui/icons";
  * siempre visible a un costado. Hay UN solo formulario en el documento (los `id` no se duplican): solo cambia como se
  * dibuja. Abierto: Escape lo cierra, el scroll de la pagina se bloquea y el foco vuelve al boton al cerrar.
  */
+export const OPEN_FILTERS_EVENT = "sp:open-filters";
+
 export function FiltersDisclosure({
   label,
   closeLabel,
   activeCount = 0,
   brand,
+  variant = "listing",
   children,
 }: {
   label: string;
@@ -22,12 +25,26 @@ export function FiltersDisclosure({
   activeCount?: number;
   /** Marca ya dibujada por el servidor: la hoja a pantalla completa repite la cabecera de color. */
   brand?: ReactNode;
+  /**
+   * `listing`: panel fijo a un costado desde `md` (el listado). `home`: sin panel de escritorio; solo la hoja de
+   * pantallas chicas, que se arma al abrirla (no duplica los `id` del buscador de la portada) y que tambien abre
+   * `OPEN_FILTERS_EVENT` (el boton "Mas filtros" del buscador). El formulario es el MISMO del listado.
+   */
+  variant?: "listing" | "home";
   children: ReactNode;
 }) {
   const id = useId();
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
+  const home = variant === "home";
+
+  useEffect(() => {
+    if (variant !== "home") return;
+    const onOpen = () => setOpen(true);
+    window.addEventListener(OPEN_FILTERS_EVENT, onOpen);
+    return () => window.removeEventListener(OPEN_FILTERS_EVENT, onOpen);
+  }, [variant]);
 
   useEffect(() => {
     if (!open) return;
@@ -48,14 +65,14 @@ export function FiltersDisclosure({
   }, [open]);
 
   return (
-    <div>
+    <div className={home ? "flex-1" : undefined}>
       <button
         ref={trigger}
         type="button"
         aria-expanded={open}
         aria-controls={id}
         onClick={() => setOpen(true)}
-        className="sp-btn sp-btn-outline md:hidden"
+        className={`sp-btn sp-btn-outline md:hidden ${home ? "sp-btn-sm w-full" : ""}`}
       >
         <SlidersIcon />
         {label}
@@ -73,7 +90,9 @@ export function FiltersDisclosure({
         className={
           open
             ? "sp-sheet bg-background text-foreground fixed inset-0 z-[60] flex flex-col"
-            : "border-line hidden md:sticky md:top-24 md:block md:max-h-[calc(100vh-7rem)] md:overflow-y-auto md:rounded-xl md:border md:p-5"
+            : home
+              ? "hidden"
+              : "border-line hidden md:sticky md:top-24 md:flex md:max-h-[calc(100dvh-7rem)] md:flex-col md:overflow-hidden md:rounded-xl md:border"
         }
       >
         {open ? (
@@ -93,7 +112,7 @@ export function FiltersDisclosure({
             </button>
           </div>
         ) : null}
-        {children}
+        {home && !open ? null : children}
       </div>
     </div>
   );

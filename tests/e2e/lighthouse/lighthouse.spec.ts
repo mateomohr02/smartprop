@@ -133,6 +133,7 @@ test("NF-02 / NF-03 · Lighthouse mobile en la home y el detalle (mediana de 3 c
     );
     const pages: [string, string][] = [
       ["home", omegaUrl()],
+      ["listado", `${omegaUrl()}/propiedades`],
       ["detalle", omegaDetailUrl(listing, "es")],
     ];
     for (const [name, url] of pages) {

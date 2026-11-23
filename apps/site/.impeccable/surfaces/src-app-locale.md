@@ -29,7 +29,7 @@ OWN-WORLD:
   STORY: abre el sitio, en la primera pantalla elige Comprar o Alquilar, el tipo y el barrio y toca Buscar. Si no busca, ve las destacadas y toca una. En el detalle, WhatsApp siempre a mano.
   FIRST VIEWPORT:
 - A 390 px: encabezado de color con el logo en placa blanca a la izquierda y el menú hamburguesa a la derecha.
-- Debajo, una barra blanca fija con dos acciones partidas al medio: «Ver mapa» y «Filtrar», que llevan al listado en vista mapa y con filtros abiertos.
+- Debajo, una barra blanca fija con dos acciones partidas al medio: «Ver mapa» y «Filtrar», «Ver mapa» lleva al listado en vista mapa (con indicador de carga pendiente) y «Filtrar» abre en la propia portada el panel completo de filtros (D41); al aplicar, navega al listado con los filtros en la URL.
 - Luego, una foto de portada a todo el ancho con el título centrado en blanco («Encontrá tu hogar en {Inmobiliaria}» o el título configurado en TenantSite).
 - Sobre el borde inferior de la foto, una tarjeta blanca de búsqueda: Comprar/Alquilar segmentado, el select del tipo de propiedad, «Ingresá una ciudad o barrio» y Buscar, a todo el ancho.
 - Debajo asoma la banda de color con «Propiedades destacadas».

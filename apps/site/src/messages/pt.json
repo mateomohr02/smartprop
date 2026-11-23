@@ -59,8 +59,9 @@
   },
   "sort": {
     "recent": "Mais recentes",
-    "price_asc": "Menor preço",
-    "price_desc": "Maior preço"
+    "price_asc": "Preço: menor para maior",
+    "price_desc": "Preço: maior para menor",
+    "popular": "Mais populares"
   },
   "search": {
     "label": "Buscar imóveis",
@@ -86,6 +87,8 @@
     "min": "Mín.",
     "max": "Máx.",
     "sort": "Ordenar por",
+    "filtersTitle": "Todos os filtros",
+    "moreFilters": "Mais filtros",
     "submit": "Buscar",
     "apply": "Aplicar",
     "clear": "Limpar filtros",
@@ -120,7 +123,8 @@
     "mapTruncated": "Mostramos os primeiros {count} imóveis no mapa. Ajuste os filtros para ver outros.",
     "mapEmpty": "Nenhum destes imóveis tem localização no mapa.",
     "mapUnavailable": "O mapa não está disponível no momento.",
-    "loading": "Carregando imóveis…"
+    "loading": "Carregando imóveis…",
+    "navigating": "Carregando…"
   },
   "card": {
     "consultPrice": "Consultar preço",

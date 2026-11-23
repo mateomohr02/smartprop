@@ -3,6 +3,7 @@ import { renderIntl } from "@/test-utils/render-intl";
 import { ListingsEmpty } from "./listings-empty";
 import { Pagination } from "./pagination";
 import { SearchForm } from "./search-form";
+import { SortSelect } from "./sort-select";
 
 const base = { sort: "recent", page: 1 } as const;
 const types = [
@@ -52,16 +53,7 @@ describe("SearchForm: un <form method=get> hacia el listado (filtros en la URL)"
 
   it("todo control tiene su etiqueta", () => {
     const html = form(base);
-    for (const id of [
-      "f-operacion",
-      "f-tipo",
-      "f-moneda",
-      "f-min",
-      "f-max",
-      "f-dorm",
-      "f-amb",
-      "f-orden",
-    ]) {
+    for (const id of ["f-operacion", "f-tipo", "f-moneda", "f-min", "f-max", "f-dorm", "f-amb"]) {
       expect(html).toContain(`for="${id}"`);
       expect(html).toContain(`id="${id}"`);
     }
@@ -100,9 +92,24 @@ describe("SearchForm: un <form method=get> hacia el listado (filtros en la URL)"
     expect(html).toMatch(/<option value="ars" selected/);
   });
 
-  it("el orden por precio solo se ofrece con una moneda elegida", () => {
-    expect(form(base)).not.toContain("precio-asc");
-    expect(form({ ...base, currency: "USD" })).toContain("precio-asc");
+  it("el orden elegido se conserva al aplicar filtros (el selector vive en la barra del listado)", () => {
+    expect(form({ ...base, sort: "price_desc" })).toContain('name="orden" value="precio-desc"');
+    expect(form(base)).not.toContain('id="f-orden"');
+  });
+
+  it("el panel de filtros tiene el pie con Aplicar y Limpiar fuera del area que se desplaza", () => {
+    const html = form(base);
+    expect(html).toMatch(/<div class="min-h-0 flex-1 overflow-y-auto[^"]*">/);
+    expect(html).toMatch(/shrink-0[^"]*pb-\[max\(0\.75rem,env\(safe-area-inset-bottom\)\)\]/);
+    expect(html).toContain("Aplicar");
+    expect(html).toContain("Limpiar filtros");
+  });
+
+  it("el buscador de la portada ofrece abrir el panel completo (solo pantallas chicas)", () => {
+    const html = form(base, "hero");
+    expect(html).toContain("Más filtros");
+    expect(html).toContain('id="h-tipo"');
+    expect(form(base)).not.toContain("Más filtros");
   });
 
   it("la vista de mapa se conserva al aplicar filtros", () => {
@@ -259,5 +266,41 @@ describe("SearchForm: filtros de D32 y diseno de la busqueda rapida", () => {
   it("la operacion elegida queda marcada en la busqueda rapida", () => {
     const html = withAmenities({ ...base, operation: "rent" }, "hero");
     expect(html).toMatch(/<input[^>]*name="operacion"[^>]*checked=""[^>]*value="alquiler"/);
+  });
+});
+
+describe("SortSelect (D41)", () => {
+  const sortHtml = renderIntl(
+    <SortSelect
+      action="/propiedades"
+      label="Ordenar por"
+      submitLabel="Aplicar"
+      name="orden"
+      value="precio-asc"
+      options={[
+        { value: "recientes", label: "Más recientes" },
+        { value: "precio-asc", label: "Precio: menor a mayor" },
+        { value: "precio-desc", label: "Precio: mayor a menor" },
+      ]}
+      hidden={[
+        ["operacion", "venta"],
+        ["vista", "mapa"],
+      ]}
+    />,
+  );
+
+  it("es un form GET al listado con la opcion actual elegida y los demas filtros conservados", () => {
+    expect(sortHtml).toContain('method="get"');
+    expect(sortHtml).toContain('action="/propiedades"');
+    expect(sortHtml).toMatch(/<option value="precio-asc" selected/);
+    expect(sortHtml).toContain('name="operacion" value="venta"');
+    expect(sortHtml).toContain('name="vista" value="mapa"');
+    expect(sortHtml).not.toContain('name="pagina"');
+  });
+
+  it("ofrece las opciones del orden con su etiqueta", () => {
+    expect(sortHtml).toContain("Más recientes");
+    expect(sortHtml).toContain("Precio: menor a mayor");
+    expect(sortHtml).toContain("Precio: mayor a menor");
   });
 });

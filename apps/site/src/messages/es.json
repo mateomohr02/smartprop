@@ -59,8 +59,9 @@
   },
   "sort": {
     "recent": "Más recientes",
-    "price_asc": "Menor precio",
-    "price_desc": "Mayor precio"
+    "price_asc": "Precio: menor a mayor",
+    "price_desc": "Precio: mayor a menor",
+    "popular": "Más populares"
   },
   "search": {
     "label": "Buscar propiedades",
@@ -86,6 +87,8 @@
     "min": "Mín.",
     "max": "Máx.",
     "sort": "Ordenar por",
+    "filtersTitle": "Todos los filtros",
+    "moreFilters": "Más filtros",
     "submit": "Buscar",
     "apply": "Aplicar",
     "clear": "Limpiar filtros",
@@ -120,7 +123,8 @@
     "mapTruncated": "Mostramos las primeras {count} propiedades en el mapa. Ajustá los filtros para ver otras.",
     "mapEmpty": "Ninguna de estas propiedades tiene ubicación en el mapa.",
     "mapUnavailable": "El mapa no está disponible por el momento.",
-    "loading": "Cargando propiedades…"
+    "loading": "Cargando propiedades…",
+    "navigating": "Cargando…"
   },
   "card": {
     "consultPrice": "Consultar precio",
