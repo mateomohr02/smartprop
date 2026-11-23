@@ -17,11 +17,12 @@ import { usedFonts } from "./theme-css";
  * la clase de las fuentes que el tema usa.
  *
  * `preload: false`: con `preload` Next agrega un <link rel=preload> por CADA fuente declarada (9 archivos, ~200 KB)
- * aunque el tema use una sola, y no hay forma de limitarlo al tema del tenant: se probo cargar cada fuente con
- * `import()` solo si el tema la usa y Next emitio igual los 9 enlaces. Medido con Lighthouse mobile, precargar todo
- * subio el LCP de la home de ~2,3 s a ~4,4 s (compite con la foto de portada por el ancho de banda). Sin precarga el
- * navegador baja solo las fuentes que el tema usa y la fuente de respaldo con metricas ajustadas
- * (`adjustFontFallback`, por defecto) evita el salto de layout.
+ * aunque el tema use una sola, y no hay forma de limitarlo al tema del tenant (se probo cargar cada fuente con
+ * `import()` solo si el tema la usa y Next emitio igual los 9 enlaces). Medido con Lighthouse mobile (mediana de 3,
+ * foto de portada simulada): sin precarga el LCP de la home es ~2,3 s; precargando solo las 2 fuentes que usa el
+ * tema, ~3,0 s; precargando todas, ~4,2 s (compiten con el resto por el ancho de banda). `display: optional` tampoco
+ * lo baja (~2,7 s). Lo que si lo baja es usar UNA sola familia para titulos y texto (un archivo menos). La fuente de
+ * respaldo con metricas ajustadas (`adjustFontFallback`, por defecto) evita el salto de layout.
  */
 const inter = Inter({
   subsets: ["latin"],
