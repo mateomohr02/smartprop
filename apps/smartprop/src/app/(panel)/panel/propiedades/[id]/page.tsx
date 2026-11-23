@@ -197,10 +197,7 @@ export default async function PropertyDetailPage({
 
       {chosen && metrics ? (
         <>
-          <div className="flex flex-wrap items-end justify-between gap-3">
-            <h2 className="text-xl font-bold md:text-2xl">{metricsTitle}</h2>
-            <RangeForm search={search} listingId={chosen.id} />
-          </div>
+          <RangeForm search={search} listingId={chosen.id} />
           {search.invalidRange ? (
             <Alert variant="warning">{METRIC_MESSAGES.report.invalidRange}</Alert>
           ) : null}

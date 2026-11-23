@@ -73,7 +73,7 @@ export function PropertyGallery({
             src={cover.url}
             alt={alt(cover, 0)}
             loading="eager"
-            className="aspect-[16/9] w-full rounded-lg object-cover"
+            className="aspect-[16/9] max-h-[26rem] w-full rounded-lg object-cover"
           />
         ) : null}
         {rest.length > 0 ? (
