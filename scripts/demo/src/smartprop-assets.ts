@@ -10,16 +10,14 @@ import { logoPublicId } from "./sitecfg.js";
 import { PHOTO_MAX_BYTES, photoUrl, type DemoPhoto } from "./smartprop-photos.js";
 
 /**
- * D37 · Archivos de la inmobiliaria «SmartProp»: fotos de Unsplash (cache local) y logo (SVG de la marca).
+ * D37 · Archivos de la inmobiliaria «SmartProp»: fotos de Unsplash (cache local) y logo (PNG del isotipo de SmartProp, D38).
  * Nada de lo que se lee de `apps/api/.env.local` se imprime: los errores nombran la foto o el archivo, no la cuenta.
  */
 export const PHOTOS_DIR = join(STATE_DIR, "photos");
 
 const BRAND_DIR = fileURLToPath(new URL("../../../apps/smartprop/public/brand/", import.meta.url));
-export const LOGO_FILES = {
-  azul: join(BRAND_DIR, "smartprop-azul.svg"),
-  blanco: join(BRAND_DIR, "smartprop-blanco.svg"),
-} as const;
+/** D38: isotipo real de SmartProp (PNG 256 px con transparencia). Un solo logo: el azul no se ve sobre el primario del tema. */
+export const LOGO_FILE = join(BRAND_DIR, "smartprop-isotipo.png");
 
 /** JPEG de verdad (bytes magicos): evita guardar en el cache una pagina de error o un WebP. */
 export const isJpeg = (bytes: Uint8Array): boolean =>
@@ -115,17 +113,16 @@ export function signUpload(params: Record<string, string>, apiSecret: string): s
 }
 
 /**
- * Sube una variante del logo a `smartprop/<tenantId>/brand/logo-<variante>` (mismo prefijo que las fotos: `pnpm demo:reset`
+ * Sube el logo a `smartprop/<tenantId>/brand/logo-isotipo` (mismo prefijo que las fotos: `pnpm demo:reset`
  * lo borra con el resto). No hay endpoint de la API para el logo del sitio, asi que se firma aca con la cuenta de la demo.
  * Idempotente: sobrescribe el mismo id. Devuelve el `public_id` informado por Cloudinary.
  */
 export async function uploadLogo(
   target: UploadTarget,
   tenantId: string,
-  variant: "azul" | "blanco",
   fetchImpl: typeof fetch = fetch,
 ): Promise<string> {
-  const publicId = logoPublicId(tenantId, variant);
+  const publicId = logoPublicId(tenantId);
   const params: Record<string, string> = {
     overwrite: "true",
     public_id: publicId,
@@ -138,8 +135,8 @@ export async function uploadLogo(
   form.set("signature", signUpload(params, target.apiSecret));
   form.set(
     "file",
-    new Blob([new Uint8Array(readFileSync(LOGO_FILES[variant]))], { type: "image/svg+xml" }),
-    `logo-${variant}.svg`,
+    new Blob([new Uint8Array(readFileSync(LOGO_FILE))], { type: "image/png" }),
+    "logo-isotipo.png",
   );
   const response = await fetchImpl(
     `${target.base}/v1_1/${encodeURIComponent(target.cloudName)}/image/upload`,
@@ -147,7 +144,7 @@ export async function uploadLogo(
   );
   const body = (await response.json().catch(() => ({}))) as { public_id?: string };
   if (response.status !== 200 || body.public_id !== publicId) {
-    throw new DemoError(`Cloudinary rechazo el logo ${variant} (HTTP ${String(response.status)}).`);
+    throw new DemoError(`Cloudinary rechazo el logo (HTTP ${String(response.status)}).`);
   }
   return publicId;
 }

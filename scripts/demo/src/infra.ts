@@ -1,4 +1,6 @@
-import { cpSync, existsSync, rmSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { spawnSync } from "node:child_process";
+import { cpSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { COMPOSE_PROJECT, REPO_ROOT, portsFor } from "./config.js";
@@ -91,19 +93,65 @@ export function missingBuilds(): string[] {
   return checks.filter(([, file]) => !existsSync(file)).map(([name]) => name);
 }
 
-export function build(): Promise<void> {
-  return run(
+/** Marca del ultimo build bueno (junto al script, fuera de `.state/` para que `demo:reset` no la borre sin borrar el build). */
+const BUILD_STAMP = join(REPO_ROOT, "scripts", "demo", ".build-stamp");
+
+/**
+ * Huella del codigo fuente: commit actual + diff contra HEAD + lista de archivos nuevos sin versionar. Si cambia (otra
+ * rama, un commit nuevo, una edicion), el build anterior ya no vale. Devuelve `null` si no se puede leer git.
+ */
+export function sourceStamp(): string | null {
+  const git = (args: string[]): string | null => {
+    const r = spawnSync("git", args, {
+      cwd: REPO_ROOT,
+      encoding: "utf8",
+      maxBuffer: 256 * 1024 * 1024,
+    });
+    return r.status === 0 ? r.stdout : null;
+  };
+  const head = git(["rev-parse", "HEAD"]);
+  const diff = git(["diff", "HEAD"]);
+  const untracked = git(["ls-files", "--others", "--exclude-standard"]);
+  if (head === null || diff === null || untracked === null) return null;
+  return createHash("sha1")
+    .update(head)
+    .update("\0")
+    .update(diff)
+    .update("\0")
+    .update(untracked)
+    .digest("hex");
+}
+
+/** El build esta viejo si no hay marca guardada, si no se pudo calcular la actual o si son distintas. */
+export const isStaleStamp = (current: string | null, saved: string | null): boolean =>
+  current === null || saved === null || current !== saved;
+
+export function buildIsStale(): boolean {
+  const saved = existsSync(BUILD_STAMP) ? readFileSync(BUILD_STAMP, "utf8").trim() : null;
+  return isStaleStamp(sourceStamp(), saved);
+}
+
+/**
+ * Compila con Turborepo SIEMPRE con `--force`: la cache de Turbo ya sirvio un `dist` viejo de la API (los sitios dieron 500
+ * por contrato). Solo se llama cuando faltan builds, cuando la huella del codigo cambio o con `--build`; el resto de las
+ * veces no se recompila. Al terminar bien guarda la huella.
+ */
+export async function build(): Promise<void> {
+  const stamp = sourceStamp();
+  await run(
     "pnpm",
     [
       "turbo",
       "run",
       "build",
+      "--force",
       "--filter=@smartprop/api",
       "--filter=@smartprop/site",
       "--filter=@smartprop/smartprop",
     ],
     { cwd: REPO_ROOT, label: "build" },
   );
+  if (stamp !== null) writeFileSync(BUILD_STAMP, stamp);
 }
 
 export const nextBin = (app: "site" | "smartprop"): string =>

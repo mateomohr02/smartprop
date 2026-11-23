@@ -82,7 +82,7 @@ export const REAL_SITE: DemoSiteSpec = {
 /**
  * D37: inmobiliaria de prueba «SmartProp» (la propia marca). Azul base #0046CE (blanco encima: 7,6:1) y un ambar de
  * acento coherente con el azul (negro encima: 11,8:1); texto casi negro azulado sobre blanco y sobre el fondo de
- * secciones, todos AA. El logo (SVG azul sobre la placa blanca del sitio, y su version blanca) lo sube la siembra.
+ * secciones, todos AA. El logo (isotipo PNG de SmartProp, D38, sobre la placa blanca del sitio; sin version oscura) lo sube la siembra.
  * Terciario cian (negro encima) y contraste azul noche (blanco encima), D36; los pares los valida la prueba.
  */
 export const SMARTPROP_SITE: DemoSiteSpec = {
@@ -104,9 +104,9 @@ export const SMARTPROP_SITE: DemoSiteSpec = {
   withServices: true,
 };
 
-/** Id publico (Cloudinary) de cada variante del logo de SmartProp: dentro de la carpeta del tenant (`smartprop/<id>/`). */
-export const logoPublicId = (tenantId: string, variant: "azul" | "blanco"): string =>
-  `smartprop/${tenantId.toLowerCase()}/brand/logo-${variant}`;
+/** Id publico (Cloudinary) del logo de SmartProp (isotipo PNG, D38): dentro de la carpeta del tenant (`smartprop/<id>/`). */
+export const logoPublicId = (tenantId: string): string =>
+  `smartprop/${tenantId.toLowerCase()}/brand/logo-isotipo`;
 
 const es = (value: string): Record<string, string> => ({ es: value });
 
@@ -120,12 +120,8 @@ export function demoSiteConfig(spec: DemoSiteSpec, logoTenantId?: string): Tenan
         : {
             logo: {
               light: {
-                cloudinaryId: logoPublicId(logoTenantId, "azul"),
+                cloudinaryId: logoPublicId(logoTenantId),
                 alt: es(`Logo de ${spec.brand}`),
-              },
-              dark: {
-                cloudinaryId: logoPublicId(logoTenantId, "blanco"),
-                alt: es(`Logo de ${spec.brand} (versión clara)`),
               },
             },
           }),

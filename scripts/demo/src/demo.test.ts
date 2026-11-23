@@ -236,3 +236,13 @@ describe("inicio de sesion con Google en la demo (D28)", () => {
     expect(new Set(accounts.map((a) => a.sub)).size).toBe(accounts.length);
   });
 });
+
+describe("huella del build (la cache de Turbo no debe servir un dist viejo)", () => {
+  it("el build esta viejo si falta la marca, si no se pudo calcular o si cambio", async () => {
+    const { isStaleStamp } = await import("./infra.js");
+    expect(isStaleStamp("a", "a")).toBe(false);
+    expect(isStaleStamp("a", "b")).toBe(true);
+    expect(isStaleStamp("a", null)).toBe(true);
+    expect(isStaleStamp(null, "a")).toBe(true);
+  });
+});
