@@ -385,7 +385,7 @@ test.describe("E2E-10 · panel del blog", () => {
     await expect(page.getByRole("region", { name: /Métricas del blog/ })).toContainText("7");
 
     // Filtros en la URL: estado, idioma y texto (sin acentos).
-    await page.getByLabel("Estado").selectOption("archived");
+    await page.getByLabel("Estado", { exact: true }).selectOption("archived");
     await page.getByRole("button", { name: "Filtrar" }).click();
     await expect(page).toHaveURL(/estado=archived/);
     await expect(page.getByText("No hay notas con esos filtros")).toBeVisible();

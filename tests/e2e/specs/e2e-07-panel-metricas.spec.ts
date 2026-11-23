@@ -751,9 +751,16 @@ test.describe("E2E-07 · panel de métricas", () => {
     // Gráfico de 14 días: el selector de agrupación marca el actual y la tabla trae cada día.
     const visitas = region(page, "Visitas");
     await visitas.getByText("Ver los datos en una tabla").click();
-    await expect(
-      visitas.getByRole("row", { name: new RegExp(`^${dm(dayDelta(seeded.today.F, 6))} 90`) }),
-    ).toBeVisible();
+    // D39: plan segmentado = barras apiladas; la tabla trae una columna por origen y el total del dia.
+    const headers = visitas.getByRole("columnheader");
+    await expect(headers.first()).toHaveText("Período");
+    await expect(headers.last()).toHaveText("Total");
+    expect(await headers.count(), "al menos un origen entre Período y Total").toBeGreaterThan(2);
+    const dia = visitas.getByRole("row", {
+      name: new RegExp(`^${dm(dayDelta(seeded.today.F, 6))} `),
+    });
+    await expect(dia).toBeVisible();
+    await expect(dia.getByRole("cell").last()).toHaveText("90");
     await expect(page.getByRole("link", { name: "Diario" })).toHaveAttribute(
       "aria-current",
       "true",
