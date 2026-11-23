@@ -85,12 +85,14 @@ export async function SiteHeader({ site, locale }: { site: PublicSiteDto; locale
                       href={language.href}
                       lang={language.lang}
                       hrefLang={language.lang}
-                      aria-label={language.label}
                       title={language.label}
                       aria-current={language.current ? "true" : undefined}
                       className="text-muted hover:text-foreground aria-[current=true]:bg-primary aria-[current=true]:text-on-primary inline-flex min-h-9 min-w-9 items-center justify-center rounded-full px-2.5 text-xs font-bold tracking-wide uppercase transition-colors"
                     >
-                      {(language.lang ?? "").slice(0, 2)}
+                      {/* Abreviatura visible; el lector de pantalla lee el nombre completo (sin aria-label: axe exige que
+                          el texto visible forme parte del nombre accesible). */}
+                      <span aria-hidden="true">{(language.lang ?? "").slice(0, 2)}</span>
+                      <span className="sr-only">{language.label}</span>
                     </Link>
                   </li>
                 ))}
