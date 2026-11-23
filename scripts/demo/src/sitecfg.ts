@@ -62,12 +62,53 @@ export const REAL_SITE: DemoSiteSpec = {
   withServices: false,
 };
 
+/**
+ * D37: inmobiliaria de prueba «SmartProp» (la propia marca). Azul base #0046CE (blanco encima: 7,6:1) y un ambar de
+ * acento coherente con el azul (negro encima: 11,8:1); texto casi negro azulado sobre blanco y sobre el fondo de
+ * secciones, todos AA. El logo (SVG azul sobre la placa blanca del sitio, y su version blanca) lo sube la siembra.
+ * TODO(D36): cuando `ThemeColors` sume terciario y contraste, definirlos aca (derivarlos del primario y el secundario).
+ */
+export const SMARTPROP_SITE: DemoSiteSpec = {
+  brand: "SmartProp",
+  headline: "Encontrá tu lugar, con la tecnología de SmartProp",
+  subtitle:
+    "Departamentos, casas, PH, locales y terrenos en Córdoba, Santa Fe y Entre Ríos. Acompañamiento de punta a punta.",
+  primary: "#0046CE",
+  secondary: "#FFB400",
+  surface: "#EEF3FD",
+  phone: "+5493514000700",
+  whatsapp: "+5493514000777",
+  address: "Av. Colón 350, Córdoba, Córdoba",
+  hours: "Lunes a viernes de 9 a 18 · Sábados de 10 a 13",
+  withServices: true,
+};
+
+/** Id publico (Cloudinary) de cada variante del logo de SmartProp: dentro de la carpeta del tenant (`smartprop/<id>/`). */
+export const logoPublicId = (tenantId: string, variant: "azul" | "blanco"): string =>
+  `smartprop/${tenantId.toLowerCase()}/brand/logo-${variant}`;
+
 const es = (value: string): Record<string, string> => ({ es: value });
 
-export function demoSiteConfig(spec: DemoSiteSpec): TenantSite {
+export function demoSiteConfig(spec: DemoSiteSpec, logoTenantId?: string): TenantSite {
   return TenantSiteSchema.parse({
     schemaVersion: 1,
-    brand: { name: spec.brand },
+    brand: {
+      name: spec.brand,
+      ...(logoTenantId === undefined
+        ? {}
+        : {
+            logo: {
+              light: {
+                cloudinaryId: logoPublicId(logoTenantId, "azul"),
+                alt: es(`Logo de ${spec.brand}`),
+              },
+              dark: {
+                cloudinaryId: logoPublicId(logoTenantId, "blanco"),
+                alt: es(`Logo de ${spec.brand} (versión clara)`),
+              },
+            },
+          }),
+    },
     theme: {
       colors: {
         primary: spec.primary,

@@ -1,6 +1,17 @@
+import { readFileSync } from "node:fs";
+import type { DemoAccounts } from "./accounts.js";
+import { CLOUDINARY_REAL_API_ORIGIN } from "./cloudinary.js";
 import { DemoError } from "./config.js";
 import { placeholderPng } from "./crypto.js";
-import { DEMO_REAL_TENANT, userEmail } from "./seed-db.js";
+import { DEMO_REAL_TENANT, DEMO_SMARTPROP_TENANT, userEmail } from "./seed-db.js";
+import { cachePhoto, uploadLogo, uploadTargetFor } from "./smartprop-assets.js";
+import {
+  SMARTPROP_PROPERTIES,
+  buildListingBody,
+  buildPropertyBody,
+  type SmartpropProperty,
+} from "./smartprop-data.js";
+import { SMARTPROP_PHOTOS } from "./smartprop-photos.js";
 
 /**
  * Siembra de contenido POR LA API real (sesion del owner, como el panel): propiedades y publicaciones con fotos de
@@ -420,7 +431,17 @@ async function uploadPlaceholder(
   signPath: string,
   color: [number, number, number],
 ): Promise<string> {
-  const bytes = placeholderPng(color);
+  return uploadImage(api, token, signPath, placeholderPng(color), "image/png");
+}
+
+/** Firma con la API y sube los bytes de una imagen (PNG o JPEG) a Cloudinary (falso o real). Devuelve el `public_id`. */
+async function uploadImage(
+  api: Api,
+  token: string,
+  signPath: string,
+  bytes: Uint8Array,
+  contentType: "image/png" | "image/jpeg",
+): Promise<string> {
   const signed = await api.ok<{
     apiKey: string;
     timestamp: number;
@@ -432,10 +453,10 @@ async function uploadPlaceholder(
     uploadPreset?: string;
   }>("POST", signPath, 200, {
     token,
-    data: { type: "image", contentType: "image/png", sizeBytes: bytes.length },
+    data: { type: "image", contentType, sizeBytes: bytes.length },
   });
   const form = new FormData();
-  form.set("file", new Blob([new Uint8Array(bytes)], { type: "image/png" }), "upload");
+  form.set("file", new Blob([new Uint8Array(bytes)], { type: contentType }), "upload");
   form.set("api_key", signed.apiKey);
   form.set("timestamp", String(signed.timestamp));
   form.set("signature", signed.signature);
@@ -548,4 +569,128 @@ export async function inviteRealUser(
   throw new DemoError(
     `No se pudo invitar al ${user.role} de ${DEMO_REAL_TENANT.name} (HTTP ${String(r.status)})`,
   );
+}
+
+interface CatalogItem {
+  id: string;
+  slug: string;
+}
+
+/** Ids del catalogo global que usa una publicacion de SmartProp. Falla con el nombre de lo que falte (nunca adivina). */
+function catalogIds(
+  prop: SmartpropProperty,
+  catalog: { types: CatalogItem[]; amenities: CatalogItem[]; rooms: CatalogItem[] },
+): { typeId: string; amenityIds: string[]; garageId: string | undefined } {
+  const need = (list: CatalogItem[], slug: string, what: string): string => {
+    const id = list.find((item) => item.slug === slug)?.id;
+    if (!id) throw new DemoError(`No existe ${what} «${slug}» en el catalogo.`);
+    return id;
+  };
+  return {
+    typeId: need(catalog.types, prop.typeSlug, "el tipo de inmueble"),
+    amenityIds: prop.amenities.map((slug) => need(catalog.amenities, slug, "la comodidad")),
+    garageId: prop.garages > 0 ? need(catalog.rooms, "garaje", "el ambiente") : undefined,
+  };
+}
+
+/**
+ * D37: contenido de «SmartProp». Sube el logo (directo a Cloudinary, firmado con la cuenta de la demo: la API no tiene
+ * endpoint para el logo del sitio) y crea por la API, como el owner, las 10 publicaciones con TODOS sus datos y sus fotos
+ * reales de Unsplash (ver `smartprop-photos.ts`), las publica y asigna agente a las que lo piden. Las fotos se descargan
+ * antes de tocar la API: si una URL no responde, falla sin dejar la siembra a medias. Devuelve los ids de publicacion.
+ */
+export async function seedSmartpropContent(input: {
+  apiUrl: string;
+  fakesUrl: string;
+  password: string;
+  accounts: DemoAccounts;
+  tenantId: string;
+  /** Carpeta del cache de fotos (por defecto `scripts/demo/.state/photos/`). */
+  photosDir?: string;
+}): Promise<string[]> {
+  const cloudinaryUploadBase = input.accounts.cloudinary ? CLOUDINARY_REAL_API_ORIGIN : undefined;
+  useUploadTarget({
+    fakesUrl: input.fakesUrl,
+    ...(cloudinaryUploadBase ? { cloudinaryUploadBase } : {}),
+  });
+
+  // 1) Fotos al cache local (falla temprano si alguna URL dejo de responder).
+  const cached = new Map<string, Uint8Array>();
+  for (const prop of SMARTPROP_PROPERTIES) {
+    for (const photo of SMARTPROP_PHOTOS[prop.key]) {
+      const file = await cachePhoto(photo, input.photosDir);
+      cached.set(photo.id, new Uint8Array(readFileSync(file.path)));
+    }
+  }
+
+  // 2) Logo claro y oscuro (SVG de la marca).
+  const target = uploadTargetFor(input.accounts, input.fakesUrl);
+  await uploadLogo(target, input.tenantId, "azul");
+  await uploadLogo(target, input.tenantId, "blanco");
+
+  // 3) Publicaciones.
+  const api = new Api(input.apiUrl);
+  const token = await login(api, userEmail(DEMO_SMARTPROP_TENANT.slug, "owner"), input.password);
+  const catalog = {
+    types: await api.ok<CatalogItem[]>("GET", "/api/v1/catalog/property-types", 200, { token }),
+    amenities: await api.ok<CatalogItem[]>("GET", "/api/v1/catalog/amenities", 200, { token }),
+    rooms: await api.ok<CatalogItem[]>("GET", "/api/v1/catalog/room-types", 200, { token }),
+  };
+  const users = await api.ok<{ id: string; email: string; role: string }[]>(
+    "GET",
+    "/api/v1/users",
+    200,
+    { token },
+  );
+  const agentEmail = userEmail(DEMO_SMARTPROP_TENANT.slug, "agent");
+  const agentId = users.find((user) => user.email === agentEmail)?.id;
+  if (!agentId) throw new DemoError("No existe el agente de SmartProp en la API.");
+
+  const listingIds: string[] = [];
+  for (const prop of SMARTPROP_PROPERTIES) {
+    const { typeId, amenityIds, garageId } = catalogIds(prop, catalog);
+    const hits = await api.ok<{ id: string; name: string; path: string[] }[]>(
+      "GET",
+      `/api/v1/catalog/locations?${new URLSearchParams({ q: prop.locality[0], kind: "locality", limit: "50" }).toString()}`,
+      200,
+      { token },
+    );
+    const locality = hits.find(
+      (h) => h.name === prop.locality[0] && h.path[2] === prop.locality[1],
+    );
+    if (!locality) {
+      throw new DemoError(
+        `No existe la localidad ${prop.locality[0]} (${prop.locality[1]}) en el catalogo.`,
+      );
+    }
+    const property = await api.ok<{ id: string }>("POST", "/api/v1/properties", 201, {
+      token,
+      data: buildPropertyBody(prop, { typeId, localityId: locality.id, amenityIds, garageId }),
+    });
+    const listing = await api.ok<{ id: string }>("POST", "/api/v1/listings", 201, {
+      token,
+      data: buildListingBody(prop, property.id, agentId),
+    });
+    for (const photo of SMARTPROP_PHOTOS[prop.key]) {
+      const bytes = cached.get(photo.id);
+      if (!bytes) throw new DemoError(`Falta en el cache la foto ${photo.id}.`);
+      const cloudinaryId = await uploadImage(
+        api,
+        token,
+        `/api/v1/properties/${property.id}/media/sign`,
+        bytes,
+        "image/jpeg",
+      );
+      await api.ok("POST", `/api/v1/properties/${property.id}/media`, 201, {
+        token,
+        data: { type: "image", cloudinaryId, altByLocale: { es: photo.alt } },
+      });
+    }
+    await api.ok("POST", `/api/v1/listings/${listing.id}/transition`, 200, {
+      token,
+      data: { to: "published" },
+    });
+    listingIds.push(listing.id);
+  }
+  return listingIds;
 }

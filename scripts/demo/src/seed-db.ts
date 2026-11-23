@@ -9,7 +9,14 @@ import bcrypt from "bcryptjs";
 import { portsFor } from "./config.js";
 import type pg from "pg";
 import { encryptSecret } from "./crypto.js";
-import { demoSiteConfig, NORTE_SITE, REAL_SITE, SUR_SITE, type DemoSiteSpec } from "./sitecfg.js";
+import {
+  demoSiteConfig,
+  NORTE_SITE,
+  REAL_SITE,
+  SMARTPROP_SITE,
+  SUR_SITE,
+  type DemoSiteSpec,
+} from "./sitecfg.js";
 import type { DemoState, DemoTenantState } from "./state.js";
 
 /**
@@ -22,7 +29,7 @@ export const DEMO_TIMEZONE = "America/Argentina/Cordoba";
 const BCRYPT_COST = 10;
 
 export interface TenantPlan {
-  key: "norte" | "sur" | "real";
+  key: "norte" | "sur" | "real" | "smartprop";
   slug: string;
   name: string;
   domain: string;
@@ -62,9 +69,28 @@ export const DEMO_REAL_TENANT: TenantPlan = {
   plan: "premium",
 };
 
+/**
+ * D37: cuarta inmobiliaria, «SmartProp» (la propia marca), con su sitio en el puerto base + 7, un owner y un agente
+ * (emails `@example.com`, la contrasena de la demo) y 10 publicaciones con fotos reales. Se crea siempre.
+ */
+export const DEMO_SMARTPROP_TENANT: TenantPlan = {
+  key: "smartprop",
+  slug: "demo-smartprop",
+  name: SMARTPROP_SITE.brand,
+  domain: "smartprop.demo.example.com",
+  legalName: "SmartProp Inmobiliaria S.A.",
+  plan: "premium",
+};
+
 /** Puerto del sitio de cada inmobiliaria de la demo. */
 export const sitePortOf = (key: TenantPlan["key"], ports: ReturnType<typeof portsFor>): number =>
-  key === "norte" ? ports.siteNorte : key === "sur" ? ports.siteSur : ports.siteReal;
+  key === "norte"
+    ? ports.siteNorte
+    : key === "sur"
+      ? ports.siteSur
+      : key === "real"
+        ? ports.siteReal
+        : ports.siteSmartprop;
 
 export const userEmail = (slug: string, role: "owner" | "admin" | "agent"): string =>
   `${role === "owner" ? "dueno" : role === "admin" ? "admin" : "agente"}@${slug}.example.com`;
@@ -104,7 +130,13 @@ export async function makePlansSellable(db: pg.Client): Promise<void> {
 }
 
 const siteSpecOf = (key: TenantPlan["key"]): DemoSiteSpec =>
-  key === "norte" ? NORTE_SITE : key === "sur" ? SUR_SITE : REAL_SITE;
+  key === "norte"
+    ? NORTE_SITE
+    : key === "sur"
+      ? SUR_SITE
+      : key === "real"
+        ? REAL_SITE
+        : SMARTPROP_SITE;
 
 /** Una inmobiliaria: tenant, usuarios con la contrasena de la demo, suscripcion vigente y sitio publicado. Idempotente. */
 async function seedTenantRows(
@@ -161,7 +193,10 @@ async function seedTenantRows(
       `mpdemo-sub-${spec.key}`,
     ],
   );
-  const config = JSON.stringify(demoSiteConfig(siteSpecOf(spec.key)));
+  // D37: solo «SmartProp» lleva logo (ids fijos dentro de `smartprop/<tenantId>/brand/`; la siembra de contenido sube los archivos).
+  const config = JSON.stringify(
+    demoSiteConfig(siteSpecOf(spec.key), spec.key === "smartprop" ? t.id : undefined),
+  );
   await db.query(
     `INSERT INTO "TenantSite" ("tenantId","draftConfig","publishedConfig","publishedVersion","publishedAt")
        VALUES ($1,$2::jsonb,$2::jsonb,1,now()) ON CONFLICT ("tenantId") DO NOTHING`,
@@ -214,6 +249,14 @@ export async function seedRealTenant(db: pg.Client, state: DemoState): Promise<v
   if (!t) throw new Error("Falta el estado de la inmobiliaria real de prueba");
   const passwordHash = await bcrypt.hash(state.password, BCRYPT_COST);
   await seedTenantRows(db, state, DEMO_REAL_TENANT, t, ["owner"], passwordHash);
+}
+
+/** D37: inmobiliaria «SmartProp»: owner y agente de ejemplo con la contrasena de la demo. Idempotente. */
+export async function seedSmartpropTenant(db: pg.Client, state: DemoState): Promise<void> {
+  const t = state.tenants.smartprop;
+  if (!t) throw new Error("Falta el estado de la inmobiliaria SmartProp");
+  const passwordHash = await bcrypt.hash(state.password, BCRYPT_COST);
+  await seedTenantRows(db, state, DEMO_SMARTPROP_TENANT, t, ["owner", "agent"], passwordHash);
 }
 
 /**

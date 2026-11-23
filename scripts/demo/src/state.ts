@@ -39,7 +39,13 @@ export interface DemoState {
   password: string;
   superadmin: { email: string; totpSecret: string };
   /** `real` (D30) se crea solo si `apps/api/.env.local` trae `DEMO_REAL_*`; las direcciones NUNCA se guardan aca. */
-  tenants: { norte: DemoTenantState; sur: DemoTenantState; real?: DemoTenantState };
+  tenants: {
+    norte: DemoTenantState;
+    sur: DemoTenantState;
+    real?: DemoTenantState;
+    /** D37: inmobiliaria de prueba «SmartProp». Opcional para leer demos instaladas antes de que existiera. */
+    smartprop?: DemoTenantState;
+  };
   steps: {
     roles: boolean;
     catalog: boolean;
@@ -50,6 +56,9 @@ export interface DemoState {
     realContent?: boolean;
     realInviteAdmin?: boolean;
     realInviteAgent?: boolean;
+    /** D37: tenant «SmartProp» creado y su contenido (logo, 10 publicaciones con fotos) sembrado. */
+    smartpropTenant?: boolean;
+    smartpropContent?: boolean;
   };
   procs: Record<string, DemoProc>;
 }
@@ -84,7 +93,7 @@ export function newState(portBase: number): DemoState {
     },
     password: demoPassword(),
     superadmin: { email: "superadmin@demo.example.com", totpSecret: encodeBase32(randomBytes(20)) },
-    tenants: { norte: tenant(), sur: tenant() },
+    tenants: { norte: tenant(), sur: tenant(), smartprop: tenant() },
     steps: { roles: false, catalog: false, tenants: false, content: false },
     procs: {},
   };
