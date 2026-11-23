@@ -85,7 +85,9 @@ Cifras reportadas por el orquestador al pedir esta actualización (este document
 - Caché de Turbo: a veces sirve builds viejos de `next build`/`dist` (sitios en 500, «Failed to find Server Action» en E2E). Mitigado en la demo con huella de build y `--force`; falta corregir la causa (entradas/salidas de las tareas en `turbo.json`). Mientras tanto, compuertas con `TURBO_FORCE=true`.
 - D40: el filtro `contains` de las tablas no usa índice (p95 medido 253 ms en el peor caso combinado); vigilar en el k6 de M11 y, si crece, índice trigram o tope de filtros agregados.
 - D40: el 422 de una clave `f.*` desconocida refleja la clave (recortada a 60, en JSON); opcional usar un path genérico.
-- El prototipo `docs/prototipo` no refleja D35–D41 (Inicio, tablas tipo planilla, barras apiladas).
+- El prototipo `docs/prototipo` no refleja D35–D42 (Inicio, tablas tipo planilla, barras apiladas, mapa en la ficha del panel).
+- `leads-panel.int` («crea una nota o una llamada… mueve el updatedAt») es intermitente: compara el reloj de Node con el de Postgres (falló 1 vez, 3 de 3 al repetir). Y `apps/site` `visit.test.ts` («el evento con señales sigue siendo válido…») pasó los 5 s bajo carga de la CI (855/855 al repetir).
+- Panel (mapa de la ficha): la CSP toma `MAP_TILES_ORIGIN` al compilar (`next.config.ts`); cambiar el proveedor de teselas exige recompilar el panel.
 - `pnpm test:perf` (latencia p95 de las lecturas en tiempo real) no corre en la CI; el gate de carga k6 de M11 (`tests/load`) todavía no existe.
 
 **Rendimiento**
