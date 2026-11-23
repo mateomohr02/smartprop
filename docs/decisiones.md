@@ -1046,6 +1046,7 @@ Además: el rol `owner` en `Invitation` solo lo crea `migrator` (script de onboa
 **Decisión.**
 1. **Ficha** `/smartprop/panel/propiedades/[id]`: datos completos, fotos, publicación y estado; botón «Editar» que lleva al editor actual. El listado del panel abre la ficha.
 2. **Métricas de la publicación** (rango elegible, en tiempo real como D3 ampliada): apariciones en resultados de búsqueda, vistas del detalle, visitantes únicos del detalle, consultas, y desglose de vistas y consultas por canal y campaña (UTM).
+4. **Atribución de las vistas del detalle:** el sitio guarda en memoria (nunca cookies ni storage) las señales de origen de la entrada de esa carga de documento y las adjunta a los eventos posteriores de la misma carga (salvo apariciones). La API clasifica canal y campaña de todo evento que traiga señales; sin señales, queda «sin atribución». Una recarga o una pestaña nueva no hereda el origen.
 3. **Apariciones:** el sitio manda un evento `search_impression` por página de resultados con los IDs de las publicaciones mostradas (tope = tamaño de página). Se guarda como contador diario por publicación (tabla nueva de tenant, con RLS `FORCE` y guard del ORM), sin datos del visitante.
 
 **Motivo.** La inmobiliaria necesita saber si una propiedad no se consulta porque no aparece o porque aparece y no interesa.
