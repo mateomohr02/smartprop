@@ -90,7 +90,9 @@ test.describe("E2E-07 · L05 · el beacon del sitio (produccion)", () => {
         return rows.length;
       }, WAIT)
       .toBeGreaterThan(0);
-    const entry = rows[0]!;
+    // D34: las secciones de la visita tambien llevan la atribucion de la entrada, asi que la entrada es el page_view.
+    const entry = rows.find((row) => row.eventType === "page_view")!;
+    expect(entry).toBeDefined();
     expect(entry).toMatchObject({
       eventType: "page_view",
       pageType: "home",
@@ -102,7 +104,8 @@ test.describe("E2E-07 · L05 · el beacon del sitio (produccion)", () => {
     });
     expect(entry.visitorDayHash).toMatch(/^[0-9a-f]{64}$/);
 
-    // El resto de la visita comparte el hash del visitante y NO repite la atribucion de la entrada.
+    // El resto de la visita comparte el hash del visitante, tiene UN solo page_view de entrada y sus eventos posteriores
+    // (section_view) llevan la atribucion de la entrada (D34: las vistas se atribuyen a la campana de la visita).
     await expect
       .poll(async () => {
         const all = await eventsOf(db, world.tenants.F.id, `"visitorDayHash" = $2`, [
@@ -119,7 +122,7 @@ test.describe("E2E-07 · L05 · el beacon del sitio (produccion)", () => {
     expect(new Set(sections.map((s) => s.section)).size, "una vez por bloque").toBe(
       sections.length,
     );
-    for (const section of sections) expect(section.campaign).toBeNull();
+    for (const section of sections) expect(section.campaign).toBe(campaign);
 
     // Privacidad (RT-07): la analitica propia no usa cookies ni storage.
     expect(await storageOf(page)).toEqual({ local: 0, session: 0, indexedDb: 0 });

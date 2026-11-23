@@ -80,3 +80,22 @@ function isOwnReferrer(referrer: string, ownHostname: string): boolean {
     return false;
   }
 }
+
+/**
+ * D33: ¿este `page_view` es la ENTRADA de una visita? Solo si es la primera pagina de la carga del documento (las
+ * navegaciones del lado del cliente de Next no lo son), la carga no es una recarga ni un atras/adelante
+ * (`PerformanceNavigationTiming.type`) y el `referrer` esta vacio o es de otro sitio. Sin cookies ni storage: todo sale
+ * de la carga actual. Un `referrer` que no se puede leer cuenta como externo (no es el mismo sitio).
+ */
+export function isEntryVisit(input: {
+  /** `true` solo para la primera pagina que el beacon ve en esta carga del documento. */
+  initialPage: boolean;
+  referrer: string;
+  hostname: string;
+  /** `PerformanceNavigationTiming.type` (`navigate`, `reload`, `back_forward`, `prerender`) o `undefined`. */
+  navigationType: string | undefined;
+}): boolean {
+  if (!input.initialPage) return false;
+  if (input.navigationType === "reload" || input.navigationType === "back_forward") return false;
+  return !isOwnReferrer(input.referrer, input.hostname);
+}

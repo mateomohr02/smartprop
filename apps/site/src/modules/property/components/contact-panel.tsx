@@ -36,8 +36,7 @@ export function ContactPanel({
   const ti = useTranslations("inquiry");
   const { whatsapp, phone } = contactChannels(contact);
   const message = t("whatsappMessage", { title: listingTitle, url: pageUrl });
-  const button =
-    "inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-md px-4 py-2 font-semibold transition-colors";
+  const button = "sp-btn w-full";
 
   const labels: InquiryFormLabels = {
     name: ti("name"),
@@ -70,7 +69,7 @@ export function ContactPanel({
     <section
       id="consulta"
       aria-labelledby="contact-title"
-      className="bg-background text-foreground border-line rounded-lg border p-5"
+      className="bg-background text-foreground border-line rounded-xl border p-5 shadow-lg shadow-black/5 sm:p-6"
     >
       <h2 id="contact-title" className="text-xl font-bold">
         {t("title")}
@@ -82,18 +81,14 @@ export function ContactPanel({
             href={whatsappHref(whatsapp, message)}
             rel="noopener noreferrer"
             data-track="whatsapp_click"
-            className={`${button} bg-primary text-on-primary hover:bg-primary/90`}
+            className={`${button} sp-btn-primary`}
           >
             <WhatsAppIcon />
             {t("whatsapp")}
           </a>
         ) : null}
         {phone ? (
-          <a
-            href={telHref(phone)}
-            data-track="phone_click"
-            className={`${button} border-line hover:bg-surface border`}
-          >
+          <a href={telHref(phone)} data-track="phone_click" className={`${button} sp-btn-outline`}>
             <PhoneIcon />
             {t("call")}
           </a>

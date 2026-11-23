@@ -5,6 +5,7 @@ import { getMediaConfig } from "@/config/env";
 import { metricsBeaconEnabled } from "@/config/metrics-beacon";
 import { loadMessages } from "@/i18n/messages";
 import {
+  getAmenityOptions,
   getListingsPage,
   getLocations,
   getMapPoints,
@@ -12,7 +13,7 @@ import {
 } from "@/lib/api/public-listings";
 import { formatPublicPrice } from "@/lib/format/price";
 import { LazyMap } from "@/modules/map/components/lazy-map";
-import { SearchBeacon } from "@/modules/metrics/components/metrics-beacon";
+import { SearchBeacon, SearchImpressionBeacon } from "@/modules/metrics/components/metrics-beacon";
 import { ListingGrid } from "@/modules/property/components/listing-grid";
 import { toMapPoint } from "@/modules/property/lib/view";
 import {
@@ -22,7 +23,7 @@ import {
   VIEW_PARAM,
   type ListingView,
 } from "../lib/filter-ui";
-import { toSearchEvent } from "../lib/search-event";
+import { toImpressionEvent, toSearchEvent } from "../lib/search-event";
 import { BrandMark } from "@/modules/site-shell/components/brand-mark";
 import { FiltersDisclosure } from "./filters-disclosure";
 import { ListingsEmpty } from "./listings-empty";
@@ -54,11 +55,12 @@ export async function ListingsContent({
   const mapConfig = getMediaConfig().map;
   const showMap = view === "map" && mapConfig !== null;
 
-  const [t, page, locations, types, map] = await Promise.all([
+  const [t, page, locations, types, amenities, map] = await Promise.all([
     getTranslations({ locale, namespace: "listings" }),
     getListingsPage(filters, locale),
     getLocations(locale),
     getPropertyTypeOptions(locale),
+    getAmenityOptions(locale),
     showMap ? getMapPoints(filters, locale) : Promise.resolve(null),
   ]);
   const tc = await getTranslations({ locale, namespace: "card" });
@@ -67,20 +69,30 @@ export async function ListingsContent({
   const viewLink = (target: ListingView) =>
     listingsHref(filters, locale, def, target === "map" ? { [VIEW_PARAM]: "mapa" } : {});
   const viewClass = (active: boolean) =>
-    `inline-flex min-h-11 items-center rounded-md px-4 text-sm font-semibold transition-colors ${
-      active ? "bg-primary text-on-primary" : "text-foreground hover:bg-surface"
+    `inline-flex min-h-11 items-center rounded-md px-5 text-sm font-semibold transition-colors ${
+      active ? "bg-primary text-on-primary" : "text-foreground hover:bg-background"
     }`;
 
   // Solo con metricas habilitadas (produccion o modo local) y con filtros activos (una busqueda): ver `toSearchEvent`.
   const searchEvent = metricsBeaconEnabled() ? toSearchEvent(filters, locale, page.total) : null;
+
+  // D34: las publicaciones que muestra ESTA pagina de resultados (la vista de mapa no muestra tarjetas).
+  const impressionEvent =
+    metricsBeaconEnabled() && !showMap && page.items.length > 0
+      ? toImpressionEvent(
+          page.items.map((item) => item.id),
+          locale,
+        )
+      : null;
 
   const activeCount = Object.entries(filters).filter(
     ([key, value]) => key !== "sort" && key !== "page" && value !== undefined,
   ).length;
 
   return (
-    <div className="mx-auto grid max-w-6xl items-start gap-5 px-4 pt-5 pb-12 md:grid-cols-[18rem_1fr] md:gap-8 md:pt-6">
+    <div className="sp-wrap grid items-start gap-5 pt-6 pb-16 md:grid-cols-[19rem_1fr] md:gap-10 md:pt-8">
       {searchEvent ? <SearchBeacon event={searchEvent} /> : null}
+      {impressionEvent ? <SearchImpressionBeacon event={impressionEvent} /> : null}
       <aside aria-label={t("title")}>
         <FiltersDisclosure
           label={ui.search.filters}
@@ -95,6 +107,7 @@ export async function ListingsContent({
             defaultLocale={def}
             locationOptions={buildLocationOptions(locations)}
             types={types}
+            amenities={amenities}
             view={view}
           />
         </FiltersDisclosure>
@@ -102,16 +115,14 @@ export async function ListingsContent({
 
       <div>
         <div className="flex flex-wrap items-center justify-between gap-3 md:min-h-11">
-          <p aria-live="polite" className="sp-num text-muted font-medium">
+          <p aria-live="polite" className="sp-num text-foreground font-semibold">
             {t("count", { count: page.total })}
           </p>
           {mapConfig ? (
-            <nav
-              aria-label={t("viewLabel")}
-              className="border-line flex gap-0.5 rounded-md border p-0.5"
-            >
+            <nav aria-label={t("viewLabel")} className="bg-surface flex gap-0.5 rounded-lg p-1">
               <Link
                 href={viewLink("list")}
+                prefetch={false}
                 aria-current={view === "list" ? "page" : undefined}
                 className={viewClass(view === "list")}
               >
@@ -119,6 +130,7 @@ export async function ListingsContent({
               </Link>
               <Link
                 href={viewLink("map")}
+                prefetch={false}
                 aria-current={view === "map" ? "page" : undefined}
                 className={viewClass(view === "map")}
               >
@@ -137,14 +149,14 @@ export async function ListingsContent({
                 </p>
               ) : null}
               {map.points.length === 0 ? (
-                <p role="status" className="bg-surface text-foreground rounded-lg p-6 text-center">
+                <p role="status" className="bg-surface text-foreground rounded-xl p-6 text-center">
                   {t("mapEmpty")}
                 </p>
               ) : (
                 <LazyMap
                   eager
                   labels={ui.map}
-                  className="border-line h-[28rem] w-full overflow-hidden rounded-lg border"
+                  className="border-line h-[32rem] w-full overflow-hidden rounded-xl border"
                   tileUrl={mapConfig.tileUrl}
                   attribution={mapConfig.attribution}
                   points={map.points.map((point) =>

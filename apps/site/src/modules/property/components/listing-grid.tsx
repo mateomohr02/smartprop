@@ -2,14 +2,38 @@ import type { Locale, PublicListingCardDto } from "@smartprop/shared/site";
 import { mediaBaseUrl } from "@/lib/images/media-url";
 import { ListingCard, type CardHeading } from "./listing-card";
 
-/** Grilla de tarjetas (1, 2 o 3 columnas segun el ancho). Arma la URL de cada portada con el cloud name del servidor. */
+const LG_COLUMNS = {
+  1: "lg:grid-cols-1",
+  2: "lg:grid-cols-2",
+  3: "lg:grid-cols-3",
+  4: "lg:grid-cols-4",
+} as const;
+
+/**
+ * Columnas en escritorio para `count` tarjetas sin dejar una huerfana en la ultima fila: 3 por defecto y 4 cuando
+ * con 3 sobraria una sola (4, 7, 10...). Con 1 o 2 tarjetas, una columna por tarjeta. (13 es el primer caso sin salida:
+ * tanto 3 como 4 dejan una; no se da con las destacadas, que tienen tope de 12.)
+ */
+export function balancedColumns(count: number): keyof typeof LG_COLUMNS {
+  if (count <= 1) return 1;
+  if (count === 2) return 2;
+  if (count % 3 === 1 && count % 4 !== 1) return 4;
+  return 3;
+}
+
+/**
+ * Grilla de tarjetas (1, 2 o 3 columnas segun el ancho). Arma la URL de cada portada con el cloud name del servidor.
+ * Con `balanced` (secciones con pocas tarjetas, como "Destacadas") el numero de columnas en escritorio sale de la
+ * cantidad (`balancedColumns`) y, en tablet (2 columnas) con una cantidad impar, la ultima tarjeta ocupa el ancho
+ * completo: nunca queda una tarjeta sola a un costado.
+ */
 export function ListingGrid({
   items,
   locale,
   defaultLocale,
   heading,
   preloadFirst = false,
-  centered = false,
+  balanced = false,
 }: {
   items: readonly PublicListingCardDto[];
   locale: Locale;
@@ -17,25 +41,19 @@ export function ListingGrid({
   heading: CardHeading;
   /** La primera portada es el LCP de la pagina (listado): se precarga. */
   preloadFirst?: boolean;
-  /** Con menos tarjetas que columnas, las filas incompletas quedan centradas bajo el titulo (banda de Destacadas). */
-  centered?: boolean;
+  /** Columnas segun la cantidad, sin tarjeta huerfana (banda de Destacadas). */
+  balanced?: boolean;
 }) {
+  const count = items.length;
+  const grid = balanced
+    ? `grid gap-5 ${count > 1 ? "sm:grid-cols-2" : ""} ${LG_COLUMNS[balancedColumns(count)]}`
+    : "grid gap-5 sm:grid-cols-2 lg:grid-cols-3";
   return (
-    <ul
-      className={
-        centered
-          ? "flex flex-wrap justify-center gap-5"
-          : "grid gap-5 sm:grid-cols-2 lg:grid-cols-3"
-      }
-    >
+    <ul className={grid}>
       {items.map((item, index) => (
         <li
           key={item.id}
-          className={
-            centered
-              ? "flex w-full sm:w-[calc((100%-1.25rem)/2)] lg:w-[calc((100%-2.5rem)/3)]"
-              : "flex"
-          }
+          className={`flex ${balanced && count % 2 === 1 && index === count - 1 && count > 1 ? "sm:max-lg:col-span-2" : ""}`}
         >
           <ListingCard
             item={item}
@@ -56,7 +74,7 @@ export function ListingGridSkeleton({ count = 6 }: { count?: number }) {
   return (
     <ul aria-hidden="true" className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
       {Array.from({ length: count }, (_, i) => (
-        <li key={i} className="border-line flex flex-col overflow-hidden rounded-lg border">
+        <li key={i} className="border-line flex flex-col overflow-hidden rounded-xl border">
           <div className="sp-skeleton aspect-[4/3] rounded-none" />
           <div className="flex flex-col gap-2 p-4">
             <div className="sp-skeleton h-8 w-1/3" />

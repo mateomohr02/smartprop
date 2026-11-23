@@ -23,30 +23,25 @@ export function ContactBar({
   const { whatsapp, phone } = contactChannels(contact);
   if (!whatsapp && !phone) return null;
   const message = t("whatsappMessage", { title: listingTitle, url: pageUrl });
-  const button =
-    "inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-md px-4 py-2 font-semibold transition-colors";
+  const button = "sp-btn flex-1";
   return (
     <nav
       aria-label={t("quickLabel")}
-      className="sp-contact-bar bg-background border-line sticky bottom-0 z-30 -mx-4 mt-8 flex gap-3 border-t px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:hidden"
+      className="sp-contact-bar bg-background/95 border-line sticky bottom-0 z-30 -mx-4 mt-8 flex gap-3 border-t px-4 pt-3 backdrop-blur sm:-mx-6 sm:px-6 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:hidden"
     >
       {whatsapp ? (
         <a
           href={whatsappHref(whatsapp, message)}
           rel="noopener noreferrer"
           data-track="whatsapp_click"
-          className={`${button} bg-primary text-on-primary hover:bg-primary/90`}
+          className={`${button} sp-btn-primary`}
         >
           <WhatsAppIcon />
           {t("whatsapp")}
         </a>
       ) : null}
       {phone ? (
-        <a
-          href={telHref(phone)}
-          data-track="phone_click"
-          className={`${button} border-foreground/40 hover:bg-surface border`}
-        >
+        <a href={telHref(phone)} data-track="phone_click" className={`${button} sp-btn-outline`}>
           <PhoneIcon />
           {t("call")}
         </a>

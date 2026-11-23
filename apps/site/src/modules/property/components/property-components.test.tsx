@@ -196,3 +196,75 @@ describe("PropertyFacts", () => {
     );
   });
 });
+
+describe("ListingCard: operacion, expensas y financiacion (D32, D36)", () => {
+  it("muestra la operacion sobre la foto y las expensas aunque el precio este oculto", () => {
+    const hidden = toCard(
+      makeListingDetail({
+        operation: "rent",
+        price: { visible: false },
+        expensesAmountArs: 8_500_000,
+      }),
+    );
+    const html = flat(
+      renderIntl(
+        <ListingCard item={hidden} imageSrc={IMG} locale="es" defaultLocale="es" heading="h3" />,
+      ),
+    );
+    expect(html).toContain("Alquiler");
+    expect(html).toContain("Consultar precio");
+    expect(html).toContain("Expensas: ARS 85.000");
+    expect(html).toContain("bg-tertiary");
+  });
+
+  it("el distintivo de financiacion aparece solo si la publicacion la ofrece", () => {
+    const render = (financingAvailable: boolean) =>
+      flat(
+        renderIntl(
+          <ListingCard
+            item={toCard(makeListingDetail({ financingAvailable }))}
+            imageSrc={IMG}
+            locale="es"
+            defaultLocale="es"
+            heading="h3"
+          />,
+        ),
+      );
+    expect(render(true)).toContain("Financiación disponible");
+    expect(render(false)).not.toContain("Financiación disponible");
+  });
+
+  it("sin expensas no se dibuja la linea", () => {
+    const html = flat(
+      renderIntl(
+        <ListingCard
+          item={toCard(makeListingDetail({ expensesAmountArs: null }))}
+          imageSrc={IMG}
+          locale="es"
+          defaultLocale="es"
+          heading="h3"
+        />,
+      ),
+    );
+    expect(html).not.toContain("Expensas");
+  });
+
+  it("los textos nuevos salen del idioma pedido", () => {
+    const html = flat(
+      renderIntl(
+        <ListingCard
+          item={toCard(
+            makeListingDetail({ financingAvailable: true, expensesAmountArs: 1_000_000 }),
+          )}
+          imageSrc={IMG}
+          locale="pt"
+          defaultLocale="es"
+          heading="h3"
+        />,
+        "pt",
+      ),
+    );
+    expect(html).toContain("Financiamento disponível");
+    expect(html).toContain("Condomínio:");
+  });
+});

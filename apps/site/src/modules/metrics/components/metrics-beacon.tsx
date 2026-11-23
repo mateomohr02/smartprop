@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { whenIdle } from "../lib/idle";
+import type { BeaconEvent } from "@smartprop/shared/metrics";
 import type { BeaconPage } from "../lib/runtime";
 
 /**
@@ -42,6 +43,30 @@ export function SearchBeacon({ event }: { event: Record<string, unknown> }) {
       import("../lib/runtime")
         .then((runtime) => {
           if (!cancelled) runtime.reportSearch(JSON.parse(key) as unknown);
+        })
+        .catch(() => undefined);
+    });
+    return () => {
+      cancelled = true;
+      cancelIdle();
+    };
+  }, [key]);
+  return null;
+}
+
+/**
+ * D34: informa las publicaciones que muestra ESTA pagina de resultados. El servidor arma `event` (solo ids) y el
+ * efecto depende de su contenido: se manda una vez al montar la pagina y no en cada re-render. En desarrollo,
+ * React StrictMode monta dos veces: la primera se cancela antes de que el navegador este ocioso.
+ */
+export function SearchImpressionBeacon({ event }: { event: BeaconEvent }) {
+  const key = JSON.stringify(event);
+  useEffect(() => {
+    let cancelled = false;
+    const cancelIdle = whenIdle(() => {
+      import("../lib/runtime")
+        .then((runtime) => {
+          if (!cancelled) runtime.reportImpression(JSON.parse(key) as BeaconEvent);
         })
         .catch(() => undefined);
     });

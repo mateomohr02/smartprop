@@ -53,17 +53,30 @@ export function PropertyGallery({
   const step = (delta: number) => setIndex((current) => (current + delta + total) % total);
   const thumbs = images.slice(1, 1 + THUMBNAILS);
   const hidden = total - 1 - THUMBNAILS;
+  // La grilla se adapta a la cantidad de miniaturas para no dejar huecos: 0 (foto sola), 1-2 (columna lateral de
+  // 3 columnas) y 3-4 (2 columnas de portada y miniaturas de a una; con 3, la ultima ocupa el ancho de dos).
+  const sideColumn = thumbs.length === 1 || thumbs.length === 2;
+  const gridCols = sideColumn ? "md:grid-cols-3" : "md:grid-cols-4";
+  const mainCols = thumbs.length === 0 ? "md:col-span-4" : "md:col-span-2";
+  const thumbClass = (position: number): string =>
+    thumbs.length === 1 || (thumbs.length === 3 && position === 2)
+      ? thumbs.length === 1
+        ? "md:row-span-2"
+        : "md:col-span-2"
+      : "";
+  const thumbHeight = (): string =>
+    thumbs.length === 1 ? "md:h-[var(--gh)]" : "md:h-[calc(var(--gh)/2-0.125rem)]";
 
   return (
     <section
       aria-label={labels.label}
-      className="md:grid md:grid-cols-4 md:grid-rows-2 md:gap-1 md:overflow-hidden md:rounded-lg md:[--gh:30rem]"
+      className={`md:grid ${gridCols} md:grid-rows-2 md:gap-1 md:overflow-hidden md:rounded-xl md:[--gh:30rem]`}
     >
       <button
         type="button"
         onClick={(event) => show(0, event.currentTarget)}
         aria-label={fillMessage(labels.open, { index: 1, total })}
-        className={`sp-card-photo bg-surface relative block aspect-[4/3] w-full overflow-hidden rounded-lg ${thumbs.length > 0 ? "md:col-span-2" : "md:col-span-4"} md:row-span-2 md:aspect-auto md:h-[var(--gh)] md:rounded-none`}
+        className={`sp-card-photo bg-surface relative block aspect-[4/3] w-full overflow-hidden rounded-xl ${mainCols} md:row-span-2 md:aspect-auto md:h-[var(--gh)] md:rounded-none`}
       >
         <Image
           src={images[0]!.src}
@@ -88,12 +101,15 @@ export function PropertyGallery({
             const imageIndex = position + 1;
             const isLast = position === THUMBNAILS - 1 && hidden > 0;
             return (
-              <li key={`${image.src}-${String(imageIndex)}`} className="md:min-h-0">
+              <li
+                key={`${image.src}-${String(imageIndex)}`}
+                className={`md:min-h-0 ${thumbClass(position)}`}
+              >
                 <button
                   type="button"
                   onClick={(event) => show(imageIndex, event.currentTarget)}
                   aria-label={fillMessage(labels.open, { index: imageIndex + 1, total })}
-                  className="sp-card-photo bg-surface relative block aspect-square w-full overflow-hidden rounded-md md:aspect-auto md:h-[calc(var(--gh)/2-0.125rem)] md:rounded-none"
+                  className={`sp-card-photo bg-surface relative block aspect-square w-full overflow-hidden rounded-md md:aspect-auto ${thumbHeight()} md:rounded-none`}
                 >
                   <Image
                     src={image.src}

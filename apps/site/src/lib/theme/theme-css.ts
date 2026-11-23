@@ -26,6 +26,8 @@ export const NEXT_FONT_VARIABLE: Readonly<Record<Exclude<ThemeFont, "system">, s
   poppins: "--font-poppins",
   lora: "--font-lora",
   "playfair-display": "--font-playfair-display",
+  "plus-jakarta-sans": "--font-plus-jakarta-sans",
+  manrope: "--font-manrope",
 };
 
 const SYSTEM_SANS =

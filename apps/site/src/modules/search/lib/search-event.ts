@@ -1,4 +1,8 @@
-import type { PublicSearchEvent } from "@smartprop/shared/metrics";
+import {
+  MAX_SEARCH_IMPRESSION_LISTINGS,
+  type BeaconEvent,
+  type PublicSearchEvent,
+} from "@smartprop/shared/metrics";
 import {
   CURRENCY_MINOR_UNITS,
   hasActiveListingFilters,
@@ -25,6 +29,19 @@ export function toSearchEvent(
 ): PublicSearchEvent | null {
   const f = normalizeListingFilters(filters);
   if (!hasActiveListingFilters(f) || f.page > 1) return null;
+  // D32: el evento de busqueda NO acepta los filtros nuevos (comodidades, banos, superficie, expensas, financiacion).
+  // Una busqueda que solo usa esos no tiene nada que informar: se omite en vez de contar una busqueda "sin filtros".
+  const reported = [
+    f.operation,
+    f.propertyType,
+    f.locality,
+    f.neighborhood,
+    f.priceMin,
+    f.priceMax,
+    f.rooms,
+    f.bedrooms,
+  ];
+  if (reported.every((value) => value === undefined)) return null;
   return {
     locale,
     ...(f.operation ? { operation: f.operation } : {}),
@@ -38,4 +55,17 @@ export function toSearchEvent(
     ...(f.bedrooms !== undefined ? { bedrooms: f.bedrooms } : {}),
     resultCount: Math.min(Math.max(Math.trunc(resultCount), 0), MAX_RESULT_COUNT),
   };
+}
+
+/**
+ * D34: el evento `search_impression` de UNA pagina de resultados: los ids de las publicaciones mostradas, sin
+ * repetidos y hasta el tope del contrato. Solo ids (nada del visitante). `null` si no hay ninguna.
+ */
+export function toImpressionEvent(
+  listingIds: readonly string[],
+  locale: Locale,
+): BeaconEvent | null {
+  const unique = [...new Set(listingIds)].slice(0, MAX_SEARCH_IMPRESSION_LISTINGS);
+  if (unique.length === 0) return null;
+  return { type: "search_impression", pageType: "listing", locale, listingIds: unique };
 }

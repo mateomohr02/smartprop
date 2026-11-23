@@ -30,6 +30,7 @@ vi.mock("./public", () => ({
 
 import { ApiGoneError, ApiNotFoundError, ApiUnavailableError } from "./errors";
 import {
+  getAmenityOptions,
   getListingDetail,
   getListingsPage,
   getLocations,
@@ -189,5 +190,26 @@ describe("claves inventables: TTL corto para precios y paginas profundas", () =>
       true,
     );
     expect(VOLATILE_REVALIDATE_SECONDS).toBeLessThanOrEqual(300);
+  });
+});
+
+describe("getAmenityOptions (D32): GET /public/amenities", () => {
+  it("pide las comodidades del idioma, con el tag de listados del tenant, y devuelve la lista de la API", async () => {
+    const amenities = [
+      { name: "Pileta", slug: "pileta" },
+      { name: "Quincho", slug: "quincho" },
+    ];
+    apiFetch.mockResolvedValue({ amenities });
+    await expect(getAmenityOptions("pt")).resolves.toEqual(amenities);
+    const [path, options] = apiFetch.mock.calls[0] as [string, { query: Record<string, string> }];
+    expect(path).toBe("/public/amenities");
+    expect(options.query).toEqual({ locale: "pt" });
+    expect(cachedCalls[0]?.tags).toEqual([`tenant:${TENANT}:listings`]);
+    expect(cachedCalls[0]?.keyParts).toContain("public-amenities");
+  });
+
+  it("un error de la API se propaga (el listado muestra su pagina de error)", async () => {
+    apiFetch.mockRejectedValue(new ApiUnavailableError());
+    await expect(getAmenityOptions("es")).rejects.toBeInstanceOf(ApiUnavailableError);
   });
 });

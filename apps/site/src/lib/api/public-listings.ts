@@ -4,6 +4,8 @@ import {
   PublicListingDetailDtoSchema,
   PublicListingParamsSchema,
   PublicListingsPageDtoSchema,
+  PublicAmenitiesDtoSchema,
+  PublicAmenitiesQuerySchema,
   PublicLocationsQuerySchema,
   PublicLocationsDtoSchema,
   PublicMapDtoSchema,
@@ -56,6 +58,10 @@ export function isVolatileQuery(filters: ListingFilters): boolean {
   return (
     filters.priceMin !== undefined ||
     filters.priceMax !== undefined ||
+    // D32: superficie y expensas son numeros libres; las comodidades se combinan sin fin.
+    filters.totalM2Min !== undefined ||
+    filters.expensesMax !== undefined ||
+    filters.amenities !== undefined ||
     filters.page >= VOLATILE_PAGE_FROM
   );
 }
@@ -178,4 +184,20 @@ export async function getPropertyTypeOptions(
   const bySlug = new Map<string, PublicRef>();
   for (const item of page.items) bySlug.set(item.propertyType.slug, item.propertyType);
   return [...bySlug.values()].sort((a, b) => a.name.localeCompare(b.name, "es"));
+}
+
+/**
+ * Comodidades del catalogo con publicaciones activas (opciones del filtro "Comodidades", D32): `GET /public/amenities`
+ * (tag `tenant:<id>:listings`, asi que se actualiza con el mismo webhook que el listado). La API ya las entrega
+ * ordenadas por nombre y solo las que usan publicaciones publicadas del tenant con traduccion en el idioma.
+ */
+export function getAmenityOptions(locale: Locale): Promise<PublicRef[]> {
+  const parsed = PublicAmenitiesQuerySchema.parse({ locale });
+  const query: Record<string, string> = { locale: parsed.locale ?? locale };
+  return cachedApiCall(
+    ["public-amenities", tenantId(), queryKey(query)],
+    PUBLIC_RESOURCE_TAGS.listings(tenantId()),
+    async () =>
+      (await apiFetch("/public/amenities", { query, schema: PublicAmenitiesDtoSchema })).amenities,
+  )();
 }

@@ -29,10 +29,31 @@ export function isListingPathname(pathname: string): boolean {
  */
 export function canonicalizeListingSearch(search: string): string | null {
   const incoming = new URLSearchParams(search);
+  const amenityParam = LISTING_URL_PARAMS.amenities;
+  const repeated = incoming.getAll(amenityParam);
+  const mergedAmenities = repeated.length > 1;
+  // D32: el formulario manda una casilla por comodidad (`comodidades=a&comodidades=b`); el contrato las espera en UN
+  // parametro separado por comas. Se juntan aca (sin JavaScript) y la URL canonica ya las lleva juntas.
+  if (mergedAmenities) {
+    incoming.set(
+      amenityParam,
+      repeated
+        .flatMap((value) => value.split(","))
+        .map((value) => value.trim())
+        .filter(Boolean)
+        .join(","),
+    );
+  }
   const canonical = canonicalListingQuery(incoming);
   const wanted = [...new URLSearchParams(canonical).entries()].map(([k, v]) => `${k}=${v}`);
   const given = [...incoming.entries()].filter(([k]) => KNOWN.has(k)).map(([k, v]) => `${k}=${v}`);
-  if (wanted.length === given.length && wanted.every((pair, i) => pair === given[i])) return null;
+  if (
+    !mergedAmenities &&
+    wanted.length === given.length &&
+    wanted.every((pair, i) => pair === given[i])
+  ) {
+    return null;
+  }
 
   const others = new URLSearchParams();
   for (const [name, value] of incoming.entries()) if (!KNOWN.has(name)) others.append(name, value);

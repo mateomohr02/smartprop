@@ -60,6 +60,8 @@ export function toCard(detail: PublicListingDetailDto): PublicListingCardDto {
     title: detail.title,
     price: detail.price,
     propertyType: detail.propertyType,
+    expensesAmountArs: detail.expensesAmountArs,
+    financingAvailable: detail.financingAvailable,
     location: { locality: detail.location.locality, neighborhood: detail.location.neighborhood },
     coveredM2: detail.coveredM2,
     totalM2: detail.totalM2,

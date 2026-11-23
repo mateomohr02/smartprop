@@ -5,17 +5,20 @@ import { localizedPath } from "@/i18n/routing";
 import { mediaBaseUrl } from "@/lib/images/media-url";
 
 /**
- * Marca de la inmobiliaria sobre el chasis de color: el logo (Cloudinary) en una placa del color de fondo del tema,
- * para que se lea igual sobre cualquier primario; sin logo, el nombre en la misma placa. Es un enlace a la home.
+ * Marca de la inmobiliaria: el logo (Cloudinary, variante para fondo claro) o, sin logo, el nombre en la tipografia
+ * de titulos. Es un enlace a la home. Con `plate` (sobre una superficie oscura: pie, hoja del menu) va en una placa
+ * del color de fondo, para que el logo se lea igual sobre cualquier color del tema.
  * Es un componente de servidor: se pasa como ranura al menu y al panel de filtros (que son de cliente).
  */
 export function BrandMark({
   site,
   locale,
+  plate = false,
   className = "",
 }: {
   site: PublicSiteDto;
   locale: Locale;
+  plate?: boolean;
   className?: string;
 }) {
   const def = site.locales.default;
@@ -25,10 +28,12 @@ export function BrandMark({
   return (
     <Link
       href={localizedPath("/", locale, def)}
-      className={`bg-background text-foreground font-heading inline-flex h-12 max-w-[11rem] items-center justify-center rounded-md px-2.5 text-base leading-tight font-bold tracking-tight sm:max-w-[16rem] ${className}`}
+      className={`font-heading text-foreground inline-flex h-11 max-w-[12rem] items-center text-lg leading-tight font-bold tracking-tight sm:max-w-[18rem] ${
+        plate ? "bg-background h-12 rounded-md px-2.5" : ""
+      } ${className}`}
     >
       {logoSrc ? (
-        // SVG de marca: se entrega tal cual (sin transformaciones raster), con la altura fija de la placa.
+        // SVG de marca: se entrega tal cual (sin transformaciones raster), con la altura fija.
         <Image
           src={logoSrc}
           alt={logoAlt}
@@ -38,7 +43,7 @@ export function BrandMark({
           className="h-9 w-auto"
         />
       ) : (
-        <span className="line-clamp-2 px-1">{site.brand.name}</span>
+        <span className="line-clamp-2">{site.brand.name}</span>
       )}
     </Link>
   );

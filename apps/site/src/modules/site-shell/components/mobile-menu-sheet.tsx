@@ -9,13 +9,14 @@ import {
   DialogDescription,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { ClockIcon, CloseIcon, PhoneIcon, WhatsAppIcon } from "@/modules/ui/icons";
+import { ArrowRightIcon, ClockIcon, CloseIcon, PhoneIcon, WhatsAppIcon } from "@/modules/ui/icons";
 import type { MenuContact, MenuLabels, MenuLink } from "./mobile-menu";
 
 /**
  * El Sheet del menu movil (Dialog de Radix: foco atrapado, Escape y retorno del foco). Vive en su propio archivo
  * porque `MobileMenu` lo carga recien cuando el visitante abre el menu: Radix no entra al JavaScript inicial de
- * ninguna pagina (LCP, NF-02). Repite la cabecera de color (marca y cierre) y debajo una hoja blanca con los enlaces.
+ * ninguna pagina (LCP, NF-02). Repite la barra de la cabecera (marca y cierre); debajo, los enlaces grandes, el
+ * contacto del tenant y los idiomas.
  */
 export default function MobileMenuSheet({
   items,
@@ -38,7 +39,7 @@ export default function MobileMenuSheet({
 }) {
   const close = () => onOpenChange(false);
   const link =
-    "font-heading hover:bg-surface flex min-h-14 items-center justify-center text-lg font-semibold transition-colors";
+    "font-heading hover:text-primary flex min-h-16 items-center justify-between text-2xl font-bold tracking-tight transition-colors";
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
@@ -48,64 +49,60 @@ export default function MobileMenuSheet({
           onCloseFocus();
         }}
       >
-        <div className="bg-primary text-on-primary sticky top-0 z-10 shrink-0">
-          <div className="mx-auto flex h-[4.5rem] max-w-6xl items-center justify-between px-4">
+        <div className="border-line bg-background sticky top-0 z-10 shrink-0 border-b">
+          <div className="sp-wrap flex h-16 items-center justify-between">
             <div onClick={close}>{brand}</div>
-            <DialogClose className="hover:bg-on-primary/12 inline-flex size-11 items-center justify-center rounded-md transition-colors">
-              <CloseIcon width={26} height={26} />
+            <DialogClose className="border-line hover:bg-surface inline-flex size-11 items-center justify-center rounded-md border transition-colors">
+              <CloseIcon width={24} height={24} />
               <span className="sr-only">{t.closeMenu}</span>
             </DialogClose>
           </div>
         </div>
         <DialogTitle className="sr-only">{t.menuTitle}</DialogTitle>
         <DialogDescription className="sr-only">{t.mainNavigation}</DialogDescription>
-        <nav aria-label={t.mainNavigation} className="px-6 pt-4">
+        <nav aria-label={t.mainNavigation} className="sp-wrap pt-4">
           <ul>
             {items.map((item) => (
-              <li key={item.href} className="border-foreground/20 border-b first:border-t">
+              <li key={item.href} className="border-line border-b first:border-t">
                 <Link href={item.href} onClick={close} className={link}>
                   {item.label}
+                  <ArrowRightIcon className="text-secondary" width={22} height={22} />
                 </Link>
               </li>
             ))}
           </ul>
         </nav>
         {contact ? (
-          <section aria-label={contact.title} className="px-6 pt-8">
-            {contact.whatsappHref ? (
-              <a
-                href={contact.whatsappHref}
-                rel="noopener noreferrer"
-                className="bg-primary text-on-primary hover:bg-primary/90 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-md px-4 font-semibold transition-colors"
-              >
-                <WhatsAppIcon />
-                {contact.whatsappLabel}
-              </a>
-            ) : null}
-            <ul className="mt-3 text-center">
+          <section aria-label={contact.title} className="sp-wrap pt-8">
+            <div className="flex flex-col gap-3">
+              {contact.whatsappHref ? (
+                <a
+                  href={contact.whatsappHref}
+                  rel="noopener noreferrer"
+                  className="sp-btn sp-btn-primary w-full"
+                >
+                  <WhatsAppIcon />
+                  {contact.whatsappLabel}
+                </a>
+              ) : null}
               {contact.phone ? (
-                <li>
-                  <a
-                    href={`tel:${contact.phone}`}
-                    className="hover:bg-surface inline-flex min-h-11 items-center gap-2 rounded-md px-3 font-semibold transition-colors"
-                  >
-                    <PhoneIcon className="shrink-0" />
-                    {contact.phoneLabel}: {contact.phone}
-                  </a>
-                </li>
+                <a href={`tel:${contact.phone}`} className="sp-btn sp-btn-outline w-full">
+                  <PhoneIcon className="shrink-0" />
+                  {contact.phoneLabel}: {contact.phone}
+                </a>
               ) : null}
-              {contact.hours ? (
-                <li className="text-muted flex min-h-11 items-center justify-center gap-2 text-sm">
-                  <ClockIcon className="shrink-0" />
-                  {contact.hours}
-                </li>
-              ) : null}
-            </ul>
+            </div>
+            {contact.hours ? (
+              <p className="text-muted mt-4 flex items-center gap-2 text-sm">
+                <ClockIcon className="shrink-0" />
+                {contact.hours}
+              </p>
+            ) : null}
           </section>
         ) : null}
         {languages.length > 0 ? (
-          <nav aria-label={t.languageNav} className="px-6 pt-8 pb-10">
-            <ul className="flex flex-wrap justify-center gap-2">
+          <nav aria-label={t.languageNav} className="sp-wrap pt-8 pb-10">
+            <ul className="flex flex-wrap gap-2">
               {languages.map((language) => (
                 <li key={language.href}>
                   <Link

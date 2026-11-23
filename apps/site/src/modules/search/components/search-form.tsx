@@ -1,8 +1,11 @@
 import {
+  FINANCING_URL_VALUE,
   LISTING_SORTS,
   LISTING_URL_PARAMS,
+  MAX_FILTER_AMENITIES,
   MAX_FILTER_COUNT,
   MAX_FILTER_PRICE,
+  MAX_FILTER_SURFACE_M2,
   OPERATION_URL_VALUES,
   SORT_URL_VALUES,
   type ListingFilters,
@@ -21,22 +24,24 @@ import {
   type ListingView,
   type LocationOption,
 } from "../lib/filter-ui";
-import { SearchIcon } from "@/modules/ui/icons";
+import { ChevronDownIcon, SearchIcon } from "@/modules/ui/icons";
 import { LocationField } from "./location-field";
 
 const CONTROL = "sp-control";
 const LABEL = "mb-1.5 block text-sm font-semibold";
-const HERO_LABEL = "text-muted mb-1 block text-sm font-semibold";
-/** Boton de la accion de buscar y de aplicar: oscuro y solido (el primario del tenant queda para el chasis). */
-const ACTION =
-  "bg-foreground text-background hover:bg-foreground/85 inline-flex min-h-12 items-center justify-center gap-2 rounded-md px-6 font-semibold transition-colors";
+const HERO_LABEL = "text-muted mb-1.5 block text-[0.8125rem] font-semibold";
 const COUNT_CHOICES = Array.from({ length: Math.min(5, MAX_FILTER_COUNT) }, (_, i) => i + 1);
+/** Cuadro de seleccion de una comodidad o del filtro de financiacion: el area entera es tocable (44 px). */
+const CHECK_ROW =
+  "hover:bg-surface flex min-h-11 cursor-pointer items-center gap-3 rounded-md px-2 text-sm transition-colors";
+const CHECK_BOX = "accent-primary size-5 shrink-0";
 
 /**
- * Formulario de busqueda (S1 buscador del hero y S2 filtros). Es un `<form method="get">` que apunta al listado:
- * funciona sin JavaScript y los filtros quedan en la URL (compartibles e indexables, D8). Los parametros sin valor
- * se descartan despues con el 301 a la URL canonica (`proxy.ts`). Los filtros de ambientes y dormitorios se
- * muestran segun el tipo elegido (decision del humano).
+ * Formulario de busqueda (S1 buscador rapido de la portada y S2 filtros). Es un `<form method="get">` que apunta al
+ * listado: funciona sin JavaScript y los filtros quedan en la URL (compartibles e indexables, D8). Los parametros sin
+ * valor se descartan despues con el 301 a la URL canonica (`proxy.ts`), que tambien junta las comodidades repetidas en
+ * un solo parametro. Los filtros de ambientes, dormitorios y banos se muestran segun el tipo elegido (decision del
+ * humano). El panel de filtros se arma en grupos (`sp-filter-group`): un filtro nuevo es un grupo mas.
  */
 export function SearchForm({
   variant,
@@ -45,15 +50,18 @@ export function SearchForm({
   defaultLocale,
   locationOptions,
   types,
+  amenities = [],
   view = "list",
 }: {
-  /** `hero`: S1 (operacion, tipo, ubicacion, dormitorios). `filters`: S2 (todo). */
+  /** `hero`: busqueda rapida (operacion, tipo, ubicacion). `filters`: el panel completo del listado. */
   variant: "hero" | "filters";
   filters: ListingFilters;
   locale: Locale;
   defaultLocale: Locale;
   locationOptions: readonly LocationOption[];
   types: readonly PublicRef[];
+  /** Comodidades del catalogo con publicaciones activas (solo el panel de filtros). */
+  amenities?: readonly PublicRef[];
   view?: ListingView;
 }) {
   const t = useTranslations("search");
@@ -64,7 +72,7 @@ export function SearchForm({
   const full = variant === "filters";
   const countField = (name: string, label: string, value: number | undefined) => (
     <div key={name}>
-      <label htmlFor={`f-${name}`} className={full ? LABEL : HERO_LABEL}>
+      <label htmlFor={`f-${name}`} className={LABEL}>
         {label}
       </label>
       <select id={`f-${name}`} name={name} defaultValue={value ?? ""} className={CONTROL}>
@@ -77,23 +85,103 @@ export function SearchForm({
       </select>
     </div>
   );
+  const typeField = (
+    <div>
+      <label htmlFor="f-tipo" className={full ? LABEL : HERO_LABEL}>
+        {t("type")}
+      </label>
+      <select
+        id="f-tipo"
+        name={p.propertyType}
+        defaultValue={filters.propertyType ?? ""}
+        className={CONTROL}
+      >
+        <option value="">{t("anyType")}</option>
+        {types.map((type) => (
+          <option key={type.slug} value={type.slug}>
+            {type.name}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+  const locationField = (
+    <LocationField
+      labelClassName={full ? LABEL : HERO_LABEL}
+      hideHint={!full}
+      options={locationOptions}
+      value={locationValue(filters)}
+      selectClassName={CONTROL}
+      labels={{
+        location: t("location"),
+        anyLocation: t("anyLocation"),
+        locationHint: t("locationHint"),
+      }}
+    />
+  );
+  const viewField = view === "map" ? <input type="hidden" name={VIEW_PARAM} value="mapa" /> : null;
 
-  const fields = full
-    ? "grid grid-cols-2 gap-x-3 gap-y-4 md:grid-cols-1 md:gap-y-4"
-    : "grid grid-cols-2 items-end gap-x-3 gap-y-3 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.2fr)_auto] lg:gap-4";
+  if (!full) {
+    // Portada: la operacion es un control segmentado (radios nativos: funciona sin JavaScript). "Todas" es el valor
+    // inicial y viaja vacio (la URL canonica lo descarta).
+    const selectedOperation = filters.operation ? OPERATION_URL_VALUES[filters.operation] : "";
+    const operations: ReadonlyArray<{ value: string; label: string }> = [
+      { value: "", label: t("anyOperation") },
+      ...LISTING_OPERATIONS.map((op) => ({ value: OPERATION_URL_VALUES[op], label: to(op) })),
+    ];
+    return (
+      <form
+        method="get"
+        action={listingsPath(locale, defaultLocale)}
+        role="search"
+        aria-label={t("label")}
+      >
+        <fieldset className="min-w-0">
+          <legend className="sr-only">{t("operation")}</legend>
+          <div className="bg-surface grid grid-cols-2 gap-1 rounded-lg p-1 sm:inline-grid sm:grid-cols-4">
+            {operations.map((operation) => (
+              <label key={operation.value || "all"} className="relative flex cursor-pointer">
+                <input
+                  type="radio"
+                  name={p.operation}
+                  value={operation.value}
+                  defaultChecked={operation.value === selectedOperation}
+                  className="peer sr-only"
+                />
+                <span className="hover:bg-background/70 peer-checked:bg-primary peer-checked:text-on-primary peer-focus-visible:outline-foreground flex min-h-11 w-full items-center justify-center rounded-md px-3.5 text-center text-sm leading-tight font-semibold transition-colors peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 sm:whitespace-nowrap">
+                  {operation.label}
+                </span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        <div className="mt-4 grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_auto] lg:gap-4">
+          {typeField}
+          {locationField}
+          <button
+            type="submit"
+            className="sp-btn sp-btn-primary w-full sm:col-span-2 lg:col-span-1"
+          >
+            <SearchIcon />
+            {t("submit")}
+          </button>
+        </div>
+        {viewField}
+      </form>
+    );
+  }
+
   return (
     <form
       method="get"
       action={listingsPath(locale, defaultLocale)}
       role="search"
       aria-label={t("label")}
-      className={full ? "flex min-h-0 flex-1 flex-col md:block" : undefined}
+      className="flex min-h-0 flex-1 flex-col md:block"
     >
-      <div
-        className={full ? "flex-1 overflow-y-auto px-4 py-5 md:overflow-visible md:p-0" : undefined}
-      >
-        <div className={fields}>
-          {full ? (
+      <div className="flex-1 overflow-y-auto px-4 py-5 md:overflow-visible md:p-0">
+        <div className="sp-filter-group">
+          <div className="grid gap-4">
             <div>
               <label htmlFor="f-operacion" className={LABEL}>
                 {t("operation")}
@@ -112,184 +200,190 @@ export function SearchForm({
                 ))}
               </select>
             </div>
-          ) : (
-            // Portada: la operacion es un control segmentado (radios nativos: funciona sin JavaScript). Sin elegir,
-            // el parametro no se envia y se busca en todas las operaciones.
-            <fieldset className="col-span-2 min-w-0 lg:col-span-1">
-              <legend className="sr-only">{t("operation")}</legend>
-              <div className="flex gap-1.5">
-                {LISTING_OPERATIONS.map((op) => (
-                  <label key={op} className="relative flex flex-auto cursor-pointer">
-                    <input
-                      type="radio"
-                      name={p.operation}
-                      value={OPERATION_URL_VALUES[op]}
-                      defaultChecked={filters.operation === op}
-                      className="peer sr-only"
-                    />
-                    <span className="border-line hover:border-foreground/50 peer-checked:bg-primary peer-checked:text-on-primary peer-checked:border-primary peer-focus-visible:outline-foreground flex min-h-12 w-full items-center justify-center rounded-md border px-2.5 text-center text-sm leading-tight font-semibold whitespace-nowrap transition-colors peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 lg:px-4">
-                      {to(op)}
-                    </span>
-                  </label>
-                ))}
-              </div>
-            </fieldset>
-          )}
-
-          <div>
-            <label htmlFor="f-tipo" className={full ? LABEL : HERO_LABEL}>
-              {t("type")}
-            </label>
-            <select
-              id="f-tipo"
-              name={p.propertyType}
-              defaultValue={filters.propertyType ?? ""}
-              className={CONTROL}
-            >
-              <option value="">{t("anyType")}</option>
-              {types.map((type) => (
-                <option key={type.slug} value={type.slug}>
-                  {type.name}
-                </option>
-              ))}
-            </select>
+            {typeField}
+            {locationField}
           </div>
+        </div>
 
-          {full
-            ? null
-            : counts.bedrooms
-              ? countField(p.bedrooms, t("bedrooms"), filters.bedrooms)
-              : null}
-
-          <LocationField
-            className={full ? "col-span-2 md:col-span-1" : "col-span-2 lg:col-span-1"}
-            labelClassName={full ? LABEL : HERO_LABEL}
-            hideHint={!full}
-            options={locationOptions}
-            value={locationValue(filters)}
-            selectClassName={CONTROL}
-            labels={{
-              location: t("location"),
-              anyLocation: t("anyLocation"),
-              locationHint: t("locationHint"),
-            }}
-          />
-
-          {full ? (
-            <fieldset className="col-span-2 min-w-0 md:col-span-1">
-              <legend className={LABEL}>{t("price")}</legend>
-              <div className="grid grid-cols-[6.5rem_1fr_1fr] gap-2 md:grid-cols-2">
-                <div className="md:col-span-2">
-                  <label htmlFor="f-moneda" className="sr-only">
-                    {t("currency")}
-                  </label>
-                  <select
-                    id="f-moneda"
-                    name={p.currency}
-                    defaultValue={filters.currency?.toLowerCase() ?? ""}
-                    className={CONTROL}
-                  >
-                    <option value="">{t("anyCurrency")}</option>
-                    {PRICE_CURRENCIES.map((currency) => (
-                      <option key={currency} value={currency.toLowerCase()}>
-                        {currency}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label htmlFor="f-min" className="sr-only">
-                    {t("priceMin")}
-                  </label>
-                  <input
-                    id="f-min"
-                    name={p.priceMin}
-                    type="number"
-                    inputMode="numeric"
-                    min={0}
-                    max={MAX_FILTER_PRICE}
-                    step={1}
-                    placeholder={t("min")}
-                    defaultValue={filters.priceMin ?? ""}
-                    className={CONTROL}
-                  />
-                </div>
-                <div>
-                  <label htmlFor="f-max" className="sr-only">
-                    {t("priceMax")}
-                  </label>
-                  <input
-                    id="f-max"
-                    name={p.priceMax}
-                    type="number"
-                    inputMode="numeric"
-                    min={0}
-                    max={MAX_FILTER_PRICE}
-                    step={1}
-                    placeholder={t("max")}
-                    defaultValue={filters.priceMax ?? ""}
-                    className={CONTROL}
-                  />
-                </div>
-              </div>
-              <p className="text-muted mt-1.5 text-xs">{t("currencyHint")}</p>
-            </fieldset>
-          ) : null}
-
-          {full && counts.bedrooms ? countField(p.bedrooms, t("bedrooms"), filters.bedrooms) : null}
-          {full && counts.rooms ? countField(p.rooms, t("rooms"), filters.rooms) : null}
-
-          {full ? (
-            <div className="col-span-2 md:col-span-1">
-              <label htmlFor="f-orden" className={LABEL}>
-                {t("sort")}
+        <fieldset className="sp-filter-group min-w-0">
+          <legend className="float-left mb-3 w-full">{t("price")}</legend>
+          <div className="clear-both grid grid-cols-2 gap-2">
+            <div className="col-span-2">
+              <label htmlFor="f-moneda" className="sr-only">
+                {t("currency")}
               </label>
               <select
-                id="f-orden"
-                name={p.sort}
-                defaultValue={SORT_URL_VALUES[filters.sort]}
+                id="f-moneda"
+                name={p.currency}
+                defaultValue={filters.currency?.toLowerCase() ?? ""}
                 className={CONTROL}
               >
-                {LISTING_SORTS.filter((sort) => sort === "recent" || filters.currency).map(
-                  (sort) => (
-                    <option key={sort} value={SORT_URL_VALUES[sort]}>
-                      {ts(sort)}
-                    </option>
-                  ),
-                )}
+                <option value="">{t("anyCurrency")}</option>
+                {PRICE_CURRENCIES.map((currency) => (
+                  <option key={currency} value={currency.toLowerCase()}>
+                    {currency}
+                  </option>
+                ))}
               </select>
             </div>
-          ) : null}
+            <div>
+              <label htmlFor="f-min" className="sr-only">
+                {t("priceMin")}
+              </label>
+              <input
+                id="f-min"
+                name={p.priceMin}
+                type="number"
+                inputMode="numeric"
+                min={0}
+                max={MAX_FILTER_PRICE}
+                step={1}
+                placeholder={t("min")}
+                defaultValue={filters.priceMin ?? ""}
+                className={CONTROL}
+              />
+            </div>
+            <div>
+              <label htmlFor="f-max" className="sr-only">
+                {t("priceMax")}
+              </label>
+              <input
+                id="f-max"
+                name={p.priceMax}
+                type="number"
+                inputMode="numeric"
+                min={0}
+                max={MAX_FILTER_PRICE}
+                step={1}
+                placeholder={t("max")}
+                defaultValue={filters.priceMax ?? ""}
+                className={CONTROL}
+              />
+            </div>
+          </div>
+          <p className="text-muted mt-2 text-xs">{t("currencyHint")}</p>
+        </fieldset>
 
-          {view === "map" ? <input type="hidden" name={VIEW_PARAM} value="mapa" /> : null}
-
-          {full ? null : (
-            <button type="submit" className={`${ACTION} col-span-2 w-full lg:col-span-1`}>
-              <SearchIcon />
-              {t("submit")}
-            </button>
-          )}
+        <div className="sp-filter-group">
+          <div className="grid grid-cols-2 gap-x-3 gap-y-4">
+            {counts.bedrooms ? countField(p.bedrooms, t("bedrooms"), filters.bedrooms) : null}
+            {counts.rooms ? countField(p.rooms, t("rooms"), filters.rooms) : null}
+            {counts.bedrooms || counts.rooms
+              ? countField(p.bathrooms, t("bathrooms"), filters.bathrooms)
+              : null}
+            <div className={counts.bedrooms || counts.rooms ? "" : "col-span-2"}>
+              <label htmlFor="f-sup" className={LABEL}>
+                {t("surfaceMin")}
+              </label>
+              <input
+                id="f-sup"
+                name={p.totalM2Min}
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={MAX_FILTER_SURFACE_M2}
+                step={1}
+                placeholder={t("surfacePlaceholder")}
+                defaultValue={filters.totalM2Min ?? ""}
+                className={CONTROL}
+              />
+            </div>
+          </div>
         </div>
+
+        <div className="sp-filter-group">
+          <label htmlFor="f-expensas" className={LABEL}>
+            {t("expensesMax")}
+          </label>
+          <input
+            id="f-expensas"
+            name={p.expensesMax}
+            type="number"
+            inputMode="numeric"
+            min={0}
+            max={MAX_FILTER_PRICE}
+            step={1}
+            placeholder={t("expensesPlaceholder")}
+            defaultValue={filters.expensesMax ?? ""}
+            className={CONTROL}
+          />
+          <label className={`${CHECK_ROW} mt-3 -ml-2`}>
+            <input
+              type="checkbox"
+              name={p.financing}
+              value={FINANCING_URL_VALUE}
+              defaultChecked={filters.financing === true}
+              className={CHECK_BOX}
+            />
+            {t("financing")}
+          </label>
+        </div>
+
+        {amenities.length > 0 ? (
+          <details className="sp-filter-group" open={(filters.amenities?.length ?? 0) > 0}>
+            <summary>
+              {t("amenities")}
+              <ChevronDownIcon className="text-muted transition-transform" />
+            </summary>
+            <p className="text-muted mt-1 mb-2 text-xs">
+              {t("amenitiesHint", { max: MAX_FILTER_AMENITIES })}
+            </p>
+            <ul className="grid gap-x-2 sm:grid-cols-1 lg:grid-cols-1">
+              {amenities.map((amenity) => (
+                <li key={amenity.slug}>
+                  <label className={`${CHECK_ROW} -ml-2`}>
+                    <input
+                      type="checkbox"
+                      name={p.amenities}
+                      value={amenity.slug}
+                      defaultChecked={filters.amenities?.includes(amenity.slug) ?? false}
+                      className={CHECK_BOX}
+                    />
+                    {amenity.name}
+                  </label>
+                </li>
+              ))}
+            </ul>
+          </details>
+        ) : null}
+
+        <div className="sp-filter-group">
+          <label htmlFor="f-orden" className={LABEL}>
+            {t("sort")}
+          </label>
+          <select
+            id="f-orden"
+            name={p.sort}
+            defaultValue={SORT_URL_VALUES[filters.sort]}
+            className={CONTROL}
+          >
+            {LISTING_SORTS.filter((sort) => sort === "recent" || filters.currency).map((sort) => (
+              <option key={sort} value={SORT_URL_VALUES[sort]}>
+                {ts(sort)}
+              </option>
+            ))}
+          </select>
+        </div>
+        {viewField}
       </div>
 
-      {full ? (
-        <div className="border-line bg-background flex gap-3 border-t px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:mt-5 md:border-0 md:p-0">
-          <Link
-            href={listingsHref(
-              { sort: LISTING_SORTS[0], page: 1 },
-              locale,
-              defaultLocale,
-              view === "map" ? { [VIEW_PARAM]: "mapa" } : {},
-            )}
-            className="border-foreground/40 hover:bg-surface inline-flex min-h-12 flex-[2] items-center justify-center rounded-md border px-3 font-semibold whitespace-nowrap transition-colors"
-          >
-            {t("clear")}
-          </Link>
-          <button type="submit" className={`${ACTION} flex-[3]`}>
-            {t("apply")}
-          </button>
-        </div>
-      ) : null}
+      <div className="border-line bg-background flex gap-3 border-t px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:mt-2 md:border-0 md:p-0">
+        <Link
+          href={listingsHref(
+            { sort: LISTING_SORTS[0], page: 1 },
+            locale,
+            defaultLocale,
+            view === "map" ? { [VIEW_PARAM]: "mapa" } : {},
+          )}
+          prefetch={false}
+          className="sp-btn sp-btn-outline flex-[2]"
+        >
+          {t("clear")}
+        </Link>
+        <button type="submit" className="sp-btn sp-btn-primary flex-[3]">
+          {t("apply")}
+        </button>
+      </div>
     </form>
   );
 }

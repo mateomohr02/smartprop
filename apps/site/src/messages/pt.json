@@ -29,7 +29,8 @@
       "terms": "Termos e condições",
       "privacy": "Política de privacidade",
       "cookies": "Política de cookies"
-    }
+    },
+    "contactCta": "Fale conosco"
   },
   "consent": {
     "title": "Cookies",
@@ -87,7 +88,15 @@
     "sort": "Ordenar por",
     "submit": "Buscar",
     "apply": "Aplicar",
-    "clear": "Limpar filtros"
+    "clear": "Limpar filtros",
+    "bathrooms": "Banheiros",
+    "surfaceMin": "Área total mínima (m²)",
+    "surfacePlaceholder": "Ex.: 80",
+    "expensesMax": "Condomínio máximo (ARS)",
+    "expensesPlaceholder": "Ex.: 150000",
+    "financing": "Com financiamento",
+    "amenities": "Comodidades",
+    "amenitiesHint": "Escolha as que você precisa (até {max}); todas são exigidas."
   },
   "listings": {
     "title": "Imóveis",
@@ -120,7 +129,9 @@
     "totalM2": "{value} m² tot.",
     "bedrooms": "{count} quartos",
     "rooms": "{count} amb.",
-    "bathrooms": "{count, plural, one {# banheiro} other {# banheiros}}"
+    "bathrooms": "{count, plural, one {# banheiro} other {# banheiros}}",
+    "expenses": "Condomínio: {amount}",
+    "financing": "Financiamento disponível"
   },
   "blog": {
     "title": "Blog",
@@ -174,7 +185,8 @@
       "es": "Español",
       "pt": "Português",
       "en": "English"
-    }
+    },
+    "financing": "Financiamento disponível"
   },
   "gallery": {
     "label": "Fotos do imóvel",

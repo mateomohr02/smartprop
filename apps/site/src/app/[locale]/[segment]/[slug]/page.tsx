@@ -30,7 +30,7 @@ import { PropertyFacts } from "@/modules/property/components/property-facts";
 import { PropertyGallery, type GalleryImage } from "@/modules/property/components/property-gallery";
 import { splitParagraphs } from "@/modules/legal/components/legal-page";
 import { detailMapPoint, locationLabel } from "@/modules/property/lib/view";
-import { ArrowLeftIcon, CheckIcon, MapPinIcon } from "@/modules/ui/icons";
+import { ArrowLeftIcon, BankIcon, CheckIcon, MapPinIcon, ReceiptIcon } from "@/modules/ui/icons";
 
 /**
  * ISR con vencimiento corto: una URL inventada que dio 404 no deja una pagina en disco por una hora. Regenerar es
@@ -139,7 +139,7 @@ export default async function ListingDetailPage({ params }: PageProps) {
   const otherLanguages = listing.alternates.filter((a) => a.locale !== locale);
 
   return (
-    <article className="mx-auto max-w-6xl px-4 pt-3 pb-14">
+    <article className="sp-wrap pt-3 pb-16">
       <JsonLd data={buildListingJsonLd({ listing, url: pageUrl, images: imageUrls.slice(0, 6) })} />
       {metricsBeaconEnabled() && preview === null ? (
         <MetricsBeacon pageType="property_detail" locale={locale} listingId={listing.id} />
@@ -157,37 +157,68 @@ export default async function ListingDetailPage({ params }: PageProps) {
           <PropertyGallery images={images} labels={ui.gallery} />
 
           <header>
-            <h1 className="text-[1.75rem] leading-tight font-bold text-balance sm:text-4xl">
-              {listing.title}
-            </h1>
+            <p className="flex flex-wrap items-center gap-2">
+              <span className="bg-tertiary text-on-tertiary rounded-full px-3 py-1 text-xs font-semibold tracking-wide">
+                {to(listing.operation)}
+              </span>
+              {listing.isFeatured ? (
+                <span className="bg-secondary text-on-secondary rounded-full px-3 py-1 text-xs font-semibold">
+                  {tp("featured")}
+                </span>
+              ) : null}
+            </p>
+            <h1 className="sp-title mt-3 text-balance">{listing.title}</h1>
             {where || address ? (
-              <p className="text-muted mt-2 flex items-start gap-1.5">
-                <MapPinIcon className="mt-0.5 shrink-0" />
+              <p className="text-muted mt-3 flex items-start gap-1.5">
+                <MapPinIcon className="text-primary mt-0.5 shrink-0" />
                 <span>
                   <span className="sr-only">{t("locationLabel")}: </span>
                   {[address, where].filter(Boolean).join(" · ")}
                 </span>
               </p>
             ) : null}
-            <p className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
-              <span className="sp-num text-3xl font-bold sm:text-4xl">
-                {priceText ?? t("consultPrice")}
-              </span>
-              <span className="bg-primary-soft text-foreground rounded-full px-3 py-1 text-sm font-semibold">
-                {to(listing.operation)}
-              </span>
-            </p>
-            {listing.expensesAmountArs !== null ? (
-              <p className="text-muted sp-num mt-1">
-                {t("expenses", { amount: formatExpenses(listing.expensesAmountArs, locale) })}
+            <div className="border-line mt-6 flex flex-wrap items-end gap-x-8 gap-y-3 border-y py-5">
+              <p>
+                <span className="sp-num font-heading block text-4xl font-bold sm:text-5xl">
+                  {priceText ?? t("consultPrice")}
+                </span>
               </p>
+              {listing.expensesAmountArs !== null ? (
+                <p className="text-muted sp-num flex items-center gap-2 pb-1.5">
+                  <ReceiptIcon className="text-primary shrink-0" />
+                  {t("expenses", { amount: formatExpenses(listing.expensesAmountArs, locale) })}
+                </p>
+              ) : null}
+            </div>
+            {listing.financingAvailable ? (
+              <section
+                aria-labelledby="financing-title"
+                className="bg-tertiary-soft border-tertiary/30 mt-5 flex gap-4 rounded-xl border p-4 sm:p-5"
+              >
+                <span
+                  aria-hidden="true"
+                  className="bg-tertiary text-on-tertiary inline-flex size-11 shrink-0 items-center justify-center rounded-full"
+                >
+                  <BankIcon />
+                </span>
+                <div className="min-w-0">
+                  <h2 id="financing-title" className="font-heading text-lg font-bold">
+                    {t("financing")}
+                  </h2>
+                  {listing.financingDetail ? (
+                    <p className="text-muted mt-1 text-pretty whitespace-pre-line">
+                      {listing.financingDetail}
+                    </p>
+                  ) : null}
+                </div>
+              </section>
             ) : null}
           </header>
 
           <PropertyFacts listing={listing} />
 
           <section aria-labelledby="description-title">
-            <h2 id="description-title" className="text-xl font-bold">
+            <h2 id="description-title" className="text-2xl font-bold">
               {t("description")}
             </h2>
             <div className="text-muted mt-3 max-w-prose space-y-3 leading-relaxed">
@@ -201,14 +232,14 @@ export default async function ListingDetailPage({ params }: PageProps) {
 
           {listing.amenities.length > 0 ? (
             <section aria-labelledby="amenities-title">
-              <h2 id="amenities-title" className="text-xl font-bold">
+              <h2 id="amenities-title" className="text-2xl font-bold">
                 {t("amenities")}
               </h2>
               <ul className="mt-3 flex flex-wrap gap-2">
                 {listing.amenities.map((amenity) => (
                   <li
                     key={amenity.slug}
-                    className="border-line text-foreground inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm"
+                    className="bg-primary-soft text-foreground inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-sm font-medium"
                   >
                     <CheckIcon width={16} height={16} className="text-primary" />
                     {amenity.name}
@@ -220,7 +251,7 @@ export default async function ListingDetailPage({ params }: PageProps) {
 
           {listing.roomDetails.length > 0 ? (
             <section aria-labelledby="rooms-title">
-              <h2 id="rooms-title" className="text-xl font-bold">
+              <h2 id="rooms-title" className="text-2xl font-bold">
                 {t("roomDetails")}
               </h2>
               <ul className="border-line sp-num mt-3 grid grid-cols-2 gap-x-6 sm:grid-cols-3 [&>li]:border-b [&>li]:py-2">
@@ -235,7 +266,7 @@ export default async function ListingDetailPage({ params }: PageProps) {
 
           {mapConfig && mapPoint ? (
             <section aria-labelledby="map-title">
-              <h2 id="map-title" className="text-xl font-bold">
+              <h2 id="map-title" className="text-2xl font-bold">
                 {t("mapTitle")}
               </h2>
               {mapPoint.precision === "approximate" ? (
@@ -244,7 +275,7 @@ export default async function ListingDetailPage({ params }: PageProps) {
               <LazyMap
                 single
                 labels={ui.map}
-                className="border-line mt-3 h-72 w-full overflow-hidden rounded-lg border sm:h-80"
+                className="border-line mt-3 h-72 w-full overflow-hidden rounded-xl border sm:h-80"
                 tileUrl={mapConfig.tileUrl}
                 attribution={mapConfig.attribution}
                 points={[mapPoint]}
@@ -278,7 +309,7 @@ export default async function ListingDetailPage({ params }: PageProps) {
           ) : null}
         </div>
 
-        <div className="lg:sticky lg:top-20 lg:self-start">
+        <div className="lg:sticky lg:top-24 lg:self-start">
           <ContactPanel
             contact={site.contact}
             listingTitle={listing.title}

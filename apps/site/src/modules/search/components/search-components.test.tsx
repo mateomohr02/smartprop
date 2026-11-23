@@ -110,11 +110,10 @@ describe("SearchForm: un <form method=get> hacia el listado (filtros en la URL)"
     expect(form(base)).not.toContain('name="vista"');
   });
 
-  it("el buscador del hero (S1) es la version corta: operacion, tipo, ubicacion y dormitorios", () => {
+  it("el buscador del hero (S1) es la busqueda rapida: operacion, tipo y ubicacion", () => {
     const html = form(base, "hero");
-    for (const name of ["operacion", "tipo", "localidad", "dorm"])
-      expect(html).toContain(`name="${name}"`);
-    for (const name of ["moneda", "min", "max", "amb", "orden"])
+    for (const name of ["operacion", "tipo", "localidad"]) expect(html).toContain(`name="${name}"`);
+    for (const name of ["dorm", "moneda", "min", "max", "amb", "orden"])
       expect(html).not.toContain(`name="${name}"`);
   });
 
@@ -188,5 +187,77 @@ describe("ListingsEmpty (S2 sin resultados)", () => {
     expect(
       renderIntl(<ListingsEmpty contact={{ social: {} }} locale="es" defaultLocale="es" />),
     ).not.toContain("wa.me");
+  });
+});
+
+describe("SearchForm: filtros de D32 y diseno de la busqueda rapida", () => {
+  const amenities = [
+    { name: "Pileta", slug: "pileta" },
+    { name: "Quincho", slug: "quincho" },
+  ];
+  const withAmenities = (
+    filters: Parameters<typeof SearchForm>[0]["filters"],
+    variant: "hero" | "filters" = "filters",
+  ) =>
+    renderIntl(
+      <SearchForm
+        variant={variant}
+        filters={filters}
+        locale="es"
+        defaultLocale="es"
+        locationOptions={options}
+        types={types}
+        amenities={amenities}
+      />,
+    );
+
+  it("el panel ofrece baños, superficie, expensas, financiacion y comodidades con los nombres de shared", () => {
+    const html = withAmenities(base);
+    for (const name of ["banos", "sup", "expensas", "financiacion", "comodidades"])
+      expect(html).toContain(`name="${name}"`);
+    expect(html).toContain('name="financiacion" value="si"');
+    // No hay filtro numerico de cocheras (la cochera es una comodidad).
+    expect(html).not.toContain('name="cocheras"');
+  });
+
+  it("una casilla por comodidad, marcada segun la URL", () => {
+    const html = withAmenities({ ...base, amenities: ["pileta"] });
+    expect(html.match(/name="comodidades"/g)).toHaveLength(2);
+    expect(html).toMatch(/<input[^>]*name="comodidades"[^>]*checked=""[^>]*value="pileta"/);
+    expect(html).toMatch(/<input[^>]*name="comodidades" value="quincho"/);
+  });
+
+  it("sin comodidades en el catalogo no se dibuja el grupo", () => {
+    expect(form(base)).not.toContain('name="comodidades"');
+  });
+
+  it("los valores de la URL llegan a los controles", () => {
+    const html = withAmenities({
+      ...base,
+      bathrooms: 2,
+      totalM2Min: 80,
+      expensesMax: 150000,
+      financing: true,
+    });
+    expect(html).toContain('value="80"');
+    expect(html).toContain('value="150000"');
+    expect(html).toMatch(/<input[^>]*name="financiacion"[^>]*checked/);
+  });
+
+  it("un tipo sin ambientes ni dormitorios no ofrece baños", () => {
+    expect(withAmenities({ ...base, propertyType: "terreno" })).not.toContain('name="banos"');
+  });
+
+  it("la busqueda rapida no lleva los filtros nuevos y ofrece 'Todas' como operacion inicial", () => {
+    const html = withAmenities(base, "hero");
+    for (const name of ["banos", "sup", "expensas", "financiacion", "comodidades"])
+      expect(html).not.toContain(`name="${name}"`);
+    expect(html).toMatch(/<input[^>]*name="operacion"[^>]*checked=""[^>]*value=""/);
+    expect(html).toContain('value="alquiler"');
+  });
+
+  it("la operacion elegida queda marcada en la busqueda rapida", () => {
+    const html = withAmenities({ ...base, operation: "rent" }, "hero");
+    expect(html).toMatch(/<input[^>]*name="operacion"[^>]*checked=""[^>]*value="alquiler"/);
   });
 });

@@ -88,3 +88,31 @@ describe("canonicalizeListingSearch (301 a la URL canonica)", () => {
     expect(() => canonicalizeListingSearch("?operacion=%E0%A4%A&tipo=%")).not.toThrow();
   });
 });
+
+describe("canonicalizeListingSearch: comodidades repetidas (D32)", () => {
+  it("las casillas del formulario (comodidades repetido) se juntan en un solo parametro", () => {
+    expect(canonicalizeListingSearch("?comodidades=pileta&comodidades=quincho")).toBe(
+      "?comodidades=pileta,quincho",
+    );
+  });
+
+  it("conserva el resto de los filtros y de los parametros que no son filtros", () => {
+    expect(
+      canonicalizeListingSearch(
+        "?operacion=venta&comodidades=quincho&comodidades=pileta&utm_source=ig",
+      ),
+    ).toBe("?operacion=venta&comodidades=pileta,quincho&utm_source=ig");
+  });
+
+  it("una lista ya junta y ordenada no redirige", () => {
+    expect(canonicalizeListingSearch("?comodidades=pileta,quincho")).toBeNull();
+  });
+
+  it("los filtros nuevos en su forma canonica no redirigen", () => {
+    expect(canonicalizeListingSearch("?banos=2&sup=80&expensas=150000&financiacion=si")).toBeNull();
+  });
+
+  it("un valor de financiacion que no es `si` se descarta", () => {
+    expect(canonicalizeListingSearch("?financiacion=no")).toBe("");
+  });
+});

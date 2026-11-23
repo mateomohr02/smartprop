@@ -232,6 +232,9 @@ export const THEME_FONTS = [
   "poppins",
   "lora",
   "playfair-display",
+  // D36: sans modernas y profesionales (autoalojadas con `next/font`).
+  "plus-jakarta-sans",
+  "manrope",
 ] as const;
 export const ThemeFontSchema = z.enum(THEME_FONTS, "La tipografía no es válida");
 export type ThemeFont = z.infer<typeof ThemeFontSchema>;

@@ -15,11 +15,11 @@ import { sectionText, type SectionComponentProps } from "../section-props";
 const NO_FILTERS: ListingFilters = { sort: LISTING_SORTS[0], page: 1 };
 
 /**
- * Hero (S1), solo presentacion. Es el `h1` de la home. Con imagen de fondo (Cloudinary, es el LCP: se precarga)
- * lleva una capa oscura para que el texto sobre ella cumpla el contraste; sin imagen el fondo es el color primario
- * del tema. `search` es el buscador (un `<form method="get">` hacia el listado): una tarjeta blanca que se apoya
- * sobre el borde inferior de la foto y cuya mitad de abajo cae sobre una banda del color primario, la misma que
- * sigue con "Destacadas".
+ * Hero (S1), solo presentacion. Es el `h1` de la home. Superficie oscura del color de contraste del tema: con imagen
+ * de fondo (Cloudinary, es el LCP: se precarga) lleva un velo de ese mismo color para que el texto cumpla el contraste;
+ * sin imagen, un fondo de contraste con luces del primario y el terciario. El titular va alineado a la izquierda y
+ * `search` (la busqueda rapida: un `<form method="get">` hacia el listado) es una tarjeta que se apoya sobre el borde
+ * inferior de la portada.
  */
 export function HeroView({
   props,
@@ -38,13 +38,7 @@ export function HeroView({
   const hasSearch = Boolean(search);
   return (
     <section data-section="hero" {...(hasSearch ? { "data-has-search": "" } : {})}>
-      <div
-        className={`relative isolate overflow-hidden px-4 pt-14 text-center sm:pt-24 ${
-          imageSrc
-            ? "bg-primary text-on-primary"
-            : "text-foreground bg-[color-mix(in_srgb,var(--color-primary)_7%,var(--color-background))]"
-        } ${hasSearch ? "pb-36 sm:pb-40" : "pb-14 sm:pb-24"}`}
-      >
+      <div className="bg-contrast text-on-contrast relative isolate overflow-hidden">
         {imageSrc ? (
           <>
             <Image
@@ -55,33 +49,30 @@ export function HeroView({
               preload
               className="-z-20 object-cover"
             />
-            <div aria-hidden="true" className="bg-foreground/60 absolute inset-0 -z-10" />
+            <div aria-hidden="true" className="sp-hero-scrim absolute inset-0 -z-10" />
           </>
-        ) : null}
-        <div className="mx-auto max-w-4xl">
-          <h1
-            className={`text-[1.875rem] leading-[1.12] font-bold text-balance sm:text-5xl lg:text-6xl ${
-              imageSrc ? "text-background" : ""
-            }`}
-          >
-            {sectionText(props.headline, locale, defaultLocale)}
-          </h1>
-          {subheadline ? (
-            <p
-              className={`mx-auto mt-4 max-w-xl text-base text-balance sm:text-xl ${imageSrc ? "text-background/90" : "text-foreground/80"}`}
-            >
-              {subheadline}
-            </p>
-          ) : null}
+        ) : (
+          <div aria-hidden="true" className="sp-hero-ground absolute inset-0 -z-10" />
+        )}
+        <div
+          className={`sp-wrap pt-14 sm:pt-24 ${hasSearch ? "pb-36 sm:pb-44" : "pb-14 sm:pb-24"}`}
+        >
+          <div data-enter="" className="max-w-3xl">
+            <span aria-hidden="true" className="bg-secondary mb-6 block h-1 w-14 rounded-full" />
+            <h1 className="sp-display text-balance">
+              {sectionText(props.headline, locale, defaultLocale)}
+            </h1>
+            {subheadline ? (
+              <p className="text-on-contrast/90 mt-5 max-w-xl text-lg text-pretty sm:text-xl">
+                {subheadline}
+              </p>
+            ) : null}
+          </div>
         </div>
       </div>
       {search ? (
-        <div className="relative isolate -mt-28 px-4 pb-10 sm:-mt-24 sm:pb-12">
-          <div
-            aria-hidden="true"
-            className="bg-primary absolute inset-x-0 top-28 bottom-0 -z-10 sm:top-24"
-          />
-          <div className="bg-background text-foreground mx-auto max-w-xl rounded-lg p-3.5 shadow-lg sm:p-5 lg:max-w-6xl">
+        <div className="sp-wrap relative z-10 -mt-24 sm:-mt-28">
+          <div className="bg-background text-foreground border-line rounded-xl border p-4 shadow-2xl shadow-black/15 sm:p-6">
             {search}
           </div>
         </div>
@@ -92,7 +83,7 @@ export function HeroView({
 
 /**
  * Hero de la home. Con `showSearch` carga (por `cachedApiCall`, tags de listados y ubicaciones) las ubicaciones y los
- * tipos que hoy tienen publicaciones activas para el buscador.
+ * tipos que hoy tienen publicaciones activas para la busqueda rapida.
  */
 export async function HeroSection({ props, locale, defaultLocale }: SectionComponentProps<"hero">) {
   const [locations, types] = props.showSearch

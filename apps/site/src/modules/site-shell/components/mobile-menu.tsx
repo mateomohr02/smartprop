@@ -65,7 +65,7 @@ export function MobileMenu({
           setOpened(true);
           setOpen(true);
         }}
-        className="hover:bg-on-primary/12 inline-flex size-11 items-center justify-center rounded-md transition-colors md:hidden"
+        className="border-line hover:bg-surface inline-flex size-11 items-center justify-center rounded-md border transition-colors md:hidden"
       >
         <MenuIcon width={26} height={26} />
         <span className="sr-only">{labels.openMenu}</span>
