@@ -1022,7 +1022,7 @@ Además: el rol `owner` en `Invitation` solo lo crea `migrator` (script de onboa
 **Contexto.** El humano probó la demo y detectó que el sitio no filtra por características ni amenities, que las expensas no se ven donde hacen falta y que no hay forma de indicar financiación.
 
 **Decisión.**
-1. **Filtros nuevos del listado** (en la URL, mismas reglas que D8): amenities del catálogo global (varios, se exigen todos, tope 10), baños mínimos, cocheras mínimas, superficie total mínima, expensas máximas (ARS) y «con financiación». Parámetros en español y estables.
+1. **Filtros nuevos del listado** (en la URL, mismas reglas que D8): amenities del catálogo global (varios, se exigen todos, tope 10; la cochera es una comodidad del catálogo, no hay cantidad de cocheras), baños mínimos, superficie total mínima, expensas máximas (ARS) y «con financiación». Parámetros en español y estables.
 2. **Expensas** visibles en las tarjetas del listado y en el detalle (como hasta ahora, aunque el precio esté oculto).
 3. **Financiación** en la publicación (`Listing`): `financingAvailable` (booleano, falso por defecto) y `financingDetail` (texto plano opcional, ≤ 500 caracteres, solo en español en el MVP-A). Se carga en el panel, se ve en el detalle y es filtrable. Migración con valor por defecto (expand/contract).
 
@@ -1034,7 +1034,7 @@ Además: el rol `owner` en `Invitation` solo lo crea `migrator` (script de onboa
 
 **Decisión.**
 1. **Visita** = entrada al sitio: el primer `page_view` de una carga de documento cuyo `referrer` no es el mismo sitio (o está vacío) y que no es una recarga ni un atrás/adelante (`PerformanceNavigationTiming.type`). Las navegaciones internas no son entradas. El beacon lleva `entry: boolean`; **no** se usan cookies ni storage (D3 sigue igual).
-2. El panel muestra **Visitas** (entradas), **Páginas vistas** (todos los `page_view`, con desglose por ruta) y **Visitantes únicos** (sin cambios).
+2. El panel muestra **Visitas** (entradas), **Páginas vistas** (todos los `page_view`, con desglose por tipo de página: D3 no guarda URLs) y **Visitantes únicos** (sin cambios).
 3. Los `page_view` anteriores a esta decisión no tienen el dato: se cuentan como entradas (no hay forma de distinguirlos).
 
 **Motivo.** Que "visitas" signifique lo que cualquier herramienta de analítica entiende por visita.
