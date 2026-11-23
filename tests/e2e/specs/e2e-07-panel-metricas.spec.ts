@@ -751,9 +751,16 @@ test.describe("E2E-07 · panel de métricas", () => {
     // Gráfico de 14 días: el selector de agrupación marca el actual y la tabla trae cada día.
     const visitas = region(page, "Visitas");
     await visitas.getByText("Ver los datos en una tabla").click();
-    await expect(
-      visitas.getByRole("row", { name: new RegExp(`^${dm(dayDelta(seeded.today.F, 6))} 90`) }),
-    ).toBeVisible();
+    // D39: plan segmentado = barras apiladas; la tabla trae una columna por origen y el total del dia.
+    const headers = visitas.getByRole("columnheader");
+    await expect(headers.first()).toHaveText("Período");
+    await expect(headers.last()).toHaveText("Total");
+    expect(await headers.count(), "al menos un origen entre Período y Total").toBeGreaterThan(2);
+    const dia = visitas.getByRole("row", {
+      name: new RegExp(`^${dm(dayDelta(seeded.today.F, 6))} `),
+    });
+    await expect(dia).toBeVisible();
+    await expect(dia.getByRole("cell").last()).toHaveText("90");
     await expect(page.getByRole("link", { name: "Diario" })).toHaveAttribute(
       "aria-current",
       "true",
@@ -764,9 +771,13 @@ test.describe("E2E-07 · panel de métricas", () => {
       "aria-current",
       "true",
     );
-    await expect(region(page, "Visitas").getByRole("img")).toHaveAttribute(
+    // D39: en el plan segmentado el resumen del gráfico va en el grupo de barras (cada barra es una imagen con su desglose).
+    await expect(
+      region(page, "Visitas").getByRole("group", { name: /Visitas: 206 entre/ }),
+    ).toBeVisible();
+    await expect(region(page, "Visitas").getByTestId("stacked-bar").first()).toHaveAttribute(
       "aria-label",
-      /Visitas: 206 entre/,
+      /^Sem\. \d{2}\/\d{2}: \d+ en total/,
     );
 
     // D35: la demanda insatisfecha ya no está en Inicio (sigue en Métricas).
@@ -1048,8 +1059,13 @@ test.describe("E2E-07 · panel de métricas", () => {
     await check("/panel/metricas", () =>
       expect(region(page, "Origen del tráfico").getByText("Disponible en otro plan")).toBeVisible(),
     );
+    // A 375 px la tabla pasa a tarjetas sin encabezado (D40): la columna sigue disponible como chip de orden y filtro.
     await check("/panel/propiedades", () =>
-      expect(page.getByRole("columnheader", { name: "Visitas 30d" })).toBeVisible(),
+      expect(
+        page
+          .getByRole("list", { name: "Ordenar y filtrar por columna" })
+          .getByRole("button", { name: /^Visitas 30d/ }),
+      ).toBeVisible(),
     );
     await check("/panel/links", () =>
       expect(page.getByRole("button", { name: "Generar link" })).toBeVisible(),

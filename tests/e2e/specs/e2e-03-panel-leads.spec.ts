@@ -147,7 +147,7 @@ test.describe("E2E-03 · panel de leads", () => {
     await openHydrated(page, `${smartpropUrl}/panel/leads?q=${UNIQUE}`);
     const body = page.locator("tbody");
 
-    await page.getByLabel("Origen").selectOption({ label: "Teléfono (manual)" });
+    await page.getByLabel("Origen", { exact: true }).selectOption({ label: "Teléfono (manual)" });
     await page.getByRole("button", { name: "Filtrar" }).click();
     await expect(page).toHaveURL(/origen=manual_phone/);
     await expect(body).toContainText(JORGE);
