@@ -1089,3 +1089,12 @@ Además: el rol `owner` en `Invitation` solo lo crea `migrator` (script de onboa
 1. **Orden del listado:** se muestra el selector con «Más recientes», «Precio: menor a mayor», «Precio: mayor a menor» y el nuevo **«Más populares»** (`orden=populares`): vistas del detalle de los últimos 30 días (días cerrados del resumen más los abiertos en vivo), desempate por más reciente. La regla de `priceVisible` del orden por precio no cambia. **Orden por precio sin moneda elegida:** se agrupa por moneda (USD primero, después ARS) y se ordena por monto dentro de cada grupo; nunca se convierte entre monedas (D7). Con una moneda elegida, solo esa. La popularidad no expone números al visitante. **Las publicaciones destacadas van siempre primero** en cualquier orden (recientes, precio y populares), sin importar su popularidad; el orden elegido se aplica dentro de las destacadas y dentro del resto (pedido del humano).
 2. **Mobile:** desde el inicio se pueden abrir y aplicar todos los filtros; al aplicar, se navega al listado con los filtros en la URL. En el panel de filtros (mobile y desktop) el botón **Aplicar** queda siempre visible (fijo al pie), sin tener que desplazarse.
 3. El acceso a la vista de mapa en mobile debe funcionar con **un** toque (el arreglo anterior no alcanzó; se verifica en un dispositivo móvil emulado con toque).
+
+## D42 — Vistas sin origen conocido cuentan como «Directo» · Cerrada (pedida por el humano el 2026-11-23)
+
+**Contexto.** D34 deja «sin atribución» las vistas del detalle de una carga de documento que no es entrada (recarga, pestaña nueva, atrás o adelante desde otra página): sin cookies ni storage no se puede heredar el origen. En la ficha de la propiedad esa fila se mostraba como «Sin origen (carga manual)», que solo es cierto para las consultas.
+
+**Decisión.**
+1. En las lecturas de métricas, las vistas del detalle (`property_view`) y las visitas sin canal se cuentan como canal **«Directo»** (igual que Google Analytics con lo que no puede atribuir). Se resuelve al leer (`COALESCE`), así cubre también los datos anteriores; la ingesta y lo guardado no cambian.
+2. Las **consultas** (`Lead`) sin canal siguen aparte y se muestran como **«Carga manual»**: son las que se cargan a mano en el panel.
+3. Se mantiene la regla de privacidad de D34: el origen no se hereda entre cargas de documento.

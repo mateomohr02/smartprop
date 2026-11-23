@@ -276,7 +276,7 @@ export const MESSAGES = {
     channelTitle: "Por canal de origen",
     campaignTitle: "Por campaña",
     columns: { channel: "Canal", campaign: "Campaña", views: "Vistas", leads: "Consultas" },
-    noChannel: "Sin origen (carga manual)",
+    noChannel: "Carga manual",
     noCampaign: "Sin campaña",
     channelEmpty: "Todavía no hay vistas ni consultas con origen en este período.",
     campaignEmpty: "No hay campañas con datos en este período.",

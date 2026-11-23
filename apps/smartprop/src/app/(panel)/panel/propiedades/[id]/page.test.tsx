@@ -224,7 +224,7 @@ describe("D34 · ficha de la propiedad", () => {
     expect(text).toContain("4%"); // consultas / vistas
     const canal = within(card).getByRole("region", { name: "Tabla: Por canal de origen" });
     expect(within(canal).getByText("Búsqueda orgánica")).toBeTruthy();
-    expect(within(canal).getByText("Sin origen (carga manual)")).toBeTruthy();
+    expect(within(canal).getByText("Carga manual")).toBeTruthy();
     const campana = within(card).getByRole("region", { name: "Tabla: Por campaña" });
     expect(within(campana).getByText("loteo-norte")).toBeTruthy();
     expect(screen.getByLabelText("Período")).toBeTruthy();
