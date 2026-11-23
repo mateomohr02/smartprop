@@ -93,9 +93,12 @@ describe("ListingsTable · P2", () => {
     expect(screen.queryByRole("link", { name: /^Ver .* de Propiedad 5$/ })).toBeNull();
   });
 
-  it("cada titulo lleva al editor de esa publicacion y el rol agente no ve cerrar", () => {
+  it("cada titulo lleva a la ficha (D34), Editar al editor, y el rol agente no ve cerrar", () => {
     render(<ListingsTable items={items} role="agent" />);
     expect(screen.getByRole("link", { name: "Propiedad 1" }).getAttribute("href")).toBe(
+      `/panel/propiedades/${uuid(51)}?publicacion=${uuid(1)}`,
+    );
+    expect(screen.getByRole("link", { name: /^Editar: Propiedad 1/ }).getAttribute("href")).toBe(
       `/panel/propiedades/${uuid(51)}/editar?publicacion=${uuid(1)}`,
     );
     expect(screen.queryByRole("button", { name: /^Marcar vendida/ })).toBeNull();

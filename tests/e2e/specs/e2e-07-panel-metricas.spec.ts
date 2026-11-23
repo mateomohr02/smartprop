@@ -73,8 +73,6 @@ const P1_TEXT = [
   "1.ª respuesta (prom.)",
   "Visitas",
   "Diario · Semanal · Mensual",
-  "Lo que buscan y no tenés (top 5)",
-  "Ver detalle (Premium)",
   "Últimas consultas",
   "Contacto",
   "Propiedad",
@@ -84,8 +82,6 @@ const P1_TEXT = [
 const P1_DIFFERENCES: Record<string, string> = {
   "Diario · Semanal · Mensual":
     "Son tres enlaces («Diario», «Semanal», «Mensual») sin separadores: el elegido lleva `aria-current`.",
-  "Ver detalle (Premium)":
-    "Los planes no se nombran: «Ver el detalle» (plan completo) o «Ver el detalle (otro plan)».",
 };
 const P1_NEW = [
   "Todavía no hay datos",
@@ -773,14 +769,8 @@ test.describe("E2E-07 · panel de métricas", () => {
       /Visitas: 206 entre/,
     );
 
-    // Lo que buscan y no tenés (top 5 de 7) y el enlace al detalle (plan completo).
-    const busquedas = region(page, "Lo que buscan y no tenés (top 5)");
-    await expect(busquedas.getByRole("listitem")).toHaveCount(5);
-    await expect(busquedas.getByRole("listitem").first()).toContainText("Alquiler · 2 dormitorios");
-    await expect(busquedas.getByRole("listitem").first()).toContainText("44");
-    await expect(
-      busquedas.getByRole("link", { name: "Ver el detalle", exact: true }),
-    ).toHaveAttribute("href", "/smartprop/panel/metricas#demanda");
+    // D35: la demanda insatisfecha ya no está en Inicio (sigue en Métricas).
+    await expect(page.getByText("Lo que buscan y no tenés")).toHaveCount(0);
 
     // Últimas consultas: las dos de F, con origen manual y estado; las de otras inmobiliarias no están.
     const consultas = region(page, "Últimas consultas");
@@ -792,6 +782,12 @@ test.describe("E2E-07 · panel de métricas", () => {
       consultas.getByRole("row", { name: new RegExp(`${LAURA} .* Contactado`) }),
     ).toBeVisible();
     await expect(consultas.getByText(`Beta ${UNIQUE}`)).toHaveCount(0);
+    // D35: antigüedad de cada consulta y enlace al listado completo.
+    await expect(consultas.getByRole("columnheader", { name: "Recibida" })).toBeVisible();
+    await expect(consultas.getByRole("link", { name: "Ver todas las consultas" })).toHaveAttribute(
+      "href",
+      "/smartprop/panel/leads",
+    );
     await consultas.getByRole("link", { name: LAURA }).click();
     await expect(page).toHaveURL(new RegExp(`/panel/leads/${seeded.leadF[0]}$`));
 
@@ -808,7 +804,7 @@ test.describe("E2E-07 · panel de métricas", () => {
     }
   });
 
-  test("E2E-07 · P1 plan Base (A) · la 1.ª respuesta y el detalle de búsquedas son de otro plan, sin error", async ({
+  test("E2E-07 · P1 plan Base (A) · la 1.ª respuesta es de otro plan, sin error", async ({
     page,
     world,
     smartpropUrl,
@@ -818,14 +814,8 @@ test.describe("E2E-07 · panel de métricas", () => {
     await expect(kpiValue(page, "Visitas (7 días)")).toHaveText("200");
     await expect(kpiValue(page, "1.ª respuesta (prom.)")).toHaveText("—");
     await expect(kpis(page)).toContainText("No incluido en tu plan");
-    await expect(
-      region(page, "Lo que buscan y no tenés (top 5)").getByRole("link", {
-        name: "Ver el detalle (otro plan)",
-      }),
-    ).toBeVisible();
-    await expect(
-      region(page, "Lo que buscan y no tenés (top 5)").getByRole("listitem"),
-    ).toHaveCount(5);
+    await expect(page.getByText("Lo que buscan y no tenés")).toHaveCount(0);
+    await expect(region(page, "Últimas consultas")).toBeVisible();
     await expect(page.locator("main").getByRole("alert")).toHaveCount(0);
     const text = await page.locator("main").innerText();
     for (const leak of ["7.777", "6.000", "888"]) expect(text).not.toContain(leak);

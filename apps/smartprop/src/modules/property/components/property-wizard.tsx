@@ -26,7 +26,7 @@ import type { z } from "zod";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { BASE_PATH, ROUTES, propertyEditPath } from "@/config/routes";
+import { BASE_PATH, ROUTES, propertyEditPath, propertyPath } from "@/config/routes";
 import { saveListingAction, transitionListingAction } from "../actions/listing.actions";
 import { savePropertyAction } from "../actions/property.actions";
 import { toPublishIssues, type PublishIssue, type WizardStep } from "../lib/publish-errors";
@@ -276,6 +276,17 @@ export function PropertyWizard({
               <ArrowLeftIcon className="mr-1 inline size-4 align-text-bottom" />
               Propiedades
             </Link>
+            {property ? (
+              <>
+                {" · "}
+                <Link
+                  href={propertyPath(property.id, listing ? { listing: listing.id } : {})}
+                  className="text-primary underline underline-offset-2"
+                >
+                  Ver la ficha
+                </Link>
+              </>
+            ) : null}
           </p>
           <h1 className="mt-1 text-2xl font-bold md:text-3xl">
             {property === null ? "Nueva propiedad" : "Editar propiedad"}

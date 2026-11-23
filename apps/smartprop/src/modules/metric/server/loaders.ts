@@ -2,12 +2,14 @@ import "server-only";
 import {
   MetricRejectionsDtoSchema,
   MetricsLeadsDtoSchema,
+  MetricsListingDtoSchema,
   MetricsListingFunnelDtoSchema,
   MetricsOverviewDtoSchema,
   MetricsTrafficDtoSchema,
   UnmetDemandDtoSchema,
   type MetricRejectionsDto,
   type MetricsLeadsDto,
+  type MetricsListingDto,
   type MetricsListingFunnelDto,
   type MetricsOverviewDto,
   type MetricsTrafficView,
@@ -82,6 +84,22 @@ export function loadFunnel(
   return load(() =>
     authedRequest(`/metrics/listings/${listingId}/funnel?${rangeQuery}`, {
       schema: MetricsListingFunnelDtoSchema,
+      context: "render",
+      returnTo,
+    }),
+  );
+}
+
+/** D34 · `GET /metrics/listings/:id?from&to`: metricas de una publicacion (la ficha de la propiedad). */
+export function loadListingMetrics(
+  listingId: string,
+  from: string,
+  to: string,
+  returnTo: string,
+): Promise<MetricLoaded<MetricsListingDto>> {
+  return load(() =>
+    authedRequest(`/metrics/listings/${listingId}?from=${from}&to=${to}`, {
+      schema: MetricsListingDtoSchema,
       context: "render",
       returnTo,
     }),
