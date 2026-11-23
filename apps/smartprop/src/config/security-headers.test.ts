@@ -25,6 +25,21 @@ describe("buildCsp", () => {
     expect(csp).toContain("upgrade-insecure-requests");
   });
 
+  it("agrega el origen de teselas a img-src solo si esta configurado y es seguro", () => {
+    const withTiles = buildCsp(false, { tileOrigin: "https://tiles.example.com" });
+    expect(withTiles).toContain(
+      "img-src 'self' data: blob: https://res.cloudinary.com https://tiles.example.com;",
+    );
+    expect(withTiles).not.toContain("connect-src 'self' https://api.cloudinary.com https://tiles");
+    expect(buildCsp(false, { tileOrigin: "http://tiles.example.com" })).toBe(buildCsp(false));
+    expect(buildCsp(false, { tileOrigin: "https://a.com; script-src *" })).toBe(buildCsp(false));
+    expect(buildCsp(false, { tileOrigin: "" })).toBe(buildCsp(false));
+    const rules = securityHeaderRules(false, "https://tiles.example.com");
+    expect(valueOf(rules, "/:path*", "Content-Security-Policy")).toContain(
+      "https://tiles.example.com",
+    );
+  });
+
   it("solo en desarrollo permite eval y websockets (React Refresh)", () => {
     const csp = buildCsp(true);
     expect(csp).toContain("'unsafe-eval'");

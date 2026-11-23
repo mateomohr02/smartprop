@@ -230,6 +230,8 @@ export function smartpropEnv(state: DemoState): Record<string, string> {
     NODE_ENV: "production",
     NEXT_PUBLIC_API_URL: `${u.api}/api/v1`,
     NEXT_PUBLIC_APP_URL: u.smartprop,
+    // Mismo proveedor de teselas que el sitio de la demo (mapa de la ficha del panel); solo demo local.
+    MAP_TILES_ORIGIN: "https://tile.openstreetmap.org",
     NEXT_TELEMETRY_DISABLED: "1",
     SMARTPROP_SERVER_SECRET: state.secrets.smartpropServer,
     TURNSTILE_SITE_KEY: "1x00000000000000000000BB",

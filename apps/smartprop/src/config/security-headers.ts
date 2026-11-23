@@ -27,13 +27,35 @@ export const TURNSTILE_ORIGIN = "https://challenges.cloudflare.com";
 /** Ruta (relativa al basePath) cuya CSP admite Turnstile. */
 export const TURNSTILE_ROUTE = "/contacto";
 
-export function buildCsp(isDev: boolean, options: { turnstile?: boolean } = {}): string {
+/**
+ * Origen de teselas del mapa del panel (`MAP_TILES_ORIGIN`): solo `https://host` con host seguro (letras, digitos,
+ * puntos y guiones: un `;` o `,` agregaria directivas a la CSP). Cualquier otra cosa se descarta (falla cerrado).
+ */
+function safeTileOrigin(value: string): string | undefined {
+  try {
+    const url = new URL(value.trim());
+    return url.protocol === "https:" &&
+      !url.username &&
+      !url.password &&
+      /^[a-z0-9.-]+(:\d+)?$/i.test(url.host)
+      ? url.origin
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function buildCsp(
+  isDev: boolean,
+  options: { turnstile?: boolean; tileOrigin?: string | undefined } = {},
+): string {
   const turnstile = options.turnstile === true;
+  const tileOrigin = options.tileOrigin ? safeTileOrigin(options.tileOrigin) : undefined;
   const directives = [
     "default-src 'self'",
     `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}${turnstile ? ` ${TURNSTILE_ORIGIN}` : ""}`,
     "style-src 'self' 'unsafe-inline'",
-    `img-src 'self' data: blob: ${CLOUDINARY_DELIVERY_ORIGIN}`,
+    `img-src 'self' data: blob: ${CLOUDINARY_DELIVERY_ORIGIN}${tileOrigin ? ` ${tileOrigin}` : ""}`,
     "font-src 'self' data:",
     `connect-src 'self' ${CLOUDINARY_UPLOAD_ORIGIN}${turnstile ? ` ${TURNSTILE_ORIGIN}` : ""}${isDev ? " ws: wss:" : ""}`,
     ...(turnstile ? [`frame-src ${TURNSTILE_ORIGIN}`] : []),
@@ -66,12 +88,12 @@ export const NO_STORE_SOURCES = [
 /** HSTS de dos anos con subdominios. Sin `preload`: entrar a la lista es una decision aparte. */
 export const HSTS_VALUE = "max-age=63072000; includeSubDomains";
 
-export function securityHeaderRules(isDev: boolean): HeaderRule[] {
+export function securityHeaderRules(isDev: boolean, tileOrigin?: string): HeaderRule[] {
   return [
     {
       source: "/:path*",
       headers: [
-        { key: "Content-Security-Policy", value: buildCsp(isDev) },
+        { key: "Content-Security-Policy", value: buildCsp(isDev, { tileOrigin }) },
         { key: "Strict-Transport-Security", value: HSTS_VALUE },
         { key: "X-Frame-Options", value: "DENY" },
         { key: "X-Content-Type-Options", value: "nosniff" },
@@ -99,7 +121,9 @@ export function securityHeaderRules(isDev: boolean): HeaderRule[] {
     // `/contacto` reemplaza la CSP general por la que admite Turnstile, sin regex de exclusion en el resto.
     {
       source: TURNSTILE_ROUTE,
-      headers: [{ key: "Content-Security-Policy", value: buildCsp(isDev, { turnstile: true }) }],
+      headers: [
+        { key: "Content-Security-Policy", value: buildCsp(isDev, { turnstile: true, tileOrigin }) },
+      ],
     },
   ];
 }

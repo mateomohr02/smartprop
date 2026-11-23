@@ -6,6 +6,7 @@ import { z } from "zod";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
+import { getMapConfig } from "@/config/map";
 import { ROUTES, propertyEditPath, propertyPath } from "@/config/routes";
 import { cn } from "@/lib/utils";
 import { resolveTimezone } from "@/modules/lead/lib/datetime";
@@ -20,6 +21,7 @@ import {
   ListingFacts,
   PropertyFacts,
   PropertyGallery,
+  PropertyLocation,
 } from "@/modules/property/components/property-detail";
 import {
   CLOSED_LABELS,
@@ -194,6 +196,8 @@ export default async function PropertyDetailPage({
           <SectionError id="ficha-publicacion" title={t.listing} retryHref={returnTo} />
         )}
       </div>
+
+      <PropertyLocation property={data} map={getMapConfig()} />
 
       {chosen && metrics ? (
         <>

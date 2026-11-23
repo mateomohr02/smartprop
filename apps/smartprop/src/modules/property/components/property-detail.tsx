@@ -1,5 +1,7 @@
 import type { ListingDetailDto, PropertyDto, PropertyMediaDto } from "@smartprop/shared";
 import { Badge } from "@/components/ui/badge";
+import type { MapConfig } from "@/config/map";
+import { LazyPropertyMap } from "./lazy-property-map";
 import { formatDateTime } from "@/modules/lead/lib/datetime";
 import { formatMoney } from "../lib/money";
 import {
@@ -92,6 +94,54 @@ export function PropertyGallery({
           </ul>
         ) : null}
       </div>
+    </section>
+  );
+}
+
+/**
+ * Ubicacion EXACTA del inmueble en un mapa (el panel es privado del tenant; el sitio publico muestra una aproximada).
+ * Sin coordenadas, un aviso breve. `map` es la configuracion de teselas del servidor (`null` si no hay proveedor).
+ */
+export function PropertyLocation({
+  property,
+  map,
+}: {
+  property: PropertyDto;
+  map: Pick<MapConfig, "tileUrl" | "attribution"> | null;
+}) {
+  const t = MESSAGES.detail;
+  const place = [property.address, property.neighborhood?.name, property.locality?.name]
+    .filter(Boolean)
+    .join(", ");
+  return (
+    <section aria-labelledby="ficha-ubicacion-title" className={SECTION}>
+      <h2 id="ficha-ubicacion-title" className="text-base font-semibold md:text-lg">
+        {t.location}
+      </h2>
+      {place ? <p className="mt-1 text-sm break-words">{place}</p> : null}
+      {property.geo === null ? (
+        <p className="mt-2 text-sm text-muted-foreground">{t.noGeo}</p>
+      ) : map === null ? (
+        <p className="mt-2 text-sm text-muted-foreground">{t.mapUnavailable}</p>
+      ) : (
+        <>
+          <div
+            data-testid="property-map"
+            className="mt-3 h-64 w-full overflow-hidden rounded-lg border border-border md:h-80"
+          >
+            <LazyPropertyMap
+              lat={property.geo.lat}
+              lng={property.geo.lng}
+              tileUrl={map.tileUrl}
+              attribution={map.attribution}
+              label={t.mapLabel}
+              zoomIn={t.mapZoomIn}
+              zoomOut={t.mapZoomOut}
+            />
+          </div>
+          <p className="mt-2 text-xs text-muted-foreground">{t.exactNote}</p>
+        </>
+      )}
     </section>
   );
 }

@@ -173,6 +173,18 @@ table {
   outline-offset: 2px;
 }
 
+/* Mapa de la ficha de propiedad (Leaflet): el pin es un `divIcon`, sin imagenes que servir. */
+.sp-map-pin span {
+  display: block;
+  width: 28px;
+  height: 28px;
+  border: 3px solid var(--color-primary-foreground);
+  border-radius: 50% 50% 50% 0;
+  background: var(--color-primary);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 40%);
+  transform: rotate(-45deg);
+}
+
 /* Sobre fondos oscuros (sidebar) el foco es claro. */
 .on-dark :focus-visible {
   outline-color: #ffffff;

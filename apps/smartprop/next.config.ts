@@ -9,7 +9,7 @@ const nextConfig: NextConfig = {
   transpilePackages: ["@smartprop/shared"],
   async headers() {
     return [
-      ...securityHeaderRules(process.env.NODE_ENV !== "production"),
+      ...securityHeaderRules(process.env.NODE_ENV !== "production", process.env.MAP_TILES_ORIGIN),
       ...headerRulesFor(process.env.VERCEL_ENV),
     ];
   },
