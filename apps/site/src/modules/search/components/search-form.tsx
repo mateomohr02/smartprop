@@ -26,6 +26,7 @@ import {
 } from "../lib/filter-ui";
 import { ChevronDownIcon, SearchIcon } from "@/modules/ui/icons";
 import { LocationField } from "./location-field";
+import { OpenFiltersButton } from "./open-filters-button";
 
 const CONTROL = "sp-control";
 const LABEL = "mb-1.5 block text-sm font-semibold";
@@ -66,7 +67,6 @@ export function SearchForm({
 }) {
   const t = useTranslations("search");
   const to = useTranslations("operation");
-  const ts = useTranslations("sort");
   const p = LISTING_URL_PARAMS;
   const counts = countFiltersForType(filters.propertyType);
   const full = variant === "filters";
@@ -87,11 +87,11 @@ export function SearchForm({
   );
   const typeField = (
     <div>
-      <label htmlFor="f-tipo" className={full ? LABEL : HERO_LABEL}>
+      <label htmlFor={full ? "f-tipo" : "h-tipo"} className={full ? LABEL : HERO_LABEL}>
         {t("type")}
       </label>
       <select
-        id="f-tipo"
+        id={full ? "f-tipo" : "h-tipo"}
         name={p.propertyType}
         defaultValue={filters.propertyType ?? ""}
         className={CONTROL}
@@ -167,6 +167,10 @@ export function SearchForm({
           </button>
         </div>
         {viewField}
+        {/* Solo en pantallas chicas: abre el panel completo (la hoja del QuickBar) sin salir de la portada. */}
+        <div className="mt-3 md:hidden">
+          <OpenFiltersButton label={t("moreFilters")} />
+        </div>
       </form>
     );
   }
@@ -177,9 +181,9 @@ export function SearchForm({
       action={listingsPath(locale, defaultLocale)}
       role="search"
       aria-label={t("label")}
-      className="flex min-h-0 flex-1 flex-col md:block"
+      className="flex min-h-0 flex-1 flex-col"
     >
-      <div className="flex-1 overflow-y-auto px-4 py-5 md:overflow-visible md:p-0">
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-5 pb-8 md:p-5 md:pb-6">
         <div className="sp-filter-group">
           <div className="grid gap-4">
             <div>
@@ -347,27 +351,12 @@ export function SearchForm({
           </details>
         ) : null}
 
-        <div className="sp-filter-group">
-          <label htmlFor="f-orden" className={LABEL}>
-            {t("sort")}
-          </label>
-          <select
-            id="f-orden"
-            name={p.sort}
-            defaultValue={SORT_URL_VALUES[filters.sort]}
-            className={CONTROL}
-          >
-            {LISTING_SORTS.filter((sort) => sort === "recent" || filters.currency).map((sort) => (
-              <option key={sort} value={SORT_URL_VALUES[sort]}>
-                {ts(sort)}
-              </option>
-            ))}
-          </select>
-        </div>
+        {/* El orden se elige en la barra del listado (`SortSelect`); aca solo se conserva al aplicar filtros. */}
+        <input type="hidden" name={p.sort} value={SORT_URL_VALUES[filters.sort]} />
         {viewField}
       </div>
 
-      <div className="border-line bg-background flex gap-3 border-t px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:mt-2 md:border-0 md:p-0">
+      <div className="border-line bg-background flex shrink-0 gap-3 border-t px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:px-5">
         <Link
           href={listingsHref(
             { sort: LISTING_SORTS[0], page: 1 },

@@ -1,5 +1,13 @@
-import { parseListingFilters, type Locale, type PublicSiteDto } from "@smartprop/shared/site";
-import Link from "next/link";
+import {
+  DEFAULT_LISTING_SORT,
+  LISTING_SORTS,
+  LISTING_URL_PARAMS,
+  parseListingFilters,
+  serializeListingFilters,
+  SORT_URL_VALUES,
+  type Locale,
+  type PublicSiteDto,
+} from "@smartprop/shared/site";
 import { getTranslations } from "next-intl/server";
 import { getMediaConfig } from "@/config/env";
 import { metricsBeaconEnabled } from "@/config/metrics-beacon";
@@ -12,6 +20,8 @@ import {
   getPropertyTypeOptions,
 } from "@/lib/api/public-listings";
 import { formatPublicPrice } from "@/lib/format/price";
+import { listingsPath } from "@/lib/routes/site-routes";
+import { PendingLink } from "@/modules/ui/components/pending-link";
 import { LazyMap } from "@/modules/map/components/lazy-map";
 import { SearchBeacon, SearchImpressionBeacon } from "@/modules/metrics/components/metrics-beacon";
 import { ListingGrid } from "@/modules/property/components/listing-grid";
@@ -29,6 +39,7 @@ import { FiltersDisclosure } from "./filters-disclosure";
 import { ListingsEmpty } from "./listings-empty";
 import { Pagination } from "./pagination";
 import { SearchForm } from "./search-form";
+import { SortSelect } from "./sort-select";
 
 export type RawSearchParams = Record<string, string | string[] | undefined>;
 
@@ -55,8 +66,9 @@ export async function ListingsContent({
   const mapConfig = getMediaConfig().map;
   const showMap = view === "map" && mapConfig !== null;
 
-  const [t, page, locations, types, amenities, map] = await Promise.all([
+  const [t, ts, page, locations, types, amenities, map] = await Promise.all([
     getTranslations({ locale, namespace: "listings" }),
+    getTranslations({ locale, namespace: "sort" }),
     getListingsPage(filters, locale),
     getLocations(locale),
     getPropertyTypeOptions(locale),
@@ -84,6 +96,19 @@ export async function ListingsContent({
           locale,
         )
       : null;
+
+  // Orden (D41): todas las opciones de `LISTING_SORTS` (la API pone primero las destacadas en cualquiera). Los demas
+  // filtros y la vista viajan como campos ocultos para conservarlos al cambiar el orden.
+  const sortOptions = LISTING_SORTS.map((sort) => ({
+    value: SORT_URL_VALUES[sort],
+    label: ts(sort),
+  }));
+  const keptParams: Array<readonly [string, string]> = [
+    ...new URLSearchParams(
+      serializeListingFilters({ ...filters, sort: DEFAULT_LISTING_SORT, page: 1 }),
+    ).entries(),
+    ...(view === "map" ? ([[VIEW_PARAM, "mapa"]] as const) : []),
+  ];
 
   const activeCount = Object.entries(filters).filter(
     ([key, value]) => key !== "sort" && key !== "page" && value !== undefined,
@@ -118,26 +143,37 @@ export async function ListingsContent({
           <p aria-live="polite" className="sp-num text-foreground font-semibold">
             {t("count", { count: page.total })}
           </p>
-          {mapConfig ? (
-            <nav aria-label={t("viewLabel")} className="bg-surface flex gap-0.5 rounded-lg p-1">
-              <Link
-                href={viewLink("list")}
-                prefetch={false}
-                aria-current={view === "list" ? "page" : undefined}
-                className={viewClass(view === "list")}
-              >
-                {t("viewList")}
-              </Link>
-              <Link
-                href={viewLink("map")}
-                prefetch={false}
-                aria-current={view === "map" ? "page" : undefined}
-                className={viewClass(view === "map")}
-              >
-                {t("viewMap")}
-              </Link>
-            </nav>
-          ) : null}
+          <div className="flex flex-wrap items-center gap-3">
+            <SortSelect
+              action={listingsPath(locale, def)}
+              label={ui.search.sort}
+              submitLabel={ui.search.apply}
+              name={LISTING_URL_PARAMS.sort}
+              value={SORT_URL_VALUES[filters.sort]}
+              options={sortOptions}
+              hidden={keptParams}
+            />
+            {mapConfig ? (
+              <nav aria-label={t("viewLabel")} className="bg-surface flex gap-0.5 rounded-lg p-1">
+                <PendingLink
+                  href={viewLink("list")}
+                  pendingLabel={t("navigating")}
+                  aria-current={view === "list" ? "page" : undefined}
+                  className={viewClass(view === "list")}
+                >
+                  {t("viewList")}
+                </PendingLink>
+                <PendingLink
+                  href={viewLink("map")}
+                  pendingLabel={t("navigating")}
+                  aria-current={view === "map" ? "page" : undefined}
+                  className={viewClass(view === "map")}
+                >
+                  {t("viewMap")}
+                </PendingLink>
+              </nav>
+            ) : null}
+          </div>
         </div>
 
         <div className="mt-4">

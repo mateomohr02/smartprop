@@ -115,6 +115,12 @@ export default async function SegmentPage({ params, searchParams }: PageProps) {
   }
 
   const t = await getTranslations({ locale, namespace: "listings" });
+  const raw = await searchParams;
+  // Clave del `Suspense` = la query: cada cambio de filtros, orden, pagina o vista monta un limite NUEVO y React
+  // muestra su esqueleto al instante (un limite que ya mostro contenido conserva lo viejo hasta tener lo nuevo, y
+  // el toque en "Mapa" parecia no hacer nada).
+  const suspenseKey = JSON.stringify(Object.entries(raw).sort(([a], [b]) => a.localeCompare(b)));
+  const mapView = parseView(raw[VIEW_PARAM]) === "map";
   return (
     <>
       {metricsBeaconEnabled() && preview === null ? (
@@ -127,6 +133,7 @@ export default async function SegmentPage({ params, searchParams }: PageProps) {
         </div>
       </div>
       <Suspense
+        key={suspenseKey}
         fallback={
           <div className="sp-wrap pt-6 pb-16">
             <p role="status" className="sr-only">
@@ -134,12 +141,16 @@ export default async function SegmentPage({ params, searchParams }: PageProps) {
             </p>
             <div className="grid items-start gap-5 md:grid-cols-[19rem_1fr] md:gap-10">
               <div className="sp-skeleton h-12 w-32 md:h-[28rem] md:w-auto" />
-              <ListingGridSkeleton />
+              {mapView ? (
+                <div className="sp-skeleton h-[32rem] w-full rounded-xl" />
+              ) : (
+                <ListingGridSkeleton />
+              )}
             </div>
           </div>
         }
       >
-        <ListingsContent site={site} locale={locale} searchParams={searchParams} />
+        <ListingsContent site={site} locale={locale} searchParams={Promise.resolve(raw)} />
       </Suspense>
     </>
   );
