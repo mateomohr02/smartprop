@@ -1,5 +1,6 @@
 import {
   LISTING_OPERATIONS,
+  listingTable,
   LISTING_STATUSES,
   ListingListQuerySchema,
   type ListingListQuery,
@@ -13,6 +14,8 @@ export interface ListFilters {
   status: ListingStatus | "";
   operation: ListingOperation | "";
   propertyTypeId: string;
+  /** D40: orden y filtros por columna en el formato canonico de la URL (`sort=...&f.status=in:draft`). */
+  table?: string;
 }
 
 export interface ParsedListSearch {
@@ -41,8 +44,12 @@ export function parseListSearch(raw: RawSearch): ParsedListSearch {
     propertyTypeId: first(raw.tipo),
     page: first(raw.pagina),
   };
-  const filters: ListFilters = { q: "", status: "", operation: "", propertyTypeId: "" };
+  const filters: ListFilters = { q: "", status: "", operation: "", propertyTypeId: "", table: "" };
   const input: Record<string, string> = {};
+  // D40: el estado de la tabla se valida con el schema compartido; si el conjunto no es valido (p. ej. precio sin
+  // moneda) se descarta entero y la pantalla sigue con el orden por defecto.
+  const tableState = listingTable.parseSearch(raw);
+  const tableQs = listingTable.serialize(tableState);
 
   if (candidate.q !== "" && candidate.q.length <= 80) {
     filters.q = candidate.q;
@@ -62,11 +69,16 @@ export function parseListSearch(raw: RawSearch): ParsedListSearch {
   }
   if (/^\d{1,6}$/.test(candidate.page) && Number(candidate.page) >= 1) input.page = candidate.page;
 
-  const parsed = ListingListQuerySchema.safeParse(input);
+  const withTable = ListingListQuerySchema.safeParse({
+    ...input,
+    ...Object.fromEntries(new URLSearchParams(tableQs)),
+  });
+  if (withTable.success) filters.table = tableQs;
+  const parsed = withTable.success ? withTable : ListingListQuerySchema.safeParse(input);
   // Todo lo que no paso el filtro de arriba ya se descarto: el schema solo puede rechazar el UUID mal formado.
   const query = parsed.success ? parsed.data : ListingListQuerySchema.parse({});
   return {
-    filters: parsed.success ? filters : { ...filters, propertyTypeId: "" },
+    filters: parsed.success ? filters : { ...filters, propertyTypeId: "", table: "" },
     page: query.page,
     query,
   };
@@ -80,6 +92,10 @@ export function apiListQuery(query: ListingListQuery): string {
   if (query.operation) params.set("operation", query.operation);
   if (query.propertyTypeId) params.set("propertyTypeId", query.propertyTypeId);
   if (query.page > 1) params.set("page", String(query.page));
+  // D40: `sort` y `f.*` viajan tal cual a la API (que valida con la lista blanca de columnas).
+  for (const [key, value] of new URLSearchParams(listingTable.serialize(query))) {
+    params.set(key, value);
+  }
   const text = params.toString();
   return text === "" ? "" : `?${text}`;
 }
@@ -91,11 +107,12 @@ export function listHref(filters: ListFilters, page: number): string {
   if (filters.status) params.set("status", filters.status);
   if (filters.operation) params.set("operation", filters.operation);
   if (filters.propertyTypeId) params.set("tipo", filters.propertyTypeId);
+  for (const [key, value] of new URLSearchParams(filters.table ?? "")) params.set(key, value);
   if (page > 1) params.set("pagina", String(page));
   const text = params.toString();
   return text === "" ? "" : `?${text}`;
 }
 
 export function hasFilters(filters: ListFilters): boolean {
-  return Object.values(filters).some((value) => value !== "");
+  return Object.values(filters).some((value) => value !== "" && value !== undefined);
 }

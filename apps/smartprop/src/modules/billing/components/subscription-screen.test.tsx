@@ -4,6 +4,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { seriousViolations } from "@/test/axe";
 import { BASE, CATALOG, PREMIUM, payment, payments, subscription, uuid } from "@/test/billing";
 
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
+  usePathname: () => "/panel/x",
+  useSearchParams: () => new URLSearchParams(),
+}));
 vi.mock("../actions/checkout.action", () => ({ checkoutAction: vi.fn() }));
 
 import { SubscriptionScreen, type SubscriptionScreenProps } from "./subscription-screen";

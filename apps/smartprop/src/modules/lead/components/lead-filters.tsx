@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Checkbox, Select } from "@/components/ui/select";
 import { ROUTES } from "@/config/routes";
+import { TableStateFields } from "@/components/ui/table-state-fields";
 import { hasLeadFilters, type LeadFilters } from "../lib/list-query";
 import { MESSAGES, SOURCE_LABELS, STATUS_LABELS } from "../messages";
 
@@ -42,6 +43,7 @@ export function LeadFiltersForm({ filters, agents }: LeadFiltersProps) {
           defaultValue={filters.q}
           placeholder={t.searchPlaceholder}
         />
+        <TableStateFields qs={filters.table ?? ""} />
       </div>
       <div>
         <label htmlFor="f-estado" className="mb-1 block text-xs font-medium">

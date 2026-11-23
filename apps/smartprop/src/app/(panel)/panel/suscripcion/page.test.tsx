@@ -20,7 +20,12 @@ vi.mock("@/modules/billing/server/loaders", () => ({ loadSubscription, loadPayme
 vi.mock("@/modules/billing/actions/checkout.action", () => ({ checkoutAction: vi.fn() }));
 vi.mock("@/lib/auth/session", () => ({ getSessionView }));
 vi.mock("next/headers", () => ({ cookies: async () => cookieJar }));
-vi.mock("next/navigation", () => ({ redirect }));
+vi.mock("next/navigation", () => ({
+  redirect,
+  useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
+  usePathname: () => "/panel/x",
+  useSearchParams: () => new URLSearchParams(),
+}));
 
 import SubscriptionLoading from "./loading";
 import SubscriptionPage, { metadata } from "./page";

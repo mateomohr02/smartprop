@@ -25,6 +25,8 @@ const {
 const refresh = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), refresh }),
+  usePathname: () => "/panel/usuarios",
+  useSearchParams: () => new URLSearchParams(),
   notFound: () => {
     throw new Error("NEXT_NOT_FOUND");
   },
@@ -75,6 +77,7 @@ async function renderPage(options: {
   role?: "owner" | "admin" | "agent";
   users?: unknown;
   invitations?: unknown;
+  search?: Record<string, string>;
 }) {
   getSessionView.mockResolvedValue({
     claims: {},
@@ -98,7 +101,7 @@ async function renderPage(options: {
     },
   );
   loadInvitations.mockResolvedValue(options.invitations ?? { ok: true, data: [invitation(1)] });
-  return render(await UsersPage());
+  return render(await UsersPage({ searchParams: Promise.resolve(options.search ?? {}) }));
 }
 
 describe("Usuarios · estados de la pantalla", () => {

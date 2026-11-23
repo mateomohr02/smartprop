@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { seriousViolations } from "@/test/axe";
 
@@ -9,7 +9,12 @@ const { loadListings, loadCatalogs, getSessionView } = vi.hoisted(() => ({
   getSessionView: vi.fn(),
 }));
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
+  usePathname: () => "/panel/propiedades",
+  useSearchParams: () => new URLSearchParams(),
+}));
+vi.mock("@/modules/lead/server/loaders", () => ({ loadUserLookup: async () => [] }));
 vi.mock("@/lib/auth/session", () => ({ getSessionView }));
 vi.mock("@/modules/property/server/loaders", () => ({ loadListings, loadCatalogs }));
 vi.mock("@/modules/property/actions/listing.actions", () => ({
@@ -124,7 +129,9 @@ describe("P2 · estados de la pantalla", () => {
       page([{ ...item, visits30d: 1412, leadCount: 6 }, paused, noData, zero]),
     );
     const view = await renderPage();
-    expect(screen.getByRole("columnheader", { name: "Visitas 30d" })).toBeTruthy();
+    expect(
+      within(screen.getByRole("table")).getByRole("button", { name: /^Visitas 30d/ }),
+    ).toBeTruthy();
     const column = (name: string) =>
       [...view.container.querySelectorAll(`[data-column="${name}"]`)].map((c) => c.textContent);
     expect(column("views30d")[0]).toBe("1.412");

@@ -32,6 +32,8 @@ export interface SubscriptionScreenProps {
   payments: BillingLoaded<PaymentListDto>;
   plans: BillingLoaded<PlanDto[]>;
   timeZone: string;
+  /** D40: orden y filtros del historial de pagos (query canonica de la tabla). */
+  tableQs?: string;
 }
 
 /** Roles que cobran y cambian de plan (D10). La API decide igual en cada llamada. */
@@ -96,6 +98,7 @@ export function SubscriptionScreen({
   payments,
   plans,
   timeZone,
+  tableQs = "",
 }: SubscriptionScreenProps) {
   if (!canManageBilling(role)) return <ReadOnlyStatus status={profileStatus} />;
   if (!subscription.ok && subscription.reason === "forbidden") {
@@ -199,7 +202,11 @@ export function SubscriptionScreen({
         />
       )}
 
-      <PaymentsSection payments={payments.ok ? payments.data : null} timeZone={timeZone} />
+      <PaymentsSection
+        payments={payments.ok ? payments.data : null}
+        timeZone={timeZone}
+        tableQs={tableQs}
+      />
       <ComingSoonPlans plans={comingSoon} />
     </section>
   );

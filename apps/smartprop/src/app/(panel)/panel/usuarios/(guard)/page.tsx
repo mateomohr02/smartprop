@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { buttonVariants } from "@/components/ui/button";
+import { TableToolbar } from "@/components/ui/table-controls";
+import { readTable } from "@/lib/table/url";
 import { StateCard } from "@/components/ui/state-card";
 import { ROUTES } from "@/config/routes";
 import { getSessionView } from "@/lib/auth/session";
@@ -13,6 +15,14 @@ import { InvitationsTable } from "@/modules/user/components/invitations-table";
 import { InviteUserDialog } from "@/modules/user/components/invite-user-dialog";
 import { TransferOwnership } from "@/modules/user/components/transfer-ownership";
 import { UsersTable } from "@/modules/user/components/users-table";
+import {
+  INVITATIONS_PREFIX,
+  USERS_PREFIX,
+  applyInvitations,
+  applyUsers,
+  invitationsColumns,
+  usersColumns,
+} from "@/modules/user/lib/table";
 import { MESSAGES } from "@/modules/user/messages";
 import { loadInvitations, loadUsers } from "@/modules/user/server/loaders";
 
@@ -28,8 +38,16 @@ export const dynamic = "force-dynamic";
  * titularidad. El agente no ve esta pantalla: aca responde como una pagina inexistente, y la API tambien le responde 403
  * (ocultar el menu no es control de acceso). Las invitaciones pendientes van aparte de los usuarios (D21.4).
  */
-export default async function UsersPage() {
+export default async function UsersPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const t = MESSAGES;
+  const search = await searchParams;
+  // D40: tablas completas, con orden y filtros por columna en la URL (`u.*` usuarios, `i.*` invitaciones).
+  const usersState = readTable("users", search, USERS_PREFIX);
+  const invitationsState = readTable("invitations", search, INVITATIONS_PREFIX);
   const session = await getSessionView();
   if (session === null) redirect(ROUTES.login);
   const role = session.profile.role;
@@ -43,6 +61,10 @@ export default async function UsersPage() {
   if (!users.ok && (users.statusCode === 403 || users.statusCode === 404)) notFound();
   const timeZone = resolveTimezone(sessionTimezone(panelSession));
   const currentUserId = panelSession?.userId ?? null;
+  const shownUsers = users.ok ? applyUsers(users.data, usersState) : [];
+  const shownInvitations = invitations.ok
+    ? applyInvitations(invitations.data, invitationsState, timeZone)
+    : [];
   const candidates = users.ok
     ? users.data.filter((user) => user.isActive && user.role !== "owner")
     : [];
@@ -75,7 +97,19 @@ export default async function UsersPage() {
           <h2 id="titulo-equipo" className="font-display text-lg font-semibold">
             {t.users.heading}
           </h2>
-          <UsersTable users={users.data} currentUserId={currentUserId} />
+          <TableToolbar
+            table="users"
+            prefix={USERS_PREFIX}
+            pageParam={null}
+            columns={usersColumns()}
+          />
+          {shownUsers.length === 0 ? (
+            <p className="card p-6 text-center text-sm text-muted-foreground">
+              {t.users.noResults}
+            </p>
+          ) : (
+            <UsersTable users={shownUsers} currentUserId={currentUserId} />
+          )}
         </section>
       )}
 
@@ -107,7 +141,19 @@ export default async function UsersPage() {
           </StateCard>
         ) : (
           <>
-            <InvitationsTable invitations={invitations.data} timeZone={timeZone} />
+            <TableToolbar
+              table="invitations"
+              prefix={INVITATIONS_PREFIX}
+              pageParam={null}
+              columns={invitationsColumns()}
+            />
+            {shownInvitations.length === 0 ? (
+              <p className="card p-6 text-center text-sm text-muted-foreground">
+                {t.invitations.noResults}
+              </p>
+            ) : (
+              <InvitationsTable invitations={shownInvitations} timeZone={timeZone} />
+            )}
             <p className="max-w-prose text-sm text-muted-foreground">{t.invitations.hint}</p>
           </>
         )}

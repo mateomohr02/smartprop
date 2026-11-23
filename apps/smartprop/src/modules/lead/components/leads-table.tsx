@@ -1,8 +1,10 @@
 import type { LeadListItemDto } from "@smartprop/shared";
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
+import { ColumnHeader, type ColumnSpec } from "@/components/ui/table-controls";
 import { leadPath } from "@/config/routes";
 import { formatDateTime } from "../lib/datetime";
+import type { LEAD_HEADER_COLUMNS } from "../lib/table-columns";
 import { MESSAGES, originLabel, statusText } from "../messages";
 
 const TONES = {
@@ -19,14 +21,26 @@ export interface LeadsTableProps {
   items: readonly LeadListItemDto[];
   /** `Tenant.timezone`: las fechas se muestran en la zona de la inmobiliaria. */
   timeZone: string;
+  /** D40: columnas con orden y filtro (`leadColumns`). */
+  columns?: readonly ColumnSpec[];
 }
 
 /**
  * Filas de P4. La lista no trae email ni telefono (`LeadListItemDto`): solo el nombre; el resto esta en el
  * detalle. El punto de "no leido" lleva su texto para lectores de pantalla.
  */
-export function LeadsTable({ items, timeZone }: LeadsTableProps) {
+export function LeadsTable({ items, timeZone, columns: specs = [] }: LeadsTableProps) {
   const columns = MESSAGES.list.columns;
+  const header = (name: (typeof LEAD_HEADER_COLUMNS)[number], plain: string) => {
+    const spec = specs.find((c) => c.name === name);
+    return spec ? (
+      <ColumnHeader key={name} table="lead" spec={spec} />
+    ) : (
+      <th key={name} scope="col" className="px-3 py-2 font-medium">
+        {plain}
+      </th>
+    );
+  };
   return (
     <div className="stack-wrap overflow-x-auto card">
       <table className="stack-table w-full min-w-[46rem] border-collapse text-left text-sm">
@@ -39,21 +53,11 @@ export function LeadsTable({ items, timeZone }: LeadsTableProps) {
             <th scope="col" className="px-3 py-2 font-medium">
               {columns.contact}
             </th>
-            <th scope="col" className="px-3 py-2 font-medium">
-              {columns.property}
-            </th>
-            <th scope="col" className="px-3 py-2 font-medium">
-              {columns.origin}
-            </th>
-            <th scope="col" className="px-3 py-2 font-medium">
-              {columns.assigned}
-            </th>
-            <th scope="col" className="px-3 py-2 font-medium">
-              {columns.status}
-            </th>
-            <th scope="col" className="px-3 py-2 font-medium">
-              {columns.received}
-            </th>
+            {header("listing", columns.property)}
+            {header("source", columns.origin)}
+            {header("assignedUser", columns.assigned)}
+            {header("status", columns.status)}
+            {header("createdAt", columns.received)}
           </tr>
         </thead>
         <tbody>

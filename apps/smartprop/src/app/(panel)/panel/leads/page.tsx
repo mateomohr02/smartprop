@@ -10,6 +10,8 @@ import { cn } from "@/lib/utils";
 import { LeadFiltersForm } from "@/modules/lead/components/lead-filters";
 import { LeadPagination } from "@/modules/lead/components/lead-pagination";
 import { LeadsTable } from "@/modules/lead/components/leads-table";
+import { TableToolbar } from "@/components/ui/table-controls";
+import { LEAD_EXTRA_COLUMNS, leadColumns } from "@/modules/lead/lib/table-columns";
 import { ManualLeadDialog } from "@/modules/lead/components/manual-lead-dialog";
 import { resolveTimezone } from "@/modules/lead/lib/datetime";
 import {
@@ -50,6 +52,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
   const timeZone = resolveTimezone(sessionTimezone(panelSession));
   const listings = listingOptions.filter((listing) => listing.status !== "draft");
   const filtered = hasLeadFilters(filters);
+  const columns = leadColumns({ agents, listings: listingOptions });
   const listingTitle = filters.listingId
     ? (listingOptions.find((listing) => listing.id === filters.listingId)?.title ?? null)
     : null;
@@ -112,12 +115,13 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
           <FilterDisclosure active={filtered}>
             <LeadFiltersForm filters={filters} agents={agents} />
           </FilterDisclosure>
+          <TableToolbar table="lead" columns={columns} extra={LEAD_EXTRA_COLUMNS} />
           {leads.data.items.length === 0 ? (
             <StateCard icon={<NavIcon name="search" className="size-7" />} title={t.noResultsTitle}>
               {t.noResultsText}
             </StateCard>
           ) : (
-            <LeadsTable items={leads.data.items} timeZone={timeZone} />
+            <LeadsTable items={leads.data.items} timeZone={timeZone} columns={columns} />
           )}
           <LeadPagination
             filters={filters}

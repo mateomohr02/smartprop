@@ -1,4 +1,9 @@
-import { METRICS_PRESETS, daysInclusive, type MetricsGranularity } from "@smartprop/shared";
+import {
+  METRICS_PRESETS,
+  daysInclusive,
+  unmetDemandTable,
+  type MetricsGranularity,
+} from "@smartprop/shared";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Alert } from "@/components/ui/alert";
@@ -106,13 +111,16 @@ export default async function MetricsPage({
   const listingParam = UUID.test(first(raw.publicacion)) ? first(raw.publicacion) : "";
   const pageParam = Number.parseInt(first(raw.pagina), 10);
   const unmetPage = Number.isInteger(pageParam) && pageParam >= 1 ? pageParam : 1;
+  // D40: orden y filtros de la tabla de demanda insatisfecha.
+  const unmetQs = unmetDemandTable.serialize(unmetDemandTable.parseSearch(raw));
+  const tableParam = unmetQs === "" ? "" : `&${unmetQs}`;
 
   const days = search.custom
     ? daysInclusive(search.custom.from, search.custom.to)
     : METRICS_PRESETS[PERIOD_PRESETS[search.period]];
   const query = search.apiQuery;
   const baseHref = `${ROUTES.metrics}?${rangeHref(search)}`;
-  const returnTo = `${baseHref}${listingParam ? `&publicacion=${listingParam}` : ""}${unmetPage > 1 ? `&pagina=${unmetPage}` : ""}`;
+  const returnTo = `${baseHref}${listingParam ? `&publicacion=${listingParam}` : ""}${tableParam}${unmetPage > 1 ? `&pagina=${unmetPage}` : ""}`;
 
   const [overview, listingOptions] = await Promise.all([
     loadOverview(query, granularityFor(days), returnTo),
@@ -155,7 +163,7 @@ export default async function MetricsPage({
     access.segmented ? loadTraffic(query, "channel", returnTo) : null,
     access.segmented ? loadTraffic(query, "country,device", returnTo) : null,
     loadLeadMetrics(query, returnTo),
-    loadUnmet(query, unmetPage, UNMET_PAGE_SIZE, returnTo),
+    loadUnmet(query, unmetPage, UNMET_PAGE_SIZE, returnTo, unmetQs),
     loadRejections(query, returnTo),
     access.funnel && funnelId !== "" ? loadFunnel(funnelId, query, returnTo) : null,
   ]);
@@ -164,7 +172,7 @@ export default async function MetricsPage({
   // D33: visitas = entradas al sitio. Una API anterior no manda `visits`: se cae a las paginas vistas.
   const visits = totals.visits ?? totals.pageViews;
   const conversion = formatPercent(totals.leads, visits);
-  const unmetHref = (page: number) => `${baseHref}&pagina=${page}#demanda`;
+  const unmetHref = (page: number) => `${baseHref}${tableParam}&pagina=${page}#demanda`;
 
   return (
     <section className="space-y-4" aria-labelledby="titulo-metricas">
@@ -318,7 +326,7 @@ export default async function MetricsPage({
         {(d) => (
           <div className="space-y-2">
             <p className="text-sm text-muted-foreground">{t.unmetIntro}</p>
-            <UnmetTable unmet={d} pageHref={unmetHref} />
+            <UnmetTable unmet={d} pageHref={unmetHref} tableQs={unmetQs} />
           </div>
         )}
       </Section>

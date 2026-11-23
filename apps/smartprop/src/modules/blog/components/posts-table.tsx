@@ -1,10 +1,12 @@
 import type { PostListItemDto } from "@smartprop/shared";
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
+import { ColumnHeader, type ColumnSpec } from "@/components/ui/table-controls";
 import { blogEditPath } from "@/config/routes";
 import { formatDate } from "@/modules/lead/lib/datetime";
 import { formatCount } from "@/modules/metric/lib/format";
 import { LOCALE_LABELS, MESSAGES, POST_STATUS_LABELS } from "../messages";
+import { POST_HEADER_COLUMNS } from "../lib/table-columns";
 import type { PostMetricsRow } from "../types/metrics";
 
 const TONES = { draft: "muted", published: "ok", archived: "muted" } as const;
@@ -14,13 +16,15 @@ export interface PostsTableProps {
   /** Metricas por nota (`postId` -> fila). `null` = no se pudieron cargar: las columnas muestran "—", nunca 0. */
   metrics: ReadonlyMap<string, PostMetricsRow> | null;
   timeZone: string;
+  /** D40: columnas con orden y filtro (`postColumns`). */
+  columns?: readonly ColumnSpec[];
 }
 
 /**
  * Lista de notas. Lecturas, interacciones y compartidos vienen de `GET /metrics/posts` (ultimos 30 dias, resumen
  * diario): una nota sin eventos en el periodo muestra 0 solo si las metricas cargaron; si no cargaron, "—".
  */
-export function PostsTable({ items, metrics, timeZone }: PostsTableProps) {
+export function PostsTable({ items, metrics, timeZone, columns = [] }: PostsTableProps) {
   const t = MESSAGES.list;
   const count = (value: number | undefined) =>
     metrics === null ? t.noMetrics : formatCount(value ?? 0);
@@ -30,15 +34,23 @@ export function PostsTable({ items, metrics, timeZone }: PostsTableProps) {
         <caption className="sr-only">{t.tableCaption}</caption>
         <thead className="text-xs font-medium text-muted-foreground">
           <tr>
-            {[
-              t.columns.title,
-              t.columns.status,
-              t.columns.locales,
-              t.columns.updatedAt,
-              t.columns.views,
-              t.columns.interactions,
-              t.columns.shares,
-            ].map((label) => (
+            {POST_HEADER_COLUMNS.map((name) => {
+              const spec = columns.find((c) => c.name === name);
+              const plain = {
+                title: t.columns.title,
+                status: t.columns.status,
+                locale: t.columns.locales,
+                updatedAt: t.columns.updatedAt,
+              }[name];
+              return spec ? (
+                <ColumnHeader key={name} table="post" spec={spec} />
+              ) : (
+                <th key={name} scope="col" className="px-3 py-2 font-medium">
+                  {plain}
+                </th>
+              );
+            })}
+            {[t.columns.views, t.columns.interactions, t.columns.shares].map((label) => (
               <th key={label} scope="col" className="px-3 py-2 font-medium">
                 {label}
               </th>

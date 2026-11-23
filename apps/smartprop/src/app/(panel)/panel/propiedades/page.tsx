@@ -10,6 +10,9 @@ import { cn } from "@/lib/utils";
 import { ListingFilters } from "@/modules/property/components/listing-filters";
 import { ListPagination } from "@/modules/property/components/list-pagination";
 import { ListingsTable } from "@/modules/property/components/listings-table";
+import { TableToolbar } from "@/components/ui/table-controls";
+import { loadUserLookup } from "@/modules/lead/server/loaders";
+import { LISTING_EXTRA_COLUMNS, listingColumns } from "@/modules/property/lib/table-columns";
 import {
   apiListQuery,
   hasFilters,
@@ -38,13 +41,15 @@ export default async function PropertiesPage({
   const { filters, page, query } = parseListSearch(await searchParams);
   const returnTo = `${ROUTES.properties}${listHref(filters, page)}`;
 
-  const [session, listings, catalogs] = await Promise.all([
+  const [session, listings, catalogs, agents] = await Promise.all([
     getSessionView(),
     loadListings(apiListQuery(query), returnTo),
     loadCatalogs(returnTo),
+    loadUserLookup(returnTo),
   ]);
   const role = session?.profile.role ?? "agent";
   const filtered = hasFilters(filters);
+  const columns = listingColumns({ agents, items: listings.ok ? listings.data.items : [] });
 
   return (
     <section className="space-y-4" aria-labelledby="titulo-propiedades">
@@ -91,12 +96,13 @@ export default async function PropertiesPage({
               propertyTypes={catalogs.ok ? catalogs.data.propertyTypes : []}
             />
           </FilterDisclosure>
+          <TableToolbar table="listing" columns={columns} extra={LISTING_EXTRA_COLUMNS} />
           {listings.data.items.length === 0 ? (
             <StateCard icon={<NavIcon name="search" className="size-7" />} title={t.noResultsTitle}>
               {t.noResultsText}
             </StateCard>
           ) : (
-            <ListingsTable items={listings.data.items} role={role} />
+            <ListingsTable items={listings.data.items} role={role} columns={columns} />
           )}
           <ListPagination
             filters={filters}

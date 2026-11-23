@@ -24,6 +24,7 @@ describe("parseListSearch", () => {
       status: "published",
       operation: "sale",
       propertyTypeId: TYPE,
+      table: "",
     });
     expect(page).toBe(3);
     expect(apiListQuery(query)).toBe(
@@ -58,5 +59,30 @@ describe("listHref", () => {
     expect(listHref(filters, 1)).toBe("?q=casa&status=draft");
     expect(listHref(filters, 2)).toBe("?q=casa&status=draft&pagina=2");
     expect(listHref({ q: "", status: "", operation: "", propertyTypeId: "" }, 1)).toBe("");
+  });
+});
+
+describe("D40 · orden y filtros por columna", () => {
+  it("los lee de la URL, los manda a la API y los conserva en los enlaces", () => {
+    const { filters, query } = parseListSearch({
+      sort: "price:asc",
+      "f.status": "in:draft,paused",
+      "f.price": "between:100000,",
+      "f.currency": "in:ARS",
+      pagina: "2",
+    });
+    expect(filters.table).toBe(
+      "sort=price:asc&f.status=in:draft,paused&f.price=between:100000,&f.currency=in:ARS",
+    );
+    expect(apiListQuery(query)).toContain("sort=price%3Aasc");
+    expect(apiListQuery(query)).toContain("f.status=in%3Adraft%2Cpaused");
+    expect(listHref(filters, 3)).toContain("f.price=between%3A100000%2C");
+    expect(listHref(filters, 3)).toContain("pagina=3");
+    expect(hasFilters(filters)).toBe(true);
+  });
+
+  it("descarta un precio sin moneda y una columna fuera de la lista blanca", () => {
+    expect(parseListSearch({ "f.price": "between:1," }).filters.table).toBe("");
+    expect(parseListSearch({ "f.nope": "in:x", sort: "nope:asc" }).filters.table).toBe("");
   });
 });

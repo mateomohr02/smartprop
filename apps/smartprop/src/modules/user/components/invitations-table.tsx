@@ -4,11 +4,13 @@ import type { InvitationDto } from "@smartprop/shared";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { Alert } from "@/components/ui/alert";
+import { ColumnHeader, type ColumnSpec } from "@/components/ui/table-controls";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { formatDate } from "@/modules/lead/lib/datetime";
 import { resendInvitationAction } from "../actions/user.actions";
 import { failureText, MESSAGES } from "../messages";
+import { INVITATIONS_PREFIX, invitationsColumns } from "../lib/table";
 import { RolePill } from "./role-pill";
 
 type Feedback = { tone: "success" | "error"; text: string } | null;
@@ -17,6 +19,8 @@ export interface InvitationsTableProps {
   invitations: readonly InvitationDto[];
   /** `Tenant.timezone`: el vencimiento se muestra en la zona de la inmobiliaria. */
   timeZone: string;
+  /** D40: columnas con orden y filtro (por defecto las de la pantalla). */
+  columns?: readonly ColumnSpec[];
 }
 
 /**
@@ -24,7 +28,11 @@ export interface InvitationsTableProps {
  * nuevo de 30 minutos y el anterior deja de servir). Quien puede reenviar lo decide la API (dueño y administrador,
  * igual que invitar); esta pantalla ya no la ve el agente. El resultado se anuncia en una region `aria-live`.
  */
-export function InvitationsTable({ invitations, timeZone }: InvitationsTableProps) {
+export function InvitationsTable({
+  invitations,
+  timeZone,
+  columns = invitationsColumns(),
+}: InvitationsTableProps) {
   const t = MESSAGES.invitations;
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
@@ -68,21 +76,28 @@ export function InvitationsTable({ invitations, timeZone }: InvitationsTableProp
           <caption className="sr-only">{t.caption}</caption>
           <thead className="text-xs font-medium text-muted-foreground">
             <tr>
-              <th scope="col" className="px-4 py-3 font-medium">
-                {t.columns.name}
-              </th>
-              <th scope="col" className="px-3 py-3 font-medium">
-                {t.columns.email}
-              </th>
-              <th scope="col" className="px-3 py-3 font-medium">
-                {t.columns.role}
-              </th>
+              {/* El estado ("Pendiente") es el mismo en todas las filas: no tiene orden ni filtro. */}
+              {columns.slice(0, 3).map((spec) => (
+                <ColumnHeader
+                  key={spec.name}
+                  table="invitations"
+                  prefix={INVITATIONS_PREFIX}
+                  pageParam={null}
+                  spec={spec}
+                />
+              ))}
               <th scope="col" className="px-3 py-3 font-medium">
                 {t.columns.status}
               </th>
-              <th scope="col" className="px-3 py-3 font-medium">
-                {t.columns.expires}
-              </th>
+              {columns.slice(3).map((spec) => (
+                <ColumnHeader
+                  key={spec.name}
+                  table="invitations"
+                  prefix={INVITATIONS_PREFIX}
+                  pageParam={null}
+                  spec={spec}
+                />
+              ))}
               <th scope="col" className="px-4 py-3 font-medium">
                 <span className="sr-only">{t.columns.actions}</span>
               </th>

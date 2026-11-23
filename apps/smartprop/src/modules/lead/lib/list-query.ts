@@ -1,5 +1,6 @@
 import {
   LEAD_ASSIGNEE_FILTERS,
+  leadTable,
   LEAD_SOURCES,
   LEAD_STATUSES,
   LeadListQuerySchema,
@@ -20,6 +21,8 @@ export interface LeadFilters {
   to: string;
   listingId: string;
   unseen: boolean;
+  /** D40: orden y filtros por columna en el formato canonico de la URL. */
+  table?: string;
 }
 
 export interface ParsedLeadSearch {
@@ -105,7 +108,14 @@ export function parseLeadSearch(raw: RawSearch): ParsedLeadSearch {
   const page = first(raw.pagina);
   if (/^\d{1,6}$/.test(page) && Number(page) >= 1) input.page = page;
 
-  const parsed = LeadListQuerySchema.safeParse(input);
+  // D40: el estado de la tabla se suma al de los filtros de arriba; si el conjunto no es valido se descarta entero.
+  const tableQs = leadTable.serialize(leadTable.parseSearch(raw));
+  const withTable = LeadListQuerySchema.safeParse({
+    ...input,
+    ...Object.fromEntries(new URLSearchParams(tableQs)),
+  });
+  if (withTable.success) filters.table = tableQs;
+  const parsed = withTable.success ? withTable : LeadListQuerySchema.safeParse(input);
   const query = parsed.success ? parsed.data : LeadListQuerySchema.parse({});
   return {
     filters: parsed.success ? filters : { ...EMPTY },
@@ -127,6 +137,8 @@ export function apiLeadQuery(query: LeadListQuery): string {
   if (query.from) params.set("from", query.from);
   if (query.to) params.set("to", query.to);
   if (query.page > 1) params.set("page", String(query.page));
+  for (const [key, value] of new URLSearchParams(leadTable.serialize(query)))
+    params.set(key, value);
   const text = params.toString();
   return text === "" ? "" : `?${text}`;
 }
@@ -142,11 +154,14 @@ export function leadsHref(filters: Partial<LeadFilters>, page = 1): string {
   if (filters.unseen) params.set("nuevos", "1");
   if (filters.from) params.set("desde", filters.from);
   if (filters.to) params.set("hasta", filters.to);
+  for (const [key, value] of new URLSearchParams(filters.table ?? "")) params.set(key, value);
   if (page > 1) params.set("pagina", String(page));
   const text = params.toString();
   return text === "" ? "" : `?${text}`;
 }
 
 export function hasLeadFilters(filters: LeadFilters): boolean {
-  return Object.values(filters).some((value) => value !== "" && value !== false);
+  return Object.values(filters).some(
+    (value) => value !== "" && value !== false && value !== undefined,
+  );
 }
