@@ -166,12 +166,29 @@ test.describe("E2E-07 · del beacon al panel (completo)", () => {
       .getByRole("region", { name: "Cookies" })
       .getByRole("button", { name: "Rechazar" })
       .click();
-    await expect.poll(() => rawCount(db, F.id, `"campaign" = $2`, [run.campaign]), WAIT).toBe(1);
+    // Una sola vista de pagina (la entrada) con la campaña. D34: los eventos posteriores de la MISMA carga (p. ej.
+    // section_view de la home) llevan la atribucion de la entrada; se verifica que sean solo de la home y del mismo canal.
+    const campaignPageViews = () =>
+      rawCount(db, F.id, `"campaign" = $2 AND "eventType" = 'page_view'`, [run.campaign]);
+    await expect.poll(campaignPageViews, WAIT).toBe(1);
     const [home] = await db.rows<{ channel: string; platform: string; pageType: string }>(
-      `SELECT "channel","platform","pageType" FROM "MetricEvent" WHERE "tenantId" = $1 AND "campaign" = $2`,
+      `SELECT "channel","platform","pageType" FROM "MetricEvent"
+        WHERE "tenantId" = $1 AND "campaign" = $2 AND "eventType" = 'page_view'`,
       [F.id, run.campaign],
     );
     expect(home).toEqual({ channel: "organic_social", platform: "instagram", pageType: "home" });
+    const carried = await db.rows<{ eventType: string; channel: string; pageType: string }>(
+      `SELECT DISTINCT "eventType","channel","pageType" FROM "MetricEvent"
+        WHERE "tenantId" = $1 AND "campaign" = $2 AND "eventType" <> 'page_view'`,
+      [F.id, run.campaign],
+    );
+    for (const row of carried) {
+      expect(row, "solo eventos de la misma carga de la home heredan la entrada").toEqual({
+        eventType: "section_view",
+        channel: "organic_social",
+        pageType: "home",
+      });
+    }
 
     // Detalle (navegacion normal, sin UTM): no repite la atribucion; property_view; WhatsApp; formulario.
     await page.goto(omegaDetailUrl(listing, "es"));
@@ -282,7 +299,13 @@ test.describe("E2E-07 · del beacon al panel (completo)", () => {
         .getByRole("region", { name: "Cookies" })
         .getByRole("button", { name: "Rechazar" })
         .click();
-      await expect.poll(() => rawCount(db, F.id, `"campaign" = $2`, [campaign]), WAIT).toBe(1);
+      // D34: la entrada es UNA vista de pagina; las secciones de la misma carga heredan la campaña.
+      await expect
+        .poll(
+          () => rawCount(db, F.id, `"campaign" = $2 AND "eventType" = 'page_view'`, [campaign]),
+          WAIT,
+        )
+        .toBe(1);
     } finally {
       await visitorContext.close();
     }
@@ -343,7 +366,9 @@ test.describe("E2E-07 · del beacon al panel (completo)", () => {
     }
     await expect.poll(() => rawCount(db, F.id, `"campaign" = $2`, [run.campaignCl]), WAIT).toBe(3);
     await expect.poll(() => rawCount(db, F.id, `"campaign" = $2`, [run.campaignUy]), WAIT).toBe(2);
-    expect(await rawCount(db, F.id, `"campaign" = $2`, [run.campaign])).toBe(2);
+    expect(
+      await rawCount(db, F.id, `"campaign" = $2 AND "eventType" = 'page_view'`, [run.campaign]),
+    ).toBe(2);
 
     // Bot declarado por el user-agent del request real.
     const botCampaign = unique("e2e07-bot");
@@ -478,7 +503,9 @@ test.describe("E2E-07 · del beacon al panel (completo)", () => {
     expect((await worker.runMetricsSummary({ tenantIds: [F.id] })).daysSummarized).toBe(0);
     expect(await summaryFingerprint(db, F.id, day.value), "el mismo resultado").toBe(afterFirst);
     // El crudo reciente sigue ahi (la retencion es de 30 dias).
-    expect(await rawCount(db, F.id, `"campaign" = $2`, [run.campaign])).toBe(2);
+    expect(
+      await rawCount(db, F.id, `"campaign" = $2 AND "eventType" = 'page_view'`, [run.campaign]),
+    ).toBe(2);
     // B no participo del cron y sus resumenes y su crudo no cambiaron.
     expect(
       `${await summaryFingerprint(db, world.tenants.B.id)}|${await rawCount(db, world.tenants.B.id)}`,
