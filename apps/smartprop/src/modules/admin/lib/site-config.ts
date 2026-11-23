@@ -1,6 +1,7 @@
 import {
   LOCALES,
-  TenantSiteSchema,
+  TenantSiteSaveSchema,
+  resolveThemeColors,
   type Locale,
   type SiteLocales,
   type TenantSite,
@@ -39,15 +40,18 @@ export function cleanSiteConfig(value: unknown, key?: string): unknown {
   return value;
 }
 
-/** Resolver del formulario: limpia y valida con `TenantSiteSchema`. */
+/** Resolver del formulario: limpia y valida con `TenantSiteSaveSchema` (D36: los 11 colores son obligatorios al guardar). */
 export const SiteFormResolverSchema = z
   .custom<Record<string, unknown>>()
-  .transform((value): z.input<typeof TenantSiteSchema> => cleanSiteConfig(value) as never)
-  .pipe(TenantSiteSchema);
+  .transform((value): z.input<typeof TenantSiteSaveSchema> => cleanSiteConfig(value) as never)
+  .pipe(TenantSiteSaveSchema);
 
 /** Valores iniciales del formulario: copia de la configuracion tal cual la entrega la API (el formulario la muta). */
 export function toFormValues(config: TenantSite): TenantSite {
-  return JSON.parse(JSON.stringify(config)) as TenantSite;
+  const copy = JSON.parse(JSON.stringify(config)) as TenantSite;
+  // D36: un sitio anterior no trae terciario/contraste; el formulario los muestra ya derivados del primario y el secundario.
+  copy.theme.colors = resolveThemeColors(copy.theme.colors);
+  return copy;
 }
 
 /** Idiomas con campo de texto: el principal primero y despues los demas habilitados, sin repetir. */
