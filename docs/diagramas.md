@@ -216,8 +216,8 @@ sequenceDiagram
     participant DB as PostgreSQL
 
     V->>B: Navega (página visible ≥ 1 s, bloque visible, click en WhatsApp…)
-    B->>S: sendBeacon {type, pageType, entityId, sección, UTM, referrer, idioma}
-    Note over B: Sin cookies ni storage. Si el script no corre, no hay evento.
+    B->>S: sendBeacon {type, pageType, entityId o listingIds, entry, sección, señales de la entrada, idioma}
+    Note over B: Sin cookies ni storage. Las señales de la entrada (UTM, referrer) viven en memoria de la carga. Si el script no corre, no hay evento.
     S->>S: Agrega tenantId (TENANT_ID), user-agent, IP y geolocalización (headers de Vercel)
     alt Preview, draft mode o entorno no productivo
         S-->>B: 204 (descartado)
@@ -226,16 +226,20 @@ sequenceDiagram
         A->>A: Zod · isbot(user-agent) · lista de referrers spam
         A->>A: visitorId = hash(IP + UA + tenantId + sal diaria) — la IP se descarta
         A->>A: Frecuencia del visitante > N/min?
-        A->>A: Clasificar canal / plataforma / campaña
+        A->>A: Clasificar canal / plataforma / campaña (de cualquier evento con señales)
         A->>DB: Mismo visitante + tipo + entidad en los últimos 10 s?
         alt Bot, spam, exceso o duplicado
             A->>DB: MetricRejection (motivo, día) +1
+        else search_impression (apariciones)
+            A->>DB: Tope por lote y por visitante/minuto; suma a ListingImpressionDay solo ids publicados del tenant + fila liviana de frecuencia
         else Válido
-            A->>DB: INSERT Metric (crudo, append-only)
+            A->>DB: INSERT Metric (crudo, append-only; page_view con entry)
         end
         A-->>S: 204
     end
 ```
+
+**Entradas y apariciones (D33, D34).** Una *visita* es una entrada al sitio (`entry`): el primer `page_view` de una carga de documento con referrer ajeno o vacío que no es recarga ni atrás/adelante; los demás `page_view` son páginas vistas. Una aparición es una publicación mostrada en una página de resultados: el sitio manda los ids en un solo `search_impression`, la API los valida contra el tenant de la firma (los ajenos se descartan en silencio) y los suma al contador diario.
 
 **Fallos.** Los eventos son "mejor esfuerzo": si la API no responde, se pierden sin afectar al visitante (no hay reintentos en el navegador). El sitio nunca espera la respuesta.
 
@@ -259,6 +263,8 @@ flowchart TD
 ```
 
 **Regla.** El borrado del crudo solo ocurre si el resumen de esos días existe: si el cron falla varios días, los datos crudos esperan (por eso la retención de 30 días deja margen para recalcular).
+
+**Tiempo real (D3 ampliada).** El resumen nocturno no es lo que ve el panel el día en curso: cada lectura del panel agrega en vivo, desde el crudo, los días que todavía no tienen resumen (hasta 7; si hay más, la respuesta avisa con `hasPendingDays`) y suma el resumen de los demás. El número en vivo de un día es igual al que da su resumen después (MET-06).
 
 ---
 

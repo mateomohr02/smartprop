@@ -18,6 +18,8 @@
 | E06 | Infraestructura transversal | [`E06-infraestructura-transversal.png`](img/v0.1/E06-infraestructura-transversal.png) |
 | F00 | Mapa general de movimiento de datos | [`F00-mapa-movimiento-datos.png`](img/v0.1/F00-mapa-movimiento-datos.png) |
 
+> **Actualización D28–D34 (2026-11-23).** Los diagramas Mermaid de E01, E02 y E05 de este documento ya incluyen `User.googleSub`, `Listing.financingAvailable`/`financingDetail`, `MetricEvent.entry`, `MetricSummary.visits` y la tabla `ListingImpressionDay`. Las imágenes PNG de `img/v0.1/` son la versión original y **no se regeneraron**: manda el Mermaid y el diccionario de la sección 4. Migraciones: 051 (`Invitation.tokenExpiresAt`, D29), 052 (`User.googleSub`, D28) y 053 (financiación, visitas y apariciones, D32–D34).
+
 ---
 
 ## 1. Decisión de persistencia
@@ -145,6 +147,7 @@ erDiagram
         text email UK
         text passwordHash
         text totpSecretEnc "solo superadmin"
+        text googleSub UK "D28: sub de la cuenta de Google vinculada; nulo = sin vinculo"
         bool isActive
     }
 ```
@@ -202,6 +205,8 @@ erDiagram
         text priceCurrency "ARS|USD|EUR|BRL"
         bool priceVisible
         int expensesAmountArs
+        bool financingAvailable "D32; falso por defecto"
+        text financingDetail "D32; texto plano <= 500; solo con financingAvailable"
         bool isFeatured
         uuid agentId FK
         timestamptz publishedAt
@@ -344,6 +349,7 @@ erDiagram
     TENANT ||--o{ METRIC_EVENT : "genera (crudo, 30 días)"
     TENANT ||--o{ METRIC_SUMMARY : "resume (permanente)"
     TENANT ||--o{ METRIC_REJECTION : "descarta"
+    TENANT ||--o{ LISTING_IMPRESSION_DAY : "cuenta apariciones (permanente, D34)"
     TENANT ||--o{ SEARCH_EVENT : "registra (crudo, 30 días)"
     TENANT ||--o{ SEARCH_SUMMARY : "resume"
     METRIC_SUMMARY }o--|| MARKET_CELL : "alimenta (anónimo)"
@@ -366,6 +372,7 @@ erDiagram
         text country
         text region
         text visitorDayHash
+        bool entry "D33: solo page_view; nulo = entrada"
         timestamptz occurredAt
     }
     METRIC_SUMMARY {
@@ -385,6 +392,13 @@ erDiagram
         int count
         int uniqueVisitors
         int entries
+        int visits "D33: entradas del grupo (count son los page_view)"
+    }
+    LISTING_IMPRESSION_DAY {
+        uuid tenantId PK
+        uuid listingId PK
+        date day PK "dia de Tenant.timezone"
+        int count "D34: apariciones en resultados; >= 1"
     }
     SEARCH_SUMMARY {
         uuid tenantId
@@ -483,8 +497,9 @@ Columnas: **Sensib.** = 🔴 dato personal (PII) · 🟠 secreto/credencial · �
 | `User.name` | text | obligatorio, 1 a 120 caracteres; también en `Invitation.name` (segunda ampliación de D20) | 🔴 | Hasta baja + 180 días (D11) |
 | `User.passwordHash` | text | bcrypt costo ≥ 12; contraseña ≥ 10 caracteres | 🟠 | — |
 | `User.totpSecretEnc` | text | cifrado; obligatorio si `role = superadmin` | 🟠 | — |
-| `Invitation` | — | `tenantId`, email normalizado, rol, `tokenHash`, `expiresAt`, `acceptedAt`; uso único; RLS (D20 ampliada) | 🔴 (email) | Hasta aceptarse o vencer + 30 días |
-| `PasswordResetToken` | — | `tenantId`, `userId`, `tokenHash`, `expiresAt` (30 min), `usedAt`; uso único; RLS | 🟠 | 30 días |
+| `User.googleSub` | text | D28: `sub` de la cuenta de Google vinculada; nulo = sin vínculo; entre 1 y 255 caracteres; índice único parcial (una cuenta de Google no pertenece a dos usuarios). Se vincula la primera vez por email verificado y desde entonces se exige que coincida. Es lo único del perfil de Google que se guarda (migración 052) | 🔴 (identificador de la cuenta) | Con el usuario (hasta baja + 180 días, D11) |
+| `Invitation` | — | `tenantId`, email normalizado, rol, `tokenHash`, `expiresAt` (de la invitación, días), `tokenExpiresAt` (del **enlace**, 30 min, D29; nulo = enlace nunca emitido), `acceptedAt`; uso único; cada envío o reenvío emite un enlace nuevo que invalida el anterior; aceptar exige las dos vigencias; RLS (D20 ampliada). El worker genera el token al enviar y guarda solo su hash (D29; migración 051) | 🔴 (email) | Hasta aceptarse o vencer + 30 días |
+| `PasswordResetToken` | — | `tenantId`, `userId`, `tokenHash`, `expiresAt` (30 min), `usedAt`; uso único; reenviar invalida el anterior (D29); RLS | 🟠 | 30 días |
 | `LoginRateLimit` | — | Tabla **global de infraestructura** (sin RLS): `keyHash` (hash de email o IP), ventana, contador. Sin datos personales en claro | ⚪ | 24 h |
 | `RefreshToken.tokenHash` | text | se guarda solo el hash; rotación en cada uso; revocable | 🟠 | Vence a los 30 días |
 | `Subscription.featuresSnapshot` | jsonb | copia de `Plan.features` al contratar | ⚪ | Permanente |
@@ -499,6 +514,9 @@ Columnas: **Sensib.** = 🔴 dato personal (PII) · 🟠 secreto/credencial · �
 | `Property.showExactLocation` | bool | si es `false`, el sitio muestra un círculo de ~300 m y oculta la dirección | ⚪ | — |
 | `Property.coveredM2` ≤ `totalM2` | int | > 0 | ⚪ | — |
 | `Listing.priceAmount` | int | > 0 en unidad mínima; obligatorio aunque `priceVisible = false` (lo usan métricas y mercado) | 🟡 | — |
+| `Listing.expensesAmountArs` | int | ≥ 0 en unidad mínima, siempre ARS; nulo = sin expensas cargadas (no cumple el filtro «expensas máximas»). Se muestra en tarjetas y detalle aunque el precio esté oculto (D32) | 🟡 | — |
+| `Listing.financingAvailable` | bool | D32: `NOT NULL DEFAULT false`. Al editar, ausente = sin cambios (un panel anterior no apaga una financiación cargada); filtrable en el sitio (`financiacion=si`) | ⚪ | — |
+| `Listing.financingDetail` | text | D32: texto plano, sin espacios en los bordes ni caracteres de control (salvo saltos de línea y tabulaciones), ≤ 500 (`FINANCING_DETAIL_MAX`); vacío equivale a nulo; solo en español en el MVP-A. Sin financiación no hay detalle: `CHECK` y la API lo guarda como nulo. El sitio lo escapa; la auditoría registra el cambio sin copiar el texto (migración 053) | ⚪ | — |
 | `Listing.status` | text | transiciones de L02; `closed` no vuelve a abrirse (D15) | ⚪ | — |
 | `ListingTranslation.slug` | text | único por tenant + idioma; se genera del título | ⚪ | — |
 | `ListingStatusHistory` | — | una fila por transición (de, a, usuario, fecha) | ⚪ | Permanente (días en el mercado) |
@@ -523,7 +541,11 @@ Columnas: **Sensib.** = 🔴 dato personal (PII) · 🟠 secreto/credencial · �
 |---|---|---|---|---|
 | `MetricEvent.*` | — | `MetricEventSchema` (Zod); enums de D3; **sin IP** | ⚪ | **30 días** (partición diaria; se borra la partición) |
 | `MetricEvent.visitorDayHash` | text | `sha256(ip + ua + tenantId + salDiaria)`; la sal se descarta a las 24 h | ⚪ | 30 días |
+| `MetricEvent.eventType` | text | `MetricEventType` de `packages/shared` + `CHECK`; D34 suma `search_impression`: la API **no guarda** ese evento crudo con su contenido, solo una fila liviana de frecuencia (tipo, dispositivo, idioma y hash diario; sin `listingId`) para los topes por visitante | ⚪ | 30 días |
+| `MetricEvent.entry` | bool | D33: solo en `page_view` (`CHECK`); `true` = entrada al sitio (primer `page_view` de una carga de documento con `referrer` ajeno o vacío, que no es recarga ni atrás/adelante). Nulo = entrada: los eventos anteriores a D33 no se pueden distinguir | ⚪ | 30 días |
 | `MetricSummary` | — | clave única = todas las dimensiones + día; `UPSERT` idempotente | 🟡 | Permanente |
+| `MetricSummary.visits` | int | D33: entradas del grupo, `0 ≤ visits ≤ count` y `0` salvo en `page_view` (`CHECK`); `count` son los `page_view` («Páginas vistas»). Los resúmenes anteriores a D33 quedaron con `visits = count` en los `page_view`. `entries` (visitas con atribución) no cambia | 🟡 | Permanente |
+| `ListingImpressionDay` | — | D34: apariciones de cada publicación en páginas de resultados, por día de `Tenant.timezone`. PK `(tenantId, listingId, day)`, `count ≥ 1`, FK compuesta `(listingId, tenantId)` a `Listing` con `ON DELETE CASCADE`. Tabla de tenant: RLS `ENABLE` + `FORCE`, solo la política de tenant (ni `superadmin` ni `system`, D20) y guard del ORM; el rol `app` tiene `SELECT`, `INSERT` y `UPDATE` (suma incremental), nunca `DELETE`. La API solo cuenta ids de publicaciones `published` del tenant de la firma; el resto se descarta en silencio. Sin hash, IP ni dispositivo del visitante | 🟡 | Permanente (agregado, como `MetricSummary`; no entra en la retención de 30 días) |
 | `SearchEvent` | — | filtros normalizados + cantidad de resultados | ⚪ | 30 días |
 | `SearchSummary` | — | combinación en rangos (precio, dormitorios) | 🟡 | Permanente |
 | `market.MarketCell` | — | solo celdas con `tenantsCount ≥ 3` y `listingsCount ≥ 10`; sin `tenantId` | ⚪ | Permanente (licencia D13) |
@@ -599,7 +621,7 @@ flowchart LR
 | Flujo | Origen y dueño | Entrada y validación | Transformaciones | Destino y consumo | Protección y ciclo de vida | Fallos y reintentos |
 |---|---|---|---|---|---|---|
 | **F01 · Consulta (lead)** — L03 | Visitante; dueño del dato: la inmobiliaria (SmartProp lo trata por cuenta de ella) | `LeadSchema` en sitio y API; honeypot, rate limit, Turnstile; consentimiento obligatorio | Normalización de email/teléfono; deduplicación de contacto; asignación al agente; atribución del día | `Contact`, `Lead`, `LeadActivity`, `Consent` → panel, emails | Solo usuarios del tenant; PII anonimizada a los 24 meses o al purgar el tenant; sin PII en el outbox | Transacción única con el outbox; email con reintentos; si la API no responde, el sitio muestra WhatsApp/teléfono |
-| **F02 · Eventos de métricas** — L05, L06 | Navegador del visitante; dueño: la inmobiliaria (agregados con licencia D13) | `MetricEventSchema`; 6 capas anti-bots; firma sitio→API | Hash diario de visitante; clasificación de canal/plataforma; geolocalización país/región | `MetricEvent` → `MetricSummary`, contadores de `Listing`, `market.*` | Sin IP ni cookies; crudo 30 días (drop de partición); resúmenes permanentes | Mejor esfuerzo, sin reintentos; el cron es idempotente y no borra crudo sin resumen |
+| **F02 · Eventos de métricas** — L05, L06 | Navegador del visitante; dueño: la inmobiliaria (agregados con licencia D13) | `BeaconEventSchema` (estricto) y `IngestRequestSchema`; 6 capas anti-bots; firma sitio→API | Hash diario de visitante; clasificación de canal/plataforma/campaña (también de los eventos posteriores a la entrada, con las señales que el sitio guarda en memoria, D34); `entry` de D33; las apariciones de `search_impression` suman a `ListingImpressionDay` | `MetricEvent` → `MetricSummary` (con `visits`), `ListingImpressionDay`, contadores de `Listing`, `market.*` | Sin IP ni cookies; crudo 30 días (drop de partición); resúmenes permanentes | Mejor esfuerzo, sin reintentos; el cron es idempotente y no borra crudo sin resumen |
 | **F03 · Inmuebles y publicaciones** — L08 | Usuarios del tenant | `PropertySchema`, `ListingSchema`; ubicación del catálogo; matrícula cargada para publicar | Slugs por idioma; historial de estados; `AuditLog` | `Property`, `Listing`, `PropertyMedia` → sitio (ISR), mapa, sitemap | Escritura solo de usuarios del tenant; borrado/archivado solo owner/admin | Revalidación por outbox con reintentos; la publicación queda guardada aunque el sitio tarde en reflejarla |
 | **F04 · Fotos** | Usuarios del tenant | Tipo (jpg/png/webp/mp4), tamaño máx., firma de subida de Cloudinary generada por la API (el navegador sube directo) | Cloudinary genera formatos y tamaños | `PropertyMedia` + Cloudinary → sitio | Carpeta por tenant; públicas por diseño (son de avisos) | Si falla la subida no se crea `PropertyMedia`; huérfanas en Cloudinary se limpian con un job |
 | **F05 · Configuración del sitio** — L07 | Superadmin | `TenantSiteSchema`; plan del tenant | Borrador → publicación → versión | `TenantSite` → sitio | Solo superadmin; versiones permanentes; auditoría | Revalidación por outbox; rollback = publicar versión anterior |
@@ -621,6 +643,7 @@ flowchart LR
 | `Contact` | únicos parciales `(tenantId, emailNorm)`, `(tenantId, phoneE164)` | Deduplicación |
 | `MetricEvent` | particionada por `day`; índice `(tenantId, eventType)` por partición | Ingesta y "hoy en vivo" |
 | `MetricSummary` | único compuesto por todas las dimensiones | `UPSERT` del cron |
+| `ListingImpressionDay` | PK `(tenantId, listingId, day)` e índice `(tenantId, day)` | `UPSERT` incremental de la ingesta y lectura por rango (D34) |
 | `Neighborhood`, `Locality` | GIN `pg_trgm` sobre `unaccent(name)` | Sugerencias |
 | `OutboxJob` | `(status, nextRunAt)` | Worker |
 

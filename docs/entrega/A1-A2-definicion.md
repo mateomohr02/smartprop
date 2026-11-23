@@ -60,7 +60,7 @@ Prioridad MoSCoW: **Must** (sin esto no se lanza) · **Should** (entra si da el 
 
 | ID | Requisito | Prioridad | Origen |
 |---|---|---|---|
-| RF-01 | El visitante busca propiedades por operación, tipo, ubicación, precio (por moneda, sin conversión) y dormitorios; los filtros quedan en la URL | Must | D7, D8, D9 |
+| RF-01 | El visitante busca propiedades por operación, tipo, ubicación, precio (por moneda, sin conversión) y dormitorios, y las afina por comodidades, baños, superficie, expensas máximas y financiación; los filtros quedan en la URL | Must | D7, D8, D9, D32 |
 | RF-02 | El visitante ve las propiedades en lista o en mapa; las que no muestran ubicación exacta aparecen como un área aproximada | Must | D5, D9, D17 |
 | RF-03 | El visitante consulta por formulario (con consentimiento), WhatsApp o teléfono desde el detalle | Must | D6 |
 | RF-04 | Una publicación pausada responde 404; vendida o alquilada responde 410 con un aviso de no disponible | Must | D1.3, D12 |
@@ -71,7 +71,7 @@ Prioridad MoSCoW: **Must** (sin esto no se lanza) · **Should** (entra si da el 
 | RF-09 | Cada consulta crea o reutiliza un contacto, crea un lead asignado al agente de la publicación y avisa por email a la inmobiliaria y al visitante | Must | D6 |
 | RF-10 | El usuario carga a mano consultas de WhatsApp, teléfono u oficina | Must | D6 |
 | RF-11 | El usuario mueve un lead por el pipeline; perderlo exige un motivo; puede agendar visitas | Must | D6, L04 |
-| RF-12 | El panel muestra métricas generales; el plan Premium agrega segmentación por canal, plataforma, campaña, geografía y sección, embudo por propiedad y búsquedas sin resultados completas | Must | D3, D5 |
+| RF-12 | El panel muestra métricas generales (visitas, páginas vistas y visitantes únicos, D33) y las de cada propiedad (D34); el plan Premium agrega segmentación por canal, plataforma, campaña, geografía y sección, embudo por propiedad y búsquedas sin resultados completas | Must | D3, D5, D33, D34 |
 | RF-13 | El usuario genera links con UTM para redes y WhatsApp | Must | D3 |
 | RF-14 | El dueño o administrador invita y desactiva usuarios y ve su suscripción | Must | D10 |
 | RF-15 | La suscripción se cobra en ARS por Mercado Pago; ante falta de pago se bloquea el panel (día 7), el sitio (día 15) y se da de baja (día 30) | Must | D7, D11 |
@@ -106,10 +106,10 @@ Cada caso remite al diagrama de lógica que detalla su flujo principal, sus cami
 
 | ID | Actor | Caso de uso | Flujo principal | Alternativos y excepciones | Diagrama |
 |---|---|---|---|---|---|
-| UC-01 | Visitante | Buscar propiedades | Filtra por operación, tipo, ubicación, precio y dormitorios; ve lista o mapa | Sin resultados → la búsqueda se registra como demanda insatisfecha y se ofrece WhatsApp | L05 |
+| UC-01 | Visitante | Buscar propiedades | Filtra por operación, tipo, ubicación, precio y dormitorios, y por comodidades, baños, superficie, expensas y financiación; ve lista o mapa | Sin resultados → la búsqueda se registra como demanda insatisfecha y se ofrece WhatsApp | L05 |
 | UC-02 | Visitante | Consultar por una propiedad | Completa el formulario y acepta el consentimiento; recibe confirmación por email | Datos inválidos; bot detectado (200 simulado); API caída → WhatsApp/teléfono | L03 |
 | UC-03 | Visitante | Ver una propiedad que ya no está | Abre un link viejo y ve el aviso de no disponible | Pausada → 404 | L02 |
-| UC-04 | Usuario del panel / superadmin | Iniciar sesión | Email y contraseña; superadmin con 2FA; redirección por rol | Credenciales inválidas; bloqueo temporal; tenant bloqueado → pantalla de pago | L12 |
+| UC-04 | Usuario del panel / superadmin | Iniciar sesión | Email y contraseña, o con Google si la cuenta ya existe (D28); superadmin con 2FA y sin Google; redirección por rol | Credenciales inválidas; bloqueo temporal; tenant bloqueado → pantalla de pago | L12 |
 | UC-05 | Agente | Cargar una propiedad | Inmueble + publicación + fotos; guarda borrador y publica | Faltan datos obligatorios; ubicación inexistente → la crea en revisión | L02, L13 |
 | UC-06 | Agente / admin | Cambiar el estado de una publicación | Pausar y reactivar (agente y admin); marcar vendida o alquilada (solo owner y admin, D22) | Cerrar exige confirmación; una cerrada no se reabre; agente no puede cerrar ni eliminar | L02, L08 |
 | UC-07 | Agente | Gestionar un lead | Lo ve, lo contacta, agenda visita, negocia, lo gana o lo pierde con motivo | Lead duplicado → se suma a la línea de tiempo; reabrir un perdido | L04 |

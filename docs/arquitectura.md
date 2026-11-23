@@ -209,31 +209,45 @@ Prefijo `/api/v1`. Formato de respuesta único (skill de backend): `{ status, da
 | Método y ruta | Uso | Notas |
 |---|---|---|
 | `GET /public/site` | Configuración publicada del sitio | Cache tag `tenant:<id>:site` |
-| `GET /public/listings?filtros&page&locale` | Listado con filtros | Cache tag `tenant:<id>:listings` |
-| `GET /public/listings/map?filtros` | Puntos del mapa (respeta `showExactLocation`) | |
-| `GET /public/listings/:locale/:slug` | Detalle; 404 si `paused`, 410 si `closed` | Tag `listing:<id>` |
+| `GET /public/listings?filtros&page&locale` | Listado con filtros. D32 suma `amenities` (slugs del catálogo; se exigen todas; tope 10), `bathrooms` y `totalM2Min` (mínimos), `expensesMax` (máximo en ARS, unidad mínima) y `financing=true`; **no hay filtro de cocheras** (es una comodidad del catálogo). Las tarjetas traen `expensesAmountArs` (aunque el precio esté oculto) y `financingAvailable`, sin el texto del detalle. Una publicación sin expensas cargadas no cumple el filtro de expensas, y ese filtro no usa ni revela un precio oculto | Cache tag `tenant:<id>:listings` |
+| `GET /public/listings/map?filtros` | Puntos del mapa (respeta `showExactLocation`); mismos filtros que el listado | |
+| `GET /public/listings/:locale/:slug` | Detalle (con `financingAvailable` y `financingDetail`, texto plano); 404 si `paused`, 410 si `closed` | Tag `listing:<id>` |
+| `GET /public/amenities?locale` | Comodidades del catálogo global que usan publicaciones **publicadas** del tenant de la firma con traducción pública en ese idioma, ordenadas por nombre; alimenta el filtro «Comodidades» del sitio (D32). Nunca lista las de otro tenant ni las de borradores, pausadas o cerradas; sin comodidades, lista vacía (no 404); idioma no habilitado, lista vacía | Tag `tenant:<id>:listings` |
 | `GET /public/locations` | Ubicaciones con publicaciones activas (D9) | |
 | `GET /public/posts`, `GET /public/posts/:locale/:slug` | Blog | |
 | `GET /public/sitemap` | Datos para `sitemap.ts` | |
 | `POST /public/leads` | Envío del formulario | Turnstile, honeypot, rate limit (L03) |
 | `POST /public/commercial-inquiries` | Contacto comercial de SmartProp (sitio comercial; sin tenant) | IP del visitante firmada con `SMARTPROP_SERVER_SECRET` (401 si falta), rate limit 5/h por IP y tope por email, honeypot y Turnstile (200 simulado), tabla global `CommercialInquiry`, aviso por outbox (M10-02) |
-| `POST /public/events` | Lote de eventos de métricas | L05 |
+| `POST /public/events` | Lote de eventos de métricas (hasta 20). `page_view` lleva `entry` (D33; ausente = entrada); los eventos posteriores de la misma carga pueden llevar las `signals` de la entrada (D34); `search_impression` lleva `listingIds` (hasta el tamaño máximo de página, sin repetidos). Responde 204 | L05 |
 | `POST /public/searches` | Búsqueda realizada + cantidad de resultados | D3 |
 
 ### Panel — usuarios del tenant (cookie de sesión)
 
 | Recurso | Endpoints | Roles |
 |---|---|---|
-| Auth | `POST /auth/login`, `/auth/refresh`, `/auth/logout`, `/auth/invitations/accept`, `/auth/password/forgot`, `/auth/password/reset` | — |
+| Auth | `POST /auth/login`, `/auth/login/2fa`, `/auth/refresh`, `/auth/logout`, `/auth/invitations/accept`, `/auth/password/forgot`, `/auth/password/reset`. **Google (D28, solo usuarios de inmobiliarias):** `GET /auth/providers` (`{ google: boolean }`), `GET /auth/google/start`, `GET /auth/google/callback` (OIDC con código + PKCE; `state` y `nonce` en cookie `httpOnly`) y `POST /auth/google/exchange` (solo lo llama el servidor de SmartProp con un `Origin` de confianza: canjea un ticket de un solo uso, atado al navegador, por la sesión). Sin las variables de entorno de Google, `start`, `callback` y `exchange` responden 404 | — |
 | Propiedades | `GET/POST /properties`, `GET/PUT /properties/:id`, `POST /properties/:id/duplicate`, `POST /properties/:id/media/sign` (firma de subida a Cloudinary), `POST /properties/:id/media` (registrar el archivo subido), `PUT /properties/:id/media/:mediaId` (texto alternativo), `DELETE /properties/:id/media/:mediaId`, `PUT /properties/:id/media/order` | todos; `DELETE` owner/admin |
-| Publicaciones | `GET/POST /listings`, `PUT /listings/:id`, `POST /listings/:id/transition` `{to, reason?}` | todos; cerrar/eliminar owner/admin |
+| Publicaciones | `GET/POST /listings`, `PUT /listings/:id`, `POST /listings/:id/transition` `{to, reason?}`. D32: el alta y la edición aceptan `financingAvailable` y `financingDetail` (≤ 500; en la edición, ausente = sin cambios); `GET /listings` trae `leadCount` y `visits30d` | todos; cerrar/eliminar owner/admin |
 | Blog | `GET/POST /posts`, `GET/PUT /posts/:id`, `POST /posts/:id/transition`, `POST /posts/media/sign` (firma de subida de imágenes a `smartprop/<tenantId>/blog/`) | todos; feature `blog` |
 | CRM | `GET/POST /leads`, `GET/PUT /leads/:id`, `POST /leads/:id/activities`, `POST /leads/:id/transition`, `GET/POST /visits` | todos |
-| Métricas | `GET /metrics/overview`, `/metrics/traffic`, `/metrics/listings/:id/funnel`, `/metrics/searches/unmet`, `/metrics/leads`, `GET /metrics/posts` (vistas, interacciones y compartidos por nota; todos los planes). Todos menos `/metrics/posts` incluyen el día en curso en vivo (tiempo real, D3) | según plan (`requireFeature`) |
+| Métricas | `GET /metrics/overview` (D33: `totals.visits` = entradas, `totals.pageViews` = todos los `page_view`, `pageViewsByPage` por tipo de página), `/metrics/traffic`, `/metrics/listings/:id/funnel`, **`/metrics/listings/:id`** (D34, ficha de la propiedad: apariciones en resultados, vistas del detalle, visitantes únicos, consultas y desglose por canal y por campaña, hasta 20; todos los roles y sin feature de plan; una publicación de otro tenant o inexistente da el mismo 404; mismo límite de lectura que el resto), `/metrics/searches/unmet`, `/metrics/leads`, `GET /metrics/posts` (vistas, interacciones y compartidos por nota; todos los planes). Todos menos `/metrics/posts` incluyen el día en curso en vivo (tiempo real, D3) | según plan (`requireFeature`) |
 | UTM | `POST /utm-links` | todos |
 | Catálogos | `GET /catalog/locations?q=`, `POST /catalog/neighborhoods` (queda en revisión), `GET /catalog/property-types`, `/catalog/amenities` | todos |
 | Usuarios | `GET/POST /users` (invitar), `GET /users/invitations`, `POST /users/invitations/:id/resend` (reenviar; 200 `InvitationDto`, 404 otra inmobiliaria o inexistente, 409 `INVITATION_ALREADY_ACCEPTED` / `INVITATION_EXPIRED`, 429 con el límite de invitar), `PUT /users/:id`, `POST /users/:id/deactivate`, `POST /tenant/transfer-ownership` | owner/admin; transferir solo owner |
 | Facturación | `GET /billing/subscription`, `GET /billing/payments`, `POST /billing/checkout` | owner/admin |
+
+### Pantallas y rutas de las apps (D28, D32–D36)
+
+| App | Ruta | Qué muestra |
+|---|---|---|
+| `apps/site` | `/propiedades` (en otros idiomas, `/pt/imoveis` y `/en/properties`), con `vista=mapa` para el mapa | Listado y mapa con los filtros en la URL, en español y estables. D32: `comodidades` (slugs separados por coma), `banos`, `sup`, `expensas` (ARS, unidades enteras en la URL) y `financiacion=si`, además de `operacion`, `tipo`, `localidad`, `barrio`, `moneda`, `min`, `max`, `amb`, `dorm`, `orden` y `pagina`. Los parámetros desconocidos (`utm_*`, `fbclid`) se ignoran y no entran a la URL canónica. D36: un solo toque en «Mapa» muestra el mapa |
+| `apps/site` | `POST /api/e` | Proxy del beacon: agrega `tenantId`, user-agent y país/región, firma y reenvía a `POST /public/events`. D33 y D34: el beacon lleva `entry`; las señales de la entrada viajan solo en la memoria de esa carga (nunca cookies ni storage) y se adjuntan a los eventos posteriores, salvo `search_impression`, que manda los ids de la página de resultados |
+| `apps/smartprop` | `/smartprop/panel` (Inicio) | D35: KPIs y «Últimas consultas» (las 5 más recientes que el rol puede ver, con enlace a Consultas); la demanda insatisfecha se ve en Métricas |
+| `apps/smartprop` | `/smartprop/panel/propiedades/[id]` | D34: **ficha** de la propiedad (datos completos, fotos, publicación y estado, y métricas con rango elegible y actualización en tiempo real) con el botón «Editar» hacia `/smartprop/panel/propiedades/[id]/editar`; el listado abre la ficha |
+| `apps/smartprop` | `/smartprop/panel/metricas` | D33: «Visitas» (entradas), «Páginas vistas» (con desglose por tipo de página) y «Visitantes únicos» |
+| `apps/smartprop` | `/smartprop/sesion/google/inicio` y `/smartprop/sesion/google` | D28: el botón «Continuar con Google» (fija el vínculo con el navegador en la cookie `sp_google_bind` y redirige a la API) y el canje del ticket |
+
+**Tema del sitio (D36).** El tema de `TenantSite` suma `tertiary` y `contrast`, cada uno con su texto encima (`onTertiary`, `onContrast`): once colores en total (`THEME_COLOR_KEYS`), todos `#RRGGBB` y con pares de contraste AA. Al leer son opcionales y se derivan del primario y el secundario (expand/contract); al guardar son obligatorios. `THEME_FONTS` suma `plus-jakarta-sans` y `manrope` (autoalojadas con `next/font`, sin pedidos a terceros). El sitio sigue siendo una sola plantilla.
 
 ### Backoffice — superadmin (cookie + 2FA)
 
@@ -291,7 +305,7 @@ Para cada necesidad sin decidir, al menos dos alternativas y una recomendación.
 | **Remitente de los emails** | Dominio de SmartProp · **dominio de cada inmobiliaria** | **Dominio de cada inmobiliaria (decisión del alumno)**, configurado en el onboarding | Ver "Emails desde el dominio de la inmobiliaria" abajo | — |
 | **Mapas** | **Leaflet** (ya usado en el v2) + teselas de un proveedor comercial · MapLibre + MapTiler · Leaflet + teselas públicas de OpenStreetMap | **Leaflet + proveedor de teselas comercial** (MapTiler, Stadia o Carto) | Leaflet es liviano (~40 KB), ya conocido y suficiente para listado con agrupación de marcadores (`Leaflet.markercluster`) y detalle. El problema no es la librería sino **de dónde salen las teselas**: la política de OpenStreetMap no permite uso intensivo de sus servidores y la comunidad recomienda un proveedor comercial para uso en producción. La URL de teselas va en configuración (no hardcodeada) para poder cambiar de proveedor. Se carga solo en el cliente (sin SSR) y bajo demanda | Plan gratuito del proveedor elegido; atribución obligatoria de OSM |
 | **Editor del blog** | Tiptap · Lexical · Markdown/MDX | **Tiptap** (confirmado; núcleo gratuito y de código abierto, corre dentro del panel) | Editor visual para usuarios no técnicos, guarda JSON (`contentJson`), extensible para insertar imágenes de Cloudinary y "tarjetas" de propiedades. MDX no es apto para inmobiliarias | — |
-| **Autenticación** | Implementación propia (skill) · Auth.js · Better Auth | **Propia, según la skill** (JWT corto + refresh rotativo en cookie httpOnly) + TOTP (`otplib`) para superadmin | Ya está definida en la skill y en parte en el v2; no hay login social | — |
+| **Autenticación** | Implementación propia (skill) · Auth.js · Better Auth | **Propia, según la skill** (JWT corto + refresh rotativo en cookie httpOnly) + TOTP (`otplib`) para superadmin | Ya está definida en la skill y en parte en el v2. **D28:** además, inicio de sesión con Google (OIDC, solo usuarios de inmobiliarias, sin alta propia) detrás de la interfaz `integrations/google-oauth` con implementación real y falsa | — |
 | **Rate limiting** | `rate-limiter-flexible` sobre Postgres · Redis/Upstash | **Postgres** | Un solo motor (D16). Si el volumen lo exige, Redis después | Rendimiento bajo carga |
 | **DNS de los dominios de clientes** | DNS de Vercel · Cloudflare DNS (sin proxy) · DNS del registrador | **Cloudflare DNS** gestionado por API | Gratuito, API completa, permite conservar los registros de email (MX) del cliente; sin proxy para no interferir con Vercel | Flujo de delegación desde NIC.ar |
 | **Errores y monitoreo** | Sentry · **registro nativo** · logs de Railway | **Registro nativo (decisión del alumno)** + monitor de disponibilidad externo + logs estructurados (`pino`) | Ver "Registro de errores nativo". El monitor de disponibilidad sigue siendo externo porque la API no puede avisar de su propia caída | Plan gratuito del monitor (ej. UptimeRobot) |
@@ -307,6 +321,8 @@ Los avisos de leads, la confirmación al visitante y las invitaciones salen desd
 3. El script los crea en Cloudflare. **Cuidado con SPF:** un dominio solo puede tener un registro SPF; si el cliente ya tiene uno (por ejemplo, de Google Workspace), se **fusiona** con el nuevo `include`, no se agrega otro.
 4. Se espera la verificación del proveedor y se envía un email de prueba (parte del smoke test).
 5. **Mientras el dominio no esté verificado**, los emails salen desde un dominio de SmartProp con el nombre de la inmobiliaria, para no perder avisos de leads.
+
+**Contenido de los emails (D29, D30, D31).** Cada email lleva HTML (tablas y estilos en línea, sin CSS externo, fuentes remotas ni JS) y su versión en texto plano. El tema (colores, logo, nombre) sale del `TenantSite` publicado, leído al enviar dentro de la transacción del tenant; sin tenant o sin tema válido, azul SmartProp. En los emails de invitación y de recuperación de contraseña, el **worker** genera el token al enviar y guarda solo su hash (30 minutos, un solo uso; reenviar invalida el anterior): el outbox guarda solo IDs. Fuera de producción, con Resend real, solo se envía a las direcciones de `EMAIL_ALLOWED_RECIPIENTS`; el resto va al envío local.
 
 ### Registro de errores nativo
 

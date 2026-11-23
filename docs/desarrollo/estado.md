@@ -1,6 +1,8 @@
 # Estado del desarrollo
 
-**Hito en curso:** M5 (CRM de leads) y M6 (Métricas)   **Última actualización:** 2026-11-10
+**Hito en curso:** M11 (endurecimiento y lanzamiento; M5 a M10 integrados en `main`)   **Última actualización:** 2026-11-23, sobre `main` `5270038`
+
+> Las secciones que siguen a «Estado actual» son el **registro histórico** del desarrollo (de M0 a la corrida del 2026-11-15) y se conservan tal cual. Lo vigente está en «Estado actual (2026-11-23)».
 
 ## Hitos
 | Hito | Estado | Aprobado por el humano |
@@ -10,13 +12,94 @@
 | M2 | ✅ cerrado | 2026-11-12 |
 | M3 | ✅ cerrado | 2026-11-13 |
 | M4 | ✅ cerrado | 2026-11-14 |
-| M5 | 🔄 en curso | — |
-| M6 | 🔄 en curso | — |
-| M7 | 🔄 en curso | — |
-| M8 | 🔄 en curso | — |
-| M9 | 🔄 en curso | — |
-| M10 | 🔄 en curso | — |
-| M11 | ⬜ pendiente | — |
+| M5 | ✅ integrado en `main` (QA de cierre `90c1b26`) | pendiente de registrar |
+| M6 | ✅ integrado en `main` (QA de cierre `90c1b26`; métricas en tiempo real `cb7406d`) | pendiente de registrar |
+| M7 | ✅ integrado en `main` (QA de cierre `90c1b26`) | pendiente de registrar |
+| M8 | ✅ integrado en `main` (QA de cierre `90c1b26`) | pendiente de registrar |
+| M9 | ✅ integrado en `main` (QA de cierre `90c1b26`) | pendiente de registrar |
+| M10 | ✅ integrado en `main` (QA de cierre `90c1b26`) | pendiente de registrar |
+| M11 | 🔄 en curso: Lighthouse medido, resto pendiente (k6, restauración de backup, revisión de seguridad completa) | — |
+
+Fuera del plan de hitos y ya integrado: decisiones D28 a D37 (login con Google, token de emails, cuentas reales en la demo, emails HTML, filtros y financiación, visitas, métricas por publicación, Inicio, tema de once colores y demo de SmartProp). El detalle está en «Estado actual (2026-11-23)».
+
+## Estado actual (2026-11-23)
+
+### Compuertas en `main` `5270038`
+Cifras reportadas por el orquestador al pedir esta actualización (este documento no las volvió a correr):
+
+| Compuerta | Resultado |
+|---|---|
+| CI (`pnpm run ci`: lint, typecheck, test, build) | verde |
+| Suite de aislamiento (bloqueante) | 545 pruebas, verde |
+| Integración (Postgres real, RLS activo) | ≈ 1860 pruebas, verde |
+| E2E (Playwright, varios tenants) | 410 de 410 |
+| `test:perf` (latencia p95 < 300 ms del tiempo real) | existe (`apps/api/vitest.perf.config.ts`) pero **no corre en la CI** |
+| k6 (NF-01) y restauración de backup (NF-04) | sin hacer (`tests/load` no existe): M11 |
+
+### Integrado en `main` desde la corrida del 2026-11-15 (`2b170ca`)
+| Qué | Merge / commit |
+|---|---|
+| DEMO-01b: demo con todo integrado (Mercado Pago local, pagos de demo) | `7a612af` |
+| Rediseño visual: panel y backoffice, plantilla del sitio, comercial y login; base «azul metálico» de SmartProp con fuentes propias | `f973039`, `f188332`, `02e338d`, `993bb76`, `faef29e`, `3ee464c`, `1dd1882`, `b417820`, `433adea` |
+| Pantalla de usuarios del panel (invitar, cambiar rol, desactivar, transferir titularidad) y reenvío de invitación | `917dd70`, `940f6f4`, `bd5d3fd`, `80411bb` |
+| Mapas: CSP de teselas en runtime y teselas OSM en la demo | `0cfc24a`, `ae4e86d` |
+| **D29** · token de los emails de invitación y recuperación (lo genera el worker; cierra la brecha del 2026-11-15) | `8463d16` |
+| **D28** · inicio de sesión con Google (OIDC + PKCE, `User.googleSub`, migración 052) | `f313db2`, `32111c5` (E2E sin agotar el límite por IP) |
+| Aviso del rollback del editor de sitio; botón «Perdido» y política de privacidad | `3c12e8d`, `128358c` |
+| **D30** · cuentas reales de Resend y Cloudinary en la demo | `5e4fe13` |
+| **D31** · emails HTML con los colores de la inmobiliaria | `ed6875f` |
+| QA de cierre de M5 a M10 (Lighthouse, exportación, matriz) | `90c1b26` |
+| Demo: métricas activas en los sitios y formulario de consultas con IP local | `cc57ff5`, `c1e9cbc` |
+| LCP del sitio comercial y zod sin `eval` | `b36a1c4` |
+| Métricas en tiempo real en todo el panel (tope de 7 días abiertos, alerta de atraso, MET-06 vivo == resumen) | `cb7406d` |
+| Decisiones D32 a D37 registradas | `ab49cc1`, `c25bb45`, `0158160` |
+| Contratos de `shared` de D32 a D36 | `a7b3b76`, `c9ddb7c` |
+| **D32–D34** · backend: migración 053 (`Listing.financingAvailable`/`financingDetail`, `MetricEvent.entry`, `MetricSummary.visits`, tabla `ListingImpressionDay`), filtros públicos, ingesta con `search_impression`, `GET /metrics/listings/:id` | `21876be` |
+| **D32–D36** · panel: ficha `/smartprop/panel/propiedades/[id]`, Inicio con «Últimas consultas» (D35), «Visitas» vs «Páginas vistas», financiación en el asistente | `4f236b1` |
+| **D32–D36** · sitio: filtros nuevos, `GET /public/amenities`, beacon con `entry` y señales de la entrada, rediseño y tema de once colores (D36) | `73b4d99`, `ba10106`, `41be630` |
+| **D37** · tenant «SmartProp» en la demo (sitio en el puerto base + 7, 10 publicaciones, fotos de Unsplash) | `9c93258` |
+| Selector de idioma con abreviatura visible y nombre completo para lectores | `dd35fcd`, `37bca51` |
+| E2E: la entrada con UTM cuenta como una vista de página (D34) | `5270038` |
+
+### Decisiones D28 a D37 (todas en `docs/decisiones.md`)
+| ID | Tema | Dónde está en la documentación |
+|---|---|---|
+| D28 | Login con Google | `arquitectura.md` (Auth), `modelo-datos.md` (`User.googleSub`), `seguridad-validacion.md` (notas de SEC-14), matriz §5.7 |
+| D29 | Token de emails de invitación y recuperación | `modelo-datos.md` (`Invitation.tokenExpiresAt`), matriz §5.6 |
+| D30 | Resend y Cloudinary reales en la demo | `demo-final.md` §1.1, matriz §5.8 |
+| D31 | Emails HTML con el tema del tenant | `arquitectura.md` (emails), matriz §5.8 |
+| D32 | Filtros, financiación, expensas | `modelo-datos.md`, `arquitectura.md`, `seguridad-validacion.md` (SEC-18, FUN-13, FUN-14), matriz §5.9 |
+| D33 | Visitas vs páginas vistas | `modelo-datos.md`, `diagramas.md` (L05), `seguridad-validacion.md` (MET-10), matriz §5.9 |
+| D34 | Apariciones y métricas por publicación | `modelo-datos.md`, `arquitectura.md`, `seguridad-validacion.md` (SEC-16, SEC-17, MET-09, MET-11), matriz §5.9 |
+| D35 | Inicio con «Últimas consultas» | `arquitectura.md`, `seguridad-validacion.md` (FUN-09, FUN-15), matriz §5.10 |
+| D36 | Tema de once colores y rediseño del sitio | `arquitectura.md`, matriz §5.10 |
+| D37 | Tenant SmartProp en la demo | `demo-final.md`, matriz §5.10 |
+
+### Deudas conocidas (no bloquean lo integrado; las de seguridad y rendimiento bloquean el lanzamiento)
+**Pruebas**
+- `e2e-03-panel-leads` (línea 347) es intermitente: falló 1 de 3 corridas.
+- Una prueba del panel (el 409 del admin del sitio) es intermitente bajo carga de la máquina.
+- `e2e-02-sitio-prototipo` (el «Blog» en el menú) depende de los datos y del orden de ejecución.
+- Sin E2E propio para los filtros nuevos y la financiación (D32), ni para la ficha de la propiedad, las apariciones y el desglose por campaña (D34): están cubiertos por integración y pruebas unitarias (matriz §5.9).
+- `pnpm test:perf` (latencia p95 de las lecturas en tiempo real) no corre en la CI; el gate de carga k6 de M11 (`tests/load`) todavía no existe.
+
+**Rendimiento**
+- LCP de la home del sitio de la inmobiliaria: 2,3 a 2,6 s en mobile (meta < 2,5 s). Pendiente servir las tipografías en woff2 propios con precarga (M11). Lighthouse no se volvió a medir tras el rediseño de D36.
+
+**Seguridad (menores, a cerrar antes de producción)**
+- `safeActionUrl` (`apps/api/src/integrations/email/html-layout.ts`) acepta `http(s)`: en producción debe exigir `https`.
+- UTM con texto libre en el cliente (observación de la revisión de seguridad: la API ignora el valor cuando trae `@`; no se volvió a verificar en el código al escribir esto).
+- Los logos SVG que suben los tenants deben sanearse.
+- Recortar las comodidades repetidas antes de juntarlas en el proxy del sitio.
+
+**Producto y documentación**
+- «Visitas 30d» del listado de propiedades no avisa de días pendientes de procesar (la ficha y el resto del panel sí, con `hasPendingDays`).
+- Placeholders sin completar en la política de privacidad.
+- El prototipo `docs/prototipo/index.html` sigue mostrando el bloque «Lo que buscan y no tenés» en el Inicio (D35 lo reemplazó por «Últimas consultas»); no se edita en esta pasada.
+- Las imágenes PNG de `docs/img/v0.1` (E01, E02, E05) no reflejan D28 a D34; manda el Mermaid de `modelo-datos.md`.
+- Las fotos de la demo de SmartProp son mayormente de lugares fuera de la Argentina.
+
+**Pendiente de M11:** k6 (NF-01), Lighthouse en CI, restauración de backup (NF-04), revisión de seguridad completa, y el cierre formal de M5 a M10 con el humano.
 
 ## Tareas del hito en curso (M0)
 | ID | Tarea | Rol | Rama | Depende de | Archivos | Estado | Pruebas |
@@ -407,4 +490,4 @@ Con Docker libre y sin otros agentes, en serie y con builds limpios (`rm -rf app
 
 Aprendizajes de QA registrados: los specs no deben depender del orden (A llega con el plan de otro spec: fijar el estado en `beforeAll` y restaurarlo); preparación con `TestDb.execAsSuperadmin` por el trigger de columnas protegidas de `Tenant`; tres specs de backoffice encadenados en serie.
 
-**Brecha detectada (orquestador):** `password_reset` y `user_invitation` se encolan en el outbox (`credentials.service.ts`, `user.service.ts`) pero el handler `email` del worker no tiene esas plantillas, y el token en claro no puede viajar en el outbox (SEC-08: solo IDs; la DB guarda solo el hash). Hoy el email de recuperación e invitación no se envía. Requiere decisión de diseño sobre cómo llega el token al email (propuesta abajo, pendiente de aprobación).
+**Brecha detectada (orquestador):** `password_reset` y `user_invitation` se encolan en el outbox (`credentials.service.ts`, `user.service.ts`) pero el handler `email` del worker no tiene esas plantillas, y el token en claro no puede viajar en el outbox (SEC-08: solo IDs; la DB guarda solo el hash). Hoy el email de recuperación e invitación no se envía (**RESUELTO por D29**, `8463d16`). Requiere decisión de diseño sobre cómo llega el token al email (propuesta abajo, pendiente de aprobación).

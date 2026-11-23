@@ -135,6 +135,9 @@ Formato: **Dado / Cuando / Entonces**. Prioridad: 🔴 bloqueante para lanzar ·
 | SEC-14 | 🔴 | **Dado** un refresh token, una invitación o un token de recuperación del tenant A, **cuando** se usan, **entonces** no permiten leer ni modificar nada del tenant B; **y** el login con un email inexistente devuelve el mismo mensaje que con contraseña incorrecta y ejecuta la comparación de hash igual (D20 ampliada). |
 | SEC-15 | 🔴 | **Dado** un superadmin autenticado con 2FA, con o sin contexto de auditoría de un tenant, **cuando** consulta `User`, `RefreshToken`, `Invitation` o `PasswordResetToken` (o la PII de cualquier tenant), **entonces** solo obtiene sus propias filas sin tenant y nunca filas de un tenant; y no puede insertar ni modificar filas de tenant fuera de `AuditLog` (segunda ampliación de D20). |
 | SEC-08 | 🟠 | Ningún log, `ErrorLog`, `AuditLog` ni `OutboxJob` contiene contraseñas, tokens, emails ni teléfonos completos. *Verificación automatizada con datos de prueba marcados.* |
+| SEC-16 | 🔴 | **Dado** la tabla `ListingImpressionDay` (apariciones por publicación, D34), **cuando** se consulta el catálogo de Postgres, **entonces** tiene RLS `ENABLE` + `FORCE` y una sola política (`tenant_isolation`: ni `superadmin` ni `system`); **y** un usuario del tenant A no lee, inserta, modifica ni borra filas del tenant B (el rol `app` no tiene `DELETE`); **y** el guard del ORM lanza si la consulta no lleva `tenantId` o lleva el de otro tenant; **y** un lote de eventos firmado por A con ids de publicaciones de B se descarta sin error (204) y no cambia nada de B. |
+| SEC-17 | 🔴 | **Dado** un usuario del tenant A, **cuando** pide `GET /metrics/listings/:id` (métricas de una publicación, D34) con una publicación de B, **entonces** recibe el mismo 404 que con un id inexistente, sin datos de B (incluido en la prueba generada de SEC-01 para todas las rutas del panel). |
+| SEC-18 | 🔴 | **Dado** el sitio de A, **cuando** usa los filtros nuevos del listado y del mapa (comodidades, baños, superficie, expensas, financiación) o `GET /public/amenities` (D32), **entonces** nunca recibe publicaciones ni comodidades que solo usan publicaciones de B (aunque B las cumpla todas y A ninguna), un `tenantId` en la query no cambia el tenant, y las comodidades de borradores, pausadas o cerradas no se listan. |
 
 **Notas de SEC-14 sobre el inicio de sesión con Google (D28).**
 
@@ -155,10 +158,13 @@ Formato: **Dado / Cuando / Entonces**. Prioridad: 🔴 bloqueante para lanzar ·
 | FUN-06 | 🔴 | Un cambio de precio en el panel se ve en el sitio en < 1 minuto (revalidación). |
 | FUN-07 | 🟠 | Una publicación sin traducción aprobada no aparece en el listado ni en el sitemap del idioma secundario. |
 | FUN-08 | 🟠 | Una ubicación nueva creada por un tenant se puede usar de inmediato y llega al backoffice para revisión; al fusionarla, las publicaciones pasan a la ubicación correcta. |
-| FUN-09 | 🟠 | Una búsqueda sin resultados aparece en "Lo que buscan y no tenés" al día siguiente. |
+| FUN-09 | 🟠 | Una búsqueda sin resultados aparece en la sección «Búsquedas sin resultados» de Métricas (la demanda insatisfecha; desde D35 ya no está en el Inicio, donde van las «Últimas consultas»). |
 | FUN-10 | 🟠 | Ciclo de suscripción (L11) con fechas simuladas: día 7 panel bloqueado con pantalla de pago; día 15 sitio en 503; día 30 proyecto eliminado; pago en cualquier momento antes → vuelve a `active`. |
 | FUN-11 | 🟠 | Alta de una propiedad completa por un usuario nuevo en **< 5 minutos** (prueba con usuarios de las inmobiliarias piloto). |
 | FUN-12 | 🟡 | El script `onboard` interrumpido a mitad y vuelto a ejecutar no duplica proyecto, usuarios ni registros DNS. |
+| FUN-13 | 🟠 | Filtros del sitio (D32): las comodidades se exigen **todas** (no basta con una); baños y superficie son mínimos; las expensas son un máximo y una publicación sin expensas cargadas no cumple; «con financiación» solo trae las que la tienen; no existe filtro de cocheras; los filtros se combinan con Y y quedan en la URL. |
+| FUN-14 | 🟠 | Financiación (D32): un panel anterior que no manda los campos no apaga una financiación cargada; apagarla borra el detalle; más de 500 caracteres da 422; editar la financiación de una publicada revalida el sitio; el detalle se muestra como texto plano. |
+| FUN-15 | 🟠 | El Inicio del panel muestra las 5 consultas más recientes que el rol puede ver, con su antigüedad y un enlace a Consultas (D35); la ficha de la propiedad (`/smartprop/panel/propiedades/[id]`) muestra sus datos y sus métricas (D34). |
 
 ### 6.3 Métricas
 
@@ -169,9 +175,12 @@ Formato: **Dado / Cuando / Entonces**. Prioridad: 🔴 bloqueante para lanzar ·
 | MET-03 | 🔴 | Visitas desde un link generado con UTM de "Bio de Instagram" se clasifican `organic_social / instagram`. |
 | MET-04 | 🟠 | Visita con `utm_source=chatgpt.com` → `ai_assistant / chatgpt`; con referrer `perplexity.ai` → `ai_assistant / perplexity`. |
 | MET-05 | 🔴 | **Dado** un tenant con zona horaria `America/Argentina/Cordoba` y otro con `America/Sao_Paulo`, **cuando** cada uno recibe un evento a las 23:30 de su hora local, **entonces** se cuenta en ese día y no en el siguiente (D18). |
-| MET-06 | 🟠 | Recalcular el resumen de un día dos veces da el mismo resultado. |
+| MET-06 | 🟠 | Recalcular el resumen de un día dos veces da el mismo resultado; **y** el número en vivo del día en curso es igual al que da su resumen después, también con el reloj cruzando el corte de día de `Tenant.timezone` (paridad vivo == resumen). |
 | MET-07 | 🟠 | Con el cron caído 3 días, no se borra ningún evento crudo sin su resumen. |
 | MET-08 | 🟠 | Ninguna celda del dataset de mercado tiene menos de 3 tenants o 10 publicaciones. |
+| MET-09 | 🟠 | Topes de `search_impression` (D34): un lote cuenta como máximo 3 eventos de apariciones (el resto se rechaza como `visitor_rate_exceeded` sin sumar) y un visitante, como máximo 10 por minuto entre pedidos (`metrics.config.ts`); la misma página repetida en un lote cuenta una vez; el contador no guarda hash, IP ni dispositivo y el día es el de `Tenant.timezone` (23:30 en Córdoba cuenta para ese día). |
+| MET-10 | 🟠 | Visitas y páginas vistas (D33): ir de la home a `/propiedades` y volver cuenta 1 visita y 3 páginas vistas; recargar o volver atrás no es una visita; los resúmenes anteriores a D33 siguen mostrando `visits = pageViews`; las páginas vistas por tipo de página suman exactamente el total. |
+| MET-11 | 🟠 | Atribución (D34): una vista del detalle con las señales de la entrada se atribuye a su canal y campaña; sin señales queda «sin atribución»; las apariciones (`search_impression`) no se atribuyen; una recarga o una pestaña nueva no hereda el origen. |
 
 ### 6.4 No funcionales
 

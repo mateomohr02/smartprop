@@ -1,6 +1,6 @@
 # Demo final: guion de ~20 minutos y entorno local
 
-Todo corre en tu máquina, **sin servicios reales** por defecto (sin Mercado Pago, Cloudinary, Resend, Vercel ni Cloudflare de verdad). Los datos y las cuentas son ficticios. Opcionalmente, Google (D28), Resend y Cloudinary (D30) pueden ser **reales** con tus credenciales (sección "Cuentas reales (D30)"). Cada paso del guion lleva una marca de qué se **verificó** al preparar la demo (ver sección 4) y cómo.
+Todo corre en tu máquina, **sin servicios reales** por defecto (sin Mercado Pago, Cloudinary, Resend, Vercel ni Cloudflare de verdad). Los datos y las cuentas son ficticios. Opcionalmente, Google (D28), Resend y Cloudinary (D30) pueden ser **reales** con tus credenciales (sección "Cuentas reales (D30)"). Cada paso del guion lleva una marca de qué se **verificó** al preparar la demo (ver sección 4) y cómo. Los pasos nuevos de D28 a D37 llevan `[pruebas]`: están cubiertos por pruebas automáticas (matriz de trazabilidad §5.9 y §5.10) pero **no se recorrieron con clics en esta pasada**.
 
 ## 1. Preparación (antes de la demo, 5 minutos)
 
@@ -85,34 +85,47 @@ Convenciones: **Abrir** = pantalla; **Ver** = qué señalar; **Decir** = la idea
 2. **Ver:** misma plantilla, distinto dato: tema, titular, secciones, contacto y legales (`TenantSite`). Sin forks por cliente.
 3. **Propiedades** (filtros en la URL), un detalle, y enviar el **formulario de consulta**. `[API]` — probado: el lead se crea y llegan **3 emails** a Mailpit (confirmación al visitante, aviso al dueño y al admin).
 4. **Decir:** ISR bajo demanda con tags `tenant:<id>:*`; builds independientes de los datos.
+5. **El sitio de SmartProp (D37)** (`smartprop.localhost:<base+7>`, **7107**): es la vitrina de la plantilla, con 10 publicaciones completas y fotos reales. `[pruebas]`
+   - **Filtros nuevos (D32)** en `/propiedades`: comodidades (se exigen **todas**), baños y superficie mínimos, expensas máximas y «con financiación». Todos quedan en la URL (`comodidades=`, `banos=`, `sup=`, `expensas=`, `financiacion=si`); probá copiar la URL y abrirla en otra pestaña. No hay filtro de cocheras: es una comodidad más.
+   - **Tarjetas** con expensas (aunque el precio esté oculto) y marca de financiación; **detalle** con el texto de la financiación (cinco publicaciones la tienen).
+   - **Mapa:** en el celular (o con el emulador de dispositivo) un solo toque en «Mapa» cambia de vista.
+   - **Diseño (D36):** hero con búsqueda rápida y tema de once colores (primario, secundario, terciario y contraste con su texto). Comparalo con Costa Sur (bordó) y con la inmobiliaria real de prueba (verde, si la creaste): misma plantilla, distinto dato.
 
 ### Bloque 3 · Login, roles y aislamiento (3 min) · M1 + M2
 
 1. **Abrir** `/smartprop/ingresar`; entrar como **dueño de Del Norte**. `[API]`
 2. **Ver:** sesión en cookies `httpOnly` (DevTools → Application), nunca en `localStorage`.
-3. **Recuperar contraseña:** la pantalla y la API funcionan, pero **el email de recuperación NO se envía todavía** (brecha conocida, se está resolviendo: el job queda reintentando en el outbox). Lo mismo con la **invitación de usuarios**. Mostralo como flujo; no esperes el mail.
-4. **Aislamiento:** entrar como dueño de **Costa Sur** y pedir una publicación de Del Norte → **404, no 403**. `[API]`
-5. **Roles:** entrar como **agente**: intentar cerrar una publicación → **403**. `[API]`
-6. **Decir:** RLS con `FORCE`, `tenantId` solo desde la sesión, suite de aislamiento bloqueante.
+3. **Recuperar contraseña e invitar usuarios (D29):** el worker genera el token al enviar y manda el email a **Mailpit** (`http://127.0.0.1:<base+11>`): enlace de **30 minutos y un solo uso**; reenviar invalida el anterior. Panel → **Usuarios** → invitar o **Reenviar invitación**, y abrir el enlace desde el email. Los emails llevan los colores de la inmobiliaria (D31) y su versión en texto. `[pruebas]` (E2E-04 `recovery-invitation` y `usuarios`; E2E-01 `emails-mailpit`).
+4. **Google (D28):** en `/smartprop/ingresar`, «Continuar con Google». Sin credenciales reales (ver 1.1) la demo usa el **proveedor OIDC falso** con una pantalla de «elegir cuenta»: elegí al dueño o al agente de una inmobiliaria. Solo entra a una cuenta que **ya existe**; el superadmin no puede entrar por esta vía. `[pruebas]` (E2E-04 `google`).
+5. **Aislamiento:** entrar como dueño de **Costa Sur** y pedir una publicación de Del Norte → **404, no 403**. `[API]`
+6. **Roles:** entrar como **agente**: intentar cerrar una publicación → **403**. `[API]`
+7. **Decir:** RLS con `FORCE`, `tenantId` solo desde la sesión, suite de aislamiento bloqueante.
 
 ### Bloque 4 · Inventario y publicación (3 min) · M2 + M3
 
 1. **Panel → Propiedades** (Del Norte): lista con estados; **Nueva propiedad** (wizard: tipo, ubicación del catálogo, fotos). `[HTML]` la lista; el wizard no se recorrió por navegador.
 2. **Fotos:** la subida se firma con la API y va al Cloudinary falso (así se sembraron las 4 propiedades). **Las miniaturas no se ven** (ver sección 3).
 3. **Publicar** → recargar el sitio: la publicación aparece (outbox → revalidación, L08). `[API]` — la revalidación del sitio se procesa en el worker.
+4. **Financiación (D32):** en el paso de la publicación, marcar «Acepta financiación» y escribir el «Detalle de la financiación» (hasta 500 caracteres, texto plano). Se ve en el detalle del sitio y filtra con `financiacion=si`. `[pruebas]`
+5. **Ficha de la propiedad (D34):** en la lista de propiedades de **SmartProp** (dueño `dueno@demo-smartprop.example.com`) abrir una fila: la **ficha** (`/smartprop/panel/propiedades/<id>`) muestra los datos completos, las fotos, la publicación y el estado, y el botón **Editar** que lleva al editor. `[pruebas]`
 
 ### Bloque 5 · CRM de consultas y atribución (3 min) · M5 + M6
 
 1. **Panel → Consultas** (Del Norte): 6 consultas; abrir una: actividades, cambio de estado, motivo de pérdida, primera respuesta. `[HTML]` la lista con los nombres sembrados.
 2. **Carga manual** de una consulta de WhatsApp. `[API]` (así se sembraron).
 3. **Panel → Links:** armar un link con UTM (Instagram, campaña `demo-noviembre`). `[API]` — devuelve `https://<dominio del tenant>/?utm_source=instagram&utm_medium=social&utm_campaign=demo-noviembre&utm_content=bio`; el dominio es el **ficticio** del tenant, no el sitio local.
-4. **Decir:** la atribución de un lead sale de la **página de entrada** y del hash diario del visitante, sin cookies. Los sitios de la demo registran las visitas (ver sección 3), así que se puede mostrar en vivo. `[API]` el beacon llega a la API; la atribución completa en pantalla `[sin verificar]`
+4. **Origen por campaña con un link UTM (D34):** con el link armado en el paso anterior (o a mano) abrí el sitio de SmartProp **en local** con los mismos parámetros: `http://smartprop.localhost:<base+7>/?utm_source=instagram&utm_medium=social&utm_campaign=demo-noviembre&utm_content=bio`. Navegá a `/propiedades`, abrí un detalle y volvé. En el panel de SmartProp (Métricas, y la ficha de esa propiedad) la visita aparece como **Instagram / `demo-noviembre`**, y las vistas del detalle de esa misma carga se atribuyen a la misma campaña; una **recarga** o una pestaña nueva no hereda el origen. `[pruebas]` (`e2e-07-completo` y `e2e-07-sitio-beacon`). Una sola persona con un solo navegador cuenta como un visitante único (ver sección 3).
+5. **Decir:** la atribución de un lead sale de la **página de entrada** y del hash diario del visitante, sin cookies. Los sitios de la demo registran las visitas (ver sección 3), así que se puede mostrar en vivo. `[API]` el beacon llega a la API; la atribución completa en pantalla `[sin verificar]`
 
 ### Bloque 6 · Métricas (2 min) · M6
 
 1. **Panel → Métricas** (Del Norte): 14 días de visitas, canales, WhatsApp/teléfono/contacto, búsquedas sin resultado. `[HTML]`
 2. **Gating por plan:** Costa Sur (Base) no tiene las vistas segmentadas: `GET /metrics/traffic` responde **403 `FEATURE_NOT_AVAILABLE`**, mientras que Del Norte (Premium) sí las ve. `[API]` Si en el bloque 8 regularizás Costa Sur con **Premium**, pasa a verlas; con **Base** sigue sin ellas.
-3. **Decir:** sin cookies ni IPs guardadas; regla de mínimo de 3 visitantes (RT-12). Los 14 días anteriores están **sembrados**; las visitas nuevas de los sitios de la demo se suman en el momento (sección 3).
+3. **Visitas vs páginas vistas (D33):** en Métricas aparecen **Visitas** (entradas al sitio), **Páginas vistas** (todas, con el desglose por tipo de página) y **Visitantes únicos**. Mostralo en vivo: entrá a SmartProp, andá de la home a `/propiedades` y a un detalle y volvé: suma **1 visita** y varias páginas vistas, no 3 visitas. Recargar o volver atrás no suma visitas. `[pruebas]` (`metrics-d33-d34.int`).
+4. **Tiempo real:** el panel suma lo que pasa **sin esperar al cron** (al volver el foco a la pestaña del panel, o al actualizar). `[pruebas]` (E2E-07 `completo`, MET-06).
+5. **Apariciones (D34):** cada página de resultados cuenta una **aparición** por publicación mostrada. En la ficha de una propiedad se ven apariciones, vistas del detalle, visitantes únicos, consultas y el desglose por canal y campaña: sirve para saber si una propiedad no se consulta porque no aparece o porque aparece y no interesa. `[pruebas]`
+6. **Inicio (D35):** el bloque «Últimas consultas» (las 5 más recientes que tu rol puede ver, con su antigüedad y un enlace a Consultas) reemplazó a «Lo que buscan y no tenés»; la demanda insatisfecha sigue en Métricas («Búsquedas sin resultados»). `[HTML]` en E2E-07 (P1).
+7. **Decir:** sin cookies ni IPs guardadas; regla de mínimo de 3 visitantes (RT-12). Los 14 días anteriores están **sembrados**; las visitas nuevas de los sitios de la demo se suman en el momento (sección 3).
 
 ### Bloque 7 · Blog (2 min) · M7
 
@@ -142,25 +155,28 @@ Entrar en `/smartprop/ingresar` como **superadmin**: contraseña y, en el segund
 
 ### Cierre (1 min)
 
-Aislamiento entre inmobiliarias como requisito crítico (suite bloqueante en CI, RLS, guard del ORM). Pirámide de pruebas completa (la corrida de E2E de `main` pasó 380/380). Siguiente: gestión inmobiliaria (fuera del MVP-A).
+Aislamiento entre inmobiliarias como requisito crítico (suite bloqueante en CI, RLS, guard del ORM). Pirámide de pruebas completa (en `main` `5270038`: aislamiento 545 pruebas, integración ≈ 1860 y **E2E 410 de 410**). Siguiente: gestión inmobiliaria (fuera del MVP-A).
 
 ## 3. Limitaciones y qué es simulado (lista honesta)
 
-- **Emails de recuperación de contraseña e invitación:** **no se envían todavía** (brecha conocida, se está resolviendo; el worker no tiene su handler y el job queda reintentando). Sí se envían los de consultas, cobro, exportación y alertas.
-- **Fotos:** las imágenes son PNG de color generados en el momento y subidos al **Cloudinary falso** (o a tu cuenta real si la configuraste, D30: ahí sí hay miniaturas). La app pide las imágenes a `res.cloudinary.com` (fijo), que en local no existe: **no hay miniaturas** (se ve el texto alternativo). La firma y la subida sí corren contra el fake.
+- **Emails:** se envían todos (D29: recuperación e invitación; consultas, cobro, exportación y alertas) y van a **Mailpit**, salvo las direcciones de `EMAIL_ALLOWED_RECIPIENTS` con Resend real. Con tus credenciales de Resend los emails de los `*.example.com` nunca salen a internet.
+- **Fotos:** las de Del Norte y Costa Sur son PNG de color generados en el momento y subidos al **Cloudinary falso** (o a tu cuenta real si la configuraste, D30: ahí sí hay miniaturas). Las de **SmartProp** son fotos reales de Unsplash (D37), pero **mayormente de lugares fuera de la Argentina**; con el Cloudinary falso tampoco se ven las miniaturas. La app pide las imágenes a `res.cloudinary.com` (fijo), que en local no existe: **no hay miniaturas** (se ve el texto alternativo). La firma y la subida sí corren contra el fake.
 - **Métricas: sembradas + visitas reales.** Los 14 días anteriores están escritos directo en el resumen diario. Además, los sitios de la demo **registran las visitas**: arrancan con `SITE_METRICS_BEACON=local` (`scripts/demo/src/env.ts`), una variable exclusiva de entornos locales que habilita el beacon fuera de producción. Las visitas del sitio aparecen en el panel de métricas **en el momento** (en cuanto el beacon las envía, tras ~1 s de la página visible); el día en curso se calcula en vivo desde los eventos crudos. Notas: el sitio responde 204 siempre y el evento se reenvía a la API después de responder; todas las visitas locales comparten la IP `127.0.0.1` (no hay proxy de plataforma), así que el visitante único del día se distingue solo por el user-agent (dos pestañas o ventanas del mismo navegador cuentan como uno) y rige el límite por visitante por minuto y la deduplicación de ~10 s; un navegador sin cabeza (`HeadlessChrome`) lo descarta el filtro de bots. **IP única compartida:** el formulario de consulta también usa `127.0.0.1` cuando el navegador no manda cabecera de plataforma (sin eso la API respondía 503 «no disponible»), y como todas las consultas de la demo comparten esa IP, la API de la demo sube SOLO acá el cupo por IP de visitante (`LEADS_VISITOR_IP_PER_HOUR=1000`, defecto 10) y por contacto (`LEADS_CONTACT_PER_HOUR=100`, defecto 5); honeypot, Turnstile y deduplicación siguen iguales. Al arrancar, el sitio avisa por consola que las métricas locales están activas. La vista previa protegida y el modo borrador no cuentan. En Vercel (preview, development o production) la variable no se acepta: el sitio no arranca si `VERCEL_ENV` está definido junto con ella, y en producción el beacon sigue siendo solo `VERCEL_ENV=production`.
 - **Turnstile necesita Internet:** el formulario carga el script de prueba de Cloudflare (`challenges.cloudflare.com`); con la clave de prueba siempre pasa, pero sin Internet no se puede enviar desde el navegador.
 - **Cobros:** no hay Mercado Pago real. La API usa su cliente HTTP real contra un **servidor local de la demo** (`scripts/demo/src/mp-server.ts`); la página de pago no existe y el "pago" lo dispara `pnpm demo pay`. La mora de Costa Sur está **sembrada en la base**, no ocurrió por un cobro rechazado. Precios de prueba. El estado del servidor vive en memoria: si lo reiniciás en medio de un checkout, repetí el checkout.
 - **Exportación:** se puede pedir y ver lista, no descargar (URL `http` del Cloudinary falso vs contrato `https`).
 - **Vista previa del editor:** requiere cambiar `https` por `http` en la barra (los sitios locales no tienen TLS).
 - **Revalidación del sitio:** el worker real solo llama a `https://<dominio>/api/revalidate`. La demo lo arranca con una precarga (`scripts/demo/src/worker-preload.mjs`) que redirige **solo** esas llamadas a los sitios locales; no cambia el código de la API ni de la plantilla.
-- **Mapa:** el proveedor de teselas es `tiles.example.test`: no hay teselas.
+- **Mapa:** la demo usa las teselas públicas de OpenStreetMap (`MAP_TILES_ORIGIN`, solo para la demo local; necesita Internet). Las pruebas E2E usan un origen falso.
+- **Pasos con `[pruebas]`:** D28 a D37 no se recorrieron con clics al escribir esta versión; antes de mostrarlos, probalos una vez.
 - **Sitios y dominios:** `norte.localhost` y `sur.localhost` los resuelve el navegador; no hay Vercel, DNS, Cloudflare ni SSL. `next start`, no producción (`noindex`, sin canónico). Los dominios guardados (`*.demo.example.com`) son ficticios y los links UTM usan ese dominio.
 - **API en `NODE_ENV=test`** (secretos explícitos y rol `app` con RLS, como el E2E) con límites de escritura elevados.
 - **Cuentas y datos:** contraseñas y secretos aleatorios y ficticios; secreto 2FA de demo; personas, teléfonos y emails `@example.com` inventados.
 - **Onboarding (`pnpm onboard`):** usa los fakes; no crea proyectos de Vercel.
 
 ## 4. Qué se verificó al preparar esta versión
+
+> La lista de abajo es de la preparación anterior (M5 a M10). Lo agregado por D28 a D37 se verificó con la suite automática (CI, aislamiento, integración y E2E 410/410 en `main` `5270038`), no recorriendo la demo.
 
 Con el entorno levantado desde cero en una base alternativa (`DEMO_PORT_BASE=8350`, porque 7100 y 7300 estaban ocupados por otra sesión):
 
