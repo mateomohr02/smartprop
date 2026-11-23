@@ -86,6 +86,8 @@ const listing = (over: Partial<ListingDetailDto> = {}): ListingDetailDto => ({
   priceCurrency: "USD",
   priceVisible: true,
   expensesAmountArs: null,
+  financingAvailable: false,
+  financingDetail: null,
   isFeatured: false,
   agent: null,
   translations: [
@@ -415,5 +417,22 @@ describe("PropertyWizard · roles y estados", () => {
     expect(await seriousViolations(view.container)).toEqual([]);
     await user.click(screen.getByRole("button", { name: /3 · Fotos/ }));
     expect(await seriousViolations(view.container)).toEqual([]);
+  });
+});
+
+describe("PropertyWizard · financiacion (D32)", () => {
+  it("el detalle solo aparece si acepta financiacion y viaja en el guardado", async () => {
+    saveListing.mockResolvedValue({ ok: true, data: listing() });
+    const { user } = setup({ property: property(), listing: listing(), initialStep: 2 });
+    expect(screen.queryByLabelText("Detalle de la financiación")).toBeNull();
+    await user.click(screen.getByRole("checkbox", { name: "Acepta financiación" }));
+    const detail = screen.getByLabelText("Detalle de la financiación");
+    await user.type(detail, "Anticipo 30%");
+    await user.click(screen.getByRole("button", { name: "Guardar y seguir" }));
+    await waitFor(() => expect(saveListing).toHaveBeenCalled());
+    expect(saveListing.mock.calls[0]?.[2]).toMatchObject({
+      financingAvailable: true,
+      financingDetail: "Anticipo 30%",
+    });
   });
 });

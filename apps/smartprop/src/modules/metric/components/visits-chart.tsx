@@ -8,7 +8,7 @@ import { BarChart } from "./bar-chart";
 export function VisitsChart({ overview }: { overview: MetricsOverviewDto }) {
   const t = MESSAGES.shared;
   const points = visitPoints(overview.series, overview.range.granularity);
-  const total = overview.totals.pageViews;
+  const total = overview.totals.visits ?? overview.totals.pageViews;
   const from = formatDay(overview.range.from);
   const to = formatDay(overview.range.to);
   if (points.length === 0 || total === 0) {

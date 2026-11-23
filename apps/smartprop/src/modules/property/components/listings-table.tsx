@@ -1,7 +1,7 @@
 import type { ListingListItemDto, UserRole } from "@smartprop/shared";
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
-import { ROUTES, propertyEditPath } from "@/config/routes";
+import { ROUTES, propertyPath } from "@/config/routes";
 import { formatCount } from "@/modules/metric/lib/format";
 import { formatMoney } from "../lib/money";
 import { CLOSED_LABELS, MESSAGES, OPERATION_LABELS, STATUS_LABELS } from "../messages";
@@ -76,7 +76,7 @@ export function ListingsTable({ items, role }: ListingsTableProps) {
                     ) : null}
                     <div className="min-w-0">
                       <Link
-                        href={propertyEditPath(item.propertyId, { listing: item.id })}
+                        href={propertyPath(item.propertyId, { listing: item.id })}
                         className="font-medium text-primary underline-offset-2 hover:underline"
                       >
                         {title}

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { leadPath } from "@/config/routes";
 import { originLabel, statusText } from "@/modules/lead/messages";
+import { formatAge } from "../lib/format";
 import { MESSAGES } from "../messages";
 
 const TONES = {
@@ -15,8 +16,16 @@ const TONES = {
   lost: "muted",
 } as const;
 
-/** Ultimas consultas de P1 (D6): contacto, propiedad, origen y estado. Nombre y titulo vienen de la API: se muestran como texto. */
-export function RecentLeads({ items }: { items: readonly LeadListItemDto[] }) {
+/** Ultimas consultas de P1 (D6, D35: las 5 mas recientes que el rol puede ver, con antiguedad): contacto, propiedad, origen y estado. Nombre y titulo vienen de la API: se muestran como texto. */
+export function RecentLeads({
+  items,
+  now,
+  timeZone,
+}: {
+  items: readonly LeadListItemDto[];
+  now: Date;
+  timeZone: string;
+}) {
   const t = MESSAGES.home;
   return (
     <div
@@ -41,6 +50,9 @@ export function RecentLeads({ items }: { items: readonly LeadListItemDto[] }) {
             <th scope="col" className="px-3 py-2 font-medium">
               {t.columns.status}
             </th>
+            <th scope="col" className="px-3 py-2 font-medium">
+              {t.columns.age}
+            </th>
           </tr>
         </thead>
         <tbody>
@@ -62,6 +74,11 @@ export function RecentLeads({ items }: { items: readonly LeadListItemDto[] }) {
               </td>
               <td data-label={t.columns.status} className="px-3 py-2">
                 <Badge tone={TONES[item.status]}>{statusText(item.status, item.lostReason)}</Badge>
+              </td>
+              <td data-label={t.columns.age} className="px-3 py-2 whitespace-nowrap">
+                <time dateTime={item.createdAt} title={item.createdAt}>
+                  {formatAge(item.createdAt, now, timeZone)}
+                </time>
               </td>
             </tr>
           ))}

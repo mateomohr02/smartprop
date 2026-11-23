@@ -45,6 +45,7 @@ export function StepListing({
   const base = useId();
   const issue = (field: string) => messagesFor(publishIssues, 2, field);
   const priceVisible = watch("priceVisible");
+  const financingAvailable = watch("financingAvailable");
 
   // Si un error cae en un idioma que no se esta viendo, se muestra esa pestana (si no, el error queda oculto).
   const translationErrors = errors.translations;
@@ -143,6 +144,20 @@ export function StepListing({
         >
           {(control) => <Input {...control} inputMode="decimal" {...register("expensesText")} />}
         </FormField>
+
+        <Checkbox label="Acepta financiación" {...register("financingAvailable")} />
+        {financingAvailable ? (
+          <FormField
+            id="l-financing-detail"
+            label="Detalle de la financiación"
+            hint="Opcional. Hasta 500 caracteres, por ejemplo: anticipo del 30% y saldo en 24 cuotas."
+            error={errors.financingDetail?.message}
+          >
+            {(control) => (
+              <Textarea {...control} rows={3} maxLength={500} {...register("financingDetail")} />
+            )}
+          </FormField>
+        ) : null}
 
         <Checkbox label="Destacada en el sitio" {...register("isFeatured")} />
 

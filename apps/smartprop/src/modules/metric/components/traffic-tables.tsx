@@ -38,7 +38,7 @@ export function TrafficTable({ traffic }: { traffic: MetricsTrafficView }) {
                 {cols.visits}
               </th>
               <th scope="col" className={`${th} text-right`}>
-                {cols.entries}
+                {cols.pageViews}
               </th>
               <th scope="col" className={`${th} text-right`}>
                 {cols.leads}
@@ -69,10 +69,10 @@ export function TrafficTable({ traffic }: { traffic: MetricsTrafficView }) {
                   {dimensionLabel("campaign", row.dimensions.campaign)}
                 </td>
                 <td data-label={cols.visits} className="px-3 py-2 text-right">
-                  {formatCount(row.pageViews)}
-                </td>
-                <td data-label={cols.entries} data-mobile="hide" className="px-3 py-2 text-right">
                   {formatCount(row.entries)}
+                </td>
+                <td data-label={cols.pageViews} data-mobile="hide" className="px-3 py-2 text-right">
+                  {formatCount(row.pageViews)}
                 </td>
                 <td
                   data-label={cols.leads}

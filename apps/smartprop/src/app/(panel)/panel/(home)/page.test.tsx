@@ -3,13 +3,12 @@ import { render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { listItem } from "@/test/leads";
 import { seriousViolations } from "@/test/axe";
-import { BASE, failed, leadMetrics, ok, overview, PREMIUM, unmet } from "@/test/metrics";
+import { BASE, failed, leadMetrics, ok, overview, PREMIUM } from "@/test/metrics";
 
 const mocks = vi.hoisted(() => ({
   getSessionView: vi.fn(),
   loadOverview: vi.fn(),
   loadLeadMetrics: vi.fn(),
-  loadUnmet: vi.fn(),
   loadLeads: vi.fn(),
   loadListings: vi.fn(),
   loadPanelSession: vi.fn(),
@@ -20,7 +19,6 @@ vi.mock("@/lib/auth/session", () => ({ getSessionView: mocks.getSessionView }));
 vi.mock("@/modules/metric/server/loaders", () => ({
   loadOverview: mocks.loadOverview,
   loadLeadMetrics: mocks.loadLeadMetrics,
-  loadUnmet: mocks.loadUnmet,
 }));
 vi.mock("@/modules/lead/server/loaders", () => ({ loadLeads: mocks.loadLeads }));
 vi.mock("@/modules/property/server/loaders", () => ({ loadListings: mocks.loadListings }));
@@ -50,7 +48,6 @@ function mockData() {
   });
   mocks.loadOverview.mockResolvedValue(ok(overview({ access: PREMIUM })));
   mocks.loadLeadMetrics.mockResolvedValue(ok(leadMetrics()));
-  mocks.loadUnmet.mockResolvedValue(ok(unmet()));
   mocks.loadLeads.mockResolvedValue(paged([listItem(1), listItem(2, { status: "contacted" })]));
   mocks.loadListings.mockResolvedValue(paged([{}], 12));
 }
@@ -69,7 +66,7 @@ async function renderPage(search: Record<string, string> = {}) {
 }
 
 describe("P1 · inicio con datos", () => {
-  it("saludo, KPIs de 7 dias, grafico con tabla, top 5 de busquedas, ultimas consultas y accesos", async () => {
+  it("saludo, KPIs de 7 dias, grafico con tabla, ultimas consultas (con antiguedad) y accesos, sin el bloque de demanda insatisfecha (D35)", async () => {
     mockData();
     const view = await renderPage();
     expect(screen.getByRole("heading", { name: "Hola, Mateo", level: 1 })).toBeTruthy();
@@ -87,18 +84,17 @@ describe("P1 · inicio con datos", () => {
     expect(within(visitas).getByRole("img")).toBeTruthy();
     expect(within(visitas).getByText("Ver los datos en una tabla")).toBeTruthy();
 
-    const busquedas = screen.getByRole("region", { name: "Lo que buscan y no tenés (top 5)" });
-    expect(
-      within(busquedas).getByText(/Alquiler · Departamento · 2 dormitorios · Centro/),
-    ).toBeTruthy();
-    expect(
-      within(busquedas).getByRole("link", { name: "Ver el detalle" }).getAttribute("href"),
-    ).toBe("/panel/metricas#demanda");
+    expect(screen.queryByText(/Lo que buscan y no tenés/)).toBeNull();
+    expect(screen.queryByRole("region", { name: /buscan/ })).toBeNull();
 
     const consultas = screen.getByRole("region", { name: "Últimas consultas" });
     expect(within(consultas).getByRole("link", { name: "Contacto 1" })).toBeTruthy();
     expect(within(consultas).getByText("Contactado")).toBeTruthy();
     expect(within(consultas).getAllByText("Google · Búsqueda orgánica")).toHaveLength(2);
+    expect(within(consultas).getByRole("columnheader", { name: "Recibida" })).toBeTruthy();
+    expect(within(consultas).getAllByText("hace 1 día")).toHaveLength(2);
+    expect(within(consultas).getByRole("link", { name: "Ver todas las consultas" })).toBeTruthy();
+    expect(mocks.loadLeads).toHaveBeenCalledWith("?pageSize=5", "/panel");
 
     const accesos = screen.getByRole("navigation", { name: "Accesos" });
     expect(within(accesos).getAllByRole("link")).toHaveLength(4);
@@ -116,7 +112,6 @@ describe("P1 · inicio con datos", () => {
       "day",
       "/panel",
     );
-    expect(mocks.loadUnmet).toHaveBeenCalledWith("preset=last_30_days", 1, 5, "/panel");
   });
 
   it("el dia de hoy se corta en la zona del tenant, no en UTC (23:30 en Cordoba ya es el dia siguiente en UTC)", async () => {
@@ -188,13 +183,12 @@ describe("P1 · estados", () => {
     expect(screen.getByRole("region", { name: "Visitas" })).toBeTruthy();
   });
 
-  it("plan Base: la 1.a respuesta llega en null y se explica; la busqueda detalle ofrece otro plan", async () => {
+  it("plan Base: la 1.a respuesta llega en null y se explica", async () => {
     mockData();
     mocks.loadOverview.mockResolvedValue(ok(overview({ access: BASE })));
     mocks.loadLeadMetrics.mockResolvedValue(ok(leadMetrics({ firstResponse: null, access: BASE })));
     const view = await renderPage();
     expect(screen.getByText("No incluido en tu plan")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Ver el detalle (otro plan)" })).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
     expect(view.container.textContent).not.toMatch(/null|undefined|NaN/);
   });
@@ -217,7 +211,9 @@ describe("P1 · estados", () => {
     mocks.loadOverview.mockImplementation((query: string) =>
       Promise.resolve(query.startsWith("from=") ? failed(503) : ok(overview({ access: PREMIUM }))),
     );
-    mocks.loadUnmet.mockResolvedValue(failed(500));
+    mocks.loadLeads.mockImplementation((query: string) =>
+      Promise.resolve(query === "?pageSize=5" ? failed(500) : paged([listItem(1)], 1)),
+    );
     await renderPage();
     const alerts = screen.getAllByRole("alert");
     expect(alerts).toHaveLength(2);
@@ -225,7 +221,6 @@ describe("P1 · estados", () => {
       expect(alert.textContent).toContain("No pudimos cargar esta sección");
       expect(alert.textContent).not.toMatch(/50\d|Error|undefined/);
     }
-    expect(screen.getByRole("link", { name: "Contacto 1" })).toBeTruthy();
     expect(screen.getAllByRole("link", { name: "Reintentar" })).toHaveLength(2);
   });
 

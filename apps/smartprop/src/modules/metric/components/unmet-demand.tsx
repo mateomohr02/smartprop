@@ -2,29 +2,8 @@ import type { UnmetDemandDto } from "@smartprop/shared";
 import Link from "next/link";
 import { formatCount } from "../lib/format";
 import { isMissing } from "../lib/labels";
-import { unmetParts, unmetSummary } from "../lib/unmet";
+import { unmetParts } from "../lib/unmet";
 import { MESSAGES } from "../messages";
-
-/** Top 5 de P1: lo que la gente busca y no encuentra. */
-export function UnmetTopList({ unmet }: { unmet: UnmetDemandDto }) {
-  const t = MESSAGES.home;
-  if (unmet.items.length === 0) {
-    return <p className="text-sm text-muted-foreground">{t.unmetEmpty}</p>;
-  }
-  return (
-    <ol className="divide-y divide-border text-sm">
-      {unmet.items.slice(0, 5).map((item, index) => (
-        <li key={index} className="flex items-center justify-between gap-3 py-2.5 first:pt-0">
-          <span className="min-w-0 break-words">{unmetSummary(item)}</span>
-          <span className="sr-only">:</span>
-          <strong className="num shrink-0 rounded-full bg-primary-soft px-2.5 py-1 text-xs text-primary">
-            {formatCount(item.zeroResults)}
-          </strong>
-        </li>
-      ))}
-    </ol>
-  );
-}
 
 /** Detalle de P6: una fila por combinacion. Con el plan basico es solo el top, sin paginas. */
 export function UnmetTable({

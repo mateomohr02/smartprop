@@ -52,6 +52,12 @@ export function adminErrorPath(errorId: string): string {
   return `${ROUTES.adminReview}/errores/${errorId}`;
 }
 
+/** Ficha de un inmueble (D34): datos completos y metricas. `listing` elige la publicacion que se muestra. */
+export function propertyPath(propertyId: string, options: { listing?: string } = {}): string {
+  const suffix = options.listing ? `?publicacion=${encodeURIComponent(options.listing)}` : "";
+  return `${ROUTES.properties}/${propertyId}${suffix}`;
+}
+
 /** Editor de un inmueble (P3). `listing` es el id de la publicacion o `nueva`; `step` es 1, 2 o 3. */
 export function propertyEditPath(
   propertyId: string,

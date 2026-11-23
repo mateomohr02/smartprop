@@ -67,3 +67,20 @@ export function countryName(code: string): string {
     return code;
   }
 }
+
+/** Antiguedad corta de un instante: `hace 5 min`, `hace 3 h`, `hace 2 dias`; mas de una semana, la fecha en la zona del tenant. */
+export function formatAge(iso: string, now: Date, timeZone: string): string {
+  const diffMin = Math.floor((now.getTime() - new Date(iso).getTime()) / 60_000);
+  if (diffMin < 1) return "hace un momento";
+  if (diffMin < 60) return `hace ${diffMin} min`;
+  const hours = Math.floor(diffMin / 60);
+  if (hours < 24) return `hace ${hours} h`;
+  const days = Math.floor(hours / 24);
+  if (days < 8) return `hace ${days} ${days === 1 ? "día" : "días"}`;
+  return new Intl.DateTimeFormat("es-AR", {
+    timeZone,
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+  }).format(new Date(iso));
+}

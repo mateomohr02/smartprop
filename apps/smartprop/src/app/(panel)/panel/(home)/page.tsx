@@ -17,12 +17,11 @@ import { LiveRefresh } from "@/modules/metric/components/live-refresh";
 import { KpiCard, PanelCard } from "@/modules/metric/components/panel-card";
 import { RecentLeads } from "@/modules/metric/components/recent-leads";
 import { MiniBars } from "@/modules/metric/components/mini-bars";
-import { UnmetTopList } from "@/modules/metric/components/unmet-demand";
 import { VisitsChart } from "@/modules/metric/components/visits-chart";
 import { HOME_CHART_DAYS, visitPoints } from "@/modules/metric/lib/chart";
 import { formatCount, formatDay, formatDuration } from "@/modules/metric/lib/format";
 import { MESSAGES } from "@/modules/metric/messages";
-import { loadLeadMetrics, loadOverview, loadUnmet } from "@/modules/metric/server/loaders";
+import { loadLeadMetrics, loadOverview } from "@/modules/metric/server/loaders";
 import { resolveTimezone } from "@/modules/lead/lib/datetime";
 import { loadListings } from "@/modules/property/server/loaders";
 import { NavIcon } from "@/modules/shell/components/nav-icons";
@@ -44,8 +43,8 @@ function granularityOf(raw: string | string[] | undefined): MetricsGranularity {
 }
 
 /**
- * P1 · Inicio: KPIs de los ultimos 7 dias, grafico de visitas (diario, semanal o mensual), lo que buscan y no hay,
- * ultimas consultas y accesos. Cada tarjeta carga por separado: si una falla, las demas siguen. El pago vencido lo
+ * P1 · Inicio: KPIs de los ultimos 7 dias, grafico de visitas (diario, semanal o mensual),
+ * ultimas consultas (D35: las 5 mas recientes segun el rol) y accesos. Cada tarjeta carga por separado: si una falla, las demas siguen. El pago vencido lo
  * avisa el shell (banner) y el panel bloqueado por falta de pago no llega a esta pantalla.
  */
 export default async function PanelHomePage({
@@ -67,12 +66,11 @@ export default async function PanelHomePage({
   const prevTo = addDays(today, -7);
   const prevFrom = addDays(today, -13);
 
-  const [kpi, chart, leadMetrics, unmet, recent, active, previous, allListings, unanswered] =
+  const [kpi, chart, leadMetrics, recent, active, previous, allListings, unanswered] =
     await Promise.all([
       loadOverview("preset=last_7_days", "day", returnTo),
       loadOverview(`from=${chartFrom}&to=${today}`, granularity, returnTo),
       loadLeadMetrics("preset=last_7_days", returnTo),
-      loadUnmet("preset=last_30_days", 1, 5, returnTo),
       loadLeads("?pageSize=5", returnTo),
       loadListings("?status=published&pageSize=1", returnTo),
       loadOverview(`from=${prevFrom}&to=${prevTo}`, "day", returnTo),
@@ -85,7 +83,10 @@ export default async function PanelHomePage({
       : ((current - before) / before) * 100;
   const visitsDelta =
     kpi.ok && previous.ok
-      ? variation(kpi.data.totals.pageViews, previous.data.totals.pageViews)
+      ? variation(
+          kpi.data.totals.visits ?? kpi.data.totals.pageViews,
+          previous.data.totals.visits ?? previous.data.totals.pageViews,
+        )
       : null;
   const leadsDelta =
     kpi.ok && previous.ok ? variation(kpi.data.totals.leads, previous.data.totals.leads) : null;
@@ -123,8 +124,6 @@ export default async function PanelHomePage({
     else if (response.averageSeconds === null) responseHint = t.responseEmpty;
     else responseValue = formatDuration(response.averageSeconds);
   }
-
-  const unmetFull = kpi.ok ? kpi.data.access.unmetFull : false;
 
   // Chips para agrupar la serie de visitas (diario, semanal, mensual): dentro de la tarjeta del grafico, con su
   // etiqueta visible, porque solo cambian ese grafico (los KPI son siempre de 7 dias).
@@ -196,7 +195,11 @@ export default async function PanelHomePage({
               delta={visitsDelta}
               deltaLabel={t.deltaLabel}
               label={t.kpiVisits}
-              value={kpi.ok ? formatCount(kpi.data.totals.pageViews) : MESSAGES.shared.dash}
+              value={
+                kpi.ok
+                  ? formatCount(kpi.data.totals.visits ?? kpi.data.totals.pageViews)
+                  : MESSAGES.shared.dash
+              }
               hint={
                 kpi.ok
                   ? t.sectionRange(formatDay(kpi.data.range.from), formatDay(kpi.data.range.to))
@@ -229,28 +232,10 @@ export default async function PanelHomePage({
           </div>
 
           <div className="flex flex-col gap-4">
-            <div className="order-2 grid gap-4 lg:order-1 lg:grid-cols-2">
-              <PanelCard id="visitas" title={t.visitsTitle}>
-                {granularityNav}
-                {chart.ok ? <VisitsChart overview={chart.data} /> : sectionError}
-              </PanelCard>
-
-              <PanelCard id="busquedas" title={t.unmetTitle}>
-                {unmet.ok ? (
-                  <div className="space-y-2">
-                    <UnmetTopList unmet={unmet.data} />
-                    <Link
-                      href={`${ROUTES.metrics}#demanda`}
-                      className="text-sm font-medium text-primary underline underline-offset-2"
-                    >
-                      {unmetFull ? t.unmetDetail : t.unmetLocked}
-                    </Link>
-                  </div>
-                ) : (
-                  sectionError
-                )}
-              </PanelCard>
-            </div>
+            <PanelCard id="visitas" className="order-2 lg:order-1" title={t.visitsTitle}>
+              {granularityNav}
+              {chart.ok ? <VisitsChart overview={chart.data} /> : sectionError}
+            </PanelCard>
 
             <PanelCard
               id="consultas"
@@ -270,7 +255,7 @@ export default async function PanelHomePage({
               ) : recent.data.items.length === 0 ? (
                 <p className="text-sm text-muted-foreground">{t.recentEmpty}</p>
               ) : (
-                <RecentLeads items={recent.data.items} />
+                <RecentLeads items={recent.data.items} timeZone={timeZone} now={new Date()} />
               )}
             </PanelCard>
           </div>

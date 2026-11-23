@@ -179,6 +179,8 @@ describe("ListingFormResolverSchema", () => {
       priceCurrency: "ARS",
       priceVisible: false,
       expensesAmountArs: 1_500_000,
+      financingAvailable: true,
+      financingDetail: "Anticipo 30%",
       isFeatured: true,
       agent: { id: UUID, name: "Ana" },
       translations: [
@@ -195,9 +197,33 @@ describe("ListingFormResolverSchema", () => {
       priceText: "145.000,50",
       priceVisible: false,
       expensesText: "15.000",
+      financingAvailable: true,
+      financingDetail: "Anticipo 30%",
       agentId: UUID,
     });
     expect(form.translations.es).toEqual({ title: "Casa", description: "d", approved: true });
+  });
+
+  it("la financiacion viaja con su detalle solo si se acepta, y el detalle admite hasta 500 caracteres", () => {
+    const form = valid();
+    form.financingAvailable = true;
+    form.financingDetail = "Anticipo 30% y 24 cuotas";
+    const on = ListingFormResolverSchema.safeParse(form);
+    expect(on.success && [on.data.financingAvailable, on.data.financingDetail]).toEqual([
+      true,
+      "Anticipo 30% y 24 cuotas",
+    ]);
+    form.financingAvailable = false;
+    const off = ListingFormResolverSchema.safeParse(form);
+    expect(off.success && [off.data.financingAvailable, off.data.financingDetail ?? null]).toEqual([
+      false,
+      null,
+    ]);
+    form.financingAvailable = true;
+    form.financingDetail = "x".repeat(501);
+    const long = ListingFormResolverSchema.safeParse(form);
+    expect(long.success).toBe(false);
+    if (!long.success) expect(long.error.issues[0]?.path).toEqual(["financingDetail"]);
   });
 
   it("los errores de la API se mapean a los campos del formulario", () => {
