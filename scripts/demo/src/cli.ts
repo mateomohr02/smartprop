@@ -15,6 +15,7 @@ import { offerDemoGoogleAccounts, readRealGoogle } from "./google.js";
 import {
   bootstrapRoles,
   build,
+  buildIsStale,
   cloneSiteBuild,
   composeDownVolumes,
   composeStop,
@@ -223,13 +224,26 @@ async function up(flags: Set<string>): Promise<void> {
   }
 
   const missing = missingBuilds();
-  if (missing.length > 0 || flags.has("--build")) {
-    if (flags.has("--no-build"))
-      throw new DemoError(
-        `Faltan los builds de: ${missing.join(", ")} (sin --no-build se compilan solos)`,
+  const stale = missing.length === 0 && !flags.has("--build") && buildIsStale();
+  if (missing.length > 0 || flags.has("--build") || stale) {
+    if (flags.has("--no-build")) {
+      if (missing.length > 0)
+        throw new DemoError(
+          `Faltan los builds de: ${missing.join(", ")} (sin --no-build se compilan solos)`,
+        );
+      log(
+        "AVISO: el codigo cambio desde el ultimo build y --no-build lo omite: puede correr un build viejo.",
       );
-    log(`Compilando (${missing.join(", ") || "forzado"})... la primera vez tarda unos minutos.`);
-    await build();
+    } else {
+      const why =
+        missing.length > 0
+          ? missing.join(", ")
+          : stale
+            ? "el codigo cambio desde el ultimo build"
+            : "forzado";
+      log(`Compilando con --force (${why})... puede tardar unos minutos.`);
+      await build();
+    }
   }
   saveState(state);
 
@@ -429,7 +443,7 @@ function printSummary(state: DemoState, accounts: DemoAccounts): void {
 }
 
 /** Que pantallas responden (NO falla: algunas llegan en ramas aun no integradas). */
-async function printReadiness(state: DemoState): Promise<void> {
+async function printReadiness(state: DemoState): Promise<number> {
   const u = urlsFor(state.portBase);
   const p = portsFor(state.portBase);
   const probes: [string, string][] = [
@@ -456,17 +470,30 @@ async function printReadiness(state: DemoState): Promise<void> {
   log(
     "Pantallas (200 = publica; 307 = pide sesion, existe; 404 = pendiente de integrar en esta rama):",
   );
+  const failed: string[] = [];
   for (const [name, url] of probes) {
     let status = "sin respuesta";
+    let broken = true;
     try {
-      status = String(
-        (await fetch(url, { redirect: "manual", signal: AbortSignal.timeout(8000) })).status,
-      );
+      const code = (await fetch(url, { redirect: "manual", signal: AbortSignal.timeout(8000) }))
+        .status;
+      status = String(code);
+      broken = code >= 500;
     } catch {
-      // se informa, no se falla
+      // sin respuesta: tambien es un error visible
     }
-    log(`  ${name.padEnd(18)} ${status.padEnd(14)} ${url}`);
+    if (broken) failed.push(name);
+    log(`  ${name.padEnd(18)} ${(broken ? `ERROR ${status}` : status).padEnd(14)} ${url}`);
   }
+  if (failed.length > 0) {
+    log();
+    log(`!!! ERROR: pantallas con 5xx o sin respuesta: ${failed.join(", ")}`);
+    log(
+      "!!! Suele ser un build viejo: corre `pnpm demo --build` (compila con --force) y mira los logs de la demo.",
+    );
+    process.exitCode = 1;
+  }
+  return failed.length;
 }
 
 async function stop(): Promise<void> {

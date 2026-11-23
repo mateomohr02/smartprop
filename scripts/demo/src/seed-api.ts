@@ -670,10 +670,9 @@ export async function seedSmartpropContent(input: {
     }
   }
 
-  // 2) Logo claro y oscuro (SVG de la marca).
+  // 2) Logo (isotipo PNG de SmartProp, D38).
   const target = uploadTargetFor(input.accounts, input.fakesUrl);
-  await uploadLogo(target, input.tenantId, "azul");
-  await uploadLogo(target, input.tenantId, "blanco");
+  await uploadLogo(target, input.tenantId);
 
   // 3) Publicaciones.
   const api = new Api(input.apiUrl);

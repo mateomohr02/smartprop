@@ -26,7 +26,7 @@ import {
   logoPublicId,
 } from "./sitecfg.js";
 import {
-  LOGO_FILES,
+  LOGO_FILE,
   cachePhoto,
   isJpeg,
   signUpload,
@@ -104,20 +104,19 @@ describe("tema y logo de SmartProp", () => {
     expect(contrastRatio("#000000", "#FFB400")).toBeGreaterThan(10);
   });
 
-  it("el logo (claro y oscuro) vive bajo smartprop/<tenantId>/ y por lo tanto lo alcanza demo:reset", () => {
+  it("el logo (isotipo, sin version oscura) vive bajo smartprop/<tenantId>/ y por lo tanto lo alcanza demo:reset", () => {
     const prefix = demoFolderPrefix(TENANT_ID) as string;
-    expect(config.brand.logo?.light.cloudinaryId).toBe(logoPublicId(TENANT_ID, "azul"));
-    expect(config.brand.logo?.dark?.cloudinaryId).toBe(logoPublicId(TENANT_ID, "blanco"));
-    expect(logoPublicId(TENANT_ID, "azul").startsWith(prefix)).toBe(true);
-    expect(logoPublicId(TENANT_ID, "blanco").startsWith(prefix)).toBe(true);
+    expect(config.brand.logo?.light.cloudinaryId).toBe(logoPublicId(TENANT_ID));
+    expect(config.brand.logo?.dark).toBeUndefined();
+    expect(logoPublicId(TENANT_ID).startsWith(prefix)).toBe(true);
     // Sin id de tenant (los otros sitios) no hay logo.
     expect(demoSiteConfig(SMARTPROP_SITE).brand.logo).toBeUndefined();
   });
 
-  it("los SVG de la marca existen y son SVG", () => {
-    for (const file of Object.values(LOGO_FILES)) {
-      expect(readFileSync(file, "utf8")).toContain("<svg");
-    }
+  it("el isotipo de SmartProp existe y es un PNG (no el SVG de SmartBusiness)", () => {
+    const bytes = readFileSync(LOGO_FILE);
+    expect([...bytes.subarray(0, 4)]).toEqual([0x89, 0x50, 0x4e, 0x47]);
+    expect(LOGO_FILE.endsWith("smartprop-isotipo.png")).toBe(true);
   });
 });
 
@@ -374,13 +373,13 @@ describe("subida del logo a Cloudinary", () => {
     const stub: typeof fetch = (input, init) => {
       seen = { url: String(input), form: init?.body as FormData };
       return Promise.resolve(
-        new Response(JSON.stringify({ public_id: logoPublicId(TENANT_ID, "azul") }), {
+        new Response(JSON.stringify({ public_id: logoPublicId(TENANT_ID) }), {
           status: 200,
         }),
       );
     };
-    const id = await uploadLogo(target, TENANT_ID, "azul", stub);
-    expect(id).toBe(`smartprop/${TENANT_ID}/brand/logo-azul`);
+    const id = await uploadLogo(target, TENANT_ID, stub);
+    expect(id).toBe(`smartprop/${TENANT_ID}/brand/logo-isotipo`);
     expect(seen?.url).toBe("https://subida.invalid/v1_1/nube/image/upload");
     const form = seen!.form;
     expect(form.get("public_id")).toBe(id);
@@ -400,7 +399,6 @@ describe("subida del logo a Cloudinary", () => {
     const failure: unknown = await uploadLogo(
       { base: "https://x.invalid", cloudName: "n", apiKey: "k", apiSecret: "s" },
       TENANT_ID,
-      "blanco",
       stub,
     ).catch((e: unknown) => e);
     const message = failure instanceof Error ? failure.message : "";
