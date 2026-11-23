@@ -85,6 +85,8 @@ export async function SiteHeader({ site, locale }: { site: PublicSiteDto; locale
                       href={language.href}
                       lang={language.lang}
                       hrefLang={language.lang}
+                      aria-label={language.label}
+                      title={language.label}
                       aria-current={language.current ? "true" : undefined}
                       className="text-muted hover:text-foreground aria-[current=true]:bg-primary aria-[current=true]:text-on-primary inline-flex min-h-9 min-w-9 items-center justify-center rounded-full px-2.5 text-xs font-bold tracking-wide uppercase transition-colors"
                     >
