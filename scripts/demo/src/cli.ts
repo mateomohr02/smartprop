@@ -26,9 +26,10 @@ import {
   seedCatalog,
 } from "./infra.js";
 import { simulatePayment } from "./pay.js";
-import { inviteRealUser, seedContent, seedRealContent } from "./seed-api.js";
+import { inviteRealUser, seedContent, seedRealContent, seedSmartpropContent } from "./seed-api.js";
 import {
   DEMO_REAL_TENANT,
+  DEMO_SMARTPROP_TENANT,
   DEMO_TENANTS,
   listingIdsOf,
   makePlansSellable,
@@ -36,6 +37,7 @@ import {
   seedErrorLog,
   seedMetrics,
   seedRealTenant,
+  seedSmartpropTenant,
   seedTenants,
   userEmail,
 } from "./seed-db.js";
@@ -117,10 +119,11 @@ function startAll(state: DemoState, accounts: DemoAccounts): void {
       },
     );
   }
-  const sites: (readonly ["norte" | "sur" | "real", number])[] = [
+  const sites: (readonly ["norte" | "sur" | "real" | "smartprop", number])[] = [
     ["norte", p.siteNorte],
     ["sur", p.siteSur],
     ...(state.tenants.real ? [["real", p.siteReal] as const] : []),
+    ...(state.tenants.smartprop ? [["smartprop", p.siteSmartprop] as const] : []),
   ];
   for (const [key, port] of sites) {
     const name = `site-${key}`;
@@ -204,6 +207,8 @@ async function up(flags: Set<string>): Promise<void> {
   // D30: cuentas reales de Resend y Cloudinary y direcciones de la inmobiliaria real (de apps/api/.env.local, sin imprimir valores).
   const accounts = readAccounts();
   if (accounts.realUsers && !state.tenants.real) state.tenants.real = newTenantState();
+  // D37: «SmartProp» se crea siempre (tambien en demos instaladas antes de que existiera).
+  state.tenants.smartprop ??= newTenantState();
 
   const running = Object.values(state.procs).some((proc) => isOurs(proc));
   if (!running) {
@@ -213,6 +218,7 @@ async function up(flags: Set<string>): Promise<void> {
       "siteSur",
       "smartprop",
       ...(state.tenants.real ? (["siteReal"] as const) : []),
+      ...(state.tenants.smartprop ? (["siteSmartprop"] as const) : []),
     ]);
   }
 
@@ -263,6 +269,11 @@ async function up(flags: Set<string>): Promise<void> {
     state.steps.realTenant = true;
     saveState(state);
   }
+  if (state.tenants.smartprop && !state.steps.smartpropTenant) {
+    await withDb(state, (db) => seedSmartpropTenant(db, state));
+    state.steps.smartpropTenant = true;
+    saveState(state);
+  }
 
   log("4/6 API, worker, sitios y smartprop...");
   startAll(state, accounts);
@@ -283,6 +294,9 @@ async function up(flags: Set<string>): Promise<void> {
   await waitFor("sitio Costa Sur", httpOk(`${direct(p.siteSur)}/robots.txt`), 180_000);
   if (state.tenants.real) {
     await waitFor("sitio Prueba Real", httpOk(`${direct(p.siteReal)}/robots.txt`), 180_000);
+  }
+  if (state.tenants.smartprop) {
+    await waitFor("sitio SmartProp", httpOk(`${direct(p.siteSmartprop)}/robots.txt`), 180_000);
   }
   await waitFor("smartprop", httpOk(u.smartprop), 180_000);
 
@@ -331,6 +345,29 @@ async function up(flags: Set<string>): Promise<void> {
 
   if (state.tenants.real) await seedRealTenantContent(state, accounts, u);
 
+  // D37: «SmartProp» (logo, 10 publicaciones con fotos de Unsplash y su resumen de metricas).
+  if (state.tenants.smartprop && !state.steps.smartpropContent) {
+    log("      SmartProp: logo y 10 publicaciones con fotos (descarga y subida, tarda un rato)...");
+    try {
+      await seedSmartpropContent({
+        apiUrl: u.api,
+        fakesUrl: u.fakes,
+        password: state.password,
+        accounts,
+        tenantId: state.tenants.smartprop.id,
+      });
+      const smartpropId = state.tenants.smartprop.id;
+      await withDb(state, async (db) => {
+        await seedMetrics(db, smartpropId, await listingIdsOf(db, smartpropId), 0.7);
+      });
+    } catch (error) {
+      log("La siembra de SmartProp fallo a medias: corra `pnpm demo:reset` para empezar de cero.");
+      throw error;
+    }
+    state.steps.smartpropContent = true;
+    saveState(state);
+  }
+
   log(`6/6 Listo${fresh ? "" : " (ya estaba sembrada)"}.`);
   printSummary(state, accounts);
   await printReadiness(state);
@@ -348,6 +385,9 @@ function printSummary(state: DemoState, accounts: DemoAccounts): void {
   if (state.tenants.real) {
     log(`Sitio Prueba Real (cuentas reales, D30)  ${u.siteReal}`);
   }
+  if (state.tenants.smartprop) {
+    log(`Sitio SmartProp (10 propiedades, D37)    ${u.siteSmartprop}`);
+  }
   log(`Mailpit (emails de la demo)              ${u.mailpit}`);
   log();
   for (const line of describeAccounts(accounts)) log(line);
@@ -357,6 +397,11 @@ function printSummary(state: DemoState, accounts: DemoAccounts): void {
     log(`  ${t.name}`);
     for (const role of ["owner", "admin", "agent"] as const)
       log(`    ${role.padEnd(6)} ${userEmail(t.slug, role)}`);
+  }
+  if (state.tenants.smartprop) {
+    log(`  ${DEMO_SMARTPROP_TENANT.name}`);
+    for (const role of ["owner", "agent"] as const)
+      log(`    ${role.padEnd(6)} ${userEmail(DEMO_SMARTPROP_TENANT.slug, role)}`);
   }
   if (state.tenants.real) {
     log(`  ${DEMO_REAL_TENANT.name}`);
@@ -392,6 +437,9 @@ async function printReadiness(state: DemoState): Promise<void> {
     ["Sitio Costa Sur", `http://${HOST}:${String(p.siteSur)}`],
     ...(state.tenants.real
       ? [["Sitio Prueba Real", `http://${HOST}:${String(p.siteReal)}`] as [string, string]]
+      : []),
+    ...(state.tenants.smartprop
+      ? [["Sitio SmartProp", `http://${HOST}:${String(p.siteSmartprop)}`] as [string, string]]
       : []),
     ["Comercial", u.smartprop],
     ["Login", `${u.smartprop}/ingresar`],
@@ -447,6 +495,7 @@ async function cleanCloudinary(state: DemoState): Promise<void> {
   if (!cloud) return;
   const ids = [state.tenants.norte.id, state.tenants.sur.id];
   if (state.tenants.real) ids.push(state.tenants.real.id);
+  if (state.tenants.smartprop) ids.push(state.tenants.smartprop.id);
   const result = await deleteDemoFolders(cloud, ids);
   log(
     `Cloudinary REAL: ${String(result.deleted)} archivos de las carpetas smartprop/<id> de la demo borrados` +

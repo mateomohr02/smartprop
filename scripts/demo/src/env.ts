@@ -1,7 +1,7 @@
 import { NO_ACCOUNTS, type DemoAccounts } from "./accounts.js";
 import { HOST, portsFor, urlsFor } from "./config.js";
 import type { DemoGoogleReal } from "./google.js";
-import { DEMO_REAL_TENANT, DEMO_TENANTS, sitePortOf } from "./seed-db.js";
+import { DEMO_REAL_TENANT, DEMO_SMARTPROP_TENANT, DEMO_TENANTS, sitePortOf } from "./seed-db.js";
 import { dbUrls, type DemoState } from "./state.js";
 
 /** Valores PUBLICOS de prueba del servidor de fakes (infra/fakes/src/services.ts); armados aca para no repetir literales con forma de clave. */
@@ -124,6 +124,7 @@ export function apiEnv(
       u.siteNorte,
       u.siteSur,
       ...(state.tenants.real ? [u.siteReal] : []),
+      ...(state.tenants.smartprop ? [u.siteSmartprop] : []),
       u.smartpropOrigin,
     ].join(","),
     DATABASE_URL: dbUrls(state, p.postgres).app,
@@ -174,10 +175,11 @@ export function workerEnv(
     // Dominio (ficticio) de cada inmobiliaria -> su sitio local: ver `worker-preload.mjs`.
     DEMO_REVALIDATE_MAP: JSON.stringify(
       Object.fromEntries(
-        [...DEMO_TENANTS, ...(state.tenants.real ? [DEMO_REAL_TENANT] : [])].map((t) => [
-          t.domain,
-          `http://${HOST}:${String(sitePortOf(t.key, p))}`,
-        ]),
+        [
+          ...DEMO_TENANTS,
+          ...(state.tenants.real ? [DEMO_REAL_TENANT] : []),
+          ...(state.tenants.smartprop ? [DEMO_SMARTPROP_TENANT] : []),
+        ].map((t) => [t.domain, `http://${HOST}:${String(sitePortOf(t.key, p))}`]),
       ),
     ),
   };
@@ -185,7 +187,7 @@ export function workerEnv(
 
 export function siteEnv(
   state: DemoState,
-  key: "norte" | "sur" | "real",
+  key: "norte" | "sur" | "real" | "smartprop",
   accounts: DemoAccounts = NO_ACCOUNTS,
 ): Record<string, string> {
   const u = urlsFor(state.portBase);
@@ -210,7 +212,14 @@ export function siteEnv(
     TENANT_ID: t.id,
     SITE_API_KEY: t.siteApiKey,
     REVALIDATE_SECRET: t.revalidateSecret,
-    NEXT_PUBLIC_SITE_URL: key === "norte" ? u.siteNorte : key === "sur" ? u.siteSur : u.siteReal,
+    NEXT_PUBLIC_SITE_URL:
+      key === "norte"
+        ? u.siteNorte
+        : key === "sur"
+          ? u.siteSur
+          : key === "real"
+            ? u.siteReal
+            : u.siteSmartprop,
     HOSTNAME: HOST,
   };
 }

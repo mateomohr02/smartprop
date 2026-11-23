@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { LOCAL_ENV_FILE, parseEnvVars } from "./env-file.js";
-import { DEMO_REAL_TENANT, DEMO_TENANTS, userEmail } from "./seed-db.js";
+import { DEMO_REAL_TENANT, DEMO_SMARTPROP_TENANT, DEMO_TENANTS, userEmail } from "./seed-db.js";
 import type { DemoState } from "./state.js";
 
 /**
@@ -61,6 +61,16 @@ export function demoGoogleAccounts(state: DemoState): {
       email: userEmail(DEMO_REAL_TENANT.slug, "owner"),
       name: `${DEMO_REAL_TENANT.name} · owner`,
     });
+  }
+  // D37: «SmartProp» tiene un owner y un agente.
+  if (state.tenants.smartprop) {
+    for (const role of ["owner", "agent"] as const) {
+      accounts.push({
+        sub: `demo-google-${DEMO_SMARTPROP_TENANT.slug}-${role}`,
+        email: userEmail(DEMO_SMARTPROP_TENANT.slug, role),
+        name: `${DEMO_SMARTPROP_TENANT.name} · ${role}`,
+      });
+    }
   }
   return [
     ...accounts,

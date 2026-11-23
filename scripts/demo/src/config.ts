@@ -18,6 +18,8 @@ export const PORT_OFFSETS = {
   mp: 5,
   /** D30: sitio de la inmobiliaria real de prueba (solo si se crea). */
   siteReal: 6,
+  /** D37: sitio de la inmobiliaria de prueba «SmartProp» (7107 con la base por defecto). */
+  siteSmartprop: 7,
   postgres: 10,
   mailpitHttp: 11,
   mailpitSmtp: 12,
@@ -105,6 +107,7 @@ export function urlsFor(base: number) {
     siteNorte: `http://norte.localhost:${String(p.siteNorte)}`,
     siteSur: `http://sur.localhost:${String(p.siteSur)}`,
     siteReal: `http://real.localhost:${String(p.siteReal)}`,
+    siteSmartprop: `http://smartprop.localhost:${String(p.siteSmartprop)}`,
     smartprop: `http://${HOST}:${String(p.smartprop)}/smartprop`,
     smartpropOrigin: `http://${HOST}:${String(p.smartprop)}`,
     fakes: `http://${HOST}:${String(p.fakes)}`,
