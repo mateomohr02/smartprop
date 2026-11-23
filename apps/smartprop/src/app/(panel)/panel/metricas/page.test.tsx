@@ -167,6 +167,62 @@ describe("P6 · plan con todas las secciones", () => {
     expect(await seriousViolations(view.container)).toEqual([]);
   });
 
+  it("D33: Visitas (entradas), Paginas vistas y Visitantes unicos son KPIs distintos; hay desglose por tipo de pagina y por canal", async () => {
+    mockPremium();
+    loaders.loadOverview.mockResolvedValue(
+      ok(
+        overview({
+          access: PREMIUM,
+          totals: { visits: 1800, pageViews: 5120, uniqueVisitors: 3890, leads: 36 },
+          series: [
+            { period: "2026-11-13", visits: 40, pageViews: 300, uniqueVisitors: 200, leads: 3 },
+            { period: "2026-11-14", visits: 10, pageViews: 90, uniqueVisitors: 60, leads: 1 },
+          ],
+          pageViewsByPage: [
+            { pageType: "property_detail", pageViews: 3000, uniqueVisitors: 1500 },
+            { pageType: "home", pageViews: 1200, uniqueVisitors: 1100 },
+            { pageType: "listing", pageViews: 920, uniqueVisitors: 800 },
+          ],
+        }),
+      ),
+    );
+    const view = await renderPage();
+    const kpis = view.container.querySelector(".grid")?.textContent ?? "";
+    expect(kpis).toContain("Visitas");
+    expect(kpis).toContain("1.800");
+    expect(kpis).toContain("Páginas vistas");
+    expect(kpis).toContain("5.120");
+    expect(kpis).toContain("3.890");
+    // conversion = leads / visitas (36 / 1.800 = 2%), no sobre paginas vistas
+    expect(kpis).toContain("2%");
+
+    const visitas = screen.getByRole("region", { name: "Visitas por período" });
+    expect(within(visitas).getByRole("img").getAttribute("aria-label")).toContain(
+      "Visitas: 1.800 entre",
+    );
+
+    const paginas = screen.getByRole("region", { name: "Páginas vistas por tipo de página" });
+    expect(within(paginas).getByText("Detalle de una propiedad")).toBeTruthy();
+    expect(within(paginas).getByText("Portada")).toBeTruthy();
+    expect(within(paginas).getByText("3.000", { exact: false })).toBeTruthy();
+
+    const canales = screen.getByRole("region", { name: "Visitas por canal de origen" });
+    expect(within(canales).getByText("Búsqueda orgánica")).toBeTruthy();
+    expect(loaders.loadTraffic).toHaveBeenCalledWith(
+      "preset=last_30_days",
+      "channel",
+      expect.any(String),
+    );
+
+    const trafico = screen.getByRole("region", { name: "Origen del tráfico" });
+    expect(
+      within(trafico)
+        .getAllByRole("columnheader")
+        .map((h) => h.textContent),
+    ).toEqual(expect.arrayContaining(["Visitas", "Páginas vistas"]));
+    expect(await seriousViolations(view.container)).toEqual([]);
+  });
+
   it("pide todo con el rango por preset (la API lo resuelve con la zona del tenant) y el embudo de la mas vista", async () => {
     mockPremium();
     await renderPage();

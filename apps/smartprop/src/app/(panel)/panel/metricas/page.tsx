@@ -25,6 +25,7 @@ import { RangeForm } from "@/modules/metric/components/range-form";
 import { RejectionsTable } from "@/modules/metric/components/rejections-table";
 import { GeoTable, TrafficTable } from "@/modules/metric/components/traffic-tables";
 import { UnmetTable } from "@/modules/metric/components/unmet-demand";
+import { ChannelVisits, PageViewsByPage } from "@/modules/metric/components/visits-sources";
 import { VisitsChart } from "@/modules/metric/components/visits-chart";
 import { formatCount, formatDay, formatPercent } from "@/modules/metric/lib/format";
 import { parseMetricsSearch, PERIOD_PRESETS, rangeHref } from "@/modules/metric/lib/range";
@@ -149,8 +150,9 @@ export default async function MetricsPage({
       ? defaultListing
       : "";
 
-  const [traffic, geo, leads, unmet, rejections, funnel] = await Promise.all([
+  const [traffic, channels, geo, leads, unmet, rejections, funnel] = await Promise.all([
     access.segmented ? loadTraffic(query, "channel,platform,campaign", returnTo) : null,
+    access.segmented ? loadTraffic(query, "channel", returnTo) : null,
     access.segmented ? loadTraffic(query, "country,device", returnTo) : null,
     loadLeadMetrics(query, returnTo),
     loadUnmet(query, unmetPage, UNMET_PAGE_SIZE, returnTo),
@@ -159,7 +161,9 @@ export default async function MetricsPage({
   ]);
 
   const { totals } = data;
-  const conversion = formatPercent(totals.leads, totals.pageViews);
+  // D33: visitas = entradas al sitio. Una API anterior no manda `visits`: se cae a las paginas vistas.
+  const visits = totals.visits ?? totals.pageViews;
+  const conversion = formatPercent(totals.leads, visits);
   const unmetHref = (page: number) => `${baseHref}&pagina=${page}#demanda`;
 
   return (
@@ -183,12 +187,19 @@ export default async function MetricsPage({
       ) : null}
       <LiveRefresh />
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         <KpiCard
           featured
           icon={<NavIcon name="chart" />}
           label={t.kpiVisits}
+          value={formatCount(visits)}
+          hint={t.visitsHint}
+        />
+        <KpiCard
+          icon={<NavIcon name="eye" />}
+          label={t.kpiPageViews}
           value={formatCount(totals.pageViews)}
+          hint={t.pageViewsHint}
         />
         <KpiCard
           icon={<NavIcon name="eye" />}
@@ -225,6 +236,27 @@ export default async function MetricsPage({
         <PanelCard id="mas-vistas" title={t.topTitle}>
           <TopListings items={data.topListings} />
         </PanelCard>
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <PanelCard id="paginas" title={t.pagesTitle}>
+          <div className="space-y-3">
+            <p className="text-sm text-muted-foreground">{t.pagesIntro}</p>
+            {data.pageViewsByPage ? (
+              <PageViewsByPage rows={data.pageViewsByPage} />
+            ) : (
+              <p className="text-sm text-muted-foreground">{t.pagesEmpty}</p>
+            )}
+          </div>
+        </PanelCard>
+        <Section id="canales" title={t.channelVisitsTitle} result={channels} retryHref={returnTo}>
+          {(d) => (
+            <div className="space-y-3">
+              <p className="text-sm text-muted-foreground">{t.channelVisitsIntro}</p>
+              <ChannelVisits traffic={d} />
+            </div>
+          )}
+        </Section>
       </div>
 
       <Section id="trafico" title={t.trafficTitle} result={traffic} retryHref={returnTo}>

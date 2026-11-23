@@ -16,7 +16,9 @@ export function visitPoints(
 ): ChartPoint[] {
   return series.map((point) => {
     const label = periodLabel(point.period, granularity);
-    return { label, value: point.pageViews, title: `${label}: ${formatCount(point.pageViews)}` };
+    // D33: la serie cuenta VISITAS (entradas); una API anterior no manda `visits` y se cae a las paginas vistas.
+    const value = point.visits ?? point.pageViews;
+    return { label, value, title: `${label}: ${formatCount(value)}` };
   });
 }
 
