@@ -5,6 +5,7 @@ import {
   MAX_EVENTS_PER_BATCH,
   PublicSearchEventSchema,
   classifyTraffic,
+  toDayKey,
   utcDayKey,
   type BeaconEvent,
   type DayKey,
@@ -23,7 +24,12 @@ import type {
 } from "../../db/repositories/metric-ingest.repository.js";
 import type { Clock } from "../../shared/clock/index.js";
 import { deviceFromUserAgent } from "./metrics.device.js";
-import { VISITOR_RATE_WINDOW_MS, type MetricsConfig } from "./metrics.config.js";
+import {
+  MAX_SEARCH_IMPRESSIONS_PER_BATCH,
+  MAX_SEARCH_IMPRESSIONS_PER_VISITOR_PER_MINUTE,
+  VISITOR_RATE_WINDOW_MS,
+  type MetricsConfig,
+} from "./metrics.config.js";
 import { isSpamReferrerHost } from "./metrics.spam-referrers.js";
 import { visitorDayHash, type DailySaltProvider } from "./metrics.visitor.js";
 
@@ -232,6 +238,7 @@ export function createMetricsIngestService(deps: MetricsIngestDeps) {
           section: null,
           listingId: null,
           postId: null,
+          entry: null,
           channel: null,
           platform: null,
           campaign: null,
@@ -311,13 +318,62 @@ export function createMetricsIngestService(deps: MetricsIngestDeps) {
     const ownHosts = needsOwnHosts ? await repository.ownHosts(tenantId) : [];
 
     const rows: MetricEventInsert[] = [];
+    // D34: apariciones en resultados. Suman a un contador diario por publicacion; ademas dejan una fila LIVIANA de frecuencia
+    // (sin `listingId`: solo tipo, dispositivo, idioma y el hash diario, como cualquier evento) para que cuenten en el tope por
+    // visitante entre requests. El resumen las agrupa como su propio tipo: no son `page_view` ni otra cosa.
+    const impressions: Array<readonly string[]> = [];
+    const seenImpressions = new Set<string>();
+    let impressionsThisMinute = recent.filter(
+      (row) => row.eventType === "search_impression",
+    ).length;
     for (const event of candidates) {
-      // Capa 4: frecuencia (eventos ya guardados en el ultimo minuto + los aceptados de este lote).
+      // Capa 4: frecuencia (eventos ya guardados en el ultimo minuto + los aceptados de este lote, de cualquier tipo).
       if (recent.length + rows.length >= config.visitorMaxEventsPerMinute) {
         addRejection(rejected, "visitor_rate_exceeded");
         continue;
       }
-      // Canal, plataforma y campania: solo el evento de entrada (el que trae `signals`).
+      if (event.type === "search_impression") {
+        // Topes propios: por lote y por visitante y minuto (el excedente no suma ni deja fila).
+        if (
+          impressions.length >= MAX_SEARCH_IMPRESSIONS_PER_BATCH ||
+          impressionsThisMinute >= MAX_SEARCH_IMPRESSIONS_PER_VISITOR_PER_MINUTE
+        ) {
+          addRejection(rejected, "visitor_rate_exceeded");
+          continue;
+        }
+        // Misma pagina de resultados repetida en el mismo lote: se cuenta una vez.
+        const key = [...(event.listingIds ?? [])].sort().join(",");
+        if (seenImpressions.has(key)) {
+          addRejection(rejected, "duplicate");
+          continue;
+        }
+        seenImpressions.add(key);
+        impressions.push(event.listingIds ?? []);
+        impressionsThisMinute += 1;
+        rows.push({
+          tenantId,
+          day,
+          eventType: "search_impression",
+          pageType: event.pageType,
+          section: null,
+          listingId: null,
+          postId: null,
+          entry: null,
+          channel: null,
+          platform: null,
+          campaign: null,
+          device,
+          locale: event.locale,
+          country: context.country ?? null,
+          region: context.region ?? null,
+          visitorDayHash: hash,
+          occurredAt: now,
+        });
+        continue;
+      }
+      // Canal, plataforma y campania: de cualquier evento que traiga `signals` (D34: el sitio reenvia las de la ENTRADA de
+      // la carga en los eventos posteriores, desde memoria). Misma clasificacion y mismo filtro de spam de referrer.
+      // Sin `signals` el evento queda sin atribucion.
       const traffic =
         event.signals === undefined
           ? undefined
@@ -330,6 +386,8 @@ export function createMetricsIngestService(deps: MetricsIngestDeps) {
         section: event.section ?? null,
         listingId: event.listingId ?? null,
         postId: event.postId ?? null,
+        // D33: solo `page_view`. Ausente = entrada (`null`, igual que los eventos anteriores a D33).
+        entry: event.type === "page_view" && event.entry !== undefined ? event.entry : null,
         channel: traffic?.channel ?? null,
         platform: traffic?.platform ?? null,
         campaign: traffic?.campaign ?? null,
@@ -350,7 +408,32 @@ export function createMetricsIngestService(deps: MetricsIngestDeps) {
       rows.push(row);
     }
     await repository.insertEvents(rows);
+    await recordImpressions(tenantId, now, impressions);
     return rows.length;
+  }
+
+  /**
+   * D34: suma las apariciones al contador diario (dia de `Tenant.timezone`). Cada id se valida contra la base: tiene que
+   * ser una publicacion `published` del tenant de la firma (el contexto, nunca el cuerpo); los demas se descartan EN
+   * SILENCIO (sin rechazo, sin error: no se le dice al visitante que el id existe en otro tenant). Un id repetido en dos
+   * paginas del mismo lote cuenta dos apariciones.
+   */
+  async function recordImpressions(
+    tenantId: string,
+    now: Date,
+    events: ReadonlyArray<readonly string[]>,
+  ): Promise<void> {
+    if (events.length === 0) return;
+    const valid = new Set(
+      await repository.publishedListingIds(tenantId, [...new Set(events.flat())]),
+    );
+    const counts = new Map<string, number>();
+    for (const ids of events) {
+      for (const id of ids) if (valid.has(id)) counts.set(id, (counts.get(id) ?? 0) + 1);
+    }
+    if (counts.size === 0) return;
+    const timezone = await repository.tenantTimezone(tenantId);
+    await repository.addImpressions(tenantId, toDayKey(now, timezone), counts);
   }
 }
 

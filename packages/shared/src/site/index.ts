@@ -14,6 +14,7 @@ export * from "./revalidate.js";
 export * from "./public/site.dto.js";
 export * from "./public/listing.dto.js";
 export * from "./public/listing-access.js";
+export * from "./public/amenities.dto.js";
 export * from "./public/locations.dto.js";
 export * from "./public/sitemap.dto.js";
 export * from "./public/errors.dto.js";

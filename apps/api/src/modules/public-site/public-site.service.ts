@@ -1,6 +1,7 @@
 import {
   LOCALES,
   MAP_POINTS_MAX,
+  PublicAmenitiesDtoSchema,
   PublicLocationsDtoSchema,
   PublicSiteDtoSchema,
   SitemapDtoSchema,
@@ -16,6 +17,8 @@ import {
   type PublicListingParams,
   type PublicListingsPageDto,
   type PublicListingsQuery,
+  type PublicAmenitiesDto,
+  type PublicAmenitiesQuery,
   type PublicLocationsDto,
   type PublicLocationsQuery,
   type PublicMapDto,
@@ -194,6 +197,11 @@ export function createPublicSiteService(deps: PublicSiteServiceDeps) {
       priceMax: query.priceMax,
       rooms: query.rooms,
       bedrooms: query.bedrooms,
+      amenities: query.amenities,
+      bathrooms: query.bathrooms,
+      totalM2Min: query.totalM2Min,
+      expensesMax: query.expensesMax,
+      financing: query.financing,
       featured: "featured" in query ? query.featured : undefined,
     };
   }
@@ -316,6 +324,21 @@ export function createPublicSiteService(deps: PublicSiteServiceDeps) {
     },
 
     /** `GET /public/locations`: solo ubicaciones con publicaciones activas y traduccion publica en ese idioma. */
+    /** `GET /public/amenities`: comodidades usadas por las publicaciones publicas del tenant, por nombre. */
+    async listAmenities(query: PublicAmenitiesQuery): Promise<PublicAmenitiesDto> {
+      const site = await loadSite();
+      const locale = query.locale ?? site.locales.default;
+      if (!site.locales.enabled.includes(locale)) return { amenities: [] };
+      const rows = await listings.usedAmenities({ locale, defaultLocale: site.locales.default });
+      return checked("comodidades", () =>
+        PublicAmenitiesDtoSchema.parse({
+          amenities: rows
+            .map(({ name, slug }) => ({ name, slug }))
+            .sort((a, b) => SPANISH_ORDER.compare(a.name, b.name) || a.slug.localeCompare(b.slug)),
+        }),
+      );
+    },
+
     async listLocations(query: PublicLocationsQuery): Promise<PublicLocationsDto> {
       const site = await loadSite();
       const locale = query.locale ?? site.locales.default;

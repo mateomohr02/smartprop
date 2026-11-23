@@ -94,6 +94,16 @@ describe("D34: search_impression en el beacon", () => {
     expect(BeaconEventSchema.safeParse({ ...impression, listingId: ID.a }).success).toBe(false);
     expect(BeaconEventSchema.safeParse({ ...pageView, listingIds: [ID.a] }).success).toBe(false);
   });
+
+  it("inválido: no combina con `section`, `postId` ni `entry` (el comentario del contrato lo promete)", () => {
+    const withSection = BeaconEventSchema.safeParse({ ...impression, section: "hero" });
+    expect(withSection.success).toBe(false);
+    if (!withSection.success) {
+      expect(withSection.error.issues.map((i) => i.path.join("."))).toContain("section");
+    }
+    expect(BeaconEventSchema.safeParse({ ...impression, postId: ID.a }).success).toBe(false);
+    expect(BeaconEventSchema.safeParse({ ...impression, entry: true }).success).toBe(false);
+  });
 });
 
 describe("D33: visitas, páginas vistas y desglose en el resumen", () => {
