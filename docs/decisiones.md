@@ -1016,3 +1016,51 @@ Además: el rol `owner` en `Invitation` solo lo crea `migrator` (script de onboa
 3. Colores solo si cumplen el regex hex del schema compartido; texto de contraste AA (si no, blanco o negro); todo texto se neutraliza y se escapa; logo solo de Cloudinary bajo `smartprop/<tenantId>/` del mismo tenant; botones solo con URLs `http(s)` sin credenciales. El outbox sigue guardando solo IDs.
 
 **Motivo.** Emails con la identidad de la inmobiliaria sin abrir una vía de inyección de marcado ni de mezcla entre tenants.
+
+## D32 — Filtros por características y amenities, expensas y financiación · Cerrada (pedida por el humano el 2026-11-22)
+
+**Contexto.** El humano probó la demo y detectó que el sitio no filtra por características ni amenities, que las expensas no se ven donde hacen falta y que no hay forma de indicar financiación.
+
+**Decisión.**
+1. **Filtros nuevos del listado** (en la URL, mismas reglas que D8): amenities del catálogo global (varios, se exigen todos, tope 10), baños mínimos, cocheras mínimas, superficie total mínima, expensas máximas (ARS) y «con financiación». Parámetros en español y estables.
+2. **Expensas** visibles en las tarjetas del listado y en el detalle (como hasta ahora, aunque el precio esté oculto).
+3. **Financiación** en la publicación (`Listing`): `financingAvailable` (booleano, falso por defecto) y `financingDetail` (texto plano opcional, ≤ 500 caracteres, solo en español en el MVP-A). Se carga en el panel, se ve en el detalle y es filtrable. Migración con valor por defecto (expand/contract).
+
+**Motivo.** Son criterios de búsqueda habituales en el mercado argentino y el visitante los espera.
+
+## D33 — Visitas al sitio distintas de páginas vistas · Cerrada (bug reportado por el humano el 2026-11-22)
+
+**Contexto.** El panel contaba cada `page_view` como una visita: ir de la home a /propiedades y volver sumaba 3 visitas para 1 visitante.
+
+**Decisión.**
+1. **Visita** = entrada al sitio: el primer `page_view` de una carga de documento cuyo `referrer` no es el mismo sitio (o está vacío) y que no es una recarga ni un atrás/adelante (`PerformanceNavigationTiming.type`). Las navegaciones internas no son entradas. El beacon lleva `entry: boolean`; **no** se usan cookies ni storage (D3 sigue igual).
+2. El panel muestra **Visitas** (entradas), **Páginas vistas** (todos los `page_view`, con desglose por ruta) y **Visitantes únicos** (sin cambios).
+3. Los `page_view` anteriores a esta decisión no tienen el dato: se cuentan como entradas (no hay forma de distinguirlos).
+
+**Motivo.** Que "visitas" signifique lo que cualquier herramienta de analítica entiende por visita.
+
+## D34 — Métricas por publicación y ficha de la propiedad en el panel · Cerrada (pedida por el humano el 2026-11-22)
+
+**Contexto.** El humano pidió una página de detalle de cada propiedad en el panel, desde la que se accede a editar, con la información completa y sus métricas.
+
+**Decisión.**
+1. **Ficha** `/smartprop/panel/propiedades/[id]`: datos completos, fotos, publicación y estado; botón «Editar» que lleva al editor actual. El listado del panel abre la ficha.
+2. **Métricas de la publicación** (rango elegible, en tiempo real como D3 ampliada): apariciones en resultados de búsqueda, vistas del detalle, visitantes únicos del detalle, consultas, y desglose de vistas y consultas por canal y campaña (UTM).
+3. **Apariciones:** el sitio manda un evento `search_impression` por página de resultados con los IDs de las publicaciones mostradas (tope = tamaño de página). Se guarda como contador diario por publicación (tabla nueva de tenant, con RLS `FORCE` y guard del ORM), sin datos del visitante.
+
+**Motivo.** La inmobiliaria necesita saber si una propiedad no se consulta porque no aparece o porque aparece y no interesa.
+
+## D35 — Inicio del panel: últimas consultas en lugar de demanda insatisfecha · Cerrada (pedida por el humano el 2026-11-22)
+
+**Decisión.** El bloque «Lo que buscan y no tenés» sale del Inicio y en su lugar va **«Últimas consultas»**: las 5 más recientes que el usuario puede ver según su rol, con nombre, publicación, origen, estado y antigüedad, y un enlace a Consultas. La demanda insatisfecha sigue en Métricas.
+
+## D36 — Tema de cuatro colores y rediseño de la plantilla del sitio · Cerrada (pedida por el humano el 2026-11-22)
+
+**Decisión.**
+1. El tema suma **terciario** y **contraste** (cada uno con su color de texto encima) a primario y secundario, con la misma validación de contraste AA. Expand/contract: son opcionales al leer y, si faltan, se derivan del primario y el secundario; el panel y el onboarding los piden.
+2. **Rediseño de la plantilla** (`apps/site`): navbar nuevo, hero con búsqueda rápida (operación, tipo, ubicación), tipografía moderna autoalojada (sin pedidos a terceros) y pulido general con las skills `design-taste-frontend` e `impeccable`. Sigue siendo una sola plantilla: todo lo que cambia entre inmobiliarias es dato.
+3. Se mantienen las metas de D8 y de Calidad: Lighthouse ≥ 90 y Core Web Vitals "bueno" en mobile, accesibilidad sin errores de axe.
+
+## D37 — Inmobiliaria de prueba «SmartProp» en la demo · Cerrada (pedida por el humano el 2026-11-22)
+
+**Decisión.** La demo local suma el tenant **SmartProp** (logo de la marca), con 10 publicaciones con todos los datos completos y **fotos reales** con licencia libre (Unsplash License), subidas al Cloudinary de la demo bajo `smartprop/<tenantId>/` (D30). Las fuentes y créditos de las fotos quedan listados en `scripts/demo/`. Solo para la demo: no se usa en producción.
