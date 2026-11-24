@@ -1,17 +1,38 @@
-import { classicTemplate } from "../classic";
 import type { TemplateViews } from "../types";
+import { EditorialBlogIndex, EditorialBlogPost } from "./blog";
+import { EditorialBrand } from "./brand";
+import { EditorialFooter } from "./footer";
+import { editorialFontClassName } from "./fonts";
+import { EditorialHeader } from "./header";
+import { EditorialListingCard } from "./listing-card";
+import { EditorialListingsLoading, EditorialListingsPage } from "./listings-page";
+import { EditorialListingsResults } from "./listings-results";
+import { EditorialGoneNotice, EditorialLegalPage, EditorialNotFound } from "./pages";
+import { EditorialPropertyDetail } from "./property-detail";
+import { EditorialQuickBar } from "./quick-bar";
+import { editorialSectionViews } from "./sections";
 
 /**
- * Variante `editorial` (D44). ESQUELETO: hoy reusa las vistas de `classic` para que el sitio funcione desde ya; el
- * diseno se construye reemplazando, una por una, las vistas de este objeto por componentes propios de este
- * directorio (ver `README.md`). Nada fuera de `src/templates/editorial/` debe tocarse para eso.
+ * Variante `editorial` (D44): estilo de revista inmobiliaria de alta gama. Misma estructura de datos, mismo tracking,
+ * mismos filtros e i18n que `classic`; cambia solo el diseno (foto protagonista, serif de titulares, filetes y
+ * numeracion, ficha de propiedad como articulo). Los estilos propios estan en `styles.css`, que importa el CSS global.
  */
 export const editorialTemplate: TemplateViews = {
-  ...classicTemplate,
   id: "editorial",
-  // Estilos propios: al sumar reglas reales a `styles.css`, importarlo aca arriba (`import "./styles.css";`).
-  // Cuidado: Next agrega el CSS de TODA variante alcanzable por `import()` a las paginas de todos los sitios
-  // (medido), asi que el CSS propio se mantiene minimo; el grueso del diseno va en utilidades de Tailwind.
-  // Sumar fuentes propias con `next/font/local` (archivos en este directorio) y poner aca `font.variable`.
-  fontClassName: "",
+  fontClassName: editorialFontClassName,
+  Brand: EditorialBrand,
+  Header: EditorialHeader,
+  Footer: EditorialFooter,
+  QuickBar: EditorialQuickBar,
+  sections: editorialSectionViews,
+  ListingCard: EditorialListingCard,
+  ListingsPage: EditorialListingsPage,
+  ListingsLoading: EditorialListingsLoading,
+  ListingsResults: EditorialListingsResults,
+  PropertyDetail: EditorialPropertyDetail,
+  BlogIndex: EditorialBlogIndex,
+  BlogPost: EditorialBlogPost,
+  LegalPage: EditorialLegalPage,
+  GoneNotice: EditorialGoneNotice,
+  NotFound: EditorialNotFound,
 };

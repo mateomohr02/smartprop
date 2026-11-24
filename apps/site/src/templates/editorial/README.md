@@ -7,9 +7,11 @@ cambia **solo el diseño**: mismas secciones de `TenantSite`, mismos datos y end
 (que se ve en el mismo panel), mismos filtros en la URL, i18n, SEO, consentimiento y accesibilidad. La elige el dato
 `TenantSite.template` (lo fija el superadmin); el código de cada cliente nunca se bifurca.
 
-Hoy `index.ts` es un **esqueleto**: `{ ...classicTemplate, id: "editorial" }`. El sitio funciona ya, idéntico a `classic`.
-Tu trabajo es reemplazar, una por una, las vistas de ese objeto por componentes propios **dentro de este directorio**
-(`src/templates/editorial/`). No hace falta tocar nada fuera de él (ver «Si necesitás más»).
+**Estado: implementada.** Estilo de revista inmobiliaria de alta gama: foto protagonista, serif de titulares
+(Newsreader) con sans de lectura (Hanken Grotesk), filetes, numeración 01/02 con contadores CSS, grillas asimétricas y
+ficha de propiedad como artículo. Todas las vistas son propias (nada reutiliza `classic`); fuentes autoalojadas en
+`fonts/` (OFL, ver `fonts/README.md`); `styles.css` pesa poco (fuentes, contadores, zoom de fotos, galería). Hoy el tema
+del tenant aporta colores y no tipografía ni radio: esta variante fija sus propias fuentes y un radio casi recto.
 
 Contrato de tipos (fuente de verdad): [`../types.ts`](../types.ts). Referencia visual y funcional: `../classic/`.
 Panorama general: [`../README.md`](../README.md).
@@ -95,8 +97,7 @@ rompés, falla.
 - **Importante (medido):** Next agrega el CSS de **todas** las variantes alcanzables por `import()` a las páginas de
   todos los sitios, así que importar `./styles.css` desde `index.ts` hace que `classic` también lo descargue. Mantené
   ese CSS mínimo y poné el diseño en utilidades de Tailwind (que ya es un único CSS global). Si el CSS propio crece,
-  avisá: hay que cambiar el mecanismo de carga (inyección inline por variante) antes de integrar. Hoy `styles.css` no
-  está importado.
+  avisá: hay que cambiar el mecanismo de carga (inyección inline por variante) antes de integrar. `styles.css` ya está importado en `src/app/globals.css`.
 - **Colores:** solo las variables CSS del tema del tenant (D36): `--color-primary`, `--color-secondary`,
   `--color-tertiary`, `--color-contrast`, `--color-background`, `--color-foreground`, `--color-surface`, sus pares
   `on-*` y las derivadas (`*-soft`, `line`, `muted`). En Tailwind: `bg-primary`, `text-on-primary`, `bg-contrast`,
