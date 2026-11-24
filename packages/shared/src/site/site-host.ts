@@ -16,3 +16,23 @@ export type SiteHost = z.infer<typeof SiteHostSchema>;
 export function canonicalOrigin(host: SiteHost): string {
   return `https://${host}`;
 }
+
+/** Sufijo de los sitios de demo de SmartBusiness (D44 punto 3): `<slug>.demo.smartbusiness.ar`. */
+export const DEMO_SITES_DOMAIN_SUFFIX = "demo.smartbusiness.ar";
+
+const DEMO_LABEL_REGEX = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
+
+/**
+ * `true` si el host es un sitio de demo (`<slug>.demo.smartbusiness.ar`, D44): lleva `noindex`. Ignora el
+ * puerto y las mayúsculas; el sufijo se compara con el punto, así que `xdemo.smartbusiness.ar`, el dominio
+ * `demo.smartbusiness.ar` solo o `demo.smartbusiness.ar.evil.com` no cuentan.
+ */
+export function isDemoSiteHost(host: string): boolean {
+  const name = host
+    .trim()
+    .toLowerCase()
+    .replace(/:\d{1,5}$/, "");
+  const dotSuffix = `.${DEMO_SITES_DOMAIN_SUFFIX}`;
+  if (!name.endsWith(dotSuffix)) return false;
+  return DEMO_LABEL_REGEX.test(name.slice(0, -dotSuffix.length));
+}
