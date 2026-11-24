@@ -187,6 +187,13 @@ export const MESSAGES = {
     noOthers: "No hay otros planes disponibles por ahora.",
     plansError: "No pudimos cargar los planes. Recargá la página para reintentar.",
   },
+  complimentary: {
+    title: "Sin cargo",
+    planWithName: (name: string) => `Plan ${name} · sin cargo`,
+    planUnnamed: "Plan bonificado",
+    text: "La bonificación de tu inmobiliaria la gestiona SmartBusiness. No tenés nada que pagar ni que contratar desde acá.",
+    contactHint: "Si querés pasar a un plan pago o tenés dudas,",
+  },
   empty: {
     title: "Todavía no tenés una suscripción activa",
     text: "Elegí un plan y pagá con Mercado Pago para activar tu sitio y tu panel. Si ya pagaste, la confirmación puede demorar unos minutos.",

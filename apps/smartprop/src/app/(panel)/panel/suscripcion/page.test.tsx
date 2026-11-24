@@ -9,12 +9,14 @@ const {
   loadPayments,
   loadPlans,
   loadCharges,
+  loadOverview,
   getSessionView,
   cookieJar,
   redirect,
 } = vi.hoisted(() => ({
   loadSubscription: vi.fn(),
   loadCharges: vi.fn(),
+  loadOverview: vi.fn(),
   loadPayments: vi.fn(),
   loadPlans: vi.fn(),
   loadPanelSession: vi.fn(),
@@ -30,6 +32,7 @@ vi.mock("@/modules/billing/server/loaders", () => ({
   loadPayments,
   loadPlans,
   loadCharges,
+  loadOverview,
 }));
 vi.mock("@/modules/billing/actions/checkout.action", () => ({ checkoutAction: vi.fn() }));
 vi.mock("@/lib/auth/session", () => ({ getSessionView }));
@@ -44,7 +47,10 @@ vi.mock("next/navigation", () => ({
 import SubscriptionLoading from "./loading";
 import SubscriptionPage, { metadata } from "./page";
 
-beforeEach(() => loadCharges.mockResolvedValue({ ok: true, data: { items: [] } }));
+beforeEach(() => {
+  loadCharges.mockResolvedValue({ ok: true, data: { items: [] } });
+  loadOverview.mockResolvedValue({ ok: true, data: { complimentary: false, plan: null } });
+});
 afterEach(() => vi.clearAllMocks());
 beforeAll(() => {
   HTMLDialogElement.prototype.showModal = function showModal() {
@@ -78,6 +84,20 @@ describe("P8 · pagina", () => {
     await renderPage({ pagina: "2" });
     expect(loadPayments).toHaveBeenCalledWith("?page=2&pageSize=10", "/panel/suscripcion?pagina=2");
     expect(screen.getByText("11/11/2026")).toBeTruthy();
+  });
+
+  it("D45: bonificada, lee /billing/overview y muestra «Sin cargo» sin ofrecer contratar", async () => {
+    getSessionView.mockResolvedValue(session("owner", "active"));
+    loadSubscription.mockResolvedValue({ ok: false, reason: "empty", statusCode: 404 });
+    loadPayments.mockResolvedValue(ok(payments([])));
+    loadPlans.mockResolvedValue(ok(CATALOG));
+    loadOverview.mockResolvedValue(
+      ok({ complimentary: true, plan: { slug: "premium", name: "Premium" } }),
+    );
+    await renderPage();
+    expect(loadOverview).toHaveBeenCalledWith("/panel/suscripcion");
+    expect(screen.getByText("Plan Premium · sin cargo")).toBeTruthy();
+    expect(screen.queryByText("Todavía no tenés una suscripción activa")).toBeNull();
   });
 
   it("usa la zona horaria del DTO de la suscripcion, no una por defecto", async () => {

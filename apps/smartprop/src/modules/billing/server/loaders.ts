@@ -1,9 +1,11 @@
 import "server-only";
 import {
+  BillingOverviewDtoSchema,
   BillingSubscriptionDtoSchema,
   ChargeListDtoSchema,
   PaymentListDtoSchema,
   PlanListDtoSchema,
+  type BillingOverviewDto,
   type BillingSubscriptionDto,
   type ChargeListDto,
   type PaymentListDto,
@@ -56,6 +58,20 @@ export function loadCharges(returnTo: string): Promise<BillingLoaded<ChargeListD
   return load(() =>
     authedRequest("/billing/charges", {
       schema: ChargeListDtoSchema,
+      context: "render",
+      returnTo,
+    }),
+  );
+}
+
+/**
+ * `GET /billing/overview` (D45): dice si la inmobiliaria esta bonificada («sin cargo»). Si falla, la pantalla se
+ * comporta como si no lo estuviera (no rompe P8): cualquier error de la API es un resultado, no una excepcion.
+ */
+export function loadOverview(returnTo: string): Promise<BillingLoaded<BillingOverviewDto>> {
+  return load(() =>
+    authedRequest("/billing/overview", {
+      schema: BillingOverviewDtoSchema,
       context: "render",
       returnTo,
     }),

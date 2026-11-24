@@ -158,6 +158,11 @@ test.describe("E2E-06 · panel de suscripcion (P8)", () => {
          FROM "Plan" WHERE "slug" = 'premium'`,
       [A.id],
     );
+    // D45: una inmobiliaria ACTIVA sin suscripcion confirmada esta bonificada («Sin cargo»). El alta por checkout es de
+    // una inmobiliaria en preparacion (`provisioning`): se la deja asi durante este caso y se restaura al terminar.
+    await db.execAsSuperadmin(`UPDATE "Tenant" SET "status" = 'provisioning' WHERE "id" = $1`, [
+      A.id,
+    ]);
     const bBefore = await billingFingerprint(db, B.id);
 
     await page.route(MP_URL, (route) =>
@@ -208,6 +213,54 @@ test.describe("E2E-06 · panel de suscripcion (P8)", () => {
       expect(body).not.toMatch(/priceAmount|\bamount\b|tenantId/i);
     }
     // B no cambio.
+    expect(await billingFingerprint(db, B.id)).toBe(bBefore);
+    await db.execAsSuperadmin(`UPDATE "Tenant" SET "status" = 'active' WHERE "id" = $1`, [A.id]);
+  });
+
+  test("E2E-06 · D45 · inmobiliaria bonificada · «Sin cargo» con y sin plan, sin contratar ni cambiar de plan; la API no abre el cobro; B no cambia", async ({
+    page,
+    smartpropUrl,
+    world,
+    db,
+  }) => {
+    const { A, B } = world.tenants;
+    await db.execAsSuperadmin(`UPDATE "Tenant" SET "status" = 'active' WHERE "id" = $1`, [A.id]);
+    await db.exec(`DELETE FROM "Payment" WHERE "tenantId" = $1`, [A.id]);
+    await db.exec(`DELETE FROM "Subscription" WHERE "tenantId" = $1`, [A.id]);
+    const bBefore = await billingFingerprint(db, B.id);
+    await signIn(page, smartpropUrl, world, A.owner.email);
+
+    // 1) Activa y sin Subscription: «Plan bonificado».
+    await page.goto(`${smartpropUrl}/panel/suscripcion`);
+    await expect(page.getByRole("heading", { name: "Suscripción", level: 1 })).toBeVisible();
+    await expect(page.getByText("Sin cargo", { exact: true })).toBeVisible();
+    await expect(page.getByText("Plan bonificado", { exact: true })).toBeVisible();
+    await expect(page.getByText(/la gestiona SmartBusiness/)).toBeVisible();
+    await expect(page.getByText("Todavía no tenés una suscripción activa")).toHaveCount(0);
+    await expect(page.getByRole("radio")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /Mercado Pago|Contratar|Cambiar/ })).toHaveCount(
+      0,
+    );
+    expect(await seriousViolations(page)).toEqual([]);
+    expect(await hasHorizontalOverflow(page)).toBe(false);
+
+    // 2) Con Subscription sin id de Mercado Pago (la demo): «Plan Premium · sin cargo».
+    const snapshot = buildFeaturesSnapshot("premium", PLAN_FEATURES.premium);
+    await db.exec(
+      `INSERT INTO "Subscription" ("tenantId","planId","status","featuresSnapshot","priceSnapshot","currentPeriodEnd",
+         "providerSubscriptionId")
+       SELECT $1, p."id", 'active', $2::jsonb, p."priceAmount", (now() AT TIME ZONE 'UTC')::date + 30, NULL
+         FROM "Plan" p WHERE p."slug" = 'premium'`,
+      [A.id, JSON.stringify(snapshot)],
+    );
+    await page.goto(`${smartpropUrl}/panel/suscripcion`);
+    await expect(page.getByText("Plan Premium · sin cargo", { exact: true })).toBeVisible();
+    await expect(page.getByRole("radio")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /Mercado Pago|Contratar|Cambiar/ })).toHaveCount(
+      0,
+    );
+
+    await db.exec(`DELETE FROM "Subscription" WHERE "tenantId" = $1`, [A.id]);
     expect(await billingFingerprint(db, B.id)).toBe(bBefore);
   });
 
