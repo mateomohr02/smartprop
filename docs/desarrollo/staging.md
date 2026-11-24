@@ -220,7 +220,7 @@ alternativa es crear `smartprop-app-staging` como proyecto nuevo. Nota a futuro:
   `apps/smartprop`, Next.js, Node 22, archivos fuera del root habilitados, install `pnpm install --frozen-lockfile`, build
   `pnpm --filter @smartprop/shared run build && pnpm --filter @smartprop/smartprop run build`.
 - Variables (production y preview): `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_APP_URL`, `SMARTPROP_SERVER_SECRET` (sensible, mismo valor que
-  `web` de Railway). Falta `MAP_TILES_ORIGIN` (sin él la ficha del panel no dibuja el mapa).
+  `web` de Railway). `MAP_TILES_ORIGIN=https://tile.openstreetmap.org` cargada solo en **Preview** (2026-11-24, ver "Mapa").
 - **Se despliega como Preview, no como Production, a propósito.** Un deploy `--prod` falla en el build por `assertReadyToPublish`
   (`apps/smartprop/src/modules/commercial/content/readiness.ts`): con `VERCEL_ENV=production` el sitio comercial exige precios
   reales y textos sin `[A COMPLETAR]`. Como Preview, `VERCEL_ENV=preview` (no se indexa y la guarda no aplica). Hobby no tiene
@@ -237,6 +237,19 @@ alternativa es crear `smartprop-app-staging` como proyecto nuevo. Nota a futuro:
 - Redeploy de la app: desde la raíz del repo (vinculado con `vercel link`, carpeta `.vercel/` ignorada por git):
   `vercel deploy --yes --scope mateomohr02s-projects`, y luego `vercel alias set <url-del-deployment> staging.smartbusiness.ar --scope mateomohr02s-projects`.
 
+## Mapa: fuente de teselas (2026-11-24)
+
+- `MAP_TILES_ORIGIN=https://tile.openstreetmap.org` en `smartprop-app-staging`, entorno Preview (el que sirve `staging.smartbusiness.ar`), la misma
+  fuente que la demo local (`DEMO_MAP_TILES_ORIGIN`, `scripts/demo/src/env.ts`). La CSP del panel la toma **al compilar**
+  (`apps/smartprop/next.config.ts`): cambiarla exige un deploy nuevo. Deployment `smartprop-app-staging-ngdocp11j-mateomohr02s-projects.vercel.app`,
+  alias `staging.smartbusiness.ar` reasignado. Evidencia: `img-src 'self' data: blob: https://res.cloudinary.com https://tile.openstreetmap.org`
+  en la cabecera de `/smartprop/ingresar` (leída con `vercel curl`, que saltea la protección del deployment).
+- **Sitios de las inmobiliarias (`apps/site`):** en staging todavía no hay ninguno. Cada proyecto de Vercel de sitio que se cree para staging
+  necesitará la misma variable `MAP_TILES_ORIGIN=https://tile.openstreetmap.org` (y un build nuevo tras cargarla).
+- **Política de uso de OpenStreetMap.** Las teselas de `tile.openstreetmap.org` se usan **solo en demo y staging**: bajo volumen, con la atribución
+  visible en el mapa (© OpenStreetMap contributors) y sin uso intensivo (nada de pruebas de carga, precarga masiva ni scraping de teselas).
+- **Producción** necesita el proveedor comercial de teselas que pide CLAUDE.md (URL configurable por `MAP_TILES_ORIGIN`); no debe salir con OSM.
+
 ## Pasos pendientes para el humano (en orden)
 
 1. **Cloudinary**: cargar `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY` y `CLOUDINARY_API_SECRET` reales en `web` **y** `worker`
@@ -248,7 +261,7 @@ alternativa es crear `smartprop-app-staging` como proyecto nuevo. Nota a futuro:
    "Simular notificación" (esperado: 200).
 4. **Resend** (modo lista permitida, ver Dudas 1): en `worker`, `RESEND_API_KEY`, `EMAIL_FALLBACK_FROM_ADDRESS`, `EMAIL_DELIVERY_MODE=allowlist`
    y `EMAIL_ALLOWLIST` (las direcciones del humano). Hasta cargarlas el `worker` no arranca.
-5. `MAP_TILES_ORIGIN` en Vercel, y decidir la protección de acceso de staging (Mercado Pago debe poder volver a `BILLING_BACK_URL`).
+5. (`MAP_TILES_ORIGIN` ya cargada, ver "Mapa".) Decidir la protección de acceso de staging (Mercado Pago debe poder volver a `BILLING_BACK_URL`).
 6. Subir `web` a 2 réplicas si el plan lo permite (hoy 1).
 7. Opcional: rotar los secretos de Railway (pasaron por la sesión del agente).
 
@@ -267,7 +280,8 @@ compartida del entorno de Railway con ese nombre.
 Desde la raíz del checkout a probar, sin push:
 1. `railway up --service release --ci` (esperar exit 0; los logs dicen "Migraciones aplicadas: N").
 2. `railway up --service web --detach` y `railway up --service worker --detach`.
-3. App: `vercel deploy --yes --scope mateomohr02s-projects` y luego `vercel alias set <url-del-deployment> staging.smartbusiness.ar --scope mateomohr02s-projects`.
+3. App: `vercel deploy --yes --scope mateomohr02s-projects` (si el árbol de trabajo tiene worktrees de agentes en `.claude/worktrees/`, la subida
+   puede fallar con ENOENT: desplegar desde un `git archive HEAD` en una carpeta temporal con el `.vercel/project.json` copiado) y luego `vercel alias set <url-del-deployment> staging.smartbusiness.ar --scope mateomohr02s-projects`.
 
 ## Dudas de diseño abiertas (cuentas de demo)
 
