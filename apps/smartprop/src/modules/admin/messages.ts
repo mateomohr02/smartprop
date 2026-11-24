@@ -352,7 +352,12 @@ export const MESSAGES = {
     plan: "Plan",
     status: "Estado de la suscripción",
     cycle: "Ciclo",
-    cycles: { monthly: "Mensual" },
+    cycles: {
+      monthly: "Mensual",
+      quarterly: "Trimestral",
+      semiannual: "Semestral",
+      annual: "Anual",
+    },
     providers: { mercadopago: "Mercado Pago" },
     price: "Precio",
     provider: "Medio de pago",
