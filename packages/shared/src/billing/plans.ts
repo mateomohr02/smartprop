@@ -111,8 +111,13 @@ export const PlanDtoSchema = z.object({
       "Los ciclos de precio no pueden repetirse",
     )
     .optional(),
-  /** Expand (D43.2): arancel de configuración de lista y «en llamada» (ARS, unidad mínima). */
+  /** Expand (D43.2): arancel de configuración de lista (ARS, unidad mínima). */
   setupListAmount: BillingAmountSchema.optional(),
+  /**
+   * Arancel «en llamada» (D43, enmienda 3). El panel del tenant (`GET /billing/plans`) NO lo recibe: la API no lo
+   * manda. Sigue siendo opcional solo por compatibilidad con versiones anteriores; el único DTO que lo lleva es
+   * `AdminPlanDto` (backoffice). Nadie del panel debe leerlo ni mostrarlo.
+   */
   setupCallAmount: BillingAmountSchema.optional(),
 });
 export type PlanDto = z.infer<typeof PlanDtoSchema>;
@@ -132,3 +137,31 @@ export function toPlanDto(plan: Plan): PlanDto {
     isSellable: plan.isSellable,
   };
 }
+
+/**
+ * Plan para el backoffice (D43.2, `GET /admin/plans`, solo superadmin). Trae el `id` que necesita
+ * `CreateSetupChargeRequest.planId` y los dos aranceles de configuración, incluido el «en llamada», que el panel del
+ * tenant no recibe (D43, enmienda 3). Expand: schema nuevo, `PlanDto` no cambia.
+ */
+export const AdminPlanDtoSchema = z.object({
+  id: z.uuid(),
+  slug: PlanSlugSchema,
+  name: z.string().min(1).max(40),
+  isSellable: z.boolean(),
+  currency: BillingCurrencySchema,
+  setupListAmount: BillingAmountSchema,
+  setupCallAmount: BillingAmountSchema,
+  /** Un precio por ciclo contratable, sin ciclos repetidos. */
+  prices: z
+    .array(PlanPriceDtoSchema)
+    .refine(
+      (list) => new Set(list.map((p) => p.billingCycle)).size === list.length,
+      "Los ciclos de precio no pueden repetirse",
+    ),
+});
+export type AdminPlanDto = z.infer<typeof AdminPlanDtoSchema>;
+
+export const AdminPlanListDtoSchema = z.object({ items: z.array(AdminPlanDtoSchema) });
+export type AdminPlanListDto = z.infer<typeof AdminPlanListDtoSchema>;
+export const AdminPlanListResponseSchema = apiSuccessSchema(AdminPlanListDtoSchema);
+export type AdminPlanListResponse = z.infer<typeof AdminPlanListResponseSchema>;
