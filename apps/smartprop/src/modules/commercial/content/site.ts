@@ -25,4 +25,7 @@ export const COMMERCIAL_NAV: readonly { href: CommercialPath; label: string }[] 
 ];
 
 export const LOGIN_LINK = { href: ROUTES.login, label: "Ingresar" } as const;
-export const DEMO_CTA = { href: COMMERCIAL_PATHS.contact, label: "Pedí una demo" } as const;
+export const DEMO_CTA = {
+  href: COMMERCIAL_PATHS.contact,
+  label: "Pedí una demo del panel",
+} as const;

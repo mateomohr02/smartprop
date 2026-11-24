@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { ContactDetails } from "@/modules/commercial/components/contact-details";
+import { DemosSection } from "@/modules/commercial/components/demos-section";
 import { Container } from "@/modules/commercial/components/container";
 import { Icon } from "@/modules/commercial/components/icons";
 import {
@@ -100,6 +101,9 @@ export default function CommercialHomePage() {
           </div>
         </Container>
       </section>
+
+      {/* Demos: un sitio de demostracion por plantilla (D44). */}
+      <DemosSection />
 
       {/* El problema. */}
       <section aria-labelledby="problem-title" className="bg-white">
