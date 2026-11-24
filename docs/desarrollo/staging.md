@@ -8,7 +8,7 @@ Fecha de armado: 2026-11-24. Guía de origen: `despliegue.md` y `mercadopago-ent
 | Pieza | Estado |
 | --- | --- |
 | Proyecto Railway `smartprop-staging`, entorno `staging` | Creado |
-| Postgres (imagen `postgres-ssl:18`, volumen 5 GB) | Creado y corriendo (la guía pide 16: ver "Dudas") |
+| Postgres 16.16 (imagen `postgres-ssl:16`, volumen 5 GB), servicio `Postgres-CQCv` | Creado y corriendo (verificado en el log) |
 | Servicios `web`, `worker`, `release` | Creados, configurados y con variables; **sin código desplegado** |
 | Dominio `api-staging.smartbusiness.ar` en `web` | Alta hecha en Railway; **falta DNS** |
 | Roles de base (`migrator`, `app`, `readonly`) | **Pendiente** (bootstrap) |
@@ -30,7 +30,7 @@ Fecha de armado: 2026-11-24. Guía de origen: `despliegue.md` y `mercadopago-ent
 - Workspace "Smart's Projects": `0c237e34-6d85-4cc0-a097-978988785528`.
 - Proyecto `smartprop-staging`: `70dd62b4-3d5b-424b-8779-05a9ee0d9eaf`; entorno `staging`: `a9773a82-d834-4baf-826b-106da4d0cdaa`.
 - Servicios: `web` `92cde97e-aa52-42e3-82b8-3d5349266969`, `worker` `5b55b0c0-452b-4ae4-90f9-4df1e8e390dd`,
-  `release` `8ef46170-cba5-40b0-a1f6-0f8a1330365b`, `Postgres` `0644ef42-4e93-4359-9647-23e42779ed2a`.
+  `release` `8ef46170-cba5-40b0-a1f6-0f8a1330365b`, `Postgres-CQCv` `877d1e46-91c1-4f1f-b0ee-caf95880d5f3` (volumen `480aff35-4209-4e6e-bc09-766091dbc97f`). Reemplaza al primer Postgres (versión 18), que se borró junto con su volumen vacío por decisión del orquestador. Las variables de conexión de `web`, `worker` y `release` apuntan a `Postgres-CQCv`.
 - Dominio de Railway de `web`: `web-staging-fd79995d.up.railway.app` (puerto 3001; hoy responde 404: no hay despliegue).
 - Dominio propio de `web`: `api-staging.smartbusiness.ar` (id `779ac7fa-74f1-4e0b-8d74-0e443999d72c`).
 - Región `us-east4-eqdc4a`. Réplicas de `web`: **1** (la guía admite 1 en staging; subir a 2 tras el primer despliegue si el plan lo permite).
@@ -66,13 +66,11 @@ Compartidas del entorno (aleatorias, generadas para staging): `DATA_ENCRYPTION_K
    un modo de staging con lista de permitidos fuera de loopback, o no cargar Resend (y entonces el worker no arranca). No se cargó Resend.
 2. **Cloudinary y Turnstile falsos** solo se admiten con base de loopback: en Railway hace falta una cuenta real de Cloudinary
    (carpetas fijas, subida raw desactivada; ver `apps/api/src/modules/media/README.md`) y Turnstile (hoy, la clave de prueba).
-3. **Postgres 18** (plantilla de Railway) en vez de 16. `unaccent` y `pg_trgm` son estándar, pero hay que validar migraciones y RLS en 18
-   o fijar una imagen 16.
 
 ## Pasos pendientes para el humano (en orden)
 
 1. **Railway CLI**: `npm i -g @railway/cli`, `railway login`, `railway link` (proyecto `smartprop-staging`, entorno `staging`).
-2. **Bootstrap de roles** (una vez, desde esta máquina). Habilitar el TCP proxy público de Postgres (Postgres > Settings > Networking).
+2. **Bootstrap de roles** (una vez, desde esta máquina). Habilitar el TCP proxy público de `Postgres-CQCv` (Settings > Networking).
    En `apps/api`, con `BOOTSTRAP_DATABASE_URL` = la `DATABASE_PUBLIC_URL` del servicio Postgres y `MIGRATOR_DB_PASSWORD`,
    `APP_DB_PASSWORD`, `READONLY_DB_PASSWORD` = las variables compartidas del entorno con esos nombres (verlas con `railway variables`):
    `pnpm --filter @smartprop/api run db:bootstrap`. Quitar el TCP proxy después.
