@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 import es from "@/messages/es.json";
@@ -115,7 +118,8 @@ describe("variante editorial: secciones y estados", () => {
     );
     expect(featured).toContain('data-section="featured_listings"');
     expect(featured.match(/data-listing-card/g)).toHaveLength(4);
-    expect(featured).toContain("ed-count");
+    // La cuarta tarjeta queda sola en su fila y ocupa todo el ancho.
+    expect(featured).toContain("lg:col-span-12");
 
     const blog = html(
       <t.sections.blog_latest
@@ -187,5 +191,33 @@ describe("variante editorial: secciones y estados", () => {
     expect(out).not.toContain("<script>");
     expect(out).toContain("&lt;script&gt;");
     expect(out.match(/<p /g)?.length).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe("variante editorial: estilos propios", () => {
+  const here = dirname(fileURLToPath(import.meta.url));
+  const css = readFileSync(join(here, "styles.css"), "utf8");
+
+  it("entre editorial y essential no pasan de 8 KB y no piden nada a terceros", () => {
+    const essential = readFileSync(join(here, "../essential/styles.css"), "utf8");
+    expect(css.length + essential.length).toBeLessThanOrEqual(8 * 1024);
+    expect(css.replace(/\/\*[\s\S]*?\*\//g, "")).not.toMatch(/@import|https?:\/\//);
+  });
+
+  it("todas las reglas estan acotadas por data-template=editorial (salvo @keyframes)", () => {
+    const code = css
+      .replace(/\/\*[\s\S]*?\*\//g, "")
+      .replace(/@keyframes[^{]+\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, "");
+    for (const selector of code.match(/[^{}]+(?=\{)/g) ?? []) {
+      const sel = selector.trim();
+      if (sel.startsWith("@")) continue;
+      expect(sel, sel).toContain('[data-template="editorial"]');
+    }
+  });
+
+  it("el movimiento propio respeta prefers-reduced-motion", () => {
+    expect(css).toMatch(
+      /prefers-reduced-motion: no-preference\)\s*\{\s*\[data-template="editorial"\] \.ed-settle/,
+    );
   });
 });

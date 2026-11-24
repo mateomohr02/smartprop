@@ -5,16 +5,19 @@ import { ArrowRightIcon } from "@/modules/ui/icons";
 /** Contenedor de la variante: mas ancho que el de `classic`, mismos bordes izquierdo y derecho en toda la pagina. */
 export const ED_WRAP = "mx-auto w-full max-w-[88rem] px-4 sm:px-8 lg:px-12";
 
-/** Versalitas finas: rotulos, operaciones, navegacion. */
-export const ED_LABEL = "text-xs font-semibold tracking-[0.16em] uppercase";
+/** Versalitas finas: solo para acciones y navegacion (nunca como rotulo encima de un titular). */
+export const ED_LABEL = "text-xs font-semibold tracking-[0.14em] uppercase";
+
+/** Filete doble: la firma de la variante. Abre cada seccion, como en un impreso. */
+export const ED_RULE = "border-foreground border-t-4 border-double";
 
 /** Titular de seccion (h2). */
 export const ED_H2 =
-  "font-heading text-[clamp(2rem,1.3rem+2.6vw,3.75rem)] leading-[1.04] font-light";
+  "font-heading text-[clamp(2rem,1.4rem+2.4vw,3.5rem)] leading-[1.05] font-light text-balance";
 
 /** Titular de pagina (h1) de las paginas interiores. */
 export const ED_H1 =
-  "font-heading text-[clamp(2.5rem,1.4rem+4.6vw,5.5rem)] leading-[1] font-light tracking-[-0.03em]";
+  "font-heading text-[clamp(2.5rem,1.4rem+4.4vw,5.25rem)] leading-[1] font-light tracking-[-0.03em]";
 
 /** Parrafos de un texto plano: separados por una linea en blanco; los vacios se descartan. */
 export function splitParagraphs(text: string): string[] {
@@ -50,8 +53,8 @@ export function ArrowLink({
 }
 
 /**
- * Cabecera de seccion editorial: filete firme arriba, titular a la izquierda y la accion a la derecha.
- * Los hijos de `children` (la accion) van alineados a la base del titular.
+ * Cabecera de seccion: filete doble arriba, el titular a la izquierda y la accion a la derecha (alineada a su base).
+ * Sin rotulo previo: el titular lleva el peso.
  */
 export function SectionHead({
   title,
@@ -64,10 +67,36 @@ export function SectionHead({
 }) {
   return (
     <header
-      className={`border-foreground flex flex-wrap items-end justify-between gap-x-8 gap-y-3 border-t pt-6 ${className}`}
+      className={`${ED_RULE} flex flex-wrap items-end justify-between gap-x-8 gap-y-3 pt-6 ${className}`}
     >
-      <h2 className={`${ED_H2} max-w-[18ch] text-balance`}>{title}</h2>
+      <h2 className={`${ED_H2} max-w-[18ch]`}>{title}</h2>
       {children}
     </header>
+  );
+}
+
+/**
+ * Bloque de ficha con titulo en el margen: en pantallas anchas el titular (serif) queda a la izquierda y el contenido
+ * a la derecha; en las chicas se apilan. Es el modulo de la ficha de la propiedad.
+ */
+export function Marginal({
+  id,
+  title,
+  children,
+}: {
+  id: string;
+  title: string;
+  children: ReactNode;
+}) {
+  return (
+    <section
+      aria-labelledby={id}
+      className={`${ED_RULE} grid gap-x-8 gap-y-5 pt-5 md:grid-cols-[8.5rem_minmax(0,1fr)]`}
+    >
+      <h2 id={id} className="font-heading text-2xl leading-tight font-normal">
+        {title}
+      </h2>
+      <div className="min-w-0">{children}</div>
+    </section>
   );
 }

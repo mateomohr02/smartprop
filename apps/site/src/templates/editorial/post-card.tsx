@@ -5,12 +5,11 @@ import { useTranslations } from "next-intl";
 import { mediaBaseUrl } from "@/lib/images/media-url";
 import { postPath } from "@/lib/routes/blog-routes";
 import { formatPostDate, ListingImage } from "../behavior";
-import { ED_LABEL } from "./ui";
 
 export type PostCardVariant = "lead" | "feature" | "grid" | "row";
 
 /**
- * Tarjeta de una nota. `lead`: portada grande con titular grande (la primera de una lista); `feature`: como `lead`
+ * Tarjeta de una nota. `lead`: portada grande con titular grande (la primera de una lista); la fecha y la lectura van bajo el titular; `feature`: como `lead`
  * pero en dos columnas desde 1024 px (portada a la izquierda, texto a la derecha); `grid`: portada y texto apilados; `row`: miniatura a la izquierda y texto a la derecha (lista lateral). Un solo enlace (el titulo) cubre toda
  * la tarjeta con un pseudo-elemento; la portada es decorativa si la nota no declara `alt`.
  */
@@ -72,11 +71,6 @@ export function EditorialPostCard({
       <div
         className={`flex min-w-0 flex-col gap-2.5 ${row ? "justify-center" : feature ? "mt-5 lg:col-span-5 lg:mt-0 lg:pb-4" : "mt-5"}`}
       >
-        <p className={`text-muted ${ED_LABEL}`}>
-          <time dateTime={post.publishedAt}>{formatPostDate(post.publishedAt, locale)}</time>
-          <span aria-hidden="true"> / </span>
-          {t("readingMinutes", { minutes: post.readingMinutes })}
-        </p>
         <Heading
           className={`font-heading font-normal tracking-[-0.015em] text-balance ${
             lead
@@ -93,6 +87,11 @@ export function EditorialPostCard({
             {post.title}
           </Link>
         </Heading>
+        <p className="text-muted text-sm">
+          <time dateTime={post.publishedAt}>{formatPostDate(post.publishedAt, locale)}</time>
+          <span aria-hidden="true"> · </span>
+          {t("readingMinutes", { minutes: post.readingMinutes })}
+        </p>
         {post.excerpt && !row ? (
           <p className={`text-muted line-clamp-3 ${lead ? "max-w-[52ch] text-lg" : ""}`}>
             {post.excerpt}

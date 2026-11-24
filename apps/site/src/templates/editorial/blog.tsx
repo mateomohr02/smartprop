@@ -6,7 +6,7 @@ import { ArrowLeftIcon } from "@/modules/ui/icons";
 import { formatPostDate, ShareButtons, TiptapContent } from "../behavior";
 import type { BlogIndexViewProps, BlogPostViewProps } from "../types";
 import { EditorialPostCard } from "./post-card";
-import { ED_H1, ED_LABEL, ED_WRAP } from "./ui";
+import { ED_H1, ED_LABEL, ED_RULE, ED_WRAP } from "./ui";
 
 const PAGER_LINK = `sp-link inline-flex min-h-11 items-center ${ED_LABEL}`;
 
@@ -26,13 +26,26 @@ export function EditorialBlogIndex({
   const t = useTranslations("blog");
   const [lead, ...rest] = posts;
   return (
-    <div className={`${ED_WRAP} pt-14 pb-24 sm:pt-20 lg:pb-32`}>
-      <h1 className={ED_H1}>{t("title")}</h1>
-      <div aria-hidden="true" className="bg-foreground mt-8 h-px w-full sm:mt-10" />
+    <div className={`${ED_WRAP} pt-12 pb-24 sm:pt-16 lg:pb-32`}>
+      <div className={`${ED_RULE} pt-8 sm:pt-10`}>
+        <h1 className={ED_H1}>{t("title")}</h1>
+      </div>
       {posts.length === 0 ? (
-        <p role="status" className="font-heading mt-14 max-w-[24ch] text-3xl font-light">
-          {t("empty")}
-        </p>
+        <div
+          role="status"
+          className="mt-14 grid items-center gap-x-14 gap-y-8 lg:grid-cols-[minmax(0,18rem)_1fr]"
+        >
+          {/* Pagina en blanco: el marco vacio de una portada (decorativo). */}
+          <div
+            aria-hidden="true"
+            className="border-line bg-surface relative hidden aspect-[4/5] w-full max-w-72 border lg:block"
+          >
+            <div className="border-line absolute inset-4 border" />
+          </div>
+          <p className="font-heading max-w-[20ch] text-[clamp(2rem,1.4rem+2.4vw,3.5rem)] leading-[1.05] font-light text-balance">
+            {t("empty")}
+          </p>
+        </div>
       ) : (
         <div className="mt-12 sm:mt-16">
           {lead ? (
@@ -46,7 +59,9 @@ export function EditorialBlogIndex({
             />
           ) : null}
           {rest.length > 0 ? (
-            <ul className="border-line mt-16 grid gap-x-10 gap-y-14 border-t pt-12 sm:grid-cols-2 lg:grid-cols-3">
+            <ul
+              className={`border-line mt-16 grid gap-x-10 gap-y-14 border-t pt-12 sm:grid-cols-2 ${rest.length === 2 ? "" : "lg:grid-cols-3"}`}
+            >
               {rest.map((post) => (
                 <li key={post.id} className="flex">
                   <EditorialPostCard
@@ -117,14 +132,14 @@ export function EditorialBlogPost({
       </Link>
 
       <header className="mx-auto mt-8 max-w-4xl text-center sm:mt-12">
-        <p className={`text-muted ${ED_LABEL}`}>
-          <time dateTime={post.publishedAt}>{formatPostDate(post.publishedAt, locale)}</time>
-          <span aria-hidden="true"> / </span>
-          {t("readingMinutes", { minutes: post.readingMinutes })}
-        </p>
-        <h1 className="font-heading mt-6 text-[clamp(2.25rem,1.3rem+4vw,4.75rem)] leading-[1.02] font-light tracking-[-0.03em] text-balance">
+        <h1 className="font-heading text-[clamp(2.25rem,1.3rem+4vw,4.75rem)] leading-[1.02] font-light tracking-[-0.03em] text-balance">
           {post.title}
         </h1>
+        <p className="text-muted mt-6">
+          <time dateTime={post.publishedAt}>{formatPostDate(post.publishedAt, locale)}</time>
+          <span aria-hidden="true"> · </span>
+          {t("readingMinutes", { minutes: post.readingMinutes })}
+        </p>
       </header>
 
       {coverSrc ? (

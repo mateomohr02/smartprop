@@ -1,13 +1,14 @@
 import type { ListingsLoadingViewProps, ListingsPageViewProps } from "../types";
-import { ED_H1, ED_WRAP } from "./ui";
+import { ED_H1, ED_RULE, ED_WRAP } from "./ui";
 
-/** Listado: cabecera de seccion con el titular (`h1`) enorme, un filete firme debajo y el resultado de la pagina. */
+/** Listado: cabecera de seccion con el titular (`h1`) enorme bajo un filete doble y el resultado de la pagina. */
 export function EditorialListingsPage({ title, children }: ListingsPageViewProps) {
   return (
     <>
-      <div className={`${ED_WRAP} pt-14 pb-8 sm:pt-20 sm:pb-10`}>
-        <h1 className={`${ED_H1} text-balance`}>{title}</h1>
-        <div aria-hidden="true" className="bg-foreground mt-8 h-px w-full sm:mt-10" />
+      <div className={`${ED_WRAP} pt-12 pb-8 sm:pt-16 sm:pb-10`}>
+        <div className={`${ED_RULE} pt-8 sm:pt-10`}>
+          <h1 className={`${ED_H1} text-balance`}>{title}</h1>
+        </div>
       </div>
       {children}
     </>

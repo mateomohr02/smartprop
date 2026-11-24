@@ -7,7 +7,7 @@ import { ED_LABEL, ED_WRAP } from "./ui";
 /**
  * Cabecera de revista: la marca al centro (desde 1024 px; antes, a la izquierda), la navegacion a su izquierda en
  * versalitas, y a la derecha los idiomas (siglas con un filete bajo el activo) y el contacto como boton de filo.
- * Pegajosa, sobre el fondo del tema, con un filete abajo. En pantallas chicas la navegacion es la hoja del
+ * Pegajosa, sobre el fondo del tema (sin transparencias), con un filete abajo. En pantallas chicas la navegacion es la hoja del
  * `MobileMenu` (comportamiento compartido).
  */
 export function EditorialHeader({
@@ -21,7 +21,7 @@ export function EditorialHeader({
   labels,
 }: HeaderViewProps) {
   return (
-    <header className="bg-background/95 border-line sticky top-0 z-40 border-b backdrop-blur-md">
+    <header className="bg-background border-line sticky top-0 z-40 border-b">
       <div
         className={`${ED_WRAP} flex h-16 items-center justify-between gap-3 sm:gap-6 md:h-20 lg:grid lg:grid-cols-[1fr_auto_1fr]`}
       >

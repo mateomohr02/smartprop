@@ -8,10 +8,10 @@ import type { ListingCardViewProps } from "../types";
 import { ED_LABEL } from "./ui";
 
 /**
- * Tarjeta de propiedad: la foto manda (su proporcion la fija el contenedor con `--ed-ratio`; 4:5 por defecto) y debajo
- * va el pie de pagina de la foto: operacion y ubicacion en versalitas, titulo en serif, precio, datos y financiacion.
- * Un solo enlace (el titulo) cubre toda la tarjeta con un pseudo-elemento. Dentro de una lista con `.ed-count` la
- * tarjeta lleva su numero (01, 02...). Nunca muestra direccion ni coordenadas.
+ * Lamina de propiedad: la foto manda (su proporcion la fija el contenedor con `--ed-ratio`; 4:5 por defecto) y debajo va
+ * el pie, que abre con el titulo en serif (sin rotulo previo), sigue con operacion y ubicacion en una linea mate, y
+ * cierra con el precio y los datos entre filetes. Un solo enlace (el titulo) cubre toda la tarjeta con un
+ * pseudo-elemento. Nunca muestra direccion ni coordenadas.
  */
 export function EditorialListingCard({
   item,
@@ -52,19 +52,8 @@ export function EditorialListingCard({
           </span>
         ) : null}
       </div>
-      <div className="mt-5 flex flex-1 flex-col gap-3">
-        <p className={`text-muted flex flex-wrap items-center gap-x-2.5 gap-y-1 ${ED_LABEL}`}>
-          <span aria-hidden="true" className="ed-num text-foreground sp-num" />
-          <span aria-hidden="true" className="bg-tertiary size-2 shrink-0" />
-          <span className="text-foreground">{to(item.operation)}</span>
-          {where ? (
-            <>
-              <span aria-hidden="true">/</span>
-              <span>{where}</span>
-            </>
-          ) : null}
-        </p>
-        <Heading className="font-heading text-[1.625rem] leading-[1.12] font-normal tracking-[-0.015em] text-balance sm:text-[1.875rem]">
+      <div className="mt-5 flex flex-1 flex-col gap-2.5">
+        <Heading className="font-heading text-[length:var(--ed-title,1.75rem)] leading-[1.12] font-normal tracking-[-0.015em] text-balance">
           <Link
             href={detailPath(item.operation, item.slug, locale, defaultLocale)}
             className="decoration-1 underline-offset-[0.2em] after:absolute after:inset-0 focus-visible:outline-none hover:underline"
@@ -72,11 +61,21 @@ export function EditorialListingCard({
             {item.title}
           </Link>
         </Heading>
-        <div className="border-line mt-auto flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-t pt-4">
+        <p className="text-muted flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[0.9375rem]">
+          <span aria-hidden="true" className="bg-tertiary size-2 shrink-0" />
+          <span className="text-foreground font-medium">{to(item.operation)}</span>
+          {where ? (
+            <>
+              <span aria-hidden="true">·</span>
+              <span>{where}</span>
+            </>
+          ) : null}
+        </p>
+        <div className="border-foreground mt-auto flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-t pt-4">
           <PriceLabel
             price={item.price}
             locale={locale}
-            className="sp-num font-heading text-2xl font-normal"
+            className="sp-num font-heading text-[1.625rem] leading-none font-normal"
           />
           {item.expensesAmountArs !== null ? (
             <p className="text-muted sp-num text-sm">

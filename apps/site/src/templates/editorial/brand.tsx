@@ -18,7 +18,7 @@ export function EditorialBrand({ site, locale, plate = false, className = "" }: 
   return (
     <Link
       href={localizedPath("/", locale, def)}
-      className={`font-heading text-foreground inline-flex min-h-11 min-w-0 max-w-[14rem] items-center text-[1.5rem] leading-[1.05] font-normal tracking-[-0.02em] sm:max-w-[20rem] sm:text-[1.75rem] ${
+      className={`font-heading text-foreground inline-flex min-h-11 min-w-0 max-w-[14rem] items-center text-[1.5rem] leading-[1.05] font-normal tracking-[-0.02em] sm:max-w-[20rem] sm:text-[1.875rem] ${
         plate ? "bg-background min-h-12 px-3 py-1" : ""
       } ${className}`}
     >
