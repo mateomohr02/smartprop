@@ -1,4 +1,4 @@
-import { createCipheriv, createHmac, randomBytes } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHmac, randomBytes } from "node:crypto";
 import { deflateSync } from "node:zlib";
 
 /** AES-256-GCM con el MISMO formato que `apps/api/src/shared/crypto/aes-gcm.ts` (`v1.<iv>.<texto>.<etiqueta>`, AAD = id). */
@@ -15,6 +15,24 @@ export function encryptSecret(base64Key: string, plaintext: string, aad: string)
     body.toString("base64url"),
     cipher.getAuthTag().toString("base64url"),
   ].join(".");
+}
+
+/** Inverso de `encryptSecret` (mismo formato y AAD). Lanza si la clave, el AAD o el texto no coinciden. */
+export function decryptSecret(base64Key: string, payload: string, aad: string): string {
+  const key = Buffer.from(base64Key, "base64");
+  if (key.length !== 32) throw new Error("La clave de cifrado debe ser de 32 bytes");
+  const [version, iv, body, tag, ...rest] = payload.split(".");
+  if (version !== "v1" || !iv || !body || !tag || rest.length > 0)
+    throw new Error("Texto cifrado con formato desconocido");
+  const decipher = createDecipheriv("aes-256-gcm", key, Buffer.from(iv, "base64url"), {
+    authTagLength: 16,
+  });
+  decipher.setAAD(Buffer.from(aad, "utf8"));
+  decipher.setAuthTag(Buffer.from(tag, "base64url"));
+  return Buffer.concat([
+    decipher.update(Buffer.from(body, "base64url")),
+    decipher.final(),
+  ]).toString("utf8");
 }
 
 const BASE32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";

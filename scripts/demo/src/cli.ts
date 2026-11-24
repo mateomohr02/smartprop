@@ -56,6 +56,7 @@ import { httpOk, isOurs, startDetached, stopProc, waitFor } from "./sh.js";
 import { promptHidden } from "./prompt.js";
 import {
   resolveStagingConfig,
+  resolveStagingDatabase,
   seedStaging,
   setSuperadminPassword,
   stagingStatus,
@@ -93,7 +94,7 @@ const USAGE = `Uso: pnpm demo [up|stop|reset|status|totp|pay] [--no-build]
   pnpm demo totp --staging [--setup]  codigo 2FA del superadmin de STAGING (--setup: clave para la app de autenticacion)
   pnpm demo staging-seed    siembra staging (superadmin y SmartProp classic); exige DEMO_TARGET=staging (docs/desarrollo/staging.md)
   pnpm demo staging-set-password  el superadmin de staging define SU contrasena (se escribe en tu terminal, sin eco)
-  pnpm demo staging-status  cuentas por rol y estado de la inmobiliaria de demo en staging (solo lectura)
+  pnpm demo staging-status  solo conteos agregados de staging (solo lectura; sin datos personales)
   pnpm demo pay sur  simula el pago aprobado del checkout pendiente de esa inmobiliaria (--rejected: rechazado)
   pnpm demo pay <norte|sur|piloto> setup [--pending|--rejected]      paga el link de configuracion (D43)
   pnpm demo pay <norte|sur|piloto> proration [--pending|--rejected]  paga el prorrateo de un upgrade (D43)
@@ -670,16 +671,19 @@ async function main(): Promise<number> {
       const first = await promptHidden("Nueva contrasena del superadmin de staging: ");
       const second = await promptHidden("Repetila: ");
       if (first !== second) throw new DemoError("No coinciden.");
-      log(
-        (await setSuperadminPassword(config, first))
-          ? "Contrasena del superadmin actualizada."
-          : "No hay un superadmin con la direccion configurada.",
-      );
+      const result = await setSuperadminPassword(config, first);
+      if (!result.updated) log("No hay un superadmin con la direccion configurada.");
+      else {
+        log(
+          `Contrasena del superadmin actualizada; sesiones cerradas: ${String(result.sessionsRevoked)}.`,
+        );
+        if (!result.countersReset)
+          log(
+            "Sin RATE_LIMIT_HASH_SALT: los bloqueos temporales de login o 2FA, si hay, siguen hasta vencer.",
+          );
+      }
     } else if (command === "staging-status") {
-      const url = process.env["STAGING_DATABASE_URL"];
-      if (process.env["DEMO_TARGET"] !== "staging" || !url)
-        throw new DemoError("Defini DEMO_TARGET=staging y STAGING_DATABASE_URL.");
-      for (const line of await stagingStatus(url)) log(line);
+      for (const line of await stagingStatus(resolveStagingDatabase(process.env))) log(line);
     } else if (command === "pay") await pay(args, flags);
     else {
       log(USAGE);

@@ -57,24 +57,70 @@ Fecha de armado: 2026-11-24. Guía de origen: `despliegue.md` y `mercadopago-ent
 ## Cuentas de demo y Google (2026-11-24)
 
 Comando: `node scripts/demo/staging-run.mjs <host:puerto-del-proxy> <comando>` (usa la CLI de Railway; arma la URL del rol `migrator`
-desde `release` con el host del proxy y toma la clave de cifrado y Cloudinary de `web`). Comandos de la demo para staging (todos
-exigen `DEMO_TARGET=staging`, que el runner pone; sin esa variable se niegan, y la API solo puede ser `api-staging.smartbusiness.ar`):
+desde `release` con el host del proxy y toma la clave de cifrado, la sal de límites de intentos y Cloudinary de `web`). Comandos de la demo para
+staging (todos exigen `DEMO_TARGET=staging`, que el runner pone; sin esa variable se niegan, y la API solo puede ser `api-staging.smartbusiness.ar`):
 
 | Comando | Qué hace |
 | --- | --- |
 | `staging-seed` | Crea el superadmin y `demo-smartprop` (`classic`, Premium, suscripción activa **sin id de Mercado Pago** y vencimiento a 365 días, configuración `waived`), dueño real y agente de ejemplo, 10 publicaciones con fotos (Cloudinary de staging), 5 consultas y 14 días de métricas. Idempotente por pasos (`scripts/demo/.state/staging.json`). |
-| `staging-status` | Solo lectura: usuarios por rol y estado de la inmobiliaria, sin datos personales. |
-| `staging-set-password` | El superadmin escribe SU contraseña en su terminal (sin eco); solo se guarda el hash. |
+| `staging-status` | Solo lectura y **solo conteos agregados** (usuarios por rol, inmobiliarias por estado, sitios por plantilla, suscripciones por estado, totales de publicaciones, consultas y métricas). No lista slugs, emails ni nombres. |
+| `staging-set-password` | El superadmin escribe SU contraseña en su terminal (sin eco); solo se guarda el hash. En la misma transacción cierra todas sus sesiones y reinicia sus contadores de intentos y de bloqueo (ver abajo). |
+| `api db:seed:geo` | Catálogo de ubicaciones, tipos, comodidades y ambientes (script de la API). |
 | `totp --staging [--setup]` | `pnpm demo totp --staging` da el código vigente; con `--setup` imprime la clave para cargar en la app de autenticación. |
 
 Las direcciones reales van por entorno (`DEMO_SUPERADMIN_EMAIL`, `DEMO_SMARTPROP_OWNER_EMAIL`), nunca al repo ni a `staging.json`.
-`staging.json` (ignorado por git, 0600) guarda el secreto TOTP y las claves del sitio de `demo-smartprop`; si se pierde, el 2FA hay que
-reconfigurarlo a mano.
+
+**Guardas del destino (hallazgos de la revisión de seguridad).**
+
+- **Host del proxy.** El runner exige `<host>:<puerto>` con el host terminado en `.proxy.rlwy.net` (con al menos una etiqueta antes), y el comando
+  vuelve a exigirlo sobre `STAGING_DATABASE_URL`. Cualquier otro host (otra base, `localhost`, una IP, `*.railway.internal`) se rechaza con un
+  mensaje que nombra la variable, nunca el valor.
+- **Marcador.** El runner pasa `STAGING_DB_MARKER=<id del proyecto Railway de staging>:<nombre de la base>` (el nombre sale de la URL del migrator del
+  servicio `release` del proyecto `70dd62b4-...`, entorno `staging`). No se define a mano. Ya conectado, antes de leer o escribir nada, el comando
+  comprueba `current_user = 'migrator'`, `current_database()` igual a la del marcador y que exista la tabla `"Tenant"`; si algo no coincide, se
+  niega. Límite honesto: la protección fuerte sigue siendo que las credenciales son las del `migrator` de staging; el marcador evita que un proxy
+  equivocado o una URL cambiada a mano (aun con host de Railway) llegue a escribir en otra base.
+- **Lista cerrada de comandos.** El runner solo acepta `staging-seed`, `staging-status`, `staging-set-password` y `api db:seed:geo`, sin argumentos
+  extra. Lanza `railway` **sin shell**; solo en Windows, si `railway` es un atajo `.cmd` de npm (Node no puede lanzarlo sin shell), reintenta con
+  shell, y es seguro porque todos los argumentos son constantes (la URL y el marcador viajan por entorno).
+- **Rol `migrator`.** `db:bootstrap` lo crea `LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION BYPASSRLS` (`apps/api/src/db/roles.ts`):
+  **tiene `BYPASSRLS`** (las tablas tienen `FORCE ROW LEVEL SECURITY`, y sin ese atributo ni el dueño las leería). Por eso `staging-seed`,
+  `staging-status` y `staging-set-password` ven todos los tenants. Su uso queda limitado a provisionar y verificar staging (migraciones, seeds de
+  demo). Excepción consciente: `staging-status` lee conteos agregados de tablas de tenant (sin PII) solo para verificar el aprovisionamiento;
+  nunca contenido. La aplicación (`app`, `NOBYPASSRLS`) y el superadmin de la API siguen sin leer contactos ni leads (D20).
+
+**`scripts/demo/.state/staging.json` equivale a un secreto.** Guarda el TOTP del superadmin (con la contraseña, da acceso al backoffice) y banderas
+de avance. Ya **no** guarda `siteApiKey` ni `revalidateSecret` (un archivo viejo se limpia solo en la próxima corrida).
+
+- Está ignorado por git y se escribe con permisos 0600 (en Windows, sin ACL propias: queda con los permisos de la carpeta del usuario).
+- **Va fuera de backups y de carpetas sincronizadas** (OneDrive, Dropbox, Drive, copias de seguridad del equipo) y no se comparte ni se pega en chats.
+- **Cifrado opcional:** si `DEMO_STATE_KEY` está definida (32 bytes en base64, por ejemplo
+  `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"`), el archivo se guarda cifrado (AES-256-GCM) y los comandos la
+  necesitan para leerlo; un archivo en claro anterior se lee y se vuelve a guardar cifrado. Sin esa variable la demo local y el flujo de siempre no
+  cambian (el archivo queda en claro, 0600). La clave se guarda en el gestor de contraseñas, no junto al archivo; si se pierde, el archivo no se
+  recupera y hay que reconfigurar el 2FA como en el caso de filtración.
+- **Si se filtra o se pierde:** reconfigurar el 2FA del superadmin (generar otro secreto TOTP y reemplazar `totpSecretEnc` del usuario, cifrado con
+  la clave de la API y AAD = su id), cambiar su contraseña con `staging-set-password` (cierra todas las sesiones) y borrar el archivo.
+
+**Claves del sitio (`SITE_API_KEY`, `REVALIDATE_SECRET`).** El seed las genera al azar, las inserta cifradas en `Tenant` (`siteApiKeyEnc`,
+`revalidateSecretEnc`, AAD = id del tenant) y no las guarda en ningún archivo. El onboarding (`scripts/onboard`, pasos `generate_secrets` y
+`set_env_vars`) **no las regenera si ya existen**: las lee de la base y las carga en el proyecto de Vercel del sitio. O sea, hoy el flujo
+no las necesita en `staging.json`. Para **rotarlas** al crear el proyecto de Vercel: dejar ambas columnas en `NULL` (el trigger de `Tenant` exige
+`app.role = 'superadmin'`) y correr de nuevo `generate_secrets` y `set_env_vars`. Esa rotación no está probada contra staging (queda como paso del
+alta del sitio).
 
 - **Contraseñas.** Dueño y agente nacen con un hash aleatorio que nadie conoce. Para sembrar por la API el dueño tuvo unos minutos una
-  contraseña aleatoria solo en memoria, y al terminar volvió a un hash aleatorio nuevo. El dueño define la suya con «Olvidé mi contraseña»
-  (email por Resend, lista permitida). **El superadmin NO se recupera por ese flujo** (`requestPasswordReset` solo atiende usuarios de un
-  tenant, y responde 200 sin hacer nada), por eso existe `staging-set-password`. Es una contradicción de D44.4 con el código: ver Dudas.
+  contraseña aleatoria solo en memoria, y al terminar volvió a un hash aleatorio nuevo. **Si el proceso muere con la temporal puesta**, el estado
+  tiene la bandera `ownerTempPending` (se guarda antes de poner la temporal): la próxima corrida de `staging-seed` la ve y restablece el hash
+  aleatorio antes de hacer cualquier otra cosa. El dueño define la suya con «Olvidé mi contraseña» (email por Resend, lista permitida).
+  **El superadmin NO se recupera por ese flujo** (`requestPasswordReset` solo atiende usuarios de un tenant, y responde 200 sin hacer nada), por
+  eso existe `staging-set-password`. Es una contradicción de D44.4 con el código: ver Dudas.
+- **`staging-set-password`, en una transacción:** guarda el hash; revoca todas las `RefreshToken` vigentes del usuario (`revokedAt`, lo mismo que
+  `revokeAllSessions` de la API, que invalida también los access tokens vivos por su `sid`); y borra de `LoginRateLimit` los contadores del
+  usuario (intentos de contraseña por email, fallos de 2FA, contador acumulado y bloqueo del 2FA; claves HMAC con `RATE_LIMIT_HASH_SALT`, que el
+  runner toma de `web`). Sin esa sal, cambia el hash y cierra sesiones pero avisa que los bloqueos temporales siguen hasta vencer. **No escribe
+  `AuditLog`**: la API no tiene un evento para «contraseña fijada por el operador» (`auth.password_reset` es del flujo por enlace de un usuario de
+  tenant) y no se inventó uno; ver Dudas.
 - **Catálogo.** Staging no tenía el catálogo de ubicaciones, tipos, comodidades y ambientes: se corrió `db:seed:geo` (idempotente, sin guarda de
   producción): 1.225 localidades y los 3 catálogos.
 - **Google.** Cargadas en `web` (sin redeploy automático): `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` y
@@ -230,7 +276,9 @@ Desde la raíz del checkout a probar, sin push:
    Lo mismo vale para la demo local con `DEMO_SUPERADMIN_EMAIL`.
 2. **Suscripción de la demo sin proveedor.** Se dejó `providerSubscriptionId = NULL` y 365 días de período para que la conciliación no consulte un id inexistente
    y el ciclo de vida no la pase a mora. Consecuencia: P8 (`/panel/suscripcion`) responde 404 para esta inmobiliaria. Falta decidir cómo se modela una demo bonificada (D43).
-3. **Demo local con dueño real.** `seedSmartpropContent` entraba siempre como `dueno@demo-smartprop.example.com`; con `DEMO_SMARTPROP_OWNER_EMAIL` en una instalación
+3. **Auditoría de `staging-set-password`.** No queda registro en `AuditLog` porque no existe un evento adecuado (`ADMIN_AUDIT_ACTIONS` es del
+   backoffice y los `auth.*` son de los flujos de la API). Decidir si se agrega, por ejemplo, `auth.superadmin_password_set` (entidad `User`, solo id).
+4. **Demo local con dueño real.** `seedSmartpropContent` entraba siempre como `dueno@demo-smartprop.example.com`; con `DEMO_SMARTPROP_OWNER_EMAIL` en una instalación
    nueva el dueño real tiene contraseña desconocida y la siembra fallaba. Se agregó `ownerEmail`, pero la demo local aún no lo usa (en una instalación nueva con la variable, usar `pnpm demo:reset` sin ella y configurarla después).
 
 ## Costos

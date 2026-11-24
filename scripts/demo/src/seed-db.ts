@@ -172,12 +172,17 @@ const USER_NAMES = {
 } as const;
 
 async function withSuperadminRole<T>(db: pg.Client, work: () => Promise<T>): Promise<T> {
-  // El trigger de `Tenant` solo deja cambiar estado y claves al contexto de superadmin.
-  await db.query(`SELECT set_config('app.role', 'superadmin', false)`);
+  // El trigger de `Tenant` solo deja cambiar estado y claves al contexto de superadmin. `SET LOCAL` dentro de una
+  // transaccion: el rol vale solo hasta el COMMIT/ROLLBACK y no queda en la conexion si algo falla a mitad de camino.
+  await db.query("BEGIN");
   try {
-    return await work();
-  } finally {
-    await db.query(`SELECT set_config('app.role', '', false)`);
+    await db.query(`SET LOCAL app.role = 'superadmin'`);
+    const result = await work();
+    await db.query("COMMIT");
+    return result;
+  } catch (error) {
+    await db.query("ROLLBACK").catch(() => undefined);
+    throw error;
   }
 }
 

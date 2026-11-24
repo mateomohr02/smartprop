@@ -69,9 +69,13 @@ function recordingDb() {
   let role = "";
   const client = {
     query(sql: string, params?: unknown[]) {
-      const set = /set_config\('app\.role', '([^']*)'/.exec(sql);
+      const set =
+        /set_config\('app\.role', '([^']*)'/.exec(sql) ??
+        /SET LOCAL app\.role = '([^']*)'/.exec(sql);
       if (set) role = set[1] ?? "";
       calls.push({ sql, params, role });
+      // `SET LOCAL` solo vale hasta el fin de la transaccion.
+      if (/^(COMMIT|ROLLBACK)$/.test(sql)) role = "";
       return Promise.resolve({ rowCount: 2, rows: [] });
     },
   };
@@ -98,8 +102,11 @@ describe("seed de la demo para D43", () => {
     expect(ids).toContain(state.tenants.norte.id);
     expect(ids).toContain(state.tenants.sur.id);
     expect(ids).not.toContain(state.tenants.pilot?.id);
-    // El rol se devuelve al terminar.
-    expect(calls.at(-1)?.role).toBe("");
+    // El rol solo vale dentro de la transaccion (`SET LOCAL`): el INSERT queda entre BEGIN y COMMIT.
+    const sqls = calls.map((c) => c.sql);
+    expect(sqls[0]).toBe("BEGIN");
+    expect(sqls.at(-1)).toBe("COMMIT");
+    expect(sqls.some((q) => q.includes("set_config"))).toBe(false);
   });
 
   it("siembra al piloto sin crear una suscripcion", async () => {

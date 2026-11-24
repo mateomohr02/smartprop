@@ -1,8 +1,9 @@
-import { mkdtempSync, readFileSync, rmSync, existsSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DemoError } from "./config.js";
+import { createHmac } from "node:crypto";
 import { totp } from "./crypto.js";
 
 interface Recorded {
@@ -14,6 +15,18 @@ const fakeDb = {
   /** Cuantas filas devuelve el INSERT del superadmin (1 = creado, 0 = ya existia). */
   superadminInserted: 1,
   listings: 0,
+  /** Lo que contesta la comprobacion del destino (`assertStagingDatabase`). */
+  identity: { user: "migrator", database: "railway", hasTenant: true },
+  /** Filas que actualiza el UPDATE de la contrasena del superadmin (0 = no existe). */
+  superadminRows: 1,
+  sessions: 3,
+  /** Hace fallar la N-esima actualizacion de un hash del dueno (1 = la primera). */
+  failOwnerUpdate: 0,
+  ownerUpdates: 0,
+  /** Hace fallar el UPDATE de `RefreshToken`. */
+  failRefreshUpdate: false,
+  /** Se llama justo antes de cada actualizacion del hash del dueno (para mirar el estado en ese instante). */
+  onOwnerUpdate: undefined as undefined | ((n: number) => void),
 };
 
 vi.mock("pg", () => {
@@ -25,8 +38,34 @@ vi.mock("pg", () => {
       params: unknown[] = [],
     ): Promise<{ rows: unknown[]; rowCount: number }> {
       calls.push({ sql, params });
+      if (sql.includes("current_user AS")) return { rows: [fakeDb.identity], rowCount: 1 };
       if (sql.includes(`INSERT INTO "User"`) && sql.includes("'superadmin'")) {
         return { rows: [{ id: "x" }], rowCount: fakeDb.superadminInserted };
+      }
+      if (sql.includes(`UPDATE "User" SET "passwordHash"`) && sql.includes("'owner'")) {
+        fakeDb.ownerUpdates += 1;
+        fakeDb.onOwnerUpdate?.(fakeDb.ownerUpdates);
+        if (fakeDb.failOwnerUpdate === fakeDb.ownerUpdates) throw new Error("fallo simulado");
+        return { rows: [], rowCount: 1 };
+      }
+      if (sql.includes(`UPDATE "User" SET "passwordHash"`) && sql.includes("'superadmin'")) {
+        return {
+          rows: fakeDb.superadminRows > 0 ? [{ id: "sa-id" }] : [],
+          rowCount: fakeDb.superadminRows,
+        };
+      }
+      if (sql.includes(`UPDATE "RefreshToken"`)) {
+        if (fakeDb.failRefreshUpdate) throw new Error("fallo simulado");
+        return { rows: [], rowCount: fakeDb.sessions };
+      }
+      if (sql.includes("GROUP BY")) {
+        return { rows: [{ key: "x", n: "1", usable: "1" }], rowCount: 1 };
+      }
+      if (sql.includes(`AS "listings"`)) {
+        return {
+          rows: [{ listings: "10", published: "10", leads: "5", metrics: "14" }],
+          rowCount: 1,
+        };
       }
       if (sql.includes(`SELECT count(*) AS n FROM "Listing"`)) {
         return { rows: [{ n: String(fakeDb.listings) }], rowCount: 1 };
@@ -35,7 +74,6 @@ vi.mock("pg", () => {
       if (sql.includes(`FROM "Plan"`)) {
         return { rows: [{ id: "plan-id", priceAmount: 222_200 }], rowCount: 1 };
       }
-      if (sql.includes(`UPDATE "User"`)) return { rows: [], rowCount: 1 };
       return { rows: [], rowCount: 1 };
     }
   }
@@ -50,27 +88,53 @@ vi.mock("./seed-api.js", () => ({
 
 const {
   resolveStagingConfig,
+  resolveStagingDatabase,
   seedStaging,
   setSuperadminPassword,
+  stagingStatus,
   stagingTotpCode,
   stagingTotpSetup,
+  stagingStateKey,
+  loadStagingState,
   newStagingState,
+  superadminCounterKeys,
+  hashRateLimitKey,
+  normalizeEmailKey,
+  RATE_LIMIT_SCOPES,
 } = await import("./staging.js");
 const { saveStagingState, STAGING_API_ORIGIN, STAGING_SITE_DOMAIN } = await import("./staging.js");
+const { STAGING_RAILWAY_PROJECT_ID } = await import("../staging-guard.mjs");
 
 const SUPERADMIN = "superadmin-real@example.org";
 const OWNER = "owner-real@example.org";
 const KEY = Buffer.alloc(32, 7).toString("base64");
+const STATE_KEY = Buffer.alloc(32, 9).toString("base64");
+const SALT = "sal-de-prueba-de-16-o-mas";
+const MARKER = `${STAGING_RAILWAY_PROJECT_ID}:railway`;
 const baseEnv = {
   DEMO_TARGET: "staging",
-  STAGING_DATABASE_URL: "postgresql://migrator:clave-secreta@proxy.example:1234/railway",
+  STAGING_DATABASE_URL: "postgresql://migrator:clave-secreta@viaduct-1.proxy.rlwy.net:1234/railway",
+  STAGING_DB_MARKER: MARKER,
   DATA_ENCRYPTION_KEY: KEY,
+  RATE_LIMIT_HASH_SALT: SALT,
   DEMO_SUPERADMIN_EMAIL: SUPERADMIN,
   DEMO_SMARTPROP_OWNER_EMAIL: OWNER,
   CLOUDINARY_CLOUD_NAME: "nube",
   CLOUDINARY_API_KEY: "clave",
   CLOUDINARY_API_SECRET: "secreto-cloudinary",
 };
+
+beforeEach(() => {
+  // Hermetico: el cifrado del estado solo se prueba cuando el propio test pasa la clave.
+  delete process.env["DEMO_STATE_KEY"];
+  fakeDb.identity = { user: "migrator", database: "railway", hasTenant: true };
+  fakeDb.superadminRows = 1;
+  fakeDb.sessions = 3;
+  fakeDb.failOwnerUpdate = 0;
+  fakeDb.ownerUpdates = 0;
+  fakeDb.failRefreshUpdate = false;
+  fakeDb.onOwnerUpdate = undefined;
+});
 
 describe("resolveStagingConfig: staging se declara de forma explicita", () => {
   it("se niega sin DEMO_TARGET=staging", () => {
@@ -124,6 +188,71 @@ describe("resolveStagingConfig: staging se declara de forma explicita", () => {
   });
 });
 
+describe("destino de la base: se valida, no se acepta cualquier URL", () => {
+  const withUrl = (url: string) => ({ ...baseEnv, STAGING_DATABASE_URL: url });
+
+  it.each([
+    "postgresql://migrator:clave-secreta@proxy.example:1234/railway",
+    "postgresql://migrator:clave-secreta@db.example.com:5432/railway",
+    "postgresql://migrator:clave-secreta@localhost:5432/railway",
+    "postgresql://migrator:clave-secreta@10.0.0.5:5432/railway",
+    "postgresql://migrator:clave-secreta@proxy.rlwy.net:1234/railway",
+    "postgresql://migrator:clave-secreta@evilproxy.rlwy.net:1234/railway",
+    "postgresql://migrator:clave-secreta@x.proxy.rlwy.net.evil.com:1234/railway",
+    "postgresql://migrator:clave-secreta@postgres.railway.internal:5432/railway",
+    "postgresql://migrator:clave-secreta@x.proxy.rlwy.net/railway",
+    "https://x.proxy.rlwy.net:1234/railway",
+    "no es una url",
+  ])("rechaza un destino que no es el TCP proxy de Railway: %s", (url) => {
+    for (const resolve of [resolveStagingConfig, resolveStagingDatabase]) {
+      let message = "";
+      try {
+        resolve(withUrl(url));
+      } catch (error) {
+        message = (error as Error).message;
+      }
+      expect(message).toMatch(/STAGING_DATABASE_URL/);
+      // El mensaje nombra la variable; nunca el host ni la clave.
+      expect(message).not.toContain("clave-secreta");
+      expect(message).not.toContain("evil");
+      expect(message).not.toContain("example");
+    }
+  });
+
+  it("acepta el host del proxy y devuelve el marcador ya validado", () => {
+    const target = resolveStagingDatabase(baseEnv);
+    expect(target.marker).toEqual({ projectId: STAGING_RAILWAY_PROJECT_ID, database: "railway" });
+    expect(resolveStagingConfig(baseEnv).marker).toEqual(target.marker);
+  });
+
+  it("exige DEMO_TARGET=staging tambien para leer o cambiar la contrasena", () => {
+    const { DEMO_TARGET: _target, ...env } = baseEnv;
+    expect(() => resolveStagingDatabase(env)).toThrow(/DEMO_TARGET=staging/);
+  });
+
+  it("rechaza un marcador ausente, de otro proyecto o de otra base", () => {
+    const { STAGING_DB_MARKER: _marker, ...withoutMarker } = baseEnv;
+    expect(() => resolveStagingDatabase(withoutMarker)).toThrow(/STAGING_DB_MARKER/);
+    const otherProject = "11111111-2222-3333-4444-555555555555:railway";
+    expect(() => resolveStagingDatabase({ ...baseEnv, STAGING_DB_MARKER: otherProject })).toThrow(
+      /STAGING_DB_MARKER/,
+    );
+    const otherDatabase = `${STAGING_RAILWAY_PROJECT_ID}:otra_base`;
+    expect(() => resolveStagingConfig({ ...baseEnv, STAGING_DB_MARKER: otherDatabase })).toThrow(
+      /STAGING_DB_MARKER/,
+    );
+    expect(() =>
+      resolveStagingDatabase({ ...baseEnv, STAGING_DB_MARKER: "cualquier-cosa" }),
+    ).toThrow(/STAGING_DB_MARKER/);
+  });
+
+  it("una sal de limite de intentos demasiado corta se rechaza por nombre", () => {
+    expect(() => resolveStagingConfig({ ...baseEnv, RATE_LIMIT_HASH_SALT: "corta" })).toThrow(
+      /RATE_LIMIT_HASH_SALT/,
+    );
+  });
+});
+
 describe("TOTP de staging", () => {
   let dir: string;
   beforeEach(() => {
@@ -162,7 +291,8 @@ describe("seedStaging", () => {
   });
   afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
-  const run = () => seedStaging(resolveStagingConfig(baseEnv), { stateFile: file });
+  const run = () =>
+    seedStaging(resolveStagingConfig(baseEnv), { stateFile: file, stateKey: undefined });
   const hashWrites = () =>
     calls.filter((c) => c.sql.includes(`UPDATE "User" SET "passwordHash"`)).map((c) => c.params[2]);
 
@@ -248,17 +378,203 @@ describe("seedStaging", () => {
     fakeDb.listings = 3;
     await expect(run()).rejects.toThrow(/a medias|revisar/);
   });
+
+  describe("destino: se niega si la base conectada no es la del marcador", () => {
+    it.each([
+      ["otra base", { user: "migrator", database: "produccion", hasTenant: true }],
+      ["otro rol", { user: "app", database: "railway", hasTenant: true }],
+      ["sin el esquema de SmartProp", { user: "migrator", database: "railway", hasTenant: false }],
+    ])("%s", async (_name, identity) => {
+      fakeDb.identity = identity;
+      await expect(run()).rejects.toThrow(/marcador/);
+      const writes = calls.filter((c) => /^\s*(INSERT|UPDATE|DELETE)/i.test(c.sql));
+      expect(writes).toHaveLength(0);
+      expect(seedContent).not.toHaveBeenCalled();
+      expect(existsSync(file)).toBe(false);
+    });
+  });
+
+  describe("staging.json no guarda las claves del sitio", () => {
+    it("el estado nuevo no trae siteApiKey ni revalidateSecret, pero la base si las recibe cifradas", async () => {
+      await run();
+      const text = readFileSync(file, "utf8");
+      expect(text).not.toMatch(/siteApiKey|revalidateSecret/);
+      expect(Object.keys((JSON.parse(text) as { tenant: object }).tenant)).toEqual(["id"]);
+      const tenant = calls.find((c) => c.sql.includes(`INSERT INTO "Tenant"`));
+      expect(String(tenant?.params[6])).toMatch(/^v1\./);
+      expect(String(tenant?.params[7])).toMatch(/^v1\./);
+    });
+
+    it("un estado viejo con las claves se limpia al leerlo y al volver a guardarlo", async () => {
+      await run();
+      const state = JSON.parse(readFileSync(file, "utf8")) as { tenant: Record<string, string> };
+      state.tenant["siteApiKey"] = "clave-vieja-del-sitio";
+      state.tenant["revalidateSecret"] = "secreto-viejo-de-revalidacion";
+      writeFileSync(file, JSON.stringify(state));
+      expect(JSON.stringify(loadStagingState(file, undefined))).not.toContain("viejo");
+      fakeDb.superadminInserted = 0;
+      fakeDb.listings = 10;
+      await run();
+      const text = readFileSync(file, "utf8");
+      expect(text).not.toContain("clave-vieja-del-sitio");
+      expect(text).not.toContain("secreto-viejo-de-revalidacion");
+    });
+  });
+
+  describe("contrasena temporal del dueno", () => {
+    const stateOnDisk = () =>
+      JSON.parse(readFileSync(file, "utf8")) as {
+        ownerTempPending?: boolean;
+        steps: Record<string, boolean>;
+      };
+
+    it("la bandera de pendiente se guarda ANTES de poner la contrasena temporal y se baja al restablecer", async () => {
+      const seen: (boolean | undefined)[] = [];
+      fakeDb.onOwnerUpdate = () => seen.push(stateOnDisk().ownerTempPending);
+      await run();
+      // 1.a escritura: la temporal (la bandera ya esta en el disco); 2.a: el hash aleatorio final.
+      expect(seen[0]).toBe(true);
+      expect(stateOnDisk().ownerTempPending).toBeUndefined();
+      expect(stateOnDisk().steps.content).toBe(true);
+    });
+
+    it("si no se puede restablecer el hash, la bandera queda arriba y la proxima corrida lo restablece primero", async () => {
+      fakeDb.failOwnerUpdate = 2; // falla el restablecimiento del `finally` (la 2.a escritura)
+      await expect(run()).rejects.toThrow(/fallo simulado/);
+      expect(stateOnDisk().ownerTempPending).toBe(true);
+      expect(stateOnDisk().steps.content).toBeUndefined();
+
+      calls.length = 0;
+      fakeDb.failOwnerUpdate = 0;
+      fakeDb.ownerUpdates = 0;
+      fakeDb.superadminInserted = 0;
+      await run();
+      const firstHashWrite = calls.findIndex((c) =>
+        c.sql.includes(`UPDATE "User" SET "passwordHash"`),
+      );
+      const firstInsert = calls.findIndex((c) => c.sql.includes(`INSERT INTO "User"`));
+      expect(firstHashWrite).toBeGreaterThan(-1);
+      expect(firstHashWrite).toBeLessThan(firstInsert);
+      expect(stateOnDisk().ownerTempPending).toBeUndefined();
+      expect(stateOnDisk().steps.content).toBe(true);
+    });
+
+    it("si el proceso murio con la bandera arriba, restablece el hash aunque el contenido ya estuviera sembrado", async () => {
+      await run();
+      const state = JSON.parse(readFileSync(file, "utf8")) as Record<string, unknown>;
+      writeFileSync(file, JSON.stringify({ ...state, ownerTempPending: true }));
+      calls.length = 0;
+      fakeDb.superadminInserted = 0;
+      fakeDb.listings = 10;
+      seedContent.mockClear();
+      await run();
+      const writes = hashWrites() as string[];
+      expect(writes).toHaveLength(1);
+      expect(writes[0]).toMatch(/^\$2/);
+      expect(seedContent).not.toHaveBeenCalled();
+      expect(stateOnDisk().ownerTempPending).toBeUndefined();
+    });
+  });
+
+  it("la bonificacion de la configuracion usa SET LOCAL dentro de una transaccion (no un set_config de sesion)", async () => {
+    await run();
+    const sqls = calls.map((c) => c.sql.trim());
+    const begin = sqls.indexOf("BEGIN");
+    const setLocal = sqls.indexOf("SET LOCAL app.role = 'superadmin'");
+    const charge = sqls.findIndex((sql) => sql.includes(`INSERT INTO "Charge"`));
+    const commit = sqls.indexOf("COMMIT");
+    expect(begin).toBeGreaterThan(-1);
+    expect(setLocal).toBeGreaterThan(begin);
+    expect(charge).toBeGreaterThan(setLocal);
+    expect(commit).toBeGreaterThan(charge);
+    expect(sqls.some((sql) => sql.includes("set_config"))).toBe(false);
+  });
+});
+
+describe("estado cifrado con DEMO_STATE_KEY", () => {
+  let dir: string;
+  let file: string;
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), "staging-state-"));
+    file = join(dir, "staging.json");
+  });
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+  it("con clave, el TOTP no queda en claro y se lee de vuelta", () => {
+    const state = newStagingState();
+    saveStagingState(state, file, STATE_KEY);
+    const text = readFileSync(file, "utf8");
+    expect(text).not.toContain(state.superadmin.totpSecret);
+    expect(text).not.toContain(state.tenant.id);
+    expect(JSON.parse(text)).toMatchObject({ target: "staging", encrypted: expect.any(String) });
+    expect(loadStagingState(file, STATE_KEY)).toEqual(state);
+    const now = Date.UTC(2026, 10, 24, 12, 0, 0);
+    expect(stagingTotpCode(file, now, STATE_KEY)).toBe(totp(state.superadmin.totpSecret, now));
+    expect(stagingTotpSetup(file, STATE_KEY).secret).toBe(state.superadmin.totpSecret);
+  });
+
+  it("sin clave o con otra clave se niega con un mensaje fijo, sin mostrar nada", () => {
+    const state = newStagingState();
+    saveStagingState(state, file, STATE_KEY);
+    expect(() => loadStagingState(file, undefined)).toThrow(/DEMO_STATE_KEY/);
+    const other = Buffer.alloc(32, 1).toString("base64");
+    let message = "";
+    try {
+      loadStagingState(file, other);
+    } catch (error) {
+      message = (error as Error).message;
+    }
+    expect(message).toMatch(/descifrar/);
+    expect(message).not.toContain(state.superadmin.totpSecret);
+  });
+
+  it("un archivo en claro (de antes) se lee con clave y se vuelve a cifrar al guardar", () => {
+    const state = newStagingState();
+    saveStagingState(state, file, undefined);
+    expect(readFileSync(file, "utf8")).toContain(state.superadmin.totpSecret);
+    const loaded = loadStagingState(file, STATE_KEY);
+    expect(loaded).toEqual(state);
+    saveStagingState(loaded!, file, STATE_KEY);
+    expect(readFileSync(file, "utf8")).not.toContain(state.superadmin.totpSecret);
+  });
+
+  it("sin DEMO_STATE_KEY la demo sigue igual (en claro) y una clave mal formada se rechaza por nombre", () => {
+    expect(stagingStateKey({})).toBeUndefined();
+    expect(stagingStateKey({ DEMO_STATE_KEY: STATE_KEY })).toBe(STATE_KEY);
+    expect(() => stagingStateKey({ DEMO_STATE_KEY: "corta" })).toThrow(/DEMO_STATE_KEY/);
+  });
+
+  it("el estado se guarda con la clave del entorno cuando no se pasa una", () => {
+    process.env["DEMO_STATE_KEY"] = STATE_KEY;
+    const state = newStagingState();
+    saveStagingState(state, file);
+    expect(readFileSync(file, "utf8")).not.toContain(state.superadmin.totpSecret);
+    expect(loadStagingState(file)).toEqual(state);
+  });
+
+  it("un archivo danado o de otro destino se rechaza", () => {
+    writeFileSync(file, "{no es json");
+    expect(() => loadStagingState(file, undefined)).toThrow(/danado/);
+    writeFileSync(file, JSON.stringify({ target: "demo" }));
+    expect(() => loadStagingState(file, undefined)).toThrow(/no es de staging/);
+  });
 });
 
 describe("setSuperadminPassword: la elige la persona, solo viaja su hash", () => {
-  const config = { databaseUrl: baseEnv.STAGING_DATABASE_URL, superadminEmail: SUPERADMIN };
+  const config = {
+    databaseUrl: baseEnv.STAGING_DATABASE_URL,
+    superadminEmail: SUPERADMIN,
+    marker: { projectId: STAGING_RAILWAY_PROJECT_ID, database: "railway" },
+    rateLimitSalt: SALT,
+  };
+  const sqlOf = () => calls.map((c) => c.sql.trim());
   beforeEach(() => {
     calls.length = 0;
   });
 
   it("guarda un hash bcrypt (nunca el texto) para el superadmin de esa direccion", async () => {
     const password = "una-clave-larga-123";
-    expect(await setSuperadminPassword(config, password)).toBe(true);
+    expect((await setSuperadminPassword(config, password)).updated).toBe(true);
     const update = calls.find((c) => c.sql.includes(`UPDATE "User"`));
     expect(update?.sql).toContain(`"role" = 'superadmin'`);
     expect(update?.params[0]).toBe(SUPERADMIN);
@@ -269,9 +585,147 @@ describe("setSuperadminPassword: la elige la persona, solo viaja su hash", () =>
     expect(hash.split("$")[2]).toBe("12");
   });
 
+  it("en una sola transaccion: cambia el hash, cierra todas las sesiones y reinicia los contadores", async () => {
+    const result = await setSuperadminPassword(config, "una-clave-larga-123");
+    expect(result).toEqual({ updated: true, sessionsRevoked: 3, countersReset: true });
+    const sqls = sqlOf();
+    const order = [
+      sqls.indexOf("BEGIN"),
+      sqls.findIndex((q) => q.startsWith(`UPDATE "User"`)),
+      sqls.findIndex((q) => q.startsWith(`UPDATE "RefreshToken"`)),
+      sqls.findIndex((q) => q.startsWith(`DELETE FROM "LoginRateLimit"`)),
+      sqls.indexOf("COMMIT"),
+    ];
+    expect(order.every((n) => n >= 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    expect(sqls).not.toContain("ROLLBACK");
+
+    const refresh = calls.find((c) => c.sql.includes(`UPDATE "RefreshToken"`));
+    expect(refresh?.sql).toContain(`"revokedAt" IS NULL`);
+    expect(refresh?.sql).toContain(`"revokedAt" = now()`);
+    expect(refresh?.params).toEqual(["sa-id"]);
+
+    const del = calls.find((c) => c.sql.includes(`DELETE FROM "LoginRateLimit"`));
+    const keys = del?.params[0] as string[];
+    expect(keys).toEqual(superadminCounterKeys(SALT, "sa-id", SUPERADMIN));
+    expect(new Set(keys).size).toBe(4);
+    // Solo viajan hashes: ni el email ni el id aparecen en la consulta.
+    expect(JSON.stringify(del)).not.toContain(SUPERADMIN);
+    expect(JSON.stringify(del)).not.toContain("sa-id");
+  });
+
+  it("no inventa un evento de AuditLog (la API no tiene uno para este caso)", async () => {
+    await setSuperadminPassword(config, "una-clave-larga-123");
+    expect(calls.some((c) => c.sql.includes("AuditLog"))).toBe(false);
+  });
+
+  it("sin la sal no puede reiniciar contadores: igual cambia el hash y cierra sesiones, y lo informa", async () => {
+    const { rateLimitSalt: _salt, ...withoutSalt } = config;
+    const result = await setSuperadminPassword(withoutSalt, "una-clave-larga-123");
+    expect(result).toEqual({ updated: true, sessionsRevoked: 3, countersReset: false });
+    expect(calls.some((c) => c.sql.includes("LoginRateLimit"))).toBe(false);
+    expect(sqlOf()).toContain("COMMIT");
+  });
+
+  it("si no hay superadmin con esa direccion, deshace todo y no toca sesiones", async () => {
+    fakeDb.superadminRows = 0;
+    const result = await setSuperadminPassword(config, "una-clave-larga-123");
+    expect(result).toEqual({ updated: false, sessionsRevoked: 0, countersReset: false });
+    expect(sqlOf()).toContain("ROLLBACK");
+    expect(sqlOf()).not.toContain("COMMIT");
+    expect(calls.some((c) => c.sql.includes(`UPDATE "RefreshToken"`))).toBe(false);
+  });
+
+  it("si falla la revocacion de sesiones, el hash nuevo no queda guardado (ROLLBACK)", async () => {
+    fakeDb.failRefreshUpdate = true;
+    await expect(setSuperadminPassword(config, "una-clave-larga-123")).rejects.toThrow(
+      /fallo simulado/,
+    );
+    expect(sqlOf()).toContain("ROLLBACK");
+    expect(sqlOf()).not.toContain("COMMIT");
+  });
+
+  it("se niega ANTES de escribir si la base no es la del marcador", async () => {
+    fakeDb.identity = { user: "migrator", database: "produccion", hasTenant: true };
+    await expect(setSuperadminPassword(config, "una-clave-larga-123")).rejects.toThrow(/marcador/);
+    expect(sqlOf()).not.toContain("BEGIN");
+    expect(calls.some((c) => /UPDATE|DELETE/.test(c.sql))).toBe(false);
+  });
+
   it("rechaza lo que la API rechazaria, sin tocar la base", async () => {
     await expect(setSuperadminPassword(config, "corta")).rejects.toThrow(/al menos/);
     await expect(setSuperadminPassword(config, "ñ".repeat(40))).rejects.toThrow(/72 bytes/);
     expect(calls).toHaveLength(0);
+  });
+});
+
+describe("contadores del superadmin: espejo de la API", () => {
+  const api = (path: string): string =>
+    readFileSync(new URL(`../../../apps/api/src/${path}`, import.meta.url), "utf8");
+
+  it("los scopes son los mismos que usa la API", () => {
+    const config = api("modules/auth/auth.config.ts");
+    for (const [name, scope] of Object.entries(RATE_LIMIT_SCOPES)) {
+      expect(config).toContain(`${name}: "${scope}"`);
+    }
+  });
+
+  it("el HMAC y la normalizacion del email son los de la API", () => {
+    const limiter = api("shared/ratelimit/rate-limiter.ts");
+    expect(limiter).toContain(
+      'createHmac("sha256", salt).update(`${scope}\\u0000${value}`).digest("hex")',
+    );
+    expect(limiter).toContain('email.trim().normalize("NFKC").toLowerCase()');
+    // Mismo resultado que la formula de la API calculada a mano.
+    expect(hashRateLimitKey("sal", "auth:2fa:lock", "u1")).toBe(
+      createHmac("sha256", "sal").update("auth:2fa:lock\u0000u1").digest("hex"),
+    );
+    expect(normalizeEmailKey("  Hola@Example.ORG ")).toBe("hola@example.org");
+  });
+
+  it("la API reinicia esos contadores asi: limiter.reset(scope, id) tras un 2FA correcto, y el email normalizado", () => {
+    const service = api("modules/auth/auth.service.ts");
+    expect(service).toContain("limiter.reset(SCOPES.twoFactorFailures, user.id)");
+    expect(service).toContain("limiter.reset(SCOPES.twoFactorUser, userId)");
+    expect(service).toContain(
+      "limiter.reset(SCOPES.loginEmail, normalizeEmailKey(user.emailNorm))",
+    );
+    expect(service).toContain("hashRateLimitKey(deps.rateLimitSalt, SCOPES.twoFactorLock, userId)");
+  });
+
+  it("revocar sesiones es poner revokedAt a todos los refresh tokens vigentes del usuario", () => {
+    const repo = api("modules/auth/session.repository.ts");
+    expect(repo).toMatch(
+      /revokeAllSessions[\s\S]*?\{ revokedAt: now \},[\s\S]*?\{ \.\.\.ownerWhere\(principal\), revokedAt: null \}/,
+    );
+  });
+});
+
+describe("stagingStatus: solo conteos", () => {
+  const target = {
+    databaseUrl: baseEnv.STAGING_DATABASE_URL,
+    marker: { projectId: STAGING_RAILWAY_PROJECT_ID, database: "railway" },
+  };
+  beforeEach(() => {
+    calls.length = 0;
+  });
+
+  it("no consulta ni imprime slugs, emails ni nombres: solo cuentas agregadas", async () => {
+    const lines = await stagingStatus(target);
+    const sql = calls.map((c) => c.sql).join("\n");
+    expect(sql).not.toMatch(/"slug"|"email"|"emailNorm"|"name"|"legalName"|"domain"/);
+    expect(sql).not.toMatch(/SELECT\s+t\./);
+    expect(sql).toContain("GROUP BY");
+    expect(lines.some((l) => l.startsWith("usuarios x: 1 (1 activos)"))).toBe(true);
+    expect(lines.join("\n")).toContain("publicaciones: 10 (10 publicadas), consultas: 5");
+    expect(lines.join("\n")).not.toContain("example");
+    // Solo lectura.
+    expect(calls.some((c) => /^\s*(INSERT|UPDATE|DELETE)/i.test(c.sql))).toBe(false);
+  });
+
+  it("se niega si la base no es la del marcador", async () => {
+    fakeDb.identity = { user: "app", database: "railway", hasTenant: true };
+    await expect(stagingStatus(target)).rejects.toThrow(/marcador/);
+    expect(calls).toHaveLength(1);
   });
 });
