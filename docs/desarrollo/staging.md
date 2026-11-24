@@ -80,11 +80,15 @@ Compartidas del entorno (aleatorias, generadas para staging): `DATA_ENCRYPTION_K
    agente lea ese archivo; es lo correcto.
 5. **Código**, desde la raíz del repo y el commit a probar: `railway up --service release` (esperar exit 0 y revisar logs: migraciones
    y particiones); después `railway up --service web` y `railway up --service worker`.
-6. **DNS de la API (Cloudflare)**, zona `smartbusiness.ar`:
-   - `CNAME api-staging` -> `vrpwbdsa.up.railway.app`, proxy **sí** (nube naranja).
-   - `TXT _railway-verify.api-staging` -> `railway-verify=19745acf3c7ae89c9298a4f90275d6fcfa3bc29af02d6d19ab578c37019aa25a`
-     (solo DNS).
-   - SSL/TLS en "Full (strict)". Verificar `curl -i https://api-staging.smartbusiness.ar/health` = 200.
+6. **DNS de la API.** Hallazgo (2026-11-24): `smartbusiness.ar` **no está en Cloudflare**. Sus servidores de nombres públicos son
+   `ns1.vercel-dns.com` y `ns2.vercel-dns.com` (DNS de Vercel), y la cuenta de Cloudflare con sesión iniciada en el navegador no tiene
+   ningún dominio. Por eso no se creó ningún registro en Cloudflare. Hay dos caminos, a decidir (el diseño supone Cloudflare como proxy):
+   - A) Crear los registros en **Vercel DNS** (Vercel > Domains > `smartbusiness.ar` > DNS Records), sin proxy:
+     `CNAME api-staging` -> `vrpwbdsa.up.railway.app` y `TXT _railway-verify.api-staging` ->
+     `railway-verify=19745acf3c7ae89c9298a4f90275d6fcfa3bc29af02d6d19ab578c37019aa25a`. Cloudflare no queda delante de la API
+     (`TRUST_PROXY_HOPS` pasaría de 2 a 1, a medir).
+   - B) Mover la zona a Cloudflare (cambiar los NS en NIC.ar; toca el dominio de producción, por eso no se hizo).
+   Verificar después `curl -i https://api-staging.smartbusiness.ar/health` = 200 y el estado del dominio en Railway.
 7. **Seed de planes** (rol migrator, precios de prueba, sin tenants `norte`/`sur`):
    `railway run --service release -- pnpm --filter @smartprop/api run db:seed:plans --allow-production`
    (el script exige `--allow-production` con `NODE_ENV=production`; correcto en staging). Cualquier otro seed (demos D44) sigue el
