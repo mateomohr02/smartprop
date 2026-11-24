@@ -17,6 +17,7 @@ Fecha de armado: 2026-11-24. Guía de origen: `despliegue.md` y `mercadopago-ent
 | Dominio `api-staging.smartbusiness.ar` | Resuelve y responde 200 con certificado |
 | Vercel `smartprop-app-staging` (`apps/smartprop`) | **Desplegado** en `https://staging.smartbusiness.ar/smartprop`; el ingreso llega a la API (401 con credenciales falsas) |
 | Cloudflare | No aplica: la zona no está ahí |
+| Cuentas y demo SmartProp (D44.4) | **Sembradas** (2026-11-24): superadmin real, inmobiliaria `demo-smartprop` (plantilla `classic`) con su dueño real, 10 publicaciones, 5 consultas y métricas; Google habilitado en `web` (ver "Cuentas de demo y Google") |
 | Mercado Pago, Cloudinary, Resend | Cargadas en `web` y `worker`; webhook de prueba configurado y `MP_WEBHOOK_SECRET` real en `web` |
 
 ## Último despliegue: main `05a091c` (2026-11-24)
@@ -52,6 +53,40 @@ Fecha de armado: 2026-11-24. Guía de origen: `despliegue.md` y `mercadopago-ent
   eventos Planes y suscripciones y Pagos (legacy). Su clave secreta cargada en `MP_WEBHOOK_SECRET` de `web`; redeploy SUCCESS, `/health` = 200.
 - Prueba con "Simular notificación" (`subscription_preapproval`, id ficticio) el 2026-11-24 16:34 UTC: `POST /api/v1/webhooks/mercadopago` = 200
   (el verificador de firma corre antes del handler, así que la firma con el secreto cargado es válida).
+
+## Cuentas de demo y Google (2026-11-24)
+
+Comando: `node scripts/demo/staging-run.mjs <host:puerto-del-proxy> <comando>` (usa la CLI de Railway; arma la URL del rol `migrator`
+desde `release` con el host del proxy y toma la clave de cifrado y Cloudinary de `web`). Comandos de la demo para staging (todos
+exigen `DEMO_TARGET=staging`, que el runner pone; sin esa variable se niegan, y la API solo puede ser `api-staging.smartbusiness.ar`):
+
+| Comando | Qué hace |
+| --- | --- |
+| `staging-seed` | Crea el superadmin y `demo-smartprop` (`classic`, Premium, suscripción activa **sin id de Mercado Pago** y vencimiento a 365 días, configuración `waived`), dueño real y agente de ejemplo, 10 publicaciones con fotos (Cloudinary de staging), 5 consultas y 14 días de métricas. Idempotente por pasos (`scripts/demo/.state/staging.json`). |
+| `staging-status` | Solo lectura: usuarios por rol y estado de la inmobiliaria, sin datos personales. |
+| `staging-set-password` | El superadmin escribe SU contraseña en su terminal (sin eco); solo se guarda el hash. |
+| `totp --staging [--setup]` | `pnpm demo totp --staging` da el código vigente; con `--setup` imprime la clave para cargar en la app de autenticación. |
+
+Las direcciones reales van por entorno (`DEMO_SUPERADMIN_EMAIL`, `DEMO_SMARTPROP_OWNER_EMAIL`), nunca al repo ni a `staging.json`.
+`staging.json` (ignorado por git, 0600) guarda el secreto TOTP y las claves del sitio de `demo-smartprop`; si se pierde, el 2FA hay que
+reconfigurarlo a mano.
+
+- **Contraseñas.** Dueño y agente nacen con un hash aleatorio que nadie conoce. Para sembrar por la API el dueño tuvo unos minutos una
+  contraseña aleatoria solo en memoria, y al terminar volvió a un hash aleatorio nuevo. El dueño define la suya con «Olvidé mi contraseña»
+  (email por Resend, lista permitida). **El superadmin NO se recupera por ese flujo** (`requestPasswordReset` solo atiende usuarios de un
+  tenant, y responde 200 sin hacer nada), por eso existe `staging-set-password`. Es una contradicción de D44.4 con el código: ver Dudas.
+- **Catálogo.** Staging no tenía el catálogo de ubicaciones, tipos, comodidades y ambientes: se corrió `db:seed:geo` (idempotente, sin guarda de
+  producción): 1.225 localidades y los 3 catálogos.
+- **Google.** Cargadas en `web` (sin redeploy automático): `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` y
+  `GOOGLE_REDIRECT_URI=https://api-staging.smartbusiness.ar/api/v1/auth/google/callback` (la ruta del callback está en `auth.routes.ts`).
+  `apps/smartprop` no necesita variables nuevas: el botón sale de `GET .../auth/providers` contra `NEXT_PUBLIC_API_URL`. Tras redeployar `web`,
+  `GET /api/v1/auth/google/start` dejó de dar 404 y el botón «Continuar con Google» aparece en `/smartprop/ingresar`.
+- **Google Cloud (lo hace el humano).** En el cliente OAuth de ese `GOOGLE_CLIENT_ID`: URI de redirección autorizada
+  `https://api-staging.smartbusiness.ar/api/v1/auth/google/callback`; si la app está en modo de prueba, sumar la cuenta del dueño de la demo
+  como usuario de prueba. El superadmin no entra por Google (D28.1, D44.4).
+- **Sin sitio servido.** `demo-smartprop.siteUrl` apunta a `https://smartprop.demo.smartbusiness.ar`, que todavía no existe: las
+  revalidaciones del outbox reintentan, fallan a los 5 intentos y mandan alertas al `ADMIN_ALERT_EMAIL`. Se cortan con el sitio (un proyecto de
+  Vercel con `TENANT_ID`, `SITE_API_KEY` y `REVALIDATE_SECRET` de esa inmobiliaria) o con un `siteUrl` nulo.
 
 ## Cómo se despliega el código (sin remoto Git)
 
@@ -187,6 +222,16 @@ Desde la raíz del checkout a probar, sin push:
 1. `railway up --service release --ci` (esperar exit 0; los logs dicen "Migraciones aplicadas: N").
 2. `railway up --service web --detach` y `railway up --service worker --detach`.
 3. App: `vercel deploy --yes --scope mateomohr02s-projects` y luego `vercel alias set <url-del-deployment> staging.smartbusiness.ar --scope mateomohr02s-projects`.
+
+## Dudas de diseño abiertas (cuentas de demo)
+
+1. **Superadmin sin contraseña.** D44.4 dice que la define con «recuperar contraseña», pero la API no recupera superadmins (a propósito: el token lleva
+   `tenantId`). Se resolvió con `staging-set-password` (la persona escribe la suya). Decidir si D44.4 se corrige o si la recuperación del superadmin entra al diseño.
+   Lo mismo vale para la demo local con `DEMO_SUPERADMIN_EMAIL`.
+2. **Suscripción de la demo sin proveedor.** Se dejó `providerSubscriptionId = NULL` y 365 días de período para que la conciliación no consulte un id inexistente
+   y el ciclo de vida no la pase a mora. Consecuencia: P8 (`/panel/suscripcion`) responde 404 para esta inmobiliaria. Falta decidir cómo se modela una demo bonificada (D43).
+3. **Demo local con dueño real.** `seedSmartpropContent` entraba siempre como `dueno@demo-smartprop.example.com`; con `DEMO_SMARTPROP_OWNER_EMAIL` en una instalación
+   nueva el dueño real tiene contraseña desconocida y la siembra fallaba. Se agregó `ownerEmail`, pero la demo local aún no lo usa (en una instalación nueva con la variable, usar `pnpm demo:reset` sin ella y configurarla después).
 
 ## Costos
 

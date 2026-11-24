@@ -53,6 +53,15 @@ import {
   waiveDemoSetup,
 } from "./seed-db.js";
 import { httpOk, isOurs, startDetached, stopProc, waitFor } from "./sh.js";
+import { promptHidden } from "./prompt.js";
+import {
+  resolveStagingConfig,
+  seedStaging,
+  setSuperadminPassword,
+  stagingStatus,
+  stagingTotpCode,
+  stagingTotpSetup,
+} from "./staging.js";
 import {
   clearState,
   dbUrls,
@@ -81,6 +90,10 @@ const USAGE = `Uso: pnpm demo [up|stop|reset|status|totp|pay] [--no-build]
   pnpm demo:reset    borra TODO (contenedores, volumen y estado) y vuelve a levantar desde cero (--no-up: solo borra)
   pnpm demo status   que esta arriba y que pantallas responden
   pnpm demo totp     codigo 2FA vigente del superadmin de la demo
+  pnpm demo totp --staging [--setup]  codigo 2FA del superadmin de STAGING (--setup: clave para la app de autenticacion)
+  pnpm demo staging-seed    siembra staging (superadmin y SmartProp classic); exige DEMO_TARGET=staging (docs/desarrollo/staging.md)
+  pnpm demo staging-set-password  el superadmin de staging define SU contrasena (se escribe en tu terminal, sin eco)
+  pnpm demo staging-status  cuentas por rol y estado de la inmobiliaria de demo en staging (solo lectura)
   pnpm demo pay sur  simula el pago aprobado del checkout pendiente de esa inmobiliaria (--rejected: rechazado)
   pnpm demo pay <norte|sur|piloto> setup [--pending|--rejected]      paga el link de configuracion (D43)
   pnpm demo pay <norte|sur|piloto> proration [--pending|--rejected]  paga el prorrateo de un upgrade (D43)
@@ -604,7 +617,17 @@ async function reset(flags: Set<string>): Promise<void> {
   if (!flags.has("--no-up")) await up(flags);
 }
 
-function showTotp(): void {
+function showTotp(flags: Set<string>): void {
+  if (flags.has("--staging")) {
+    if (flags.has("--setup")) {
+      const setup = stagingTotpSetup();
+      log(`Clave (manual) : ${setup.secret}`);
+      log(`otpauth        : ${setup.uri}`);
+    } else {
+      log(stagingTotpCode());
+    }
+    return;
+  }
   const state = loadState();
   if (!state) throw new DemoError("No hay una demo instalada: pnpm demo");
   log(totp(state.superadmin.totpSecret));
@@ -636,8 +659,28 @@ async function main(): Promise<number> {
     else if (command === "stop") await stop();
     else if (command === "reset") await reset(flags);
     else if (command === "status") await status();
-    else if (command === "totp") showTotp();
-    else if (command === "pay") await pay(args, flags);
+    else if (command === "totp") showTotp(flags);
+    else if (command === "staging-seed") {
+      const result = await seedStaging(resolveStagingConfig(process.env), { log });
+      log(
+        `Listo: superadmin ${result.superadmin}, inmobiliaria ${result.tenant}, ${String(result.listings)} publicaciones, ${String(result.leads)} consultas, ${String(result.metricRows)} filas de metricas.`,
+      );
+    } else if (command === "staging-set-password") {
+      const config = resolveStagingConfig(process.env);
+      const first = await promptHidden("Nueva contrasena del superadmin de staging: ");
+      const second = await promptHidden("Repetila: ");
+      if (first !== second) throw new DemoError("No coinciden.");
+      log(
+        (await setSuperadminPassword(config, first))
+          ? "Contrasena del superadmin actualizada."
+          : "No hay un superadmin con la direccion configurada.",
+      );
+    } else if (command === "staging-status") {
+      const url = process.env["STAGING_DATABASE_URL"];
+      if (process.env["DEMO_TARGET"] !== "staging" || !url)
+        throw new DemoError("Defini DEMO_TARGET=staging y STAGING_DATABASE_URL.");
+      for (const line of await stagingStatus(url)) log(line);
+    } else if (command === "pay") await pay(args, flags);
     else {
       log(USAGE);
       return command === "help" ? 0 : 2;

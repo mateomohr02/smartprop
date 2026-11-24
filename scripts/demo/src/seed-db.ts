@@ -4,6 +4,7 @@ import {
   buildFeaturesSnapshot,
   toDayKey,
   type PlanSlug,
+  type TenantSite,
 } from "@smartprop/shared";
 import bcrypt from "bcryptjs";
 import { randomBytes } from "node:crypto";
@@ -216,10 +217,92 @@ const siteHostOf = (spec: TenantPlan): string =>
   spec.key === "costa" || spec.key === "altos" ? spec.slug : spec.key;
 
 /** Hash bcrypt de una contrasena aleatoria que nadie conoce: la cuenta real solo entra con «recuperar contrasena» (D44.4). */
-const unusablePasswordHash = (): Promise<string> =>
+export const unusablePasswordHash = (): Promise<string> =>
   bcrypt.hash(randomBytes(32).toString("hex"), BCRYPT_COST);
 
-/** Una inmobiliaria: tenant, usuarios con la contrasena de la demo, suscripcion vigente y sitio publicado. Idempotente. */
+/** Lo que hace falta para insertar una inmobiliaria: sirve a la demo local y al seed de staging (`staging.ts`). */
+export interface TenantRowsInput {
+  tenantId: string;
+  slug: string;
+  domain: string;
+  legalName: string;
+  /** `null` = sin sitio servido (el piloto). */
+  siteUrl: string | null;
+  siteApiKey: string;
+  revalidateSecret: string;
+  /** Clave AES (base64) con la que la API descifra `siteApiKeyEnc` y `revalidateSecretEnc`. */
+  cipherKey: string;
+  users: readonly { role: "owner" | "admin" | "agent"; email: string; passwordHash: string }[];
+  planSlug: PlanSlug;
+  /** Sin suscripcion (el piloto): no se inserta la fila. */
+  withSubscription: boolean;
+  /** `null` = suscripcion sin proveedor (nadie la consulta a Mercado Pago). */
+  providerSubscriptionId: string | null;
+  /** Dias hasta el fin del periodo vigente. */
+  periodDays: number;
+  siteConfig: TenantSite;
+}
+
+/** Inserta tenant, usuarios, suscripcion vigente y sitio publicado con su version 1. Idempotente (`ON CONFLICT DO NOTHING`). */
+export async function insertTenantRows(db: pg.Client, input: TenantRowsInput): Promise<void> {
+  const t = input.tenantId;
+  await db.query(
+    `INSERT INTO "Tenant" ("id","slug","timezone","status","domain","legalName","brokerLicense","siteApiKeyEnc","revalidateSecretEnc","siteUrl")
+       VALUES ($1,$2,$3,'active',$4,$5,$6,$7,$8,$9) ON CONFLICT ("id") DO NOTHING`,
+    [
+      t,
+      input.slug,
+      DEMO_TIMEZONE,
+      input.domain,
+      input.legalName,
+      "CPI DEMO 0001",
+      encryptSecret(input.cipherKey, input.siteApiKey, t),
+      encryptSecret(input.cipherKey, input.revalidateSecret, t),
+      input.siteUrl,
+    ],
+  );
+  for (const user of input.users) {
+    await db.query(
+      `INSERT INTO "User" ("tenantId","role","email","emailNorm","name","passwordHash")
+         VALUES ($1,$2,$3,$3,$4,$5) ON CONFLICT ("emailNorm") DO NOTHING`,
+      [t, user.role, user.email, USER_NAMES[user.role], user.passwordHash],
+    );
+  }
+  // Suscripcion vigente (la demo local pasa a mora a `sur` al final de la siembra, cuando el contenido ya esta cargado).
+  const plan = await db.query<{ id: string; priceAmount: number }>(
+    `SELECT "id","priceAmount" FROM "Plan" WHERE "slug" = $1`,
+    [input.planSlug],
+  );
+  if (!plan.rows[0]) throw new Error(`Falta el plan ${input.planSlug}: corra db:seed:plans`);
+  const periodEnd = addDays(toDayKey(new Date(), DEMO_TIMEZONE), input.periodDays);
+  if (input.withSubscription)
+    await db.query(
+      `INSERT INTO "Subscription" ("tenantId","planId","status","featuresSnapshot","priceSnapshot","currentPeriodEnd","providerSubscriptionId")
+       VALUES ($1,$2,'active',$3::jsonb,$4,$5,$6) ON CONFLICT ("tenantId") DO NOTHING`,
+      [
+        t,
+        plan.rows[0].id,
+        JSON.stringify(buildFeaturesSnapshot(input.planSlug, PLAN_FEATURES[input.planSlug])),
+        plan.rows[0].priceAmount,
+        periodEnd,
+        input.providerSubscriptionId,
+      ],
+    );
+  const config = JSON.stringify(input.siteConfig);
+  await db.query(
+    `INSERT INTO "TenantSite" ("tenantId","draftConfig","publishedConfig","publishedVersion","publishedAt")
+       VALUES ($1,$2::jsonb,$2::jsonb,1,now()) ON CONFLICT ("tenantId") DO NOTHING`,
+    [t, config],
+  );
+  // Historial del editor (B2): la version 1 existe, asi el rollback tiene a donde volver.
+  await db.query(
+    `INSERT INTO "TenantSiteVersion" ("tenantId","version","status","note","config","publishedAt")
+       VALUES ($1,1,'published','Version inicial de la demo',$2::jsonb,now()) ON CONFLICT ("tenantId","version") DO NOTHING`,
+    [t, config],
+  );
+}
+
+/** Una inmobiliaria de la demo local: tenant, usuarios con la contrasena de la demo, suscripcion vigente y sitio publicado. Idempotente. */
 async function seedTenantRows(
   db: pg.Client,
   state: DemoState,
@@ -230,59 +313,19 @@ async function seedTenantRows(
   withSubscription = true,
   accounts: DemoAccounts = NO_ACCOUNTS,
 ): Promise<void> {
-  const cipherKey = state.secrets.encryption;
   const ports = portsFor(state.portBase);
-  await db.query(
-    `INSERT INTO "Tenant" ("id","slug","timezone","status","domain","legalName","brokerLicense","siteApiKeyEnc","revalidateSecretEnc","siteUrl")
-       VALUES ($1,$2,$3,'active',$4,$5,$6,$7,$8,$9) ON CONFLICT ("id") DO NOTHING`,
-    [
-      t.id,
-      spec.slug,
-      DEMO_TIMEZONE,
-      spec.domain,
-      spec.legalName,
-      "CPI DEMO 0001",
-      encryptSecret(cipherKey, t.siteApiKey, t.id),
-      encryptSecret(cipherKey, t.revalidateSecret, t.id),
-      // La vista previa del editor exige https: en la demo se corrige a mano el esquema en la barra (ver el guion).
-      spec.key === "pilot"
-        ? null
-        : `https://${siteHostOf(spec)}.localhost:${String(sitePortOf(spec.key, ports))}`,
-    ],
-  );
+  const users: TenantRowsInput["users"][number][] = [];
   for (const role of roles) {
     // D44.4: el dueno de SmartProp puede ser una direccion real (de las variables locales; no se guarda ni se imprime), sin
     // contrasena conocida.
     const real =
       spec.key === "smartprop" && role === "owner" ? accounts.identities.smartpropOwnerEmail : null;
-    const email = real ?? userEmail(spec.slug, role);
-    await db.query(
-      `INSERT INTO "User" ("tenantId","role","email","emailNorm","name","passwordHash")
-         VALUES ($1,$2,$3,$3,$4,$5) ON CONFLICT ("emailNorm") DO NOTHING`,
-      [t.id, role, email, USER_NAMES[role], real ? await unusablePasswordHash() : passwordHash],
-    );
+    users.push({
+      role,
+      email: real ?? userEmail(spec.slug, role),
+      passwordHash: real ? await unusablePasswordHash() : passwordHash,
+    });
   }
-  // Suscripcion vigente (se pasa a mora al final de la siembra, cuando el contenido ya esta cargado).
-  const plan = await db.query<{ id: string; priceAmount: number }>(
-    `SELECT "id","priceAmount" FROM "Plan" WHERE "slug" = $1`,
-    [spec.plan],
-  );
-  if (!plan.rows[0]) throw new Error(`Falta el plan ${spec.plan}: corra db:seed:plans`);
-  const periodEnd = addDays(toDayKey(new Date(), DEMO_TIMEZONE), 20);
-  if (withSubscription)
-    await db.query(
-      `INSERT INTO "Subscription" ("tenantId","planId","status","featuresSnapshot","priceSnapshot","currentPeriodEnd","providerSubscriptionId")
-       VALUES ($1,$2,'active',$3::jsonb,$4,$5,$6) ON CONFLICT ("tenantId") DO NOTHING`,
-      [
-        t.id,
-        plan.rows[0].id,
-        JSON.stringify(buildFeaturesSnapshot(spec.plan, PLAN_FEATURES[spec.plan])),
-        plan.rows[0].priceAmount,
-        periodEnd,
-        // Sin id del proveedor, P8 responde 404: es la suscripcion "ya contratada" en el Mercado Pago de la demo.
-        `mpdemo-sub-${spec.key}`,
-      ],
-    );
   // D37/D44: «SmartProp», «Costa Norte» y «Altos del Valle» llevan logo (ids fijos dentro de `smartprop/<tenantId>/brand/`; la
   // siembra de contenido sube los archivos).
   const logo =
@@ -291,18 +334,27 @@ async function seedTenantRows(
       : spec.key === "costa" || spec.key === "altos"
         ? { id: t.id, name: brandLogoPublicId }
         : undefined;
-  const config = JSON.stringify(demoSiteConfig(siteSpecOf(spec.key), logo?.id, logo?.name));
-  await db.query(
-    `INSERT INTO "TenantSite" ("tenantId","draftConfig","publishedConfig","publishedVersion","publishedAt")
-       VALUES ($1,$2::jsonb,$2::jsonb,1,now()) ON CONFLICT ("tenantId") DO NOTHING`,
-    [t.id, config],
-  );
-  // Historial del editor (B2): la version 1 existe, asi el rollback tiene a donde volver.
-  await db.query(
-    `INSERT INTO "TenantSiteVersion" ("tenantId","version","status","note","config","publishedAt")
-       VALUES ($1,1,'published','Version inicial de la demo',$2::jsonb,now()) ON CONFLICT ("tenantId","version") DO NOTHING`,
-    [t.id, config],
-  );
+  await insertTenantRows(db, {
+    tenantId: t.id,
+    slug: spec.slug,
+    domain: spec.domain,
+    legalName: spec.legalName,
+    // La vista previa del editor exige https: en la demo se corrige a mano el esquema en la barra (ver el guion).
+    siteUrl:
+      spec.key === "pilot"
+        ? null
+        : `https://${siteHostOf(spec)}.localhost:${String(sitePortOf(spec.key, ports))}`,
+    siteApiKey: t.siteApiKey,
+    revalidateSecret: t.revalidateSecret,
+    cipherKey: state.secrets.encryption,
+    users,
+    planSlug: spec.plan,
+    withSubscription,
+    // Sin id del proveedor, P8 responde 404: es la suscripcion "ya contratada" en el Mercado Pago de la demo.
+    providerSubscriptionId: `mpdemo-sub-${spec.key}`,
+    periodDays: 20,
+    siteConfig: demoSiteConfig(siteSpecOf(spec.key), logo?.id, logo?.name),
+  });
 }
 
 /** Direccion del superadmin: la real de D44.4 si esta configurada (solo en memoria) y, si no, la ficticia del estado. */
@@ -441,16 +493,23 @@ export async function seedPilotTenant(db: pg.Client, state: DemoState): Promise<
  * quien ya tiene un cobro de configuracion de cualquier estado. Devuelve cuantos se bonificaron.
  */
 export async function waiveDemoSetup(db: pg.Client, state: DemoState): Promise<number> {
-  const ids = [
-    state.tenants.norte,
-    state.tenants.sur,
-    state.tenants.real,
-    state.tenants.smartprop,
-    state.tenants.costa,
-    state.tenants.altos,
-  ]
-    .filter((t): t is DemoTenantState => t !== undefined)
-    .map((t) => t.id);
+  return waiveSetupFor(
+    db,
+    [
+      state.tenants.norte,
+      state.tenants.sur,
+      state.tenants.real,
+      state.tenants.smartprop,
+      state.tenants.costa,
+      state.tenants.altos,
+    ]
+      .filter((t): t is DemoTenantState => t !== undefined)
+      .map((t) => t.id),
+  );
+}
+
+/** La regla de `waiveDemoSetup` para una lista de tenants (la usa tambien el seed de staging). */
+export async function waiveSetupFor(db: pg.Client, ids: readonly string[]): Promise<number> {
   // Insertar un cobro bonificado es cosa del backoffice (D26): se usa su rol, como el resto de la siembra.
   return withSuperadminRole(db, async () => {
     const result = await db.query(

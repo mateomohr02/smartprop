@@ -94,7 +94,7 @@ async function login(api: Api, email: string, password: string): Promise<string>
   const r = await api.call("POST", "/api/v1/auth/login", { data: { email, password } });
   const token = r.cookies["sp_access"];
   if (r.status !== 200 || !token)
-    throw new DemoError(`No se pudo iniciar sesion como ${email} (HTTP ${String(r.status)})`);
+    throw new DemoError(`No se pudo iniciar sesion con el dueno (HTTP ${String(r.status)}).`);
   return token;
 }
 
@@ -672,6 +672,8 @@ export async function seedSmartpropContent(input: {
   tenantId: string;
   /** Carpeta del cache de fotos (por defecto `scripts/demo/.state/photos/`). */
   photosDir?: string;
+  /** Direccion con la que entra el dueno (staging: la real, que NO se imprime). Por defecto, la ficticia de la demo. */
+  ownerEmail?: string;
 }): Promise<string[]> {
   const cloudinaryUploadBase = input.accounts.cloudinary ? CLOUDINARY_REAL_API_ORIGIN : undefined;
   useUploadTarget({
@@ -694,7 +696,11 @@ export async function seedSmartpropContent(input: {
 
   // 3) Publicaciones.
   const api = new Api(input.apiUrl);
-  const token = await login(api, userEmail(DEMO_SMARTPROP_TENANT.slug, "owner"), input.password);
+  const token = await login(
+    api,
+    input.ownerEmail ?? userEmail(DEMO_SMARTPROP_TENANT.slug, "owner"),
+    input.password,
+  );
   const catalog = {
     types: await api.ok<CatalogItem[]>("GET", "/api/v1/catalog/property-types", 200, { token }),
     amenities: await api.ok<CatalogItem[]>("GET", "/api/v1/catalog/amenities", 200, { token }),
@@ -757,6 +763,100 @@ export async function seedSmartpropContent(input: {
     listingIds.push(listing.id);
   }
   return listingIds;
+}
+
+/** Consultas de ejemplo de SmartProp (staging): ficticias, sin datos reales; `listing` es el indice de la publicacion. */
+const SMARTPROP_LEADS: {
+  name: string;
+  phone: string;
+  email?: string;
+  source: "manual_whatsapp" | "manual_phone" | "manual_office";
+  message: string;
+  listing: number;
+  to?: "contacted" | "lost";
+}[] = [
+  {
+    name: "Camila Herrera",
+    phone: "+5493510000401",
+    email: "camila.herrera@example.com",
+    source: "manual_whatsapp",
+    message: "Hola, ¿puedo coordinar una visita para este fin de semana?",
+    listing: 0,
+  },
+  {
+    name: "Nicolás Vega",
+    phone: "+5493510000402",
+    source: "manual_phone",
+    message: "Quiero saber si aceptan financiación en cuotas.",
+    listing: 1,
+    to: "contacted",
+  },
+  {
+    name: "Lucía Barrios",
+    phone: "+5493510000403",
+    email: "lucia.barrios@example.com",
+    source: "manual_office",
+    message: "Busco alquilar por dos años, ¿piden garantía propietaria?",
+    listing: 2,
+    to: "contacted",
+  },
+  {
+    name: "Tomás Aguirre",
+    phone: "+5493510000404",
+    source: "manual_whatsapp",
+    message: "¿Cuánto son las expensas?",
+    listing: 3,
+  },
+  {
+    name: "Julieta Ríos",
+    phone: "+5493510000405",
+    email: "julieta.rios@example.com",
+    source: "manual_whatsapp",
+    message: "Me gusta, pero está por encima de mi presupuesto.",
+    listing: 4,
+    to: "lost",
+  },
+];
+
+/** Consultas de ejemplo de SmartProp por la API, como el dueno (el listado de leads del panel y sus estados). */
+export async function seedSmartpropLeads(input: {
+  apiUrl: string;
+  ownerEmail?: string;
+  password: string;
+  listingIds: readonly string[];
+}): Promise<number> {
+  const api = new Api(input.apiUrl);
+  const token = await login(
+    api,
+    input.ownerEmail ?? userEmail(DEMO_SMARTPROP_TENANT.slug, "owner"),
+    input.password,
+  );
+  for (const lead of SMARTPROP_LEADS) {
+    const listingId = input.listingIds[lead.listing];
+    const created = await api.ok<{ id: string }>("POST", "/api/v1/leads", 201, {
+      token,
+      data: {
+        source: lead.source,
+        name: lead.name,
+        phone: lead.phone,
+        ...(lead.email ? { email: lead.email } : {}),
+        message: lead.message,
+        ...(listingId ? { listingId } : {}),
+      },
+    });
+    if (lead.to === "contacted") {
+      await api.ok("POST", `/api/v1/leads/${created.id}/transition`, 200, {
+        token,
+        data: { to: "contacted" },
+      });
+    } else if (lead.to === "lost") {
+      await api.ok("POST", `/api/v1/leads/${created.id}/transition`, 200, {
+        token,
+        data: { to: "lost", lostReason: "price" },
+      });
+    }
+  }
+  return SMARTPROP_LEADS.length;
 }
 
 /** Documento Tiptap solo con parrafos (los nodos que ya usa la nota de ejemplo de las otras demos). */
