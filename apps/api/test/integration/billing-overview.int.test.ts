@@ -5,6 +5,7 @@ import {
 import request from "supertest";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { startBillingWorld, type BillingWorld } from "../../test-utils/billing-world.js";
+import { expectSqlState, inContext } from "../../test-utils/db-context.js";
 import { diffSnapshots, snapshotTenant } from "../../test-utils/isolation-world.js";
 
 /**
@@ -33,6 +34,8 @@ describe("GET /billing/overview (D45)", () => {
     await w.q(`DELETE FROM "Payment" WHERE "tenantId" = $1`, [w.tenantId[tenant]]);
     await w.q(`DELETE FROM "Subscription" WHERE "tenantId" = $1`, [w.tenantId[tenant]]);
   };
+  const cancelPending = (user: Parameters<BillingWorld["get"]>[0]) =>
+    request(w.app).delete("/api/v1/billing/pending-change").set(w.w.as(user));
   const unconfirmedSubscription = (tenant: "a" | "b") =>
     w.q(`UPDATE "Subscription" SET "providerSubscriptionId" = NULL WHERE "tenantId" = $1`, [
       w.tenantId[tenant],
@@ -79,6 +82,117 @@ describe("GET /billing/overview (D45)", () => {
       await w.setTenantStatus("a", status);
       expect(await overview("ownerA")).toEqual({ complimentary: false, plan: null });
     }
+  });
+
+  it("active con un alta en curso (pendingProviderSubscriptionId, tras un checkout real): NO bonificada, y el plan elegido sin pagar no se muestra", async () => {
+    await withoutSubscription("b");
+    expect(await overview("ownerB")).toEqual({ complimentary: true, plan: null });
+    await w.post("ownerB", "/api/v1/billing/checkout", { planSlug: "premium" }).expect(201);
+    const sub = await w.subscription("b");
+    expect(sub.providerSubscriptionId).toBeNull();
+    expect(sub.pendingProviderSubscriptionId).not.toBeNull();
+    const res = await w.get("ownerB", "/api/v1/billing/overview").expect(200);
+    expect(res.body.data).toEqual({ complimentary: false, plan: null });
+    expect(JSON.stringify(res.body)).not.toMatch(/premium/i);
+    await w.get("ownerB", "/api/v1/billing/subscription").expect(404);
+  });
+
+  it("una bonificada con Subscription que contrata un cambio (checkout real) deja de serlo mientras hay algo pendiente", async () => {
+    await unconfirmedSubscription("a");
+    expect((await overview("ownerA")).complimentary).toBe(true);
+    await w.post("ownerA", "/api/v1/billing/checkout", { planSlug: "base" }).expect(201);
+    expect(await overview("ownerA")).toEqual({ complimentary: false, plan: null });
+  });
+
+  it("active con pendingPlanId y su preaprobacion pendiente (el par es inseparable en la base): NO bonificada", async () => {
+    await unconfirmedSubscription("a");
+    await w.q(
+      `UPDATE "Subscription" SET "pendingPlanId" = "planId", "pendingPriceSnapshot" = "priceSnapshot", "pendingProviderSubscriptionId" = $2 WHERE "tenantId" = $1`,
+      [w.tenantId.a, "mp-pending-d45-1"],
+    );
+    expect(await overview("ownerA")).toEqual({ complimentary: false, plan: null });
+  });
+
+  it("tenant canceled con la suscripcion cancelada y sin id del proveedor: NO bonificada", async () => {
+    await unconfirmedSubscription("a");
+    await w.q(`UPDATE "Subscription" SET "status" = 'canceled' WHERE "tenantId" = $1`, [
+      w.tenantId.a,
+    ]);
+    await w.setTenantStatus("a", "canceled");
+    expect(await overview("ownerA")).toEqual({ complimentary: false, plan: null });
+  });
+
+  it("tenant past_due con providerSubscriptionId presente: NO bonificada (tiene suscripcion confirmada)", async () => {
+    expect((await w.subscription("a")).providerSubscriptionId).not.toBeNull();
+    await w.setTenantStatus("a", "past_due");
+    expect(await overview("ownerA")).toEqual({ complimentary: false, plan: null });
+  });
+
+  it("checkout y luego cancelar lo pendiente (DELETE /billing/pending-change): vuelve a ser bonificada (fija D45)", async () => {
+    // Sin Subscription: el checkout crea el alta pendiente; al cancelarla, vuelve a no haber contratacion en curso.
+    await withoutSubscription("b");
+    await w.post("ownerB", "/api/v1/billing/checkout", { planSlug: "premium" }).expect(201);
+    expect((await overview("ownerB")).complimentary).toBe(false);
+    await cancelPending("ownerB").expect(200);
+    expect((await overview("ownerB")).complimentary).toBe(true);
+    expect((await w.subscription("b")).providerSubscriptionId).toBeNull();
+    // Con una Subscription sin id del proveedor (piloto): lo mismo.
+    await unconfirmedSubscription("a");
+    await w.post("ownerA", "/api/v1/billing/checkout", { planSlug: "base" }).expect(201);
+    expect((await overview("ownerA")).complimentary).toBe(false);
+    await cancelPending("ownerA").expect(200);
+    expect(await overview("ownerA")).toMatchObject({ complimentary: true });
+  });
+
+  it("alta de un tenant en provisioning: el primer pago confirma la suscripcion pero NO lo activa (solo el backoffice, L11)", async () => {
+    await withoutSubscription("b");
+    await w.setTenantStatus("b", "provisioning");
+    await w.post("ownerB", "/api/v1/billing/checkout", { planSlug: "premium" }).expect(201);
+    w.provider.setSubscription({
+      ...w.provider.subscription("fake-preapproval-1")!,
+      status: "authorized",
+      nextPaymentDay: "2026-12-11",
+    });
+    const payment = await w.paymentFor("b", {
+      providerSubscriptionId: "fake-preapproval-1",
+    });
+    expect((await w.deliver(payment)).body.data.outcome).toBe("applied");
+    expect((await w.subscription("b")).providerSubscriptionId).toBe("fake-preapproval-1");
+    expect(await w.tenantStatus("b")).toBe("provisioning");
+    expect(await overview("ownerB")).toEqual({ complimentary: false, plan: null });
+  });
+
+  it("control efectivo: con contexto de tenant (sin superadmin) la base rechaza activar o cambiar Tenant.status (trigger 42501)", async () => {
+    await w.setTenantStatus("a", "provisioning");
+    const client = await w.h.pg.connect("app");
+    try {
+      for (const status of ["active", "past_due"]) {
+        await inContext(client, { tenantId: w.tenantId.a }, (c) =>
+          expectSqlState(
+            c.query(`UPDATE "Tenant" SET "status" = $2 WHERE "id" = $1`, [w.tenantId.a, status]),
+            "42501",
+          ),
+        );
+      }
+      // Tambien combinado con una columna que el tenant si puede editar, y sobre otro tenant (RLS: 0 filas).
+      await inContext(client, { tenantId: w.tenantId.a }, (c) =>
+        expectSqlState(
+          c.query(`UPDATE "Tenant" SET "legalName" = 'x', "status" = 'active' WHERE "id" = $1`, [
+            w.tenantId.a,
+          ]),
+          "42501",
+        ),
+      );
+      await inContext(client, { tenantId: w.tenantId.a }, async (c) => {
+        const other = await c.query(`UPDATE "Tenant" SET "status" = 'active' WHERE "id" = $1`, [
+          w.tenantId.b,
+        ]);
+        expect(other.rowCount).toBe(0);
+      });
+    } finally {
+      await client.end();
+    }
+    expect(await w.tenantStatus("a")).toBe("provisioning");
   });
 
   it("roles de D10: el dueño y el admin lo ven; el agente (403) y sin sesion (401) no", async () => {

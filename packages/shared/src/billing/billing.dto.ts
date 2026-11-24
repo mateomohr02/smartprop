@@ -166,17 +166,28 @@ export const BillingSubscriptionDtoSchema = z.object({
 export type BillingSubscriptionDto = z.infer<typeof BillingSubscriptionDtoSchema>;
 /**
  * Inmobiliaria BONIFICADA (D45.1): `Tenant.status = 'active'` y sin suscripcion confirmada con Mercado Pago (sin fila
- * `Subscription`, o con `providerSubscriptionId` nulo). Se deriva de los datos: no hay columna ni accion nueva. Una en
- * `provisioning` sin suscripcion NO lo es (todavia tiene que contratar); tampoco `past_due`, `blocked`, etc.
+ * `Subscription`, o con `providerSubscriptionId` nulo) Y SIN contratacion en curso: ni `pendingProviderSubscriptionId`
+ * (alta o cambio con preaprobacion) ni `pendingPlanId` (plan elegido sin pagar). Con algo pendiente NO es bonificada: P8
+ * sigue el flujo normal de pago y nunca muestra «sin cargo» (ni un plan elegido sin pagar). Se deriva de los datos: no hay
+ * columna ni accion nueva. Una en `provisioning` sin suscripcion NO lo es (todavia tiene que contratar); tampoco
+ * `past_due`, `blocked`, etc.
  */
 export function isComplimentaryTenant(input: {
   tenantStatus: TenantStatus;
-  /** `null` = no hay fila `Subscription`; si la hay, su `providerSubscriptionId` (nulo = sin confirmar). */
-  subscription: { providerSubscriptionId: string | null } | null;
+  /** `null` = no hay fila `Subscription`; si la hay, su `providerSubscriptionId` (nulo = sin confirmar) y lo pendiente. */
+  subscription: {
+    providerSubscriptionId: string | null;
+    pendingProviderSubscriptionId: string | null;
+    pendingPlanId: string | null;
+  } | null;
 }): boolean {
+  if (input.tenantStatus !== "active") return false;
+  const sub = input.subscription;
+  if (sub === null) return true;
   return (
-    input.tenantStatus === "active" &&
-    (input.subscription === null || input.subscription.providerSubscriptionId === null)
+    sub.providerSubscriptionId === null &&
+    sub.pendingProviderSubscriptionId === null &&
+    sub.pendingPlanId === null
   );
 }
 
