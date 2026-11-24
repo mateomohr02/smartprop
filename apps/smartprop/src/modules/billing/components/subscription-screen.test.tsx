@@ -237,7 +237,7 @@ describe("P8 · D24.6 y piloto exento", () => {
 });
 
 describe("P8 · cambio programado real (D24)", () => {
-  it("muestra 'Pasás al plan Base el dd/mm' con lo que informa la API", () => {
+  it("muestra 'Tu plan pasa a Base el dd/mm' con lo que informa la API", () => {
     screenWith({
       subscription: ok(
         subscription("active", "2026-12-10", {
@@ -248,7 +248,7 @@ describe("P8 · cambio programado real (D24)", () => {
     });
     const plan = screen.getByRole("region", { name: "Tu plan" });
     expect(within(plan).getByText("Cambio programado")).toBeTruthy();
-    expect(within(plan).getByText("Pasás al plan Base el 11/12/2026.")).toBeTruthy();
+    expect(within(plan).getByText("Tu plan pasa a Base el 11/12/2026.")).toBeTruthy();
   });
 
   it("sin cambio programado (null) o con una API anterior (campos ausentes) no muestra nada", () => {

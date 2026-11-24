@@ -122,10 +122,10 @@ export const MESSAGES = {
     periodEnd: "Pagado hasta",
     overdueSince: (days: number) =>
       days === 1 ? "Vencido hace 1 día" : `Vencido hace ${String(days)} días`,
-    pendingChange: (plan: string, day: string) => `Pasás al plan ${plan} el ${day}.`,
-    pendingCycleChange: (cycle: string, day: string) => `Pasás al período ${cycle} el ${day}.`,
+    pendingChange: (plan: string, day: string) => `Tu plan pasa a ${plan} el ${day}.`,
+    pendingCycleChange: (cycle: string, day: string) => `Tu período pasa a ${cycle} el ${day}.`,
     pendingPlanAndCycleChange: (plan: string, cycle: string, day: string) =>
-      `Pasás al plan ${plan} con período ${cycle} el ${day}.`,
+      `Tu plan pasa a ${plan} ${cycle} el ${day}.`,
     pendingLabel: "Cambio programado",
     includedHeading: "Incluido en tu plan",
     otherPlanHeading: "Disponible en otro plan",
@@ -199,6 +199,7 @@ export const MESSAGES = {
   canceled: {
     text: "Para reactivar tu cuenta escribinos: la reactivación la hace el equipo de SmartProp.",
   },
+  returnRejected: "El pago fue rechazado. Probá con otro medio de pago.",
   setup: {
     heading: "Configuración inicial",
     required: "Todavía no tenés el link de pago de la configuración. Escribinos y te lo enviamos.",
