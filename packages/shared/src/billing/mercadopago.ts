@@ -284,12 +284,55 @@ export const ProviderSubscriptionSchema = z.object({
 });
 export type ProviderSubscription = z.infer<typeof ProviderSubscriptionSchema>;
 
+const CHECKOUT_URL_MESSAGE = "La dirección de pago debe ser https y de Mercado Pago";
+const MP_HOSTS: readonly string[] = ["mercadopago.com", "mercadopago.com.ar"];
+const MP_HOST_SUFFIXES: readonly string[] = [".mercadopago.com", ".mercadopago.com.ar"];
+
+/**
+ * `URL` es global en Node y en el navegador, pero este paquete no declara ni `dom` ni `@types/node`
+ * (no importa frameworks): se tipa solo lo que se usa.
+ */
+interface ParsedUrl {
+  protocol: string;
+  username: string;
+  password: string;
+  port: string;
+  hostname: string;
+}
+const UrlConstructor = (globalThis as unknown as { URL: new (input: string) => ParsedUrl }).URL;
+
+/**
+ * `true` si es una dirección de pago de Mercado Pago: https, sin credenciales (`user:pass@`), sin puerto
+ * explícito, hasta 2048 caracteres y con host exacto `mercadopago.com[.ar]` o subdominio suyo (comparación
+ * por igualdad / sufijo con punto, nunca `includes`: `mercadopago.com.ar.evil.com` y `evilmercadopago.com.ar`
+ * se rechazan). Se aplica a todo link de pago que la API entrega al panel (redirección abierta, SEC-03).
+ */
+export function isMercadoPagoCheckoutUrl(value: string): boolean {
+  if (typeof value !== "string" || value.length === 0 || value.length > 2048) return false;
+  let url: ParsedUrl;
+  try {
+    url = new UrlConstructor(value);
+  } catch {
+    return false;
+  }
+  if (url.protocol !== "https:") return false;
+  if (url.username !== "" || url.password !== "" || url.port !== "") return false;
+  const host = url.hostname.toLowerCase();
+  return MP_HOSTS.includes(host) || MP_HOST_SUFFIXES.some((suffix) => host.endsWith(suffix));
+}
+
+export const MercadoPagoCheckoutUrlSchema = z
+  .string(CHECKOUT_URL_MESSAGE)
+  .max(2048, CHECKOUT_URL_MESSAGE)
+  .refine(isMercadoPagoCheckoutUrl, CHECKOUT_URL_MESSAGE);
+export type MercadoPagoCheckoutUrl = z.infer<typeof MercadoPagoCheckoutUrlSchema>;
+
 /**
  * Resultado de crear una preferencia de Checkout Pro (`POST /checkout/preferences`, D43.1), normalizado por la
  * integración: el id de la preferencia y el link `init_point` (solo https) que se comparte con el pagador.
  */
 export const ProviderPreferenceSchema = z.object({
   providerPreferenceId: ProviderIdSchema,
-  checkoutUrl: z.url({ protocol: /^https$/, message: "La dirección de pago debe ser https" }),
+  checkoutUrl: MercadoPagoCheckoutUrlSchema,
 });
 export type ProviderPreference = z.infer<typeof ProviderPreferenceSchema>;

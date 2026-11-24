@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MercadoPagoCheckoutUrlSchema } from "./mercadopago.js";
 import { BillingCurrencySchema } from "../enums/billing-currency.enum.js";
 import { BillingCycleSchema } from "../enums/billing-cycle.enum.js";
 import { ChargeKindSchema } from "../enums/charge-kind.enum.js";
@@ -68,9 +69,7 @@ export const ChargeDtoSchema = z
     amount: BillingAmountSchema,
     currency: BillingCurrencySchema,
     priceVariant: SetupPriceVariantSchema.nullable(),
-    checkoutUrl: z
-      .url({ protocol: /^https$/, message: "La dirección de pago debe ser https" })
-      .nullable(),
+    checkoutUrl: MercadoPagoCheckoutUrlSchema.nullable(),
     expiresAt: UtcInstantSchema.nullable(),
     paidAt: UtcInstantSchema.nullable(),
     createdAt: UtcInstantSchema,

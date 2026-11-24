@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MercadoPagoCheckoutUrlSchema } from "./mercadopago.js";
 import {
   BillingCycleSchema,
   DEFAULT_BILLING_CYCLE,
@@ -225,7 +226,7 @@ export function checkoutBillingCycle(request: Pick<CheckoutRequest, "billingCycl
 /** Dirección de pago de Mercado Pago a la que el panel redirige. Solo `https`. */
 export const CheckoutDtoSchema = z.object({
   provider: PaymentProviderSchema,
-  checkoutUrl: z.url({ protocol: /^https$/, message: "La dirección de pago debe ser https" }),
+  checkoutUrl: MercadoPagoCheckoutUrlSchema,
 });
 export type CheckoutDto = z.infer<typeof CheckoutDtoSchema>;
 export const CheckoutResponseSchema = apiSuccessSchema(CheckoutDtoSchema);
@@ -240,7 +241,7 @@ export type CheckoutResponse = z.infer<typeof CheckoutResponseSchema>;
  *    preaprobación nueva en `checkoutUrl`.
  *  - `applied`: upgrade cuya diferencia queda por debajo de `MIN_CHARGE_AMOUNT`; ya rige, sin cobro.
  */
-const httpsUrl = z.url({ protocol: /^https$/, message: "La dirección de pago debe ser https" });
+const httpsUrl = MercadoPagoCheckoutUrlSchema;
 export const CheckoutResultDtoSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("subscription"),

@@ -1,6 +1,6 @@
 import { BILLING_CYCLE_MONTHS, type BillingCycle } from "../enums/billing-cycle.enum.js";
 import type { PlanSlug } from "../enums/plan-slug.enum.js";
-import { addDays, daysInclusive, type DayKey } from "../metrics/day-key.js";
+import { addDays, DayKeySchema, daysInclusive, type DayKey } from "../metrics/day-key.js";
 import { MAX_BILLING_AMOUNT } from "./money.js";
 import { comparePlans } from "./plans.js";
 
@@ -57,6 +57,12 @@ function assertAmount(name: string, value: number): void {
   }
 }
 
+function assertDay(name: string, value: unknown): void {
+  if (!DayKeySchema.safeParse(value).success) {
+    throw new RangeError(`${name} debe ser una fecha válida (AAAA-MM-DD)`);
+  }
+}
+
 /**
  * Prorrateo de un upgrade a mitad de un período pagado, en la unidad mínima (entero):
  * `round((newCycleAmount - currentCycleAmount) × díasRestantes / díasDelPeríodo)`, con redondeo half up.
@@ -79,6 +85,9 @@ export function computeProration(input: {
   today: DayKey;
 }): number {
   const { currentCycleAmount, newCycleAmount, periodStart, periodEnd, today } = input;
+  assertDay("El inicio del período", periodStart);
+  assertDay("El fin del período", periodEnd);
+  assertDay("El día de hoy", today);
   assertAmount("El monto actual", currentCycleAmount);
   assertAmount("El monto nuevo", newCycleAmount);
   if (periodEnd < periodStart) {
@@ -90,7 +99,11 @@ export function computeProration(input: {
   const total = daysInclusive(periodStart, periodEnd);
   const remaining = today <= periodStart ? total : daysInclusive(today, periodEnd);
   // Half up en enteros: floor((2·d·r + t) / (2·t)). Máx. ~2e9 × 366: lejos de 2^53.
-  return Math.floor((2 * difference * remaining + total) / (2 * total));
+  const result = Math.floor((2 * difference * remaining + total) / (2 * total));
+  if (!Number.isInteger(result) || result < 0 || result > difference) {
+    throw new RangeError("El prorrateo calculado queda fuera de rango");
+  }
+  return result;
 }
 
 /**
