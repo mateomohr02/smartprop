@@ -234,7 +234,7 @@ Prefijo `/api/v1`. Formato de respuesta único (skill de backend): `{ status, da
 | UTM | `POST /utm-links` | todos |
 | Catálogos | `GET /catalog/locations?q=`, `POST /catalog/neighborhoods` (queda en revisión), `GET /catalog/property-types`, `/catalog/amenities` | todos |
 | Usuarios | `GET/POST /users` (invitar), `GET /users/invitations`, `POST /users/invitations/:id/resend` (reenviar; 200 `InvitationDto`, 404 otra inmobiliaria o inexistente, 409 `INVITATION_ALREADY_ACCEPTED` / `INVITATION_EXPIRED`, 429 con el límite de invitar), `PUT /users/:id`, `POST /users/:id/deactivate`, `POST /tenant/transfer-ownership` | owner/admin; transferir solo owner |
-| Facturación | `GET /billing/subscription`, `GET /billing/payments`, `POST /billing/checkout` | owner/admin |
+| Facturación | `GET /billing/subscription`, `GET /billing/payments`, `POST /billing/checkout`. **D45:** `GET /billing/overview` (siempre 200; `{ complimentary, plan: {slug, name} \| null }`, sin montos ni ids del proveedor): `complimentary` = tenant `active` sin suscripción confirmada con Mercado Pago (sin fila `Subscription` o con `providerSubscriptionId` nulo); P8 muestra «Sin cargo». `GET /billing/subscription` conserva su 404 y las rutas de cobro sus reglas | owner/admin |
 
 ### Pantallas y rutas de las apps (D28, D32–D36)
 
