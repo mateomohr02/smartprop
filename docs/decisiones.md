@@ -1139,3 +1139,19 @@ Además: el rol `owner` en `Invitation` solo lo crea `migrator` (script de onboa
    - Producción usa credenciales productivas y un secreto de webhook distinto.
 
 **Motivo.** Mantener los precios como datos y la regla de D14 igual para todos, no cobrar dos veces lo ya pagado (prorrateo), seguir la integración que documenta Mercado Pago y no depender de que llegue cada webhook.
+
+**Enmiendas (aprobadas por el humano el 2026-11-23, tras la revisión de seguridad del backend).**
+1. **Actualización del monto de la preaprobación (reemplaza "por outbox" del punto 5).**
+   - El monto nuevo se guarda como marca durable en la propia suscripción (`Subscription.providerAmountTarget`), en la misma transacción que aplica el pago y sin datos personales.
+   - Se intenta el `PUT /preapproval/{id}` tras el pago, y el cron del punto 6 lo reintenta de forma idempotente hasta que Mercado Pago confirme el monto.
+   - No se intenta si la preaprobación está cancelada o no autorizada.
+   - Si la marca queda pendiente más de 24 h, se genera una alerta al superadmin.
+   - Mientras la marca esté activa, un cobro de la suscripción por el monto anterior se acepta, para no dejar en mora a quien pagó.
+   - Cumple la regla de efectos secundarios del outbox: durable, transaccional, idempotente y sin datos personales. Evita agregar un tipo de job solo para esto.
+2. **Lectura puntual de `Charge` por el rol `system` (amplía D20).**
+   - Política RLS `system_charge_lookup`: el rol `system` (webhook y cron) puede leer **un único** `Charge` por su id, fijado en `app.charge_id` con `set_config` local a la transacción, solo para conocer su `tenantId`.
+   - Inmediatamente después, todo sigue con `SET LOCAL app.tenant_id` y RLS.
+   - Sin la variable, devuelve 0 filas. Copia el patrón de la lectura de `Subscription` por `providerSubscriptionId` (D24).
+   - **No es una función `SECURITY DEFINER`**: las cinco de D20 siguen siendo las únicas.
+3. **Precio "en llamada" fuera del panel.** `setupCallAmount` no se entrega al panel del tenant (`GET /billing/plans`). Solo lo ven el backoffice y el monto del link generado.
+4. **Un cobro no pasa a `paid` sin pago.** La base exige un `Payment` aprobado del mismo monto y moneda para marcar un `Charge` como `paid`.
