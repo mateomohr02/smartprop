@@ -1,4 +1,4 @@
-import { createHmac } from "node:crypto";
+import { createHmac, randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -8,7 +8,7 @@ import { createMpDemoServer } from "./mp-app.js";
 import type { MercadoPagoSimulator } from "./mp-sim.js";
 
 const TOKEN = "demo-test-token";
-const SECRET = "demo-webhook-secret-0123456789";
+const SECRET = randomBytes(16).toString("hex");
 const MP_HOSTS = ["www.mercadopago.com.ar"];
 
 interface Hook {
