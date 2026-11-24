@@ -31,6 +31,18 @@ Fecha de armado: 2026-11-24. Guía de origen: `despliegue.md` y `mercadopago-ent
   `MP_ACCESS_TOKEN`, `CLOUDINARY_API_SECRET` (y con él `CLOUDINARY_CLOUD_NAME` y `CLOUDINARY_API_KEY`, que van juntas). Las nuevas
   opcionales (`EMAIL_DELIVERY_MODE`, `EMAIL_ALLOWLIST`, `MP_COLLECTOR_ID`) no se cargaron: no hay valores que corresponda inventar.
 
+## Carga de claves (2026-11-24, tras `79d0359`)
+
+- Cargadas con la CLI de Railway (`--skip-deploys`, valor por stdin, sin imprimirlo): `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY` y
+  `CLOUDINARY_API_SECRET` en `web` y `worker`; `RESEND_API_KEY`, `EMAIL_FALLBACK_FROM_ADDRESS` y `EMAIL_DELIVERY_MODE=allowlist` en `worker`.
+  `web` no se redesplegó: sigue con las anteriores hasta el próximo deploy.
+- **Siguen faltando**: `MP_ACCESS_TOKEN` (token de la vendedora de prueba, en el archivo de sandbox local; en `web` y `worker`) y
+  `EMAIL_ALLOWLIST` (`apps/api/.env.local` no tiene `DEMO_SUPERADMIN_EMAIL` ni `DEMO_SMARTPROP_OWNER_EMAIL`). Con `EMAIL_DELIVERY_MODE=allowlist`
+  y sin lista, el worker no pasa la validación.
+- `worker` sigue caído y no se redesplegó: sin `MP_ACCESS_TOKEN` el schema (`WorkerEnvSchema`, producción) lo rechaza igual.
+- `mp:sandbox-check` repetido: preferencia, búsqueda y vencimiento OK; la preaprobación sigue en 400 "User bad request" con las cuatro
+  variantes de email. El comprador de prueba no se creó (el MCP de Mercado Pago requiere autorización con /mcp).
+
 ## Cómo se despliega el código (sin remoto Git)
 
 La CLI de Railway (sesión de la cuenta "Smart") sube el directorio local con `railway up`; el proyecto está enlazado (`railway link`) desde el
