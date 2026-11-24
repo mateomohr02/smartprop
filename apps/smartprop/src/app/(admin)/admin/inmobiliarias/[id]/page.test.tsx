@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { seriousViolations } from "@/test/axe";
 import { tenantDetail, uuid } from "@/test/admin";
+import { charge } from "@/test/billing-d43";
 
 const actions = vi.hoisted(() => ({
   changeTenantStatusAction: vi.fn(),
@@ -12,7 +13,11 @@ const actions = vi.hoisted(() => ({
   setEmailDomainStatusAction: vi.fn(),
   updateTenantAction: vi.fn(),
 }));
-const { loadTenant, refresh } = vi.hoisted(() => ({ loadTenant: vi.fn(), refresh: vi.fn() }));
+const { loadTenant, loadTenantCharges, refresh } = vi.hoisted(() => ({
+  loadTenant: vi.fn(),
+  loadTenantCharges: vi.fn(),
+  refresh: vi.fn(),
+}));
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), refresh }),
@@ -20,11 +25,12 @@ vi.mock("next/navigation", () => ({
     throw new Error("NEXT_NOT_FOUND");
   },
 }));
-vi.mock("@/modules/admin/server/loaders", () => ({ loadTenant }));
+vi.mock("@/modules/admin/server/loaders", () => ({ loadTenant, loadTenantCharges }));
 vi.mock("@/modules/admin/actions/tenant.actions", () => actions);
 
 import AdminTenantPage from "./page";
 
+beforeEach(() => loadTenantCharges.mockResolvedValue({ ok: true, data: { items: [] } }));
 afterEach(() => vi.clearAllMocks());
 
 async function renderPage(id = uuid(1)) {
@@ -104,6 +110,33 @@ describe("B1 · detalle de una inmobiliaria", () => {
     expect(screen.getByRole("link", { name: "Reintentar" }).getAttribute("href")).toBe(
       `/admin/inmobiliarias/${uuid(1)}`,
     );
+  });
+});
+
+describe("B1 · cobro de configuracion", () => {
+  it("muestra generar link, bonificar y la lista de cobros; sin planes dice por que no se puede generar", async () => {
+    loadTenant.mockResolvedValue({ ok: true, data: tenantDetail() });
+    loadTenantCharges.mockResolvedValue({
+      ok: true,
+      data: {
+        items: [charge({ status: "paid", checkoutUrl: null, paidAt: "2026-11-19T14:00:00.000Z" })],
+      },
+    });
+    const view = await renderPage();
+    expect(screen.getByRole("region", { name: "Generar link de configuración" })).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Bonificar configuración" })).toBeTruthy();
+    expect(screen.getByRole("table", { name: "Cobros de la inmobiliaria" })).toBeTruthy();
+    expect(screen.getByText(/No hay planes para elegir/)).toBeTruthy();
+    expect(loadTenantCharges).toHaveBeenCalledWith(uuid(1), `/admin/inmobiliarias/${uuid(1)}`);
+    expect(await seriousViolations(view.container)).toEqual([]);
+  });
+
+  it("si los cobros no cargan, la seccion falla sola y el resto sigue", async () => {
+    loadTenant.mockResolvedValue({ ok: true, data: tenantDetail() });
+    loadTenantCharges.mockResolvedValue({ ok: false, statusCode: 503 });
+    await renderPage();
+    expect(screen.getByText("No pudimos cargar los cobros de la inmobiliaria.")).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Suscripción" })).toBeTruthy();
   });
 });
 

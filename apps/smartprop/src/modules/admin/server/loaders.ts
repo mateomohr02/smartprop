@@ -3,6 +3,7 @@ import {
   AdminTenantDetailDtoSchema,
   AdminTenantListDtoSchema,
   CatalogReviewListDtoSchema,
+  ChargeListDtoSchema,
   ErrorLogDetailDtoSchema,
   ErrorLogListDtoSchema,
   ExportListDtoSchema,
@@ -14,6 +15,7 @@ import {
   type AdminTenantDetailDto,
   type AdminTenantListDto,
   type CatalogReviewListDto,
+  type ChargeListDto,
   type ErrorLogDetailDto,
   type ErrorLogListDto,
   type ExportListDto,
@@ -160,6 +162,20 @@ export function loadFailedJobs(
   return load(() =>
     authedRequest(`/admin/outbox${queryString}`, {
       schema: OutboxFailedListDtoSchema,
+      context: "render",
+      returnTo,
+    }),
+  );
+}
+
+/** `GET /admin/tenants/:id/charges`: cobros de la inmobiliaria (configuracion y prorrateos), el mas nuevo primero. */
+export function loadTenantCharges(
+  tenantId: string,
+  returnTo: string,
+): Promise<Loaded<ChargeListDto>> {
+  return load(() =>
+    authedRequest(`/admin/tenants/${tenantId}/charges`, {
+      schema: ChargeListDtoSchema,
       context: "render",
       returnTo,
     }),
