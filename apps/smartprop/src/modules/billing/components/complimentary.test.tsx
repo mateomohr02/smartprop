@@ -69,14 +69,14 @@ describe("P8 · inmobiliaria bonificada (D45)", () => {
     expectNoBillingActions();
   });
 
-  it("aplica aunque la suscripcion exista (bonificada con Subscription sin id de Mercado Pago)", () => {
+  it("si la suscripcion ya se confirmo (el webhook llego entre las dos lecturas), cae al flujo normal", () => {
     screenWith({
       subscription: ok(subscription("active", "2026-12-10")),
       overview: ok({ complimentary: true, plan: { slug: "premium", name: "Premium" } }),
     });
-    expect(screen.getByText("Plan Premium · sin cargo")).toBeTruthy();
-    expect(screen.queryByRole("region", { name: "Tu plan" })).toBeNull();
-    expectNoBillingActions();
+    expect(screen.queryByText("Sin cargo")).toBeNull();
+    expect(screen.queryByText("Plan Premium · sin cargo")).toBeNull();
+    expect(screen.getByRole("region", { name: "Tu plan" })).toBeTruthy();
   });
 
   it("el agente sigue viendo solo el estado de solo lectura", () => {

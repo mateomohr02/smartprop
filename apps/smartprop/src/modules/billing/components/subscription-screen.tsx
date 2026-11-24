@@ -145,7 +145,9 @@ export function SubscriptionScreen({
   if (!subscription.ok && subscription.reason === "forbidden") {
     return <ReadOnlyStatus status={profileStatus} />;
   }
-  if (overview?.ok === true && overview.data.complimentary) {
+  // `overview` y `subscription` se leen en transacciones distintas: «Sin cargo» solo si ademas la suscripcion sigue sin
+  // confirmarse (404). Si el webhook la confirmo entre las dos lecturas, se cae al flujo normal.
+  if (!subscription.ok && overview?.ok === true && overview.data.complimentary) {
     return <ComplimentaryStatus plan={overview.data.plan} />;
   }
 
