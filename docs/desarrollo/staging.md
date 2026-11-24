@@ -67,6 +67,16 @@ Compartidas del entorno (aleatorias, generadas para staging): `DATA_ENCRYPTION_K
 2. **Cloudinary y Turnstile falsos** solo se admiten con base de loopback: en Railway hace falta una cuenta real de Cloudinary
    (carpetas fijas, subida raw desactivada; ver `apps/api/src/modules/media/README.md`) y Turnstile (hoy, la clave de prueba).
 
+## Vercel: estado y proyecto `smart-client` (sitio viejo, en producción)
+
+Sesión de Vercel activa en el navegador de Playwright (equipo `mateomohr02s-projects`, `team_mDcJOMTkhpXx8Jem8SDmQHYG`). Proyectos:
+`marion-client`, `football-central` y `smart-client`. Inspección solo de lectura de `smart-client` (`prj_jZGkjbBcd2Ky1EEwdkvXY8EogctF`):
+Create React App, Node 22, sin Root Directory, GitHub `smart-client`, variable `REACT_APP_API_URL`. **Sirve en producción
+`smartbusiness.ar` (redirige 308 a `www.smartbusiness.ar`) y `www.smartbusiness.ar`**, además de `smart-client.vercel.app`. Por eso **no se
+desplegó ni se cambió nada en él**: un deploy de staging reemplazaría el sitio público. Falta confirmación explícita del humano; la
+alternativa es crear `smartprop-app-staging` como proyecto nuevo. Nota a futuro: la producción de SmartProp
+(`smartbusiness.ar/smartprop`) comparte el apex con este sitio.
+
 ## Pasos pendientes para el humano (en orden)
 
 1. **Railway CLI**: `npm i -g @railway/cli`, `railway login`, `railway link` (proyecto `smartprop-staging`, entorno `staging`).
@@ -80,15 +90,15 @@ Compartidas del entorno (aleatorias, generadas para staging): `DATA_ENCRYPTION_K
    agente lea ese archivo; es lo correcto.
 5. **Código**, desde la raíz del repo y el commit a probar: `railway up --service release` (esperar exit 0 y revisar logs: migraciones
    y particiones); después `railway up --service web` y `railway up --service worker`.
-6. **DNS de la API.** Hallazgo (2026-11-24): `smartbusiness.ar` **no está en Cloudflare**. Sus servidores de nombres públicos son
-   `ns1.vercel-dns.com` y `ns2.vercel-dns.com` (DNS de Vercel), y la cuenta de Cloudflare con sesión iniciada en el navegador no tiene
-   ningún dominio. Por eso no se creó ningún registro en Cloudflare. Hay dos caminos, a decidir (el diseño supone Cloudflare como proxy):
-   - A) Crear los registros en **Vercel DNS** (Vercel > Domains > `smartbusiness.ar` > DNS Records), sin proxy:
-     `CNAME api-staging` -> `vrpwbdsa.up.railway.app` y `TXT _railway-verify.api-staging` ->
-     `railway-verify=19745acf3c7ae89c9298a4f90275d6fcfa3bc29af02d6d19ab578c37019aa25a`. Cloudflare no queda delante de la API
-     (`TRUST_PROXY_HOPS` pasaría de 2 a 1, a medir).
-   - B) Mover la zona a Cloudflare (cambiar los NS en NIC.ar; toca el dominio de producción, por eso no se hizo).
-   Verificar después `curl -i https://api-staging.smartbusiness.ar/health` = 200 y el estado del dominio en Railway.
+6. **DNS de la API (hecho en Vercel DNS).** Observación: `CLAUDE.md` y la guía suponen Cloudflare delante de la API, pero
+   `smartbusiness.ar` **no está en Cloudflare**: sus servidores de nombres son `ns1.vercel-dns.com` y `ns2.vercel-dns.com`, y la cuenta de
+   Cloudflare del navegador no tiene dominios. Por decisión del orquestador, en staging no hay Cloudflare delante de la API. El
+   2026-11-24 se crearon **solo** estos dos registros en Vercel DNS (zona `smartbusiness.ar`, sin tocar NS ni otros registros):
+   `CNAME api-staging` -> `vrpwbdsa.up.railway.app` (id `rec_bb1d2169d36e8ffdf33da1a5`) y `TXT _railway-verify.api-staging`
+   (id `rec_5307d339b7b8f2d029170d65`). `nslookup` resuelve ambos. Railway aún marca el dominio como no verificado (certificado en
+   validación) y `curl https://api-staging.smartbusiness.ar/health` falla (sin certificado ni despliegue). Re-verificar tras desplegar.
+   `TRUST_PROXY_HOPS` quedó en **1** (solo el borde de Railway); **no medido**: medirlo con un `X-Forwarded-For` conocido tras el
+   primer despliegue. La zona tiene un registro comodín `*` (ALIAS a Vercel): los subdominios sin registro propio caen en el sitio viejo.
 7. **Seed de planes** (rol migrator, precios de prueba, sin tenants `norte`/`sur`):
    `railway run --service release -- pnpm --filter @smartprop/api run db:seed:plans --allow-production`
    (el script exige `--allow-production` con `NODE_ENV=production`; correcto en staging). Cualquier otro seed (demos D44) sigue el
@@ -101,7 +111,7 @@ Compartidas del entorno (aleatorias, generadas para staging): `DATA_ENCRYPTION_K
    `vercel deploy --prod` desde la raíz. Agregar el dominio `staging.smartbusiness.ar` en Vercel y crear el registro que indique
    (normalmente `CNAME staging` -> `cname.vercel-dns.com`, sin proxy hasta validar). Con el `basePath /smartprop` la landing queda en
    `https://staging.smartbusiness.ar/smartprop`.
-9. **`TRUST_PROXY_HOPS`**: medir con un pedido con `X-Forwarded-For` conocido a través de Cloudflare y ajustar (hoy 2).
+9. **`TRUST_PROXY_HOPS`**: medir con un pedido con `X-Forwarded-For` conocido y ajustar (hoy 1, sin Cloudflare).
 10. **Webhook de Mercado Pago, modo prueba** (paso 9 y 11 de la guía): URL
     `https://api-staging.smartbusiness.ar/api/v1/webhooks/mercadopago`, eventos Pagos y Planes y suscripciones; copiar la clave secreta a
     `MP_WEBHOOK_SECRET` en `web` y usar "Simular notificación" (esperado: 200).
