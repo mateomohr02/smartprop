@@ -13,11 +13,11 @@ Fecha de armado: 2026-11-24. Guía de origen: `despliegue.md` y `mercadopago-ent
 | `release` (migraciones) | **OK**: 32 migraciones aplicadas, exit 0 |
 | Seed de planes | **OK**: `base`, `premium`, `pro`, `full` con precios de prueba; sin tenants `norte`/`sur` |
 | `web` (API) | **Corriendo, 1 réplica**: `/health` = 200 en el dominio de Railway y en `api-staging.smartbusiness.ar` (verificado) |
-| `worker` | **Caído (crash)**: faltan variables (ver "Bloqueos del worker") |
+| `worker` | **Corriendo** desde el 2026-11-24 16:26 UTC ("worker started", 10 tareas; emails en modo allowlist con 2 direcciones) |
 | Dominio `api-staging.smartbusiness.ar` | Resuelve y responde 200 con certificado |
 | Vercel `smartprop-app-staging` (`apps/smartprop`) | **Desplegado** en `https://staging.smartbusiness.ar/smartprop`; el ingreso llega a la API (401 con credenciales falsas) |
 | Cloudflare | No aplica: la zona no está ahí |
-| Mercado Pago, Cloudinary, Resend | **Pendiente**; `web` usa placeholders (ver abajo) |
+| Mercado Pago, Cloudinary, Resend | Cargadas en `web` y `worker`; falta `MP_WEBHOOK_SECRET` real en `web` (placeholder) |
 
 ## Último despliegue: main `05a091c` (2026-11-24)
 
@@ -42,6 +42,14 @@ Fecha de armado: 2026-11-24. Guía de origen: `despliegue.md` y `mercadopago-ent
 - `worker` sigue caído y no se redesplegó: sin `MP_ACCESS_TOKEN` el schema (`WorkerEnvSchema`, producción) lo rechaza igual.
 - `mp:sandbox-check` repetido: preferencia, búsqueda y vencimiento OK; la preaprobación sigue en 400 "User bad request" con las cuatro
   variantes de email. El comprador de prueba no se creó (el MCP de Mercado Pago requiere autorización con /mcp).
+
+## Worker en marcha (2026-11-24 16:26 UTC)
+
+- `EMAIL_ALLOWLIST` cargada en `worker` (las dos direcciones del humano). `MP_ACCESS_TOKEN` cargado en `web` y `worker` con el Access Token
+  de la cuenta de prueba que el humano copió del panel de Mercado Pago (credencial de prueba, nunca en el repo).
+- Redeploy de los dos: `worker` loguea "worker started" con sus 10 tareas; `web` SUCCESS y `/health` = 200.
+- **Pendiente**: webhook de staging en la aplicación smartprop de Mercado Pago (URL `https://api-staging.smartbusiness.ar/api/v1/webhooks/mercadopago`,
+  eventos Pagos y Planes y suscripciones) y su clave secreta en `MP_WEBHOOK_SECRET` de `web`. Requiere la verificación 2FA del humano.
 
 ## Cómo se despliega el código (sin remoto Git)
 
