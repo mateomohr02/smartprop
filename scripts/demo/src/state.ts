@@ -45,6 +45,8 @@ export interface DemoState {
     real?: DemoTenantState;
     /** D37: inmobiliaria de prueba «SmartProp». Opcional para leer demos instaladas antes de que existiera. */
     smartprop?: DemoTenantState;
+    /** D43: inmobiliaria piloto SIN suscripcion ni configuracion pagada (muestra el link de configuracion). */
+    pilot?: DemoTenantState;
   };
   steps: {
     roles: boolean;
@@ -59,6 +61,9 @@ export interface DemoState {
     /** D37: tenant «SmartProp» creado y su contenido (logo, 10 publicaciones con fotos) sembrado. */
     smartpropTenant?: boolean;
     smartpropContent?: boolean;
+    /** D43: configuracion bonificada para las inmobiliarias con suscripcion, y tenant piloto creado. */
+    setupWaived?: boolean;
+    pilotTenant?: boolean;
   };
   procs: Record<string, DemoProc>;
 }
@@ -93,7 +98,7 @@ export function newState(portBase: number): DemoState {
     },
     password: demoPassword(),
     superadmin: { email: "superadmin@demo.example.com", totpSecret: encodeBase32(randomBytes(20)) },
-    tenants: { norte: tenant(), sur: tenant(), smartprop: tenant() },
+    tenants: { norte: tenant(), sur: tenant(), smartprop: tenant(), pilot: tenant() },
     steps: { roles: false, catalog: false, tenants: false, content: false },
     procs: {},
   };
