@@ -77,6 +77,11 @@ desplegó ni se cambió nada en él**: un deploy de staging reemplazaría el sit
 alternativa es crear `smartprop-app-staging` como proyecto nuevo. Nota a futuro: la producción de SmartProp
 (`smartbusiness.ar/smartprop`) comparte el apex con este sitio.
 
+**Decisión del humano:** `smart-client` no se toca. Staging va a un proyecto **nuevo** `smartprop-app-staging` en
+`staging.smartbusiness.ar`. La CLI de Vercel 66.6.0 quedó instalada globalmente (`npm i -g vercel`) y se lanzó `vercel login`
+(device flow): queda esperando que el humano apruebe el código en `https://vercel.com/oauth/device`. Hasta que se apruebe no se creó el
+proyecto ni se desplegó. Emails de staging: modo "solo lista permitida" (lo implementa otro agente); las variables de Resend siguen sin cargar.
+
 ## Pasos pendientes para el humano (en orden)
 
 1. **Railway CLI**: `npm i -g @railway/cli`, `railway login`, `railway link` (proyecto `smartprop-staging`, entorno `staging`).
