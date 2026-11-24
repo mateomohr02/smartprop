@@ -6,26 +6,45 @@ import {
   isComplimentaryTenant,
 } from "./billing.dto.js";
 
-/** D45: inmobiliaria bonificada = `active` sin suscripcion confirmada con Mercado Pago. */
+const NONE = {
+  providerSubscriptionId: null,
+  pendingProviderSubscriptionId: null,
+  pendingPlanId: null,
+};
+
+/** D45.1: bonificada = `active` sin suscripcion confirmada con Mercado Pago y sin contratacion en curso. */
 describe("isComplimentaryTenant (D45.1)", () => {
   it("active sin fila Subscription: bonificada", () => {
     expect(isComplimentaryTenant({ tenantStatus: "active", subscription: null })).toBe(true);
   });
 
-  it("active con Subscription sin providerSubscriptionId: bonificada", () => {
-    expect(
-      isComplimentaryTenant({
-        tenantStatus: "active",
-        subscription: { providerSubscriptionId: null },
-      }),
-    ).toBe(true);
+  it("active con Subscription sin providerSubscriptionId ni nada pendiente: bonificada", () => {
+    expect(isComplimentaryTenant({ tenantStatus: "active", subscription: NONE })).toBe(true);
   });
 
   it("active con suscripcion confirmada: no", () => {
     expect(
       isComplimentaryTenant({
         tenantStatus: "active",
-        subscription: { providerSubscriptionId: "mp-sub-1" },
+        subscription: { ...NONE, providerSubscriptionId: "mp-sub-1" },
+      }),
+    ).toBe(false);
+  });
+
+  it("active con una contratacion en curso (preaprobacion pendiente): no", () => {
+    expect(
+      isComplimentaryTenant({
+        tenantStatus: "active",
+        subscription: { ...NONE, pendingProviderSubscriptionId: "mp-sub-2" },
+      }),
+    ).toBe(false);
+  });
+
+  it("active con un plan elegido sin pagar (pendingPlanId): no", () => {
+    expect(
+      isComplimentaryTenant({
+        tenantStatus: "active",
+        subscription: { ...NONE, pendingPlanId: "00000000-0000-4000-8000-000000000001" },
       }),
     ).toBe(false);
   });
@@ -35,9 +54,7 @@ describe("isComplimentaryTenant (D45.1)", () => {
     expect(others.length).toBeGreaterThan(0);
     for (const tenantStatus of others) {
       expect(isComplimentaryTenant({ tenantStatus, subscription: null })).toBe(false);
-      expect(
-        isComplimentaryTenant({ tenantStatus, subscription: { providerSubscriptionId: null } }),
-      ).toBe(false);
+      expect(isComplimentaryTenant({ tenantStatus, subscription: NONE })).toBe(false);
     }
   });
 });
