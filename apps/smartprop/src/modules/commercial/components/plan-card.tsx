@@ -83,7 +83,7 @@ export function PlanCard({ plan }: { plan: PlanCardData }) {
           href={COMMERCIAL_PATHS.contact}
           className={cn(pill({ variant: "ghost", block: true, wrap: true }), "mt-auto")}
         >
-          Pedí una demo del plan {plan.name}
+          Pedí una demo del panel con el plan {plan.name}
         </Link>
       ) : null}
     </article>

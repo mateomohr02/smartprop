@@ -95,6 +95,6 @@ export const HOME = {
   },
   cta: {
     title: "¿Listo para dar el siguiente paso?",
-    text: "Contanos sobre tu inmobiliaria y te mostramos SmartProp en una llamada.",
+    text: "Contanos sobre tu inmobiliaria y te mostramos el panel de administración en una llamada.",
   },
 } as const;

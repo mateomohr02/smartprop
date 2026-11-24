@@ -22,7 +22,9 @@ describe("sitio comercial", { timeout: 30_000 }, () => {
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
     expect(screen.getByRole("navigation", { name: "Principal" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "Saltar al contenido" })).toBeTruthy();
-    expect(screen.getAllByRole("link", { name: "Pedí una demo" }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("link", { name: "Pedí una demo del panel" }).length).toBeGreaterThan(
+      0,
+    );
     expect(await seriousViolations(view.container)).toEqual([]);
   });
 
