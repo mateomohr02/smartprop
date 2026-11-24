@@ -285,3 +285,14 @@ Desde la raíz del checkout a probar, sin push:
 
 Proyecto de Railway con 4 servicios y un volumen de 5 GB, facturado por uso según el plan de la cuenta; Vercel en plan Hobby. No se activó
 ningún plan de pago. El TCP proxy público de Postgres se creó solo para el bootstrap y el seed, y se eliminó.
+
+## Deuda registrada del seed de staging (re-revisión de seguridad, 2026-11-24)
+
+- N1 corregido: la URL de la base se rechaza con query o fragmento (`pg` lee `host`/`port` de la query) y el runner los descarta.
+- N2: el marcador no liga la conexión al proyecto (las bases de Railway se llaman `railway`); la defensa real es el runner
+  (`staging-run.mjs`) y la credencial del migrator de staging. Mejora futura: comparar con un dato que solo exista en staging.
+- N3: la prueba "espejo de la API" compara texto fuente; si se puede, importar `hashRateLimitKey` y los scopes de la API.
+- N4: en Windows `mode: 0o600` no aplica; usar `DEMO_STATE_KEY` para cifrar `staging.json`.
+- N5: si se borra `staging.json` con `ownerTempPending` activo, el hash temporal no se restablece; volver a correr el seed con
+  estado o restablecer por email del dueño.
+- Sin `AuditLog` al fijar la contraseña del superadmin: falta decidir un evento (decisión del humano).

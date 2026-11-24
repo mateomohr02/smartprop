@@ -147,6 +147,25 @@ describe("marcador y URL de destino", () => {
     expect(new URL(target.url).username).toBe("migrator");
   });
 
+  it("una query o un fragmento no pueden redirigir host ni puerto (pg los lee de la query)", () => {
+    for (const bad of [
+      "postgresql://migrator:clave@a.proxy.rlwy.net:1234/railway?host=evil.example.com",
+      "postgresql://migrator:clave@a.proxy.rlwy.net:1234/railway?port=6543",
+      "postgresql://migrator:clave@a.proxy.rlwy.net:1234/railway?sslmode=disable",
+      "postgresql://migrator:clave@a.proxy.rlwy.net:1234/railway#x",
+    ]) {
+      expect(parseStagingDatabaseUrl(bad)).toBeNull();
+    }
+    const target = withProxyTarget(
+      "postgresql://migrator:clave@postgres.railway.internal:5432/railway?host=evil.example.com#x",
+      { host: "a.proxy.rlwy.net", port: "4321" },
+    );
+    const url = new URL(target.url);
+    expect(url.search).toBe("");
+    expect(url.hash).toBe("");
+    expect(url.hostname).toBe("a.proxy.rlwy.net");
+  });
+
   it("una URL invalida da un mensaje fijo que no incluye la entrada", () => {
     const secret = "sup3r-secreto";
     for (const raw of [`${secret} no es url`, `mysql://u:${secret}@h:1/x`]) {

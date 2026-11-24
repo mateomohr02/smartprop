@@ -90,6 +90,9 @@ export function parseStagingDatabaseUrl(raw) {
   }
   if (url.protocol !== "postgresql:" && url.protocol !== "postgres:") return null;
   if (!isStagingProxyHost(url.hostname) || !isValidPort(url.port)) return null;
+  // `pg` lee host/port (y otros) tambien de la query (`?host=...`): con query o fragmento la guarda del
+  // host no alcanza, asi que se rechaza la URL entera.
+  if (url.search !== "" || url.hash !== "") return null;
   // Sin decodificar: un nombre con `%` o caracteres raros no es el de staging.
   const database = url.pathname.replace(/^\//, "");
   if (!DATABASE_PATTERN.test(database)) return null;
@@ -113,6 +116,9 @@ export function withProxyTarget(raw, proxy) {
     throw new Error("El destino del proxy no es un TCP proxy de Railway.");
   url.hostname = proxy.host;
   url.port = proxy.port;
+  // Ningun parametro de la URL original llega a `pg` (podria redirigir host o puerto).
+  url.search = "";
+  url.hash = "";
   const parsed = parseStagingDatabaseUrl(url.toString());
   if (!parsed) throw new Error("La URL del migrator no tiene el nombre de base esperado.");
   return { url: url.toString(), database: parsed.database };
