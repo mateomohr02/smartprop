@@ -15,11 +15,15 @@ export const PORT_OFFSETS = {
   api: 0,
   /** Segunda API (M4-05): mismo `dist/server.js` con la fuente de features leida de un archivo. */
   apiFeatures: 1,
+  /** Tercera API (D43): la misma API con Mercado Pago real (cliente HTTP) contra el simulador del servidor de fakes. */
+  apiBilling: 2,
   siteA: 101,
   siteB: 102,
   /** Sitio de Omega (F): modo produccion, habla con `apiFeatures`. */
   siteF: 103,
   smartprop: 200,
+  /** Segunda instancia del panel (D43): habla con `apiBilling`, para probar cobros contra el simulador de Mercado Pago. */
+  smartpropBilling: 201,
   /** Servidor de fakes HTTP (infra/fakes): hoy solo se usa su Cloudinary. */
   fakes: 300,
   /** Puerto de depuracion del Chrome de Lighthouse (`pnpm test:lighthouse`): 9341 con la base por defecto. */
