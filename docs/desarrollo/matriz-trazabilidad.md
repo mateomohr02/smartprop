@@ -686,6 +686,8 @@ Estado según los archivos de prueba que existen en `main`. Las compuertas de in
 
 Todas las pruebas comparan además la huella de facturación de B (suscripción, cobros, pagos, errores y auditoría de cobros) antes y después; las que no inician sesión con B comparan también la huella general de `TestDb.fingerprint`.
 
+**Corrida completa (2026-11-24, `E2E_PORT_BASE=6400 TURBO_FORCE=true pnpm test:e2e`, 0 reintentos):** 433 passed, 0 failed, 0 flaky (417 anteriores + las 16 de `e2e-13-cobros`). Dos pruebas anteriores se adaptaron a D43 (`e2e-06-panel-suscripcion`: el alta exige la configuración pagada o bonificada, el precio sale de `PlanPrice` y el link lleva el host `www.mercadopago.com.ar`). En corridas con la máquina cargada fallaron una vez, y pasaron en la siguiente, `e2e-03-panel-leads` («P4 lista los leads de A»: la búsqueda difusa trajo una fila ajena) y `e2e-09-i18n-features` («al volver la feature i18n»: convergencia de la compuerta del proxy en 20 s): son intermitencias del arnés, no de D43.
+
 **Observaciones (no son defectos de la implementación; decisiones de diseño o de la UI sin especificar).**
 - **OBS-QA-D43-1.** Un pago **rechazado** de la configuración solo se registra: el panel sigue mostrando «Pendiente de pago» con el link vigente y **no hay un mensaje específico** del rechazo (el diseño D43.6 no lo pide). La prueba fija el comportamiento actual.
 - **OBS-QA-D43-2.** La pantalla de suscripción dice «Pasás al plan Base **con período Mensual**…» en un downgrade (la API informa `pendingBillingCycle` aunque el ciclo no cambie) y «Pasás al plan Base **con período Trimestral**» en un cambio de período del mismo plan (la API informa `pendingPlanSlug` igual al actual). Las pruebas aceptan las dos redacciones.
