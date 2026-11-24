@@ -254,14 +254,13 @@ alternativa es crear `smartprop-app-staging` como proyecto nuevo. Nota a futuro:
 ## Pasos pendientes para el humano (en orden)
 
 Hechos (2026-11-24): Cloudinary, `MP_ACCESS_TOKEN` en `web` y `worker`, webhook de prueba con `MP_WEBHOOK_SECRET` (simulación 200),
-Resend en modo allowlist, contraseña y 2FA del superadmin (ingreso verificado).
+Resend en modo allowlist, contraseña y 2FA del superadmin (ingreso verificado), URI de Google de staging en el cliente OAuth (el dueño entró con
+Google en `/smartprop/ingresar`).
 
-1. **Google Cloud**: agregar la URI `https://api-staging.smartbusiness.ar/api/v1/auth/google/callback` al cliente OAuth y, si la app está
-   en modo prueba, la cuenta del dueño como usuario de prueba.
-2. **Comprador de prueba de Mercado Pago**: autorizar el MCP de Mercado Pago (`/mcp`) para crearlo y cargar `MP_TEST_BUYER_EMAIL`.
-3. (`MAP_TILES_ORIGIN` ya cargada, ver "Mapa".) Decidir la protección de acceso de staging (Mercado Pago debe poder volver a `BILLING_BACK_URL`).
-4. Subir `web` a 2 réplicas si el plan lo permite (hoy 1).
-5. Opcional: rotar los secretos de Railway (pasaron por la sesión del agente).
+1. **Comprador de prueba de Mercado Pago**: autorizar el MCP de Mercado Pago (`/mcp`) para crearlo y cargar `MP_TEST_BUYER_EMAIL`.
+2. (`MAP_TILES_ORIGIN` ya cargada, ver "Mapa".) Decidir la protección de acceso de staging (Mercado Pago debe poder volver a `BILLING_BACK_URL`).
+3. Subir `web` a 2 réplicas si el plan lo permite (hoy 1).
+4. Opcional: rotar los secretos de Railway (pasaron por la sesión del agente).
 
 ## Cómo correr un seed o comando de base en staging
 
