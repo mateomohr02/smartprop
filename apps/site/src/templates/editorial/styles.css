@@ -1,14 +1,122 @@
 /*
- * Estilos propios de la variante `editorial` (D44). TODO selector va acotado por `[data-template="editorial"]`
- * (el layout lo pone en <html>): nada de esto afecta a `classic` ni a `essential`, y solo se descarga en los
- * sitios que usan esta variante (el registro carga la variante con `import()`).
- *
- * Reglas:
- *  - Colores solo con las variables del tema del tenant (`var(--color-primary)`, `--color-secondary`,
- *    `--color-tertiary`, `--color-contrast` y sus `*-on-*`, D36). Nada de colores fijos por cliente.
- *  - Estas reglas no estan en una capa (`@layer`): ganan a las utilidades de Tailwind (que si lo estan).
- *  - Sin `@import` de fuentes ni de URLs externas: las fuentes se autoalojan con `next/font/local`.
+ * Estilos de la variante `editorial` (D44). Todo acotado por `[data-template="editorial"]` (presupuesto: 8 KB).
+ * Colores: solo variables del tema. El grueso del diseno va en utilidades de Tailwind dentro de los componentes;
+ * aca solo lo que Tailwind no expresa bien: fuentes, numeracion con contadores CSS, zoom de fotos y la galeria.
  */
-[data-template="editorial"] {
-  --template: "editorial";
+html[data-template="editorial"] {
+  /* Tipografia propia (next/font/local, ver fonts.ts) en lugar de las del tema; radios casi rectos. */
+  --site-font-heading: var(--font-ed-serif), ui-serif, Georgia, "Times New Roman", serif;
+  --site-font-body: var(--font-ed-sans), ui-sans-serif, system-ui, sans-serif;
+  --radius: 0.125rem;
+}
+
+/* En la capa `base`: las utilidades de Tailwind de cada titular (peso, interlineado) siguen ganando. */
+@layer base {
+  [data-template="editorial"] :is(h1, h2, h3) {
+    font-weight: 400;
+    letter-spacing: -0.02em;
+    line-height: 1.06;
+    font-optical-sizing: auto;
+  }
+}
+
+[data-template="editorial"] ::selection {
+  background: var(--color-contrast);
+  color: var(--color-on-contrast);
+}
+
+[data-template="editorial"] .ed-num {
+  display: none;
+}
+[data-template="editorial"] .ed-count .ed-num {
+  display: inline;
+}
+/* Numeracion de las tarjetas de una lista (01, 02...): contador CSS, decorativo (sin texto alternativo). */
+[data-template="editorial"] .ed-count {
+  counter-reset: ed;
+}
+[data-template="editorial"] .ed-count > li {
+  counter-increment: ed;
+}
+[data-template="editorial"] .ed-count .ed-num::before {
+  content: counter(ed, decimal-leading-zero);
+  content: counter(ed, decimal-leading-zero) / "";
+}
+
+/* Capitular del primer parrafo. */
+[data-template="editorial"] .ed-lede::first-letter {
+  float: left;
+  margin: 0.08em 0.1em 0 0;
+  font-family: var(--font-heading);
+  font-size: 4.4em;
+  line-height: 0.78;
+  color: var(--color-foreground);
+}
+
+/* Fotos: zoom lento dentro de su marco al pasar el puntero (solo punteros finos y sin `reduced-motion`). */
+[data-template="editorial"] .ed-photo {
+  overflow: hidden;
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  [data-template="editorial"] .ed-photo img {
+    transition: transform 900ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  [data-template="editorial"] .ed-card:hover .ed-photo img,
+  [data-template="editorial"] .ed-photo:hover img {
+    transform: scale(1.03);
+  }
+}
+
+/* Galeria del detalle (comportamiento compartido): mas alta, sin esquinas redondas y con calle mayor. */
+[data-template="editorial"] .ed-gallery > section {
+  --gh: clamp(26rem, 62vh, 44rem);
+  gap: 0.5rem;
+  border-radius: 0;
+}
+[data-template="editorial"] .ed-gallery button {
+  border-radius: 0;
+}
+
+/* Detalle: la barra de contacto movil (comportamiento compartido) sigue el margen lateral de esta variante, y el panel
+ * de contacto pierde la sombra y las esquinas redondas. */
+[data-template="editorial"] .ed-detail {
+  --ed-gutter: 1rem;
+}
+@media (min-width: 640px) {
+  [data-template="editorial"] .ed-detail {
+    --ed-gutter: 2rem;
+  }
+}
+[data-template="editorial"] .ed-detail .sp-contact-bar {
+  margin-inline: calc(var(--ed-gutter) * -1);
+  padding-inline: var(--ed-gutter);
+}
+[data-template="editorial"] .ed-contact > * {
+  border-radius: 0;
+  box-shadow: none;
+  border-color: var(--color-foreground);
+}
+
+[data-template="editorial"] .sp-skeleton {
+  border-radius: 0;
+}
+
+/* Cuerpo de una nota (contenido de Tiptap con lista blanca de nodos). */
+[data-template="editorial"] .ed-prose h2 {
+  font-family: var(--font-heading);
+  font-size: clamp(1.75rem, 1.4rem + 1.4vw, 2.5rem);
+  margin: 2.75rem 0 0.75rem;
+}
+[data-template="editorial"] .ed-prose h3 {
+  font-family: var(--font-heading);
+  font-size: 1.5rem;
+  margin: 2rem 0 0.5rem;
+}
+[data-template="editorial"] .ed-prose blockquote {
+  margin: 2.5rem 0;
+  border-top: 1px solid var(--color-foreground);
+  padding-top: 1.25rem;
+  font-family: var(--font-heading);
+  font-size: clamp(1.5rem, 1.2rem + 1.2vw, 2rem);
+  line-height: 1.25;
 }
