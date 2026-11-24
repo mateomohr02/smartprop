@@ -118,9 +118,9 @@ alta del sitio).
 - **`staging-set-password`, en una transacción:** guarda el hash; revoca todas las `RefreshToken` vigentes del usuario (`revokedAt`, lo mismo que
   `revokeAllSessions` de la API, que invalida también los access tokens vivos por su `sid`); y borra de `LoginRateLimit` los contadores del
   usuario (intentos de contraseña por email, fallos de 2FA, contador acumulado y bloqueo del 2FA; claves HMAC con `RATE_LIMIT_HASH_SALT`, que el
-  runner toma de `web`). Sin esa sal, cambia el hash y cierra sesiones pero avisa que los bloqueos temporales siguen hasta vencer. **No escribe
-  `AuditLog`**: la API no tiene un evento para «contraseña fijada por el operador» (`auth.password_reset` es del flujo por enlace de un usuario de
-  tenant) y no se inventó uno; ver Dudas.
+  runner toma de `web`). Sin esa sal, cambia el hash y cierra sesiones pero avisa que los bloqueos temporales siguen hasta vencer. En la misma
+  transacción deja `AuditLog` con `auth.superadmin_password_set` (entidad `User`, `tenantId` nulo, `after` con `via`, sesiones revocadas y si
+  reinició contadores; sin PII). Decidido por el humano el 2026-11-24 (D44).
 - **Catálogo.** Staging no tenía el catálogo de ubicaciones, tipos, comodidades y ambientes: se corrió `db:seed:geo` (idempotente, sin guarda de
   producción): 1.225 localidades y los 3 catálogos.
 - **Google.** Cargadas en `web` (sin redeploy automático): `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` y
@@ -276,8 +276,7 @@ Desde la raíz del checkout a probar, sin push:
    Lo mismo vale para la demo local con `DEMO_SUPERADMIN_EMAIL`.
 2. **Suscripción de la demo sin proveedor.** Se dejó `providerSubscriptionId = NULL` y 365 días de período para que la conciliación no consulte un id inexistente
    y el ciclo de vida no la pase a mora. Consecuencia: P8 (`/panel/suscripcion`) responde 404 para esta inmobiliaria. Falta decidir cómo se modela una demo bonificada (D43).
-3. **Auditoría de `staging-set-password`.** No queda registro en `AuditLog` porque no existe un evento adecuado (`ADMIN_AUDIT_ACTIONS` es del
-   backoffice y los `auth.*` son de los flujos de la API). Decidir si se agrega, por ejemplo, `auth.superadmin_password_set` (entidad `User`, solo id).
+3. **Auditoría de `staging-set-password`.** Resuelta: deja `AuditLog` con `auth.superadmin_password_set` (D44, 2026-11-24).
 4. **Demo local con dueño real.** `seedSmartpropContent` entraba siempre como `dueno@demo-smartprop.example.com`; con `DEMO_SMARTPROP_OWNER_EMAIL` en una instalación
    nueva el dueño real tiene contraseña desconocida y la siembra fallaba. Se agregó `ownerEmail`, pero la demo local aún no lo usa (en una instalación nueva con la variable, usar `pnpm demo:reset` sin ella y configurarla después).
 
@@ -295,4 +294,4 @@ ningún plan de pago. El TCP proxy público de Postgres se creó solo para el bo
 - N4: en Windows `mode: 0o600` no aplica; usar `DEMO_STATE_KEY` para cifrar `staging.json`.
 - N5: si se borra `staging.json` con `ownerTempPending` activo, el hash temporal no se restablece; volver a correr el seed con
   estado o restablecer por email del dueño.
-- Sin `AuditLog` al fijar la contraseña del superadmin: falta decidir un evento (decisión del humano).
+- Resuelto: fijar la contraseña del superadmin deja `AuditLog` (`auth.superadmin_password_set`, sin PII), D44.

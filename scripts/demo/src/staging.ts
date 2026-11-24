@@ -676,9 +676,10 @@ export interface SetPasswordResult {
  * En UNA transaccion, como el cambio de contrasena de la API: guarda el hash, revoca todas las sesiones del usuario
  * (`RefreshToken.revokedAt`, igual que `revokeAllSessions`, que invalida tambien los access tokens vivos por su `sid`)
  * y reinicia los contadores de intentos y de bloqueo del 2FA (`LoginRateLimit`, claves HMAC con la sal de `web`).
- * No escribe `AuditLog`: la API no tiene un evento para «contrasena fijada por el operador» y no se inventa uno (queda
- * como pendiente de diseno en docs/desarrollo/staging.md).
+ * En la misma transaccion deja `AuditLog` con la accion `auth.superadmin_password_set` (sin datos personales).
  */
+export const SUPERADMIN_PASSWORD_SET_ACTION = "auth.superadmin_password_set";
+
 export async function setSuperadminPassword(
   config: Pick<StagingConfig, "databaseUrl" | "superadminEmail" | "marker"> & {
     rateLimitSalt?: string | undefined;
@@ -719,6 +720,21 @@ export async function setSuperadminPassword(
         ]);
         countersReset = true;
       }
+      // Rastro sin datos personales (D44, decidido por el humano el 2026-11-24): solo ids y valores tecnicos.
+      // `tenantId` nulo (el superadmin no tiene tenant), como los eventos de auth del superadmin en la API.
+      await db.query(
+        `INSERT INTO "AuditLog" ("tenantId", "userId", "entity", "entityId", "action", "after")
+          VALUES (NULL, $1, 'User', $1, $2, $3::jsonb)`,
+        [
+          userId,
+          SUPERADMIN_PASSWORD_SET_ACTION,
+          JSON.stringify({
+            via: "staging-cli",
+            sessionsRevoked: revoked.rowCount ?? 0,
+            countersReset,
+          }),
+        ],
+      );
       await db.query("COMMIT");
       return { updated: true, sessionsRevoked: revoked.rowCount ?? 0, countersReset };
     } catch (error) {

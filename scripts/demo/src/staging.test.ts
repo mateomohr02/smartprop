@@ -91,6 +91,7 @@ const {
   resolveStagingDatabase,
   seedStaging,
   setSuperadminPassword,
+  SUPERADMIN_PASSWORD_SET_ACTION,
   stagingStatus,
   stagingTotpCode,
   stagingTotpSetup,
@@ -614,9 +615,26 @@ describe("setSuperadminPassword: la elige la persona, solo viaja su hash", () =>
     expect(JSON.stringify(del)).not.toContain("sa-id");
   });
 
-  it("no inventa un evento de AuditLog (la API no tiene uno para este caso)", async () => {
-    await setSuperadminPassword(config, "una-clave-larga-123");
-    expect(calls.some((c) => c.sql.includes("AuditLog"))).toBe(false);
+  it("deja AuditLog dentro de la transaccion, sin datos personales ni la contrasena", async () => {
+    const password = "una-clave-larga-123";
+    await setSuperadminPassword(config, password);
+    const index = calls.findIndex((c) => c.sql.includes(`INSERT INTO "AuditLog"`));
+    expect(index).toBeGreaterThan(-1);
+    const audit = calls[index];
+    expect(audit?.params[0]).toBe("sa-id");
+    expect(audit?.params[1]).toBe(SUPERADMIN_PASSWORD_SET_ACTION);
+    expect(JSON.parse(audit?.params[2] as string)).toEqual({
+      via: "staging-cli",
+      sessionsRevoked: 3,
+      countersReset: true,
+    });
+    const serialized = JSON.stringify(audit);
+    expect(serialized).not.toContain(SUPERADMIN);
+    expect(serialized).not.toContain(password);
+    const hash = calls.find((c) => c.sql.includes(`UPDATE "User"`))?.params[1] as string;
+    expect(serialized).not.toContain(hash);
+    const commit = calls.findIndex((c) => c.sql.trim() === "COMMIT");
+    expect(index).toBeLessThan(commit);
   });
 
   it("sin la sal no puede reiniciar contadores: igual cambia el hash y cierra sesiones, y lo informa", async () => {

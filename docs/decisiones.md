@@ -1180,7 +1180,7 @@ Además: el rol `owner` en `Invitation` solo lo crea `migrator` (script de onboa
 4. **Cuentas reales.**
    - En la demo y en staging, el superadmin y el dueño de la inmobiliaria SmartProp de demo usan direcciones reales que se configuran **solo por variables de entorno** sin commitear (`DEMO_SUPERADMIN_EMAIL` y `DEMO_SMARTPROP_OWNER_EMAIL`). Nunca se guardan en el repo, en el estado de la demo ni en los logs.
    - Ingresan con Google o con contraseña. La contraseña la define el titular con «recuperar contraseña».
-   - El superadmin mantiene el 2FA obligatorio (D21) y entra **solo con contraseña + 2FA**, también en la demo y en staging: el botón de Google no le da acceso (confirmado por el humano el 2026-11-24, sin cambios respecto de D27.1). La cuenta del dueño de la demo SmartProp sí puede usar Google o contraseña.
+   - El superadmin mantiene el 2FA obligatorio (D21) y entra **solo con contraseña + 2FA**, también en la demo y en staging: el botón de Google no le da acceso (confirmado por el humano el 2026-11-24, sin cambios respecto de D27.1). La cuenta del dueño de la demo SmartProp sí puede usar Google o contraseña. Como el superadmin no se recupera por email, en la demo y en staging define su contraseña en su propia terminal (`staging-set-password`, sin eco); ese cambio cierra sus sesiones, reinicia sus bloqueos y **queda en `AuditLog`** con la acción `auth.superadmin_password_set`, sin datos personales (confirmado por el humano el 2026-11-24).
    - Esas dos direcciones se suman a la lista permitida de envíos reales de D30.
 
 **Motivo.** Mostrar el producto terminado sin exponer datos de pruebas, sin forks por cliente (la variante es dato), y separar la demo pública de las plantillas de la demo guiada del panel.
