@@ -35,6 +35,9 @@ import { z } from "zod";
  * Reenvío de invitación (409, expand): `INVITATION_ALREADY_ACCEPTED` la invitación ya se aceptó; `INVITATION_EXPIRED` la
  * invitación venció (`expiresAt`). El panel ofrece invitar de nuevo.
  *
+ * Cobro de configuración (D43.3, expand, 409): `SETUP_REQUIRED` el alta de la suscripción exige la configuración
+ * `paid` o `waived`; el panel muestra el link de pago de la configuración (P8).
+ *
  * Regla de aislamiento: un recurso de otro tenant responde 404 `NOT_FOUND`, nunca 403 (D15 punto 3).
  * Por eso no existe un código "recurso de otro tenant".
  */
@@ -61,6 +64,7 @@ export const ERROR_CODES = [
   "ACTIVATION_BLOCKED",
   "INVITATION_ALREADY_ACCEPTED",
   "INVITATION_EXPIRED",
+  "SETUP_REQUIRED",
   "SUBSCRIPTION_BLOCKED",
   "FEATURE_NOT_AVAILABLE",
   "ACCOUNT_DISABLED",

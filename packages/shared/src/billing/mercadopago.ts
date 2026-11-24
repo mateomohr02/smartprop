@@ -45,6 +45,35 @@ export function parseMercadoPagoExternalReference(value: unknown): string | null
   return match ? match[1]!.toLowerCase() : null;
 }
 
+/**
+ * `external_reference` de un pago único (Checkout Pro, D43.1): `chg:<chargeId>`. Igual que `sub:`, NUNCA lleva el
+ * `tenantId`: el tenant sale de buscar el cobro, no de un dato externo.
+ */
+export function buildMercadoPagoChargeReference(chargeId: string): string {
+  return `chg:${chargeId}`;
+}
+const UUID_PATTERN = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+const CHARGE_REFERENCE = new RegExp(`^chg:(${UUID_PATTERN})$`, "i");
+/** Id del cobro de una referencia `chg:<uuid>`; `null` si no tiene esa forma estricta (incluida una `sub:`). */
+export function parseMercadoPagoChargeReference(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const match = CHARGE_REFERENCE.exec(value);
+  return match ? match[1]!.toLowerCase() : null;
+}
+
+/** A qué pertenece un pago de MP según su `external_reference`. */
+export type MercadoPagoReference =
+  { kind: "subscription"; id: string } | { kind: "charge"; id: string };
+
+/** Distingue `sub:<uuid>` de `chg:<uuid>`; `null` si no es ninguna (el pago queda sin aplicar). */
+export function parseMercadoPagoAnyReference(value: unknown): MercadoPagoReference | null {
+  const subscriptionId = parseMercadoPagoExternalReference(value);
+  if (subscriptionId !== null) return { kind: "subscription", id: subscriptionId };
+  const chargeId = parseMercadoPagoChargeReference(value);
+  if (chargeId !== null) return { kind: "charge", id: chargeId };
+  return null;
+}
+
 /* ---------------------------------------------------------------------------------------------------------
  * Firma del webhook (`x-signature`).
  * ------------------------------------------------------------------------------------------------------- */
@@ -254,3 +283,13 @@ export const ProviderSubscriptionSchema = z.object({
   nextPaymentDay: DayKeySchema.nullable(),
 });
 export type ProviderSubscription = z.infer<typeof ProviderSubscriptionSchema>;
+
+/**
+ * Resultado de crear una preferencia de Checkout Pro (`POST /checkout/preferences`, D43.1), normalizado por la
+ * integración: el id de la preferencia y el link `init_point` (solo https) que se comparte con el pagador.
+ */
+export const ProviderPreferenceSchema = z.object({
+  providerPreferenceId: ProviderIdSchema,
+  checkoutUrl: z.url({ protocol: /^https$/, message: "La dirección de pago debe ser https" }),
+});
+export type ProviderPreference = z.infer<typeof ProviderPreferenceSchema>;

@@ -23,6 +23,8 @@ export const ADMIN_AUDIT_ACTIONS = {
   errorResolve: "admin.error.resolve",
   errorReopen: "admin.error.reopen",
   outboxRetry: "admin.outbox.retry",
+  setupChargeCreate: "admin.charge.create",
+  setupWaive: "admin.charge.waive",
 } as const;
 export type AdminAuditAction = (typeof ADMIN_AUDIT_ACTIONS)[keyof typeof ADMIN_AUDIT_ACTIONS];
 
@@ -35,5 +37,6 @@ export const ADMIN_AUDIT_ENTITIES = [
   "Deployment",
   "ErrorLog",
   "OutboxJob",
+  "Charge",
 ] as const;
 export type AdminAuditEntity = (typeof ADMIN_AUDIT_ENTITIES)[number];

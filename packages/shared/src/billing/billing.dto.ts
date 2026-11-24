@@ -1,11 +1,16 @@
 import { z } from "zod";
-import { BillingCycleSchema } from "../enums/billing-cycle.enum.js";
+import {
+  BillingCycleSchema,
+  DEFAULT_BILLING_CYCLE,
+  type BillingCycle,
+} from "../enums/billing-cycle.enum.js";
 import {
   BillingNoticeCodeSchema,
   BillingNoticeSeveritySchema,
   type BillingNoticeCode,
 } from "../enums/billing-notice-code.enum.js";
 import { BlockReasonSchema } from "../enums/block-reason.enum.js";
+import { BillingCurrencySchema } from "../enums/billing-currency.enum.js";
 import { PaymentProviderSchema } from "../enums/payment-provider.enum.js";
 import { PAYMENT_STATUSES, PaymentStatusSchema } from "../enums/payment-status.enum.js";
 import { PlanSlugSchema } from "../enums/plan-slug.enum.js";
@@ -18,7 +23,8 @@ import { apiSuccessSchema } from "../http/api-response.schema.js";
 import { paginatedSchema } from "../inventory/paginated.dto.js";
 import { DayKeySchema, type DayKey } from "../metrics/day-key.js";
 import { overdueSchedule, daysSinceOverdue, tenantAccessFor } from "./lifecycle.js";
-import { BillingPriceSchema } from "./money.js";
+import { ChargeDtoSchema, SetupInfoDtoSchema } from "./charges.js";
+import { BillingAmountSchema, BillingPriceSchema } from "./money.js";
 import { PlanDtoSchema } from "./plans.js";
 
 /**
@@ -149,6 +155,12 @@ export const BillingSubscriptionDtoSchema = z.object({
   pendingPlanSlug: PlanSlugSchema.nullable().optional(),
   /** Expand: día (calendario del tenant) desde el que rige `pendingPlanSlug`; `null` si no hay. */
   pendingStartsAt: DayKeySchema.nullable().optional(),
+  /** Expand (D43.5): ciclo al que cambia al fin del período; `null` o ausente si no hay cambio de período programado. */
+  pendingBillingCycle: BillingCycleSchema.nullable().optional(),
+  /** Expand (D43.3): estado del cobro de configuración y su link; ausente en una API anterior. */
+  setup: SetupInfoDtoSchema.optional(),
+  /** Expand (D43.5): cobros pendientes de pago (prorrateo de un upgrade en curso); ausente en una API anterior. */
+  pendingCharges: z.array(ChargeDtoSchema).optional(),
 });
 export type BillingSubscriptionDto = z.infer<typeof BillingSubscriptionDtoSchema>;
 export const BillingSubscriptionResponseSchema = apiSuccessSchema(BillingSubscriptionDtoSchema);
@@ -200,8 +212,15 @@ export type PaymentListResponse = z.infer<typeof PaymentListResponseSchema>;
  */
 export const CheckoutRequestSchema = z.strictObject({
   planSlug: PlanSlugSchema,
+  /** Expand (D43.4): ciclo de contratación; sin él rige `monthly`, como antes. */
+  billingCycle: BillingCycleSchema.optional(),
 });
 export type CheckoutRequest = z.infer<typeof CheckoutRequestSchema>;
+
+/** Ciclo efectivo de un pedido de checkout (`monthly` si no lo indica). */
+export function checkoutBillingCycle(request: Pick<CheckoutRequest, "billingCycle">): BillingCycle {
+  return request.billingCycle ?? DEFAULT_BILLING_CYCLE;
+}
 
 /** Dirección de pago de Mercado Pago a la que el panel redirige. Solo `https`. */
 export const CheckoutDtoSchema = z.object({
@@ -211,3 +230,39 @@ export const CheckoutDtoSchema = z.object({
 export type CheckoutDto = z.infer<typeof CheckoutDtoSchema>;
 export const CheckoutResponseSchema = apiSuccessSchema(CheckoutDtoSchema);
 export type CheckoutResponse = z.infer<typeof CheckoutResponseSchema>;
+
+/**
+ * Resultado de `POST /billing/checkout` (D43.5), nuevo contrato de la respuesta (`CheckoutDto` queda para quien
+ * todavía espera solo `{ provider, checkoutUrl }`; las variantes con link lo cumplen):
+ *  - `subscription`: alta o regularización; el panel redirige a `checkoutUrl` (preaprobación pendiente).
+ *  - `proration`: upgrade con cobro ya (Checkout Pro); `checkoutUrl` es el link del pago único de `amount`.
+ *  - `scheduled`: downgrade o cambio de período; rige desde `effectiveAt` (instante UTC) y el dueño autoriza la
+ *    preaprobación nueva en `checkoutUrl`.
+ *  - `applied`: upgrade cuya diferencia queda por debajo de `MIN_CHARGE_AMOUNT`; ya rige, sin cobro.
+ */
+const httpsUrl = z.url({ protocol: /^https$/, message: "La dirección de pago debe ser https" });
+export const CheckoutResultDtoSchema = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("subscription"),
+    provider: PaymentProviderSchema,
+    checkoutUrl: httpsUrl,
+  }),
+  z.object({
+    kind: z.literal("proration"),
+    provider: PaymentProviderSchema,
+    checkoutUrl: httpsUrl,
+    amount: BillingAmountSchema,
+    currency: BillingCurrencySchema,
+    chargeId: z.uuid(),
+  }),
+  z.object({
+    kind: z.literal("scheduled"),
+    provider: PaymentProviderSchema,
+    checkoutUrl: httpsUrl,
+    effectiveAt: UtcInstantSchema,
+  }),
+  z.object({ kind: z.literal("applied") }),
+]);
+export type CheckoutResultDto = z.infer<typeof CheckoutResultDtoSchema>;
+export const CheckoutResultResponseSchema = apiSuccessSchema(CheckoutResultDtoSchema);
+export type CheckoutResultResponse = z.infer<typeof CheckoutResultResponseSchema>;

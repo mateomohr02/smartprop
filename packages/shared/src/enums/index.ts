@@ -37,6 +37,9 @@ export * from "./post-status.enum.js";
 // Planes, suscripción y cobro (M8-01): una sola definición de cada enum de facturación.
 export * from "./plan-slug.enum.js";
 export * from "./billing-cycle.enum.js";
+export * from "./charge-kind.enum.js";
+export * from "./charge-status.enum.js";
+export * from "./setup-price-variant.enum.js";
 export * from "./billing-currency.enum.js";
 export * from "./payment-provider.enum.js";
 export * from "./payment-status.enum.js";

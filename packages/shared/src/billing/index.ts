@@ -4,9 +4,22 @@
 export { PLAN_SLUGS, PlanSlugSchema, type PlanSlug } from "../enums/plan-slug.enum.js";
 export {
   BILLING_CYCLES,
+  BILLING_CYCLE_MONTHS,
+  DEFAULT_BILLING_CYCLE,
   BillingCycleSchema,
   type BillingCycle,
 } from "../enums/billing-cycle.enum.js";
+export { CHARGE_KINDS, ChargeKindSchema, type ChargeKind } from "../enums/charge-kind.enum.js";
+export {
+  CHARGE_STATUSES,
+  ChargeStatusSchema,
+  type ChargeStatus,
+} from "../enums/charge-status.enum.js";
+export {
+  SETUP_PRICE_VARIANTS,
+  SetupPriceVariantSchema,
+  type SetupPriceVariant,
+} from "../enums/setup-price-variant.enum.js";
 export {
   BILLING_CURRENCIES,
   BillingCurrencySchema,
@@ -45,6 +58,8 @@ export * from "./features-snapshot.js";
 export * from "./subscription.schema.js";
 export * from "./lifecycle.js";
 export * from "./mercadopago.js";
+export * from "./charges.js";
+export * from "./proration.js";
 export * from "./billing.dto.js";
 export * from "./export.js";
 export * from "./billing-email.js";

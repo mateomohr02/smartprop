@@ -82,6 +82,16 @@ export const PlanSchema = z.object({
 });
 export type Plan = z.infer<typeof PlanSchema>;
 
+/**
+ * Precio de un plan en un ciclo (D43.4; `PlanPrice`). El precio de cada ciclo es un dato, no un descuento calculado.
+ */
+export const PlanPriceDtoSchema = z.object({
+  billingCycle: BillingCycleSchema,
+  amount: BillingAmountSchema,
+  currency: BillingCurrencySchema,
+});
+export type PlanPriceDto = z.infer<typeof PlanPriceDtoSchema>;
+
 /** Plan tal como lo ven el sitio comercial y el panel: sin `id` de base de datos. */
 export const PlanDtoSchema = z.object({
   slug: PlanSlugSchema,
@@ -90,6 +100,20 @@ export const PlanDtoSchema = z.object({
   price: BillingPriceSchema,
   billingCycle: BillingCycleSchema,
   isSellable: z.boolean(),
+  /**
+   * Expand (D43): un precio por ciclo contratable. Opcional: una API anterior no lo manda. `price` y
+   * `billingCycle` siguen siendo el precio mensual hasta la contracción.
+   */
+  prices: z
+    .array(PlanPriceDtoSchema)
+    .refine(
+      (list) => new Set(list.map((p) => p.billingCycle)).size === list.length,
+      "Los ciclos de precio no pueden repetirse",
+    )
+    .optional(),
+  /** Expand (D43.2): arancel de configuración de lista y «en llamada» (ARS, unidad mínima). */
+  setupListAmount: BillingAmountSchema.optional(),
+  setupCallAmount: BillingAmountSchema.optional(),
 });
 export type PlanDto = z.infer<typeof PlanDtoSchema>;
 

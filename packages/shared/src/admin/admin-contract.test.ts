@@ -174,6 +174,7 @@ describe("D20: el backoffice no ve personas ni secretos", () => {
       "Deployment",
       "ErrorLog",
       "OutboxJob",
+      "Charge", // D43: el superadmin genera y bonifica el cobro de configuración.
     ]);
     const actions = Object.values(ADMIN_AUDIT_ACTIONS);
     expect(new Set(actions).size).toBe(actions.length);
@@ -229,7 +230,9 @@ describe("compatibilidad hacia atrás (expand/contract, D4)", () => {
     // D29: reenvío de invitación (expand) suma INVITATION_ALREADY_ACCEPTED e INVITATION_EXPIRED.
     expect(ERROR_CODES).toContain("INVITATION_ALREADY_ACCEPTED");
     expect(ERROR_CODES).toContain("INVITATION_EXPIRED");
-    expect(ERROR_CODES.length).toBe(previous.length + 11);
+    // D43: cobro de configuración (expand) suma SETUP_REQUIRED.
+    expect(ERROR_CODES).toContain("SETUP_REQUIRED");
+    expect(ERROR_CODES.length).toBe(previous.length + 12);
   });
 
   it("el código nuevo viaja en el sobre de error", () => {
