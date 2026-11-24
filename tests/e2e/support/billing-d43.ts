@@ -94,6 +94,18 @@ export async function resetBilling(db: TestDb, tenantId: string): Promise<void> 
   await db.execAsSuperadmin(`UPDATE "Tenant" SET "status" = 'active' WHERE "id" = $1`, [tenantId]);
 }
 
+/**
+ * Como `resetBilling`, pero deja al tenant en `provisioning`: un cliente NUEVO que todavia no contrato. Con D45 un
+ * tenant `active` sin suscripcion esta bonificada («Sin cargo»), asi que los recorridos de ALTA parten de aca. El
+ * `afterAll` del spec lo vuelve a `active` con `resetBilling`.
+ */
+export async function resetAsNewClient(db: TestDb, tenantId: string): Promise<void> {
+  await resetBilling(db, tenantId);
+  await db.execAsSuperadmin(`UPDATE "Tenant" SET "status" = 'provisioning' WHERE "id" = $1`, [
+    tenantId,
+  ]);
+}
+
 /** Huella de la facturacion de un tenant (suscripcion, cobros, pagos, errores y auditoria de cobros): B no puede cambiar. */
 export async function billingFingerprint(db: TestDb, tenantId: string): Promise<string> {
   const part = async (sql: string): Promise<unknown> =>

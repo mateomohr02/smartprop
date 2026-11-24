@@ -19,6 +19,7 @@ import {
   expectedProration,
   ownerToken,
   planIdOf,
+  resetAsNewClient,
   resetBilling,
   restoreCatalog,
   seedCatalog,
@@ -124,45 +125,52 @@ test("E2E-13 · D43.3 · sin configuracion pagada · alta deshabilitada en el pa
   db,
 }) => {
   const { A, B } = world.tenants;
-  await resetBilling(db, A.id);
-  const bBefore = await billingFingerprint(db, B.id);
-  const bGlobal = await db.fingerprint(B.id);
+  // D45: una inmobiliaria `active` sin suscripcion esta bonificada; el cliente nuevo que todavia no contrato es `provisioning`.
+  await resetAsNewClient(db, A.id);
+  try {
+    const bBefore = await billingFingerprint(db, B.id);
+    const bGlobal = await db.fingerprint(B.id);
 
-  const owner = await ownerToken(api, world, A);
-  // La API limita el alta y el cambio de plan por usuario y por inmobiliaria (por hora): estos recorridos reparten sus pedidos
-  // entre cuentas y tenants para no depender de lo que otras pruebas ya gastaron.
-  const checkout = await billingApi.post("/api/v1/billing/checkout", {
-    token: await loginAs(api, world, A.admin!),
-    data: { planSlug: "base" },
-  });
-  expectFail(checkout, 409, "SETUP_REQUIRED");
-  expect(envelope(checkout).message).toBe("Primero debe abonarse la configuracion del sitio");
-  expect(await subscriptionRow(db, A.id), "el alta rechazada no deja suscripcion").toBeNull();
-  expect(await chargeRows(db, A.id)).toHaveLength(0);
-  expect((await billingApi.get("/api/v1/billing/subscription", { token: owner })).status).toBe(404);
-  const charges = await billingApi.get("/api/v1/billing/charges", { token: owner });
-  expect(charges.status).toBe(200);
-  expect(dataOf<{ items: unknown[] }>(charges).items).toEqual([]);
+    const owner = await ownerToken(api, world, A);
+    // La API limita el alta y el cambio de plan por usuario y por inmobiliaria (por hora): estos recorridos reparten sus pedidos
+    // entre cuentas y tenants para no depender de lo que otras pruebas ya gastaron.
+    const checkout = await billingApi.post("/api/v1/billing/checkout", {
+      token: await loginAs(api, world, A.admin!),
+      data: { planSlug: "base" },
+    });
+    expectFail(checkout, 409, "SETUP_REQUIRED");
+    expect(envelope(checkout).message).toBe("Primero debe abonarse la configuracion del sitio");
+    expect(await subscriptionRow(db, A.id), "el alta rechazada no deja suscripcion").toBeNull();
+    expect(await chargeRows(db, A.id)).toHaveLength(0);
+    expect((await billingApi.get("/api/v1/billing/subscription", { token: owner })).status).toBe(
+      404,
+    );
+    const charges = await billingApi.get("/api/v1/billing/charges", { token: owner });
+    expect(charges.status).toBe(200);
+    expect(dataOf<{ items: unknown[] }>(charges).items).toEqual([]);
 
-  await signInPanel(page, billingUrl, world, A.owner.email);
-  await openSubscription(page, billingUrl);
-  const setup = page.getByRole("region", { name: "Configuración inicial" });
-  await expect(
-    setup.getByText(
-      "Todavía no tenés el link de pago de la configuración. Escribinos y te lo enviamos.",
-    ),
-  ).toBeVisible();
-  await expect(page.locator('[data-locked-reason="setup"]')).toHaveText(SETUP_REQUIRED_TEXT);
-  await expect(page.getByRole("button", { name: "Contratar con Mercado Pago" })).toBeDisabled();
-  await expect(page.getByRole("radio", { name: /^Base/ })).toBeDisabled();
-  await expect(page.getByRole("radio", { name: /^Premium/ })).toBeDisabled();
-  expect(await seriousViolations(page)).toEqual([]);
-  await page.setViewportSize({ width: 375, height: 812 });
-  await openSubscription(page, billingUrl);
-  expect(await hasHorizontalOverflow(page)).toBe(false);
+    await signInPanel(page, billingUrl, world, A.owner.email);
+    await openSubscription(page, billingUrl);
+    const setup = page.getByRole("region", { name: "Configuración inicial" });
+    await expect(
+      setup.getByText(
+        "Todavía no tenés el link de pago de la configuración. Escribinos y te lo enviamos.",
+      ),
+    ).toBeVisible();
+    await expect(page.locator('[data-locked-reason="setup"]')).toHaveText(SETUP_REQUIRED_TEXT);
+    await expect(page.getByRole("button", { name: "Contratar con Mercado Pago" })).toBeDisabled();
+    await expect(page.getByRole("radio", { name: /^Base/ })).toBeDisabled();
+    await expect(page.getByRole("radio", { name: /^Premium/ })).toBeDisabled();
+    expect(await seriousViolations(page)).toEqual([]);
+    await page.setViewportSize({ width: 375, height: 812 });
+    await openSubscription(page, billingUrl);
+    expect(await hasHorizontalOverflow(page)).toBe(false);
 
-  expect(await billingFingerprint(db, B.id)).toBe(bBefore);
-  expect(await db.fingerprint(B.id)).toBe(bGlobal);
+    expect(await billingFingerprint(db, B.id)).toBe(bBefore);
+    expect(await db.fingerprint(B.id)).toBe(bGlobal);
+  } finally {
+    await resetBilling(db, A.id);
+  }
 });
 
 test("E2E-13 · D43.2 · backoffice · link «en llamada» (48 h) y de «lista» (7 d), el nuevo cancela al anterior, bonificar con motivo habilita el alta; B no cambia", async ({
@@ -172,106 +180,111 @@ test("E2E-13 · D43.2 · backoffice · link «en llamada» (48 h) y de «lista»
   db,
 }) => {
   const { A, B } = world.tenants;
-  await resetBilling(db, A.id);
-  const bBefore = await billingFingerprint(db, B.id);
-  const bGlobal = await db.fingerprint(B.id);
+  // D45: el alta es de una inmobiliaria en preparacion (`provisioning`); activa y sin suscripcion se ve bonificada.
+  await resetAsNewClient(db, A.id);
+  try {
+    const bBefore = await billingFingerprint(db, B.id);
+    const bGlobal = await db.fingerprint(B.id);
 
-  await loginBackoffice(page, billingUrl, world, "cobros");
-  await openBackofficeForm(
-    page,
-    `${billingUrl}/admin/inmobiliarias/${A.id}`,
-    "Generar link de configuración",
-  );
-  const form = page.getByRole("form", { name: "Generar link de configuración" });
+    await loginBackoffice(page, billingUrl, world, "cobros");
+    await openBackofficeForm(
+      page,
+      `${billingUrl}/admin/inmobiliarias/${A.id}`,
+      "Generar link de configuración",
+    );
+    const form = page.getByRole("form", { name: "Generar link de configuración" });
 
-  // 1) «En llamada»: el monto sale del plan en el servidor (no se tipea) y vence a las 48 h.
-  await form.getByLabel("Plan", { exact: true }).selectOption({ label: "Base" });
-  await form.getByLabel("En llamada").check();
-  await expect(form.getByText(pesos(SETUP.base.call))).toBeVisible();
-  await expect(form.getByText("48 horas")).toBeVisible();
-  await form.getByRole("button", { name: "Generar link" }).click();
-  const done = page.getByRole("status").filter({ hasText: "Link generado" });
-  await expect(done).toBeVisible();
-  const firstLink = await done.getByLabel("Link de pago").inputValue();
-  expect(firstLink).toMatch(MP_URL);
-  await expect.poll(async () => (await chargeRows(db, A.id)).length).toBe(1);
-  const [call] = await chargeRows(db, A.id);
-  expect(call).toMatchObject({
-    kind: "setup",
-    status: "pending",
-    priceVariant: "call",
-    amount: SETUP.base.call,
-  });
-  const callHours = (call!.expiresAt!.getTime() - call!.createdAt.getTime()) / HOUR_MS;
-  expect(callHours).toBeGreaterThan(47.9);
-  expect(callHours).toBeLessThan(48.1);
-  const firstPreference = await sim.preferenceOfCharge(call!.id);
-  expect(firstPreference.init_point).toBe(firstLink);
+    // 1) «En llamada»: el monto sale del plan en el servidor (no se tipea) y vence a las 48 h.
+    await form.getByLabel("Plan", { exact: true }).selectOption({ label: "Base" });
+    await form.getByLabel("En llamada").check();
+    await expect(form.getByText(pesos(SETUP.base.call))).toBeVisible();
+    await expect(form.getByText("48 horas")).toBeVisible();
+    await form.getByRole("button", { name: "Generar link" }).click();
+    const done = page.getByRole("status").filter({ hasText: "Link generado" });
+    await expect(done).toBeVisible();
+    const firstLink = await done.getByLabel("Link de pago").inputValue();
+    expect(firstLink).toMatch(MP_URL);
+    await expect.poll(async () => (await chargeRows(db, A.id)).length).toBe(1);
+    const [call] = await chargeRows(db, A.id);
+    expect(call).toMatchObject({
+      kind: "setup",
+      status: "pending",
+      priceVariant: "call",
+      amount: SETUP.base.call,
+    });
+    const callHours = (call!.expiresAt!.getTime() - call!.createdAt.getTime()) / HOUR_MS;
+    expect(callHours).toBeGreaterThan(47.9);
+    expect(callHours).toBeLessThan(48.1);
+    const firstPreference = await sim.preferenceOfCharge(call!.id);
+    expect(firstPreference.init_point).toBe(firstLink);
 
-  // 2) «De lista»: vence a los 7 dias y CANCELA al anterior (su link deja de valer en Mercado Pago).
-  await form.getByLabel("Lista", { exact: true }).check();
-  await expect(form.getByText(pesos(SETUP.base.list))).toBeVisible();
-  await expect(form.getByText("7 días")).toBeVisible();
-  await form.getByRole("button", { name: "Generar link" }).click();
-  await expect.poll(async () => (await chargeRows(db, A.id)).length).toBe(2);
-  const [first, second] = await chargeRows(db, A.id);
-  expect(first!.status).toBe("canceled");
-  expect(second).toMatchObject({
-    status: "pending",
-    priceVariant: "list",
-    amount: SETUP.base.list,
-  });
-  const listHours = (second!.expiresAt!.getTime() - second!.createdAt.getTime()) / HOUR_MS;
-  expect(listHours).toBeGreaterThan(167.9);
-  expect(listHours).toBeLessThan(168.1);
-  const table = page.getByRole("table", { name: "Cobros de la inmobiliaria" });
-  await expect(table.getByRole("row", { name: /Cancelado/ })).toBeVisible();
-  await expect(table.getByRole("row", { name: /Pendiente/ })).toBeVisible();
-  const oldPay = await sim.payPreference(firstPreference.id, { outcome: "approved" });
-  expect(oldPay.status, "el link cancelado ya no se puede pagar").toBe(409);
+    // 2) «De lista»: vence a los 7 dias y CANCELA al anterior (su link deja de valer en Mercado Pago).
+    await form.getByLabel("Lista", { exact: true }).check();
+    await expect(form.getByText(pesos(SETUP.base.list))).toBeVisible();
+    await expect(form.getByText("7 días")).toBeVisible();
+    await form.getByRole("button", { name: "Generar link" }).click();
+    await expect.poll(async () => (await chargeRows(db, A.id)).length).toBe(2);
+    const [first, second] = await chargeRows(db, A.id);
+    expect(first!.status).toBe("canceled");
+    expect(second).toMatchObject({
+      status: "pending",
+      priceVariant: "list",
+      amount: SETUP.base.list,
+    });
+    const listHours = (second!.expiresAt!.getTime() - second!.createdAt.getTime()) / HOUR_MS;
+    expect(listHours).toBeGreaterThan(167.9);
+    expect(listHours).toBeLessThan(168.1);
+    const table = page.getByRole("table", { name: "Cobros de la inmobiliaria" });
+    await expect(table.getByRole("row", { name: /Cancelado/ })).toBeVisible();
+    await expect(table.getByRole("row", { name: /Pendiente/ })).toBeVisible();
+    const oldPay = await sim.payPreference(firstPreference.id, { outcome: "approved" });
+    expect(oldPay.status, "el link cancelado ya no se puede pagar").toBe(409);
 
-  // 3) Bonificar con motivo: el cobro pendiente pasa a `waived` y el alta se habilita.
-  await openBackofficeForm(
-    page,
-    `${billingUrl}/admin/inmobiliarias/${A.id}`,
-    "Bonificar configuración",
-  );
-  const waive = page.getByRole("form", { name: "Bonificar configuración" });
-  await waive.getByLabel("Motivo").fill(OWNER_REASON);
-  await waive.getByRole("button", { name: "Bonificar configuración" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Sí, bonificar" }).click();
-  await expect(page.getByText("Configuración bonificada.")).toBeVisible();
-  const rows = await chargeRows(db, A.id);
-  expect(rows.map((row) => row.status)).toEqual(["canceled", "waived"]);
-  expect(rows[1]!.waivedReason).toBe(OWNER_REASON);
-  await expect(table.getByRole("row", { name: /Bonificado/ })).toBeVisible();
-  // Auditoria: quien y que, sin el texto libre del motivo.
-  const audit = await db.rows<{ action: string; raw: string }>(
-    `SELECT "action", to_jsonb(a)::text AS raw FROM "AuditLog" a
+    // 3) Bonificar con motivo: el cobro pendiente pasa a `waived` y el alta se habilita.
+    await openBackofficeForm(
+      page,
+      `${billingUrl}/admin/inmobiliarias/${A.id}`,
+      "Bonificar configuración",
+    );
+    const waive = page.getByRole("form", { name: "Bonificar configuración" });
+    await waive.getByLabel("Motivo").fill(OWNER_REASON);
+    await waive.getByRole("button", { name: "Bonificar configuración" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Sí, bonificar" }).click();
+    await expect(page.getByText("Configuración bonificada.")).toBeVisible();
+    const rows = await chargeRows(db, A.id);
+    expect(rows.map((row) => row.status)).toEqual(["canceled", "waived"]);
+    expect(rows[1]!.waivedReason).toBe(OWNER_REASON);
+    await expect(table.getByRole("row", { name: /Bonificado/ })).toBeVisible();
+    // Auditoria: quien y que, sin el texto libre del motivo.
+    const audit = await db.rows<{ action: string; raw: string }>(
+      `SELECT "action", to_jsonb(a)::text AS raw FROM "AuditLog" a
       WHERE "action" LIKE 'admin.charge.%' AND to_jsonb(a)::text LIKE '%' || $1 || '%' ORDER BY "createdAt"`,
-    [A.id],
-  );
-  expect(audit.map((row) => row.action)).toEqual([
-    "admin.charge.create",
-    "admin.charge.create",
-    "admin.charge.waive",
-  ]);
-  for (const row of audit) expect(row.raw).not.toContain(OWNER_REASON);
+      [A.id],
+    );
+    expect(audit.map((row) => row.action)).toEqual([
+      "admin.charge.create",
+      "admin.charge.create",
+      "admin.charge.waive",
+    ]);
+    for (const row of audit) expect(row.raw).not.toContain(OWNER_REASON);
 
-  // 4) El dueño de A ve la configuracion bonificada y el alta habilitada (el alta por la API tras bonificar: ver las pruebas siguientes).
-  await page.context().clearCookies();
-  await signInPanel(page, billingUrl, world, A.owner.email);
-  await openSubscription(page, billingUrl);
-  const setup = page.getByRole("region", { name: "Configuración inicial" });
-  await expect(setup.getByText("Bonificada", { exact: true })).toBeVisible();
-  await expect(
-    setup.getByText("La configuración fue bonificada: no tenés que pagarla."),
-  ).toBeVisible();
-  await expect(page.locator('[data-locked-reason="setup"]')).toHaveCount(0);
-  await expect(page.getByRole("radio", { name: /^Base/ })).toBeEnabled();
+    // 4) El dueño de A ve la configuracion bonificada y el alta habilitada (el alta por la API tras bonificar: ver las pruebas siguientes).
+    await page.context().clearCookies();
+    await signInPanel(page, billingUrl, world, A.owner.email);
+    await openSubscription(page, billingUrl);
+    const setup = page.getByRole("region", { name: "Configuración inicial" });
+    await expect(setup.getByText("Bonificada", { exact: true })).toBeVisible();
+    await expect(
+      setup.getByText("La configuración fue bonificada: no tenés que pagarla."),
+    ).toBeVisible();
+    await expect(page.locator('[data-locked-reason="setup"]')).toHaveCount(0);
+    await expect(page.getByRole("radio", { name: /^Base/ })).toBeEnabled();
 
-  expect(await billingFingerprint(db, B.id)).toBe(bBefore);
-  expect(await db.fingerprint(B.id)).toBe(bGlobal);
+    expect(await billingFingerprint(db, B.id)).toBe(bBefore);
+    expect(await db.fingerprint(B.id)).toBe(bGlobal);
+  } finally {
+    await resetBilling(db, A.id);
+  }
 });
 
 test("E2E-13 · D43.1 · configuracion paga (webhook) y alta mensual y trimestral · checkout, primer pago aprobado y suscripcion activa; B no cambia", async ({
