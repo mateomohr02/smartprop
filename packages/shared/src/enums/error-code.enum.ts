@@ -38,6 +38,9 @@ import { z } from "zod";
  * Cobro de configuración (D43.3, expand, 409): `SETUP_REQUIRED` el alta de la suscripción exige la configuración
  * `paid` o `waived`; el panel muestra el link de pago de la configuración (P8).
  *
+ * Cambio pendiente (D43.5, expand, 409): `PENDING_CHANGE_EXISTS` ya hay un prorrateo o un cambio programado
+ * pendiente; el panel pide cancelarlo antes de pedir otro («Hay un cambio pendiente; cancelalo primero»).
+ *
  * Regla de aislamiento: un recurso de otro tenant responde 404 `NOT_FOUND`, nunca 403 (D15 punto 3).
  * Por eso no existe un código "recurso de otro tenant".
  */
@@ -65,6 +68,7 @@ export const ERROR_CODES = [
   "INVITATION_ALREADY_ACCEPTED",
   "INVITATION_EXPIRED",
   "SETUP_REQUIRED",
+  "PENDING_CHANGE_EXISTS",
   "SUBSCRIPTION_BLOCKED",
   "FEATURE_NOT_AVAILABLE",
   "ACCOUNT_DISABLED",
