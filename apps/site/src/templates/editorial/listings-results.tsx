@@ -76,7 +76,10 @@ export function EditorialListingsResults({
 
       <div className="min-w-0">
         <div className="border-line flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-b pb-4 md:min-h-14">
-          <p aria-live="polite" className="font-heading sp-num text-2xl font-normal">
+          <p
+            aria-live="polite"
+            className="font-heading sp-num text-[1.75rem] leading-none font-normal"
+          >
             {t("count", { count: results.total })}
           </p>
           <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
@@ -136,31 +139,43 @@ export function EditorialListingsResults({
               )}
             </>
           ) : results.items.length === 0 ? (
-            <div role="status" className="py-14 sm:py-20">
-              <h2 className="font-heading max-w-[18ch] text-[clamp(2rem,1.4rem+2.4vw,3.5rem)] leading-[1.05] font-light text-balance">
-                {te("title")}
-              </h2>
-              <p className="text-muted mt-5 max-w-[48ch] text-lg">{te("hint")}</p>
-              <div className="mt-10 flex flex-wrap gap-x-8 gap-y-2">
-                <Link
-                  href={listingsPath(locale, defaultLocale)}
-                  className={`sp-link inline-flex min-h-11 items-center ${ED_LABEL}`}
-                >
-                  {te("clear")}
-                </Link>
-                {site.contact.whatsapp ? (
-                  <a
-                    href={whatsappHref(site.contact.whatsapp, te("whatsapp"))}
-                    rel="noopener noreferrer"
-                    className={`bg-foreground text-background hover:bg-foreground/85 inline-flex min-h-12 items-center px-6 transition-colors ${ED_LABEL}`}
+            <div
+              role="status"
+              className="grid items-center gap-x-14 gap-y-10 py-6 sm:py-10 lg:grid-cols-[minmax(0,18rem)_1fr]"
+            >
+              {/* Lamina en blanco: el marco vacio de una foto (decorativo). */}
+              <div
+                aria-hidden="true"
+                className="border-line bg-surface relative hidden aspect-[4/5] w-full max-w-72 border lg:block"
+              >
+                <div className="border-line absolute inset-4 border" />
+              </div>
+              <div>
+                <h2 className="font-heading max-w-[16ch] text-[clamp(2rem,1.4rem+2.4vw,3.5rem)] leading-[1.05] font-light text-balance">
+                  {te("title")}
+                </h2>
+                <p className="text-muted mt-5 max-w-[48ch] text-lg">{te("hint")}</p>
+                <div className="mt-10 flex flex-wrap items-center gap-x-8 gap-y-3">
+                  <Link
+                    href={listingsPath(locale, defaultLocale)}
+                    className={`sp-link inline-flex min-h-11 items-center ${ED_LABEL}`}
                   >
-                    {te("whatsapp")}
-                  </a>
-                ) : null}
+                    {te("clear")}
+                  </Link>
+                  {site.contact.whatsapp ? (
+                    <a
+                      href={whatsappHref(site.contact.whatsapp, te("whatsapp"))}
+                      rel="noopener noreferrer"
+                      className={`bg-foreground text-background hover:bg-foreground/85 inline-flex min-h-12 items-center px-6 transition-colors active:translate-y-px ${ED_LABEL}`}
+                    >
+                      {te("whatsapp")}
+                    </a>
+                  ) : null}
+                </div>
               </div>
             </div>
           ) : (
-            <ul className="ed-count grid gap-x-6 gap-y-16 sm:grid-cols-2 xl:grid-cols-3">
+            <ul className="grid gap-x-6 gap-y-16 [--ed-title:1.5rem] sm:grid-cols-2 xl:grid-cols-3">
               {results.items.map((item, index) => (
                 <li key={item.id} className="flex [--ed-ratio:4/5]">
                   <EditorialListingCard

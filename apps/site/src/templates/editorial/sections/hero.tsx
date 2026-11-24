@@ -1,74 +1,93 @@
 import Image from "next/image";
 import { sectionText } from "../../behavior";
 import type { HeroViewProps } from "../../types";
-import { ED_WRAP } from "../ui";
+import { ED_RULE, ED_WRAP } from "../ui";
+
+const H1 =
+  "font-heading text-[clamp(2.75rem,1.4rem+6vw,6rem)] leading-[0.98] font-light tracking-[-0.03em] text-balance";
 
 /**
- * Portada de revista (es el `h1` de la home): la foto a sangre ocupa toda la pantalla, con un velo del color de
- * contraste del tema (el texto `on-contrast` siempre cumple AA) y un marco fino interior. El titular, enorme y en
- * serif liviana, se apoya en la base; la bajada va a su derecha en pantallas anchas. La busqueda rapida (`search`) es
- * una hoja de papel que monta sobre el borde inferior de la foto. Sin foto: superficie de contraste con el mismo marco.
+ * Portada de publicacion (es el `h1` de la home). El titular va sobre el papel, en la serif y sin velo: su contraste es
+ * el del tema (texto sobre fondo).
+ *  - Con foto: el titular y su bajada arriba; debajo, la foto a sangre (es el LCP: `preload`; asienta su escala una
+ *    sola vez al cargar, solo con movimiento permitido). En pantallas anchas la busqueda rapida (`search`) se apoya en
+ *    el borde inferior izquierdo con el color del fondo, como una muesca recortada en la foto; en las chicas va debajo.
+ *  - Sin foto: portada tipografica. El titular ocupa la columna izquierda; a la derecha, la bajada y, bajo un filete
+ *    doble, la busqueda. Todo entra en la primera pantalla.
  */
 export function EditorialHero({ props, locale, defaultLocale, imageSrc, search }: HeroViewProps) {
+  const headline = sectionText(props.headline, locale, defaultLocale);
   const subheadline = sectionText(props.subheadline, locale, defaultLocale);
-  const hasSearch = Boolean(search);
-  return (
-    <section data-section="hero" {...(hasSearch ? { "data-has-search": "" } : {})}>
-      <div className="bg-contrast text-on-contrast relative isolate overflow-hidden">
-        {imageSrc ? (
-          <>
-            <Image
-              src={imageSrc}
-              alt=""
-              fill
-              sizes="100vw"
-              preload
-              fetchPriority="high"
-              className="-z-20 object-cover"
-            />
-            <div
-              aria-hidden="true"
-              className="from-contrast/95 via-contrast/60 to-contrast/15 absolute inset-0 -z-10 bg-gradient-to-t"
-            />
-          </>
-        ) : (
-          <div
-            aria-hidden="true"
-            className="from-primary/40 absolute inset-0 -z-10 bg-gradient-to-br to-transparent"
-          />
-        )}
-        <div
-          aria-hidden="true"
-          className="border-on-contrast/35 pointer-events-none absolute inset-5 -z-10 hidden border sm:block"
-        />
-        <div
-          className={`${ED_WRAP} flex min-h-[32rem] flex-col justify-end pt-24 ${
-            hasSearch ? "pb-32 sm:pb-40" : "pb-16 sm:pb-24"
-          } sm:min-h-[40rem] lg:min-h-[46rem]`}
-        >
+  const section = {
+    "data-section": "hero",
+    ...(search ? { "data-has-search": "" } : {}),
+    className: "bg-background text-foreground",
+  };
+
+  if (!imageSrc) {
+    return (
+      <section {...section}>
+        <div className={`${ED_WRAP} pt-12 pb-16 sm:pt-16 lg:pt-20 lg:pb-24`}>
           <div
             data-enter=""
-            className="grid items-end gap-x-12 gap-y-6 lg:grid-cols-12 lg:[&>*:first-child]:col-span-12"
+            className="grid items-end gap-x-12 gap-y-8 lg:grid-cols-12 lg:[&>*:first-child]:col-span-7"
           >
-            <span aria-hidden="true" className="bg-on-contrast block h-px w-16 sm:w-24" />
-            <h1 className="font-heading text-[clamp(2.75rem,1.2rem+7vw,6.5rem)] leading-[0.96] font-light tracking-[-0.035em] text-balance lg:col-span-9">
-              {sectionText(props.headline, locale, defaultLocale)}
-            </h1>
-            {subheadline ? (
-              <p className="text-on-contrast/90 max-w-[34ch] text-lg text-pretty sm:text-xl lg:col-span-3 lg:pb-3">
-                {subheadline}
-              </p>
+            <h1 className={H1}>{headline}</h1>
+            {subheadline || search ? (
+              <div className="lg:col-span-5">
+                {subheadline ? (
+                  <p className="text-muted max-w-[36ch] text-lg text-pretty sm:text-xl">
+                    {subheadline}
+                  </p>
+                ) : null}
+                {search ? (
+                  <div className={`${ED_RULE} ${subheadline ? "mt-8" : ""} pt-7`}>{search}</div>
+                ) : null}
+              </div>
             ) : null}
           </div>
         </div>
-      </div>
-      {search ? (
-        <div className={`${ED_WRAP} relative z-10 -mt-24 sm:-mt-28`}>
-          <div className="bg-background text-foreground p-5 shadow-[0_40px_80px_-40px_color-mix(in_srgb,var(--color-contrast)_70%,transparent)] sm:p-8">
-            {search}
-          </div>
+      </section>
+    );
+  }
+
+  return (
+    <section {...section}>
+      <div className={`${ED_WRAP} pt-12 sm:pt-16 lg:pt-20`}>
+        <div
+          data-enter=""
+          className="grid items-end gap-x-12 gap-y-6 lg:grid-cols-12 lg:[&>*:first-child]:col-span-9"
+        >
+          <h1 className={H1}>{headline}</h1>
+          {subheadline ? (
+            <p className="text-muted max-w-[34ch] text-lg text-pretty sm:text-xl lg:col-span-3 lg:pb-3">
+              {subheadline}
+            </p>
+          ) : null}
         </div>
-      ) : null}
+      </div>
+      <div className="relative mt-10 sm:mt-14">
+        <div className="bg-contrast relative isolate h-[21rem] overflow-hidden sm:h-[28rem] lg:h-[clamp(26rem,calc(100svh_-_26rem),44rem)]">
+          <Image
+            src={imageSrc}
+            alt=""
+            fill
+            sizes="100vw"
+            preload
+            fetchPriority="high"
+            className="ed-settle object-cover"
+          />
+        </div>
+        {search ? (
+          <div className="lg:absolute lg:inset-x-0 lg:bottom-0">
+            <div className={ED_WRAP}>
+              <div className="bg-background pt-6 pb-2 sm:pt-8 lg:w-[62%] lg:pt-10 lg:pr-12 lg:pb-10">
+                {search}
+              </div>
+            </div>
+          </div>
+        ) : null}
+      </div>
     </section>
   );
 }

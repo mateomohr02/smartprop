@@ -7,11 +7,64 @@ cambia **solo el diseño**: mismas secciones de `TenantSite`, mismos datos y end
 (que se ve en el mismo panel), mismos filtros en la URL, i18n, SEO, consentimiento y accesibilidad. La elige el dato
 `TenantSite.template` (lo fija el superadmin); el código de cada cliente nunca se bifurca.
 
-**Estado: implementada.** Estilo de revista inmobiliaria de alta gama: foto protagonista, serif de titulares
-(Newsreader) con sans de lectura (Hanken Grotesk), filetes, numeración 01/02 con contadores CSS, grillas asimétricas y
-ficha de propiedad como artículo. Todas las vistas son propias (nada reutiliza `classic`); fuentes autoalojadas en
-`fonts/` (OFL, ver `fonts/README.md`); `styles.css` pesa poco (fuentes, contadores, zoom de fotos, galería). Hoy el tema
-del tenant aporta colores y no tipografía ni radio: esta variante fija sus propias fuentes y un radio casi recto.
+**Estado: implementada y rediseñada (segunda pasada de diseño).** Todas las vistas son propias (nada reutiliza
+`classic`); fuentes autoalojadas en `fonts/` (OFL, ver `fonts/README.md`). Hoy el tema del tenant aporta colores y no
+tipografía ni radio: esta variante fija sus propias fuentes (Newsreader + Hanken Grotesk) y un radio casi recto.
+
+## Dirección de diseño: publicación impresa de alta gama
+
+Idea: el sitio se lee como el número de una revista de propiedades, no como un catálogo con adornos. Papel (el fondo
+del tema), tinta (el primer plano), láminas (las fotos) y una sola firma gráfica: el **filete doble** que abre cada
+bloque. Distinta de `classic` (profesional y moderna, tarjetas y sombras) y de `essential` (mínima, sans y cifras mono).
+
+Decisiones (y qué se descartó de la primera versión):
+
+- **Portada sin velo.** El titular va sobre el papel, en serif liviana de hasta 6 rem, y su contraste es el del tema
+  (texto sobre fondo), no el de un degradado sobre una foto. Con foto de portada: la foto a sangre debajo y la búsqueda
+  como una muesca del color del fondo en su borde inferior izquierdo (en pantallas chicas va debajo). Sin foto (el caso
+  común: la foto es opcional): portada tipográfica, titular a la izquierda y, a la derecha, la bajada y la búsqueda bajo
+  un filete doble. La foto asienta su escala una sola vez al cargar (CSS, apagado con `prefers-reduced-motion`).
+- **Sin rótulos sobre los titulares ni numeración decorativa.** Se quitaron los rótulos en versalitas encima de títulos
+  (operación y ubicación pasan a una línea mate bajo el título; fecha y lectura, bajo el titular de la nota) y la
+  numeración 01/02 de tarjetas y servicios (el orden no lleva información). Las versalitas quedan solo para acciones y
+  navegación.
+- **Láminas.** La tarjeta abre con la foto y el título en serif; el precio y los datos cierran entre filetes. En
+  «Destacadas» la grilla es asimétrica (7/5/12 columnas) y la lámina vertical baja un poco, como en una doble página; el
+  tamaño del título sale de `--ed-title` (más grande en las láminas anchas).
+- **Ficha como artículo con títulos en el margen.** Descripción, comodidades, ambientes y mapa llevan su título en serif
+  en el margen izquierdo y el contenido a la derecha (se apilan en pantallas chicas). Los datos (ficha técnica y
+  ambientes) llevan línea de puntos entre el dato y el valor (pseudo-elemento, sin tocar la lista de definiciones).
+- **«Quiénes somos» rompe el contenedor:** la foto sale a sangre por el borde izquierdo y el texto va sobre el color de
+  contraste del tema, con capitular. Sin foto, el panel ocupa todo el ancho. Es el cambio de ritmo de la home.
+- **Pie de impreso:** filete doble, razón social, navegación y contacto. Se quitó la firma gigante semitransparente.
+- **Estados vacíos como láminas en blanco:** el listado y el blog sin notas muestran el marco vacío de una foto junto al
+  mensaje; el 404 y el 410 mantienen el filete doble y la serif grande.
+- **Cabecera** sin transparencias (el desenfoque era decoración): fondo del tema y filete fino.
+- **Detalles de superficie del navegador:** selección de texto con los colores del tema (invertida sobre superficies de
+  contraste), `accent-color` del tema, barra de desplazamiento tintada, `font-synthesis: none`, `text-wrap: balance` en
+  titulares, cifras tabulares.
+- **Movimiento:** la entrada única de la portada es la del sitio (`data-enter`, solo `transform`), más el asentado de la
+  foto; zoom de 3 % de las fotos al pasar el puntero, subrayado que se dibuja en los enlaces, flecha que avanza, botones
+  que se hunden 1 px. Todo con CSS y apagado con `prefers-reduced-motion`.
+- **Tema del tenant:** nada fijo. Se probó con el tema cálido de Costa Norte, con el blanco y negro con naranja de
+  Altos del Valle y con un tema oscuro (fondo `#14110F`). Los bloques de contraste (quiénes somos, pie) usan
+  `contrast` / `on-contrast`.
+
+### Verificación del rediseño (demo local, build de producción)
+
+- **Lighthouse mobile** (versión fija de `tests/e2e/tools/lighthouse`, red 4G y CPU 4x simuladas, fotos servidas por un
+  servidor local con el tamaño y la compresión de Cloudinary, mediana de 3 corridas tras una de calentamiento): home
+  (con foto de portada) rendimiento 95, accesibilidad 100, buenas prácticas 96; detalle 93, 100, 96; listado 95, 100, 96. SEO 61 a 69 por el `noindex` de los entornos no productivos (esperado). CLS 0 a 0,003 y TBT < 50 ms.
+- **LCP de laboratorio:** 2,5 a 3,2 s (mediana 2,8 s en la home, 3,1 s en el detalle y 2,9 s en el listado), por encima
+  del umbral de 2,5 s. Es el mismo orden que `classic` medido igual (home 3,1 s, listado 3,8 s en la demo de SmartProp) y
+  lo declara el defecto abierto BUG-M4-05-1: el LCP es la foto principal bajo una red simulada muy lenta. El INP no se
+  mide en laboratorio (TBT lo sustituye).
+- **axe-core** (wcag2a, wcag2aa, wcag21a, wcag21aa y best-practice) a 1440 y a 335 px sobre home, listado, listado
+  vacío, ficha, blog, nota, 404 y legales con el tema cálido, y sobre home, listado y blog con un tema oscuro: 0
+  violaciones y 0 px de desborde horizontal.
+
+Presupuesto de CSS propio: `styles.css` (~4 KB) más el de `essential` (~2,3 KB) quedan bajo 8 KB; lo verifica
+`editorial.test.tsx`. Todo lo demás son utilidades de Tailwind.
 
 Contrato de tipos (fuente de verdad): [`../types.ts`](../types.ts). Referencia visual y funcional: `../classic/`.
 Panorama general: [`../README.md`](../README.md).

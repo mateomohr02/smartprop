@@ -11,8 +11,8 @@ const HEADING = `text-on-contrast/70 ${ED_LABEL}`;
 
 /**
  * Pie de revista sobre el color de contraste del tema: bloque de marca (logo, razon social y matricula), navegacion,
- * contacto (`id="contacto"`) y, abajo, los legales y las preferencias de cookies. Cierra con el nombre de la marca en
- * grande como firma (decorativo, oculto a los lectores de pantalla).
+ * contacto (`id="contacto"`) y, abajo, los legales y las preferencias de cookies. Abre con un filete doble, como el
+ * pie de un impreso (sin firma decorativa ni texto repetido).
  */
 export function EditorialFooter({
   site,
@@ -26,12 +26,15 @@ export function EditorialFooter({
   const tl = useTranslations("layout");
   const { contact, broker } = site;
   return (
-    <footer className="bg-contrast text-on-contrast overflow-hidden pt-16 pb-8 text-sm sm:pt-24">
-      <div className={`${ED_WRAP} grid gap-14 lg:grid-cols-12 lg:gap-x-12`}>
+    <footer className="bg-contrast text-on-contrast pt-16 pb-6 text-sm sm:pt-20">
+      <div className={ED_WRAP}>
+        <div className="border-on-contrast border-t-4 border-double" />
+      </div>
+      <div className={`${ED_WRAP} mt-12 grid gap-14 sm:mt-16 lg:grid-cols-12 lg:gap-x-12`}>
         <div className="lg:col-span-5">
           <EditorialBrand site={site} locale={locale} plate />
           {broker.legalName ? (
-            <p className="font-heading mt-8 text-3xl leading-[1.1] font-light text-balance sm:text-4xl">
+            <p className="font-heading mt-8 text-3xl leading-[1.1] font-light text-balance sm:text-[2.5rem]">
               {broker.legalName}
             </p>
           ) : null}
@@ -92,7 +95,7 @@ export function EditorialFooter({
         </address>
       </div>
 
-      <div className={`${ED_WRAP} mt-16 sm:mt-24`}>
+      <div className={`${ED_WRAP} mt-16 sm:mt-20`}>
         <div className="border-on-contrast/30 flex flex-col gap-1 border-t pt-4 md:flex-row md:items-center md:justify-between">
           <nav aria-label={tl("legalNav")}>
             <ul className="flex flex-wrap gap-x-6">
@@ -111,14 +114,6 @@ export function EditorialFooter({
             </div>
           ) : null}
         </div>
-      </div>
-      {/* Firma decorativa: el texto sale de un pseudo-elemento (no es contenido ni lo evalua el contraste). */}
-      <div className={ED_WRAP}>
-        <p
-          aria-hidden="true"
-          data-text={site.brand.name}
-          className="font-heading text-on-contrast/15 mt-10 text-[clamp(3rem,1.5rem+8vw,9rem)] leading-[0.92] font-light tracking-[-0.04em] text-balance select-none after:content-[attr(data-text)]"
-        />
       </div>
     </footer>
   );
