@@ -47,7 +47,13 @@
         "ADMIN_ALERT_EMAIL",
         "APP_BASE_URL",
         "MP_ACCESS_TOKEN"
-      ]
+      ],
+      "optional": {
+        "Staging: Resend real solo a la lista permitida (EMAIL_ALLOWLIST no vacia con EMAIL_DELIVERY_MODE=allowlist; sin el modo, live)": [
+          "EMAIL_DELIVERY_MODE",
+          "EMAIL_ALLOWLIST"
+        ]
+      }
     },
     "release": {
       "config": "infra/railway/api-release.railway.json",
