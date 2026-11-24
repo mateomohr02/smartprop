@@ -1,6 +1,6 @@
 # Estado del desarrollo
 
-**Hito en curso:** M11 (endurecimiento y lanzamiento; M5 a M10 integrados en `main`)   **Última actualización:** 2026-11-23, sobre `main` `5270038`
+**Hito en curso:** M11 (endurecimiento y lanzamiento; M5 a M10 integrados en `main`)   **Última actualización:** 2026-11-24, sobre `main` `480fc4b`
 
 > Las secciones que siguen a «Estado actual» son el **registro histórico** del desarrollo (de M0 a la corrida del 2026-11-15) y se conservan tal cual. Lo vigente está en «Estado actual (2026-11-23)».
 
@@ -21,6 +21,22 @@
 | M11 | 🔄 en curso: Lighthouse medido, resto pendiente (k6, restauración de backup, revisión de seguridad completa) | — |
 
 Fuera del plan de hitos y ya integrado: decisiones D28 a D37 (login con Google, token de emails, cuentas reales en la demo, emails HTML, filtros y financiación, visitas, métricas por publicación, Inicio, tema de once colores y demo de SmartProp). El detalle está en «Estado actual (2026-11-23)».
+
+## Estado actual (2026-11-24): D43 cobros y D44 plantillas y demos
+
+Integrado en `main` `480fc4b` (fast-forward desde `8a217cb`, sin push). Compuertas corridas por el orquestador sobre ese commit: `TURBO_FORCE=true pnpm run ci` (con gitleaks, sin hallazgos) ✅ · `test:isolation` 568 ✅ · `test:integration` 2036 (api) + 11 (onboard) ✅ · `build` ✅ · `test:e2e` 433/433 ✅.
+
+**D43 (cobros con Mercado Pago).** Configuración por Checkout Pro (link del superadmin, variantes lista/en llamada, bonificación), suscripción por preaprobación con 4 períodos y precios por ciclo (`PlanPrice`), upgrade con prorrateo, downgrade y cambio de período programados, aprobación demorada (webhook + cron `billing-pending-poll`), pagos vencidos. Migraciones 054–061. Auditoría: dos revisiones de seguridad, una revisión adversarial (H1–H3, M4–M7, M9 corregidos) y una verificación final (APPROVED WITH OBSERVATIONS); deuda M8, M10, M11 y M12 en `apps/api/src/modules/billing/README.md`. E2E-13 (16 pruebas) contra el simulador.
+
+**D44.** Variantes de plantilla `classic` (sin cambios), `editorial` y `essential` en `apps/site/src/templates/`; sección «Demos» en la landing; demos públicas Costa Norte (editorial) y Altos del Valle (essential) en `scripts/demo`; cuentas reales por `DEMO_SUPERADMIN_EMAIL` y `DEMO_SMARTPROP_OWNER_EMAIL`.
+
+**Staging** (`docs/desarrollo/staging.md`): Railway (Postgres 16, web, worker, release; 32 migraciones previas a D43) y Vercel (`smartprop-app-staging` en `staging.smartbusiness.ar`, Preview protegido). Despliega `main` anterior; falta redeploy con `480fc4b`. Modo de emails `allowlist` disponible.
+
+**Pendiente del humano:**
+1. Credenciales de staging: Cloudinary, `MP_ACCESS_TOKEN` (vendedora de prueba), `MP_WEBHOOK_SECRET`, Resend (`EMAIL_DELIVERY_MODE=allowlist` y `EMAIL_ALLOWLIST`), `MAP_TILES_ORIGIN`; el worker de staging no arranca sin ellas.
+2. Sandbox de Mercado Pago: la preaprobación responde `400 User bad request`; cargar `MP_TEST_BUYER_EMAIL` (email exacto del comprador de prueba) y `MP_CHECK_MIN_AMOUNT=1` en `apps/api/.env.sandbox.local` y volver a correr `pnpm --filter @smartprop/api mp:sandbox-check`. Validar también la cancelación de la preaprobación superada (H3) y los valores de `operation_type` (M7).
+3. Decidir si el superadmin entra con Google (hoy solo contraseña + 2FA, por diseño).
+4. Prueba intermitente conocida: E2E-04 «reenviar con la pantalla desactualizada» falló una vez en una corrida completa y pasa sola.
 
 ## Estado actual (2026-11-23)
 

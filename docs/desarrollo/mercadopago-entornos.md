@@ -140,6 +140,13 @@ Además de Mercado Pago, el entorno necesita las demás variables de `infra/rail
     - que **no** cambia estados (D24.5).
 27. Confirmar que la conciliación diaria y el cron de pendientes corren en el `worker` (logs sin datos personales).
 
+## 5.6 Lo aprendido en la primera configuración (2026-11-24)
+
+- La aplicación «smartprop» de Mercado Pago tiene solo el producto Suscripciones; las preferencias de Checkout Pro funcionan igual con el token de la cuenta vendedora de prueba (`APP_USR-`).
+- `mp:sandbox-check`: preferencia, búsqueda por `chg:` y vencimiento ✅. La preaprobación responde `400 User bad request` con el email armado desde el usuario de prueba; hace falta `MP_TEST_BUYER_EMAIL` con el email exacto de la cuenta compradora (Mercado Pago Developers → Cuentas de prueba). El script imprime el `message`/`cause` de Mercado Pago enmascarados.
+- El DNS de `smartbusiness.ar` está en Vercel (no en Cloudflare): los registros de staging se crearon en Vercel DNS y no hay proxy de Cloudflare delante de la API (`TRUST_PROXY_HOPS=1`, medido).
+- `MP_COLLECTOR_ID` (opcional): con él la API exige que el pago sea de la cuenta propia; confirmar en el sandbox los `operation_type` reales.
+
 ## 6. Criterio para dar staging por bueno
 
 - Pasos 13 a 19 en verde, con evidencia: capturas del panel y del backoffice, y estados en la base consultados con el rol de solo lectura.
