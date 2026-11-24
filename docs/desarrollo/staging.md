@@ -19,6 +19,18 @@ Fecha de armado: 2026-11-24. Guía de origen: `despliegue.md` y `mercadopago-ent
 | Cloudflare | No aplica: la zona no está ahí |
 | Mercado Pago, Cloudinary, Resend | **Pendiente**; `web` usa placeholders (ver abajo) |
 
+## Último despliegue: main `05a091c` (2026-11-24)
+
+- `release`: 8 migraciones nuevas aplicadas (054 a 061), 40 en total (32 + 8). El árbol tiene 40 archivos de migración: la numeración llega a
+  061 pero hay saltos (012 y 031 a 039), así que "61" no es el conteo. Particiones de `MetricEvent`: 367 ya existían. Exit 0.
+- `web` y `worker` redesplegados con `railway up`; `/health` = 200 en `api-staging.smartbusiness.ar` y login a la API = 401 (credenciales falsas).
+- Vercel `smartprop-app-staging`: deployment Preview `smartprop-app-staging-pdhf289zg-mateomohr02s-projects.vercel.app`, alias
+  `staging.smartbusiness.ar` reasignado. La landing muestra la sección "Mirá cómo queda el sitio de una inmobiliaria" con tres cards
+  (Clásica, Editorial, Esencial), las tres «Próximamente» (no hay URLs de demo en staging).
+- **`worker` sigue caído.** Variables que lo bloquean hoy (mismas que antes): `RESEND_API_KEY`, `EMAIL_FALLBACK_FROM_ADDRESS`,
+  `MP_ACCESS_TOKEN`, `CLOUDINARY_API_SECRET` (y con él `CLOUDINARY_CLOUD_NAME` y `CLOUDINARY_API_KEY`, que van juntas). Las nuevas
+  opcionales (`EMAIL_DELIVERY_MODE`, `EMAIL_ALLOWLIST`, `MP_COLLECTOR_ID`) no se cargaron: no hay valores que corresponda inventar.
+
 ## Cómo se despliega el código (sin remoto Git)
 
 La CLI de Railway (sesión de la cuenta "Smart") sube el directorio local con `railway up`; el proyecto está enlazado (`railway link`) desde el
