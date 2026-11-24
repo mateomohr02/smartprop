@@ -1190,10 +1190,12 @@ Además: el rol `owner` en `Invitation` solo lo crea `migrator` (script de onboa
 **Contexto.** Los pilotos exentos no tienen `Subscription` (D24.5) y la demo SmartProp de staging tiene una sin id de Mercado Pago. En los dos casos `GET /billing/subscription` responde 404 y P8 muestra «Contratar un plan», que no corresponde a una inmobiliaria que no paga por acuerdo.
 
 **Decisión.**
-1. Una inmobiliaria está **bonificada** cuando su `Tenant.status` es `active` y no tiene una suscripción confirmada con Mercado Pago (sin `Subscription`, o con `providerSubscriptionId` nulo). Se deriva de los datos: no hay columna ni acción nueva. Una inmobiliaria en `provisioning` sin suscripción sigue viendo «Contratar un plan».
+1. Una inmobiliaria está **bonificada** cuando su `Tenant.status` es `active` y no tiene una suscripción confirmada con Mercado Pago (sin `Subscription`, o con `providerSubscriptionId` nulo) **y sin una contratación en curso** (`pendingProviderSubscriptionId` y `pendingPlanId` nulos: si inició un checkout, P8 sigue el flujo normal y nunca oculta un cobro pendiente; ajuste de la revisión de seguridad del 2026-11-24). Se deriva de los datos: no hay columna ni acción nueva. Una inmobiliaria en `provisioning` sin suscripción sigue viendo «Contratar un plan».
 2. P8 muestra un estado «Sin cargo»: el plan, si hay una `Subscription` (por ejemplo «Plan Premium · sin cargo»), o «Plan bonificado» si no la hay, y el texto de que la bonificación la gestiona SmartBusiness. **No** ofrece contratar, cambiar de plan ni de período, ni el link de la configuración. Pasar a un plan pago lo hace el superadmin, como hoy.
 3. El contrato se amplía con *expand/contract*: el estado nuevo es un valor más de la respuesta del panel, definido en `packages/shared`; ninguna respuesta existente cambia de forma. Para quien no está bonificado todo sigue igual (incluido el 404 de `GET /billing/subscription`).
 4. Las rutas de cobro (`/billing/checkout`, cambios de plan, configuración) no cambian sus reglas: el panel deja de ofrecerlas a una bonificada, y la API no las abre por esto.
 5. Pasa por el circuito de auditoría estricta de pagos y por la suite de aislamiento (B no ve el estado de A).
+
+6. **Riesgo registrado.** El criterio se apoya en el invariante de que una inmobiliaria solo pasa a `active` con un pago confirmado o por una acción del superadmin; si algún camino nuevo lo rompiera, ese tenant se vería como bonificado. Cualquier cambio en el ciclo de vida tiene que mantenerlo.
 
 **Motivo.** La demo y los 3 pilotos tienen que ver su situación real en el panel sin inventar un cobro ni un id de Mercado Pago, y sin cambiar el modelo de datos.
