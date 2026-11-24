@@ -55,10 +55,12 @@ Decisiones (y qué se descartó de la primera versión):
 - **Lighthouse mobile** (versión fija de `tests/e2e/tools/lighthouse`, red 4G y CPU 4x simuladas, fotos servidas por un
   servidor local con el tamaño y la compresión de Cloudinary, mediana de 3 corridas tras una de calentamiento): home
   (con foto de portada) rendimiento 95, accesibilidad 100, buenas prácticas 96; detalle 93, 100, 96; listado 95, 100, 96. SEO 61 a 69 por el `noindex` de los entornos no productivos (esperado). CLS 0 a 0,003 y TBT < 50 ms.
-- **LCP de laboratorio:** 2,5 a 3,2 s (mediana 2,8 s en la home, 3,1 s en el detalle y 2,9 s en el listado), por encima
-  del umbral de 2,5 s. Es el mismo orden que `classic` medido igual (home 3,1 s, listado 3,8 s en la demo de SmartProp) y
-  lo declara el defecto abierto BUG-M4-05-1: el LCP es la foto principal bajo una red simulada muy lenta. El INP no se
-  mide en laboratorio (TBT lo sustituye).
+- **LCP de laboratorio (BUG-M4-05-1):** antes 3,3 s en la home (2,7 a 3,5 s) y 2,4 s en la ficha (1,9 a 2,9 s, CLS 0,082
+  por el cambio de fuente); despues 2,5 s en la home (2,2 a 2,8 s, rendimiento 97) y 2,5 s en la ficha (2,0 a 2,8 s, CLS
+  0, rendimiento 97), mediana de 9 corridas, Lighthouse 12.8.2 mobile con la misma configuracion. Causa: con
+  `font-display: swap` las dos fuentes (54 KB) se pedian antes del primer pintado y entraban en la cuenta del LCP
+  simulado junto con la foto; ahora son `optional` (ver `fonts.ts`). El LCP sigue en el borde del umbral: lo que queda
+  (unos 170 KB de JavaScript y 1 CSS que bloquea el render, comunes a las tres variantes) esta fuera de esta variante.
 - **axe-core** (wcag2a, wcag2aa, wcag21a, wcag21aa y best-practice) a 1440 y a 335 px sobre home, listado, listado
   vacío, ficha, blog, nota, 404 y legales con el tema cálido, y sobre home, listado y blog con un tema oscuro: 0
   violaciones y 0 px de desborde horizontal.
