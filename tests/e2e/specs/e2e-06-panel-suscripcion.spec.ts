@@ -17,7 +17,7 @@ import type { World, WorldTenant } from "../support/world";
 /**
  * E2E-06 (panel) · P8 suscripcion y avisos de pago · RF-15, D5, D10, D11, D24, L11, L12 · M8-05. Navegador real
  * (Chromium) contra la API real (Postgres real con RLS) con Mercado Pago FALSO (el cliente en memoria de la API: ningun
- * cobro sale a internet; la pagina de pago `www.mercadopago.test` se intercepta en el navegador) y dos inmobiliarias: A
+ * cobro sale a internet; la pagina de pago `www.mercadopago.com.ar` se intercepta en el navegador) y dos inmobiliarias: A
  * (sin suscripcion: alta por checkout) y B (otra inmobiliaria, para verificar que NO cambia).
  *
  * Cubre (parte panel de E2E-06): estado vacio y alta con redireccion al `initPoint` https, el cliente que nunca manda
@@ -37,7 +37,7 @@ import type { World, WorldTenant } from "../support/world";
  */
 test.describe.configure({ mode: "serial" });
 
-const MP_URL = /^https:\/\/www\.mercadopago\.test\//;
+const MP_URL = /^https:\/\/www\.mercadopago\.com\.ar\//;
 
 interface SeedOptions {
   plan: PlanSlug;
@@ -128,9 +128,16 @@ test.describe("E2E-06 · panel de suscripcion (P8)", () => {
         ],
       );
     }
+    // D43.4: el checkout toma el precio de `PlanPrice` (un plan sin precio para el periodo es 422): el mensual de cada plan.
+    await db.exec(
+      `INSERT INTO "PlanPrice" ("planId","billingCycle","amount","currency")
+       SELECT "id", 'monthly', "priceAmount", 'ARS' FROM "Plan"
+       ON CONFLICT ("planId","billingCycle") DO UPDATE SET "amount" = EXCLUDED."amount"`,
+    );
   });
-  test.afterAll(async ({ db }) => {
+  test.afterAll(async ({ db, world }) => {
     await db.exec(`UPDATE "Plan" SET "isSellable" = false`);
+    await db.exec(`DELETE FROM "Charge" WHERE "tenantId" = $1`, [world.tenants.A.id]);
   });
 
   test("E2E-06 · L11 · sin suscripcion confirmada · estado vacio y alta con redireccion al initPoint https; el cliente no manda precio ni tenantId; B no cambia", async ({
@@ -142,6 +149,15 @@ test.describe("E2E-06 · panel de suscripcion (P8)", () => {
     const { A, B } = world.tenants;
     await db.exec(`DELETE FROM "Payment" WHERE "tenantId" = $1`, [A.id]);
     await db.exec(`DELETE FROM "Subscription" WHERE "tenantId" = $1`, [A.id]);
+    // D43.3: el alta exige la configuracion pagada o bonificada (sin ella el panel la deshabilita y la API responde 409
+    // SETUP_REQUIRED). Este caso prueba el alta, no el cobro de la configuracion (E2E-13): se la deja bonificada.
+    await db.exec(`DELETE FROM "Charge" WHERE "tenantId" = $1`, [A.id]);
+    await db.exec(
+      `INSERT INTO "Charge" ("tenantId","kind","status","planId","billingCycle","amount","priceVariant","waivedReason")
+       SELECT $1, 'setup', 'waived', "id", 'monthly', 0, 'list', 'Configuracion bonificada para la prueba'
+         FROM "Plan" WHERE "slug" = 'premium'`,
+      [A.id],
+    );
     const bBefore = await billingFingerprint(db, B.id);
 
     await page.route(MP_URL, (route) =>

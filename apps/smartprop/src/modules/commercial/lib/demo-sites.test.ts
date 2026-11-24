@@ -35,6 +35,11 @@ describe("parseDemoUrl", () => {
     expect(parseDemoUrl("http://localhost:3100", true)).toBeNull();
     expect(parseDemoUrl("http://demo.smartbusiness.ar", false)).toBeNull();
     expect(parseDemoUrl("http://localhost.evil.com", false)).toBeNull();
+    expect(parseDemoUrl("http://costa-norte.localhost:7108", false)).toBe(
+      "http://costa-norte.localhost:7108/",
+    );
+    expect(parseDemoUrl("http://costa-norte.localhost:7108", true)).toBeNull();
+    expect(parseDemoUrl("http://localhost.evil.com.localhostx", false)).toBeNull();
   });
 
   it("rechaza credenciales embebidas", () => {
@@ -62,6 +67,25 @@ describe("getDemoSites", () => {
       NEXT_PUBLIC_DEMO_SITE_URL_EDITORIAL: "http://localhost:3100",
     });
     expect(sites.map((s) => s.url)).toEqual([null, null, null]);
+  });
+
+  it("la demo local (next start en un host de loopback) acepta http hacia loopback", () => {
+    const sites = getDemoSites({
+      NODE_ENV: "production",
+      NEXT_PUBLIC_APP_URL: "http://smartprop.localhost:7101/smartprop",
+      NEXT_PUBLIC_DEMO_SITE_URL_CLASSIC: "http://smartprop.localhost:7107",
+      NEXT_PUBLIC_DEMO_SITE_URL_EDITORIAL: "http://demo.smartbusiness.ar",
+    });
+    expect(sites.map((s) => s.url)).toEqual(["http://smartprop.localhost:7107/", null, null]);
+  });
+
+  it("un despliegue real sigue rechazando http aunque apunte a loopback", () => {
+    const sites = getDemoSites({
+      NODE_ENV: "production",
+      NEXT_PUBLIC_APP_URL: "https://smartbusiness.ar/smartprop",
+      NEXT_PUBLIC_DEMO_SITE_URL_CLASSIC: "http://localhost:3100",
+    });
+    expect(sites[0]?.url).toBeNull();
   });
 
   it("nunca incluye tenants de prueba", () => {

@@ -1,13 +1,33 @@
 # Variante `essential` (D44)
 
-## Qué es esto
+## Estado: implementada
+
+Todas las vistas del contrato son propias de este directorio (no queda ninguna de `classic`). Dirección de diseño:
+**minimalista, directa y funcional, tipo herramienta de búsqueda.**
+
+- **Layout:** hero compacto con el buscador como pieza dominante (borde fuerte, sin foto gigante: la imagen del tenant
+  va como cuadro chico solo desde 1024 px y no se precarga, así en mobile el LCP es el titular); grillas densas (en
+  mobile la tarjeta es una fila foto + datos; desde 640 px es vertical, hasta 4 columnas); filetes de 1 px, jerarquía por
+  tipografía y espacio; servicios como tabla; blog como filas; ficha con datos tabulares y panel de contacto pegajoso;
+  pie sobre `--color-contrast`.
+- **Color:** solo variables del tema (`bg-primary`, `bg-surface`, `bg-contrast`, `border-line`, `text-muted`...). El
+  primario marca la acción y «Destacada»; el resto es tinta (`foreground`) sobre fondo. Ningún estado depende solo del
+  color (el idioma actual va subrayado, la vista activa invertida).
+- **Tipografía** (autoalojada con `next/font/local`, `fonts.ts`; licencias en `fonts/`): Schibsted Grotesk (OFL 1.1,
+  variable 400-800, latin, 47 KB) para títulos y texto, y Geist Mono (OFL 1.1, variable, latin, 23 KB) solo para cifras
+  (clase `.ess-num`: precios, superficies, ambientes, conteos, fechas). `styles.css` pisa `--site-font-*` y `--radius`
+  (4 px) solo bajo `html[data-template="essential"]`.
+- **Pruebas:** `essential.test.tsx` (vistas, estados, escape de texto, sin colores fijos, CSS acotado y ≤ 8 KB) y la
+  firma común de `../variants.test.tsx`. `next/font/local` se simula en Vitest (`src/test-utils/next-font-local-stub.ts`).
+
+## Qué es esto (contexto del brief original)
 
 `essential` es una de las tres variantes de plantilla del sitio (D44: `classic`, `editorial`, `essential`). Una variante
 cambia **solo el diseño**: mismas secciones de `TenantSite`, mismos datos y endpoints, mismo tracking de métricas
 (que se ve en el mismo panel), mismos filtros en la URL, i18n, SEO, consentimiento y accesibilidad. La elige el dato
 `TenantSite.template` (lo fija el superadmin); el código de cada cliente nunca se bifurca.
 
-Hoy `index.ts` es un **esqueleto**: `{ ...classicTemplate, id: "essential" }`. El sitio funciona ya, idéntico a `classic`.
+Antes `index.ts` era un **esqueleto**: `{ ...classicTemplate, id: "essential" }`. El sitio funciona ya, idéntico a `classic`.
 Tu trabajo es reemplazar, una por una, las vistas de ese objeto por componentes propios **dentro de este directorio**
 (`src/templates/essential/`). No hace falta tocar nada fuera de él (ver «Si necesitás más»).
 
@@ -95,7 +115,7 @@ rompés, falla.
 - **Importante (medido):** Next agrega el CSS de **todas** las variantes alcanzables por `import()` a las páginas de
   todos los sitios, así que importar `./styles.css` desde `index.ts` hace que `classic` también lo descargue. Mantené
   ese CSS mínimo y poné el diseño en utilidades de Tailwind (que ya es un único CSS global). Si el CSS propio crece,
-  avisá: hay que cambiar el mecanismo de carga (inyección inline por variante) antes de integrar. Hoy `styles.css` no
+  avisá: hay que cambiar el mecanismo de carga (inyección inline por variante) antes de integrar. `styles.css` ya
   está importado.
 - **Colores:** solo las variables CSS del tema del tenant (D36): `--color-primary`, `--color-secondary`,
   `--color-tertiary`, `--color-contrast`, `--color-background`, `--color-foreground`, `--color-surface`, sus pares

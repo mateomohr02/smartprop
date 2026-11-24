@@ -6,11 +6,17 @@ import {
   type PlanSlug,
 } from "@smartprop/shared";
 import bcrypt from "bcryptjs";
+import { randomBytes } from "node:crypto";
+import { NO_ACCOUNTS, type DemoAccounts } from "./accounts.js";
 import { portsFor } from "./config.js";
 import type pg from "pg";
 import { encryptSecret } from "./crypto.js";
 import {
+  ALTOS_SITE,
+  brandLogoPublicId,
+  COSTA_SITE,
   demoSiteConfig,
+  logoPublicId,
   NORTE_SITE,
   REAL_SITE,
   SMARTPROP_SITE,
@@ -29,12 +35,14 @@ export const DEMO_TIMEZONE = "America/Argentina/Cordoba";
 const BCRYPT_COST = 10;
 
 export interface TenantPlan {
-  key: "norte" | "sur" | "real" | "smartprop" | "pilot";
+  key: "norte" | "sur" | "real" | "smartprop" | "pilot" | "costa" | "altos";
   slug: string;
   name: string;
   domain: string;
   legalName: string;
   plan: PlanSlug;
+  /** D44.2: `true` en las tres «demos publicas» (las que muestra la landing). El resto son tenants de prueba. */
+  publicDemo?: true;
 }
 
 export const DEMO_TENANTS: readonly TenantPlan[] = [
@@ -80,7 +88,48 @@ export const DEMO_SMARTPROP_TENANT: TenantPlan = {
   domain: "smartprop.demo.example.com",
   legalName: "SmartProp Inmobiliaria S.A.",
   plan: "premium",
+  publicDemo: true,
 };
+
+/**
+ * D44: demo publica «Costa Norte Propiedades» (plantilla `editorial`), con su sitio en el puerto base + 8, un owner y un
+ * agente (emails `@example.com`, la contrasena de la demo), 10 publicaciones con fotos reales y notas de blog. Plan Premium
+ * (el mas completo a la venta) con suscripcion activa y configuracion `waived` (D43). Se crea siempre.
+ */
+export const DEMO_COSTA_TENANT: TenantPlan = {
+  key: "costa",
+  slug: "costa-norte",
+  name: COSTA_SITE.brand,
+  domain: "costa-norte.demo.example.com",
+  legalName: "Costa Norte Propiedades S.R.L.",
+  plan: "premium",
+  publicDemo: true,
+};
+
+/** D44: demo publica «Altos del Valle» (plantilla `essential`), puerto base + 9. Igual que `DEMO_COSTA_TENANT`. */
+export const DEMO_ALTOS_TENANT: TenantPlan = {
+  key: "altos",
+  slug: "altos-del-valle",
+  name: ALTOS_SITE.brand,
+  domain: "altos-del-valle.demo.example.com",
+  legalName: "Altos del Valle Inmobiliaria S.A.",
+  plan: "premium",
+  publicDemo: true,
+};
+
+/** D44.2: las tres demos publicas de la landing (clasica, editorial, essential), en ese orden. */
+export const DEMO_PUBLIC_TENANTS: readonly TenantPlan[] = [
+  DEMO_SMARTPROP_TENANT,
+  DEMO_COSTA_TENANT,
+  DEMO_ALTOS_TENANT,
+];
+
+/** Variable de `apps/smartprop` (la landing) que lleva la URL del sitio de cada demo publica. */
+export const DEMO_SITE_URL_ENV = {
+  smartprop: "NEXT_PUBLIC_DEMO_SITE_URL_CLASSIC",
+  costa: "NEXT_PUBLIC_DEMO_SITE_URL_EDITORIAL",
+  altos: "NEXT_PUBLIC_DEMO_SITE_URL_ESSENTIAL",
+} as const;
 
 /**
  * D43: quinta inmobiliaria, un PILOTO sin suscripcion y SIN configuracion pagada (D24.5): sirve para mostrar el flujo
@@ -104,7 +153,11 @@ export const sitePortOf = (key: TenantPlan["key"], ports: ReturnType<typeof port
       ? ports.siteSur
       : key === "real"
         ? ports.siteReal
-        : ports.siteSmartprop;
+        : key === "costa"
+          ? ports.siteCosta
+          : key === "altos"
+            ? ports.siteAltos
+            : ports.siteSmartprop;
 
 export const userEmail = (slug: string, role: "owner" | "admin" | "agent"): string =>
   `${role === "owner" ? "dueno" : role === "admin" ? "admin" : "agente"}@${slug}.example.com`;
@@ -152,7 +205,19 @@ const siteSpecOf = (key: TenantPlan["key"]): DemoSiteSpec =>
         ? REAL_SITE
         : key === "pilot"
           ? { ...SUR_SITE, brand: DEMO_PILOT_TENANT.name }
-          : SMARTPROP_SITE;
+          : key === "costa"
+            ? COSTA_SITE
+            : key === "altos"
+              ? ALTOS_SITE
+              : SMARTPROP_SITE;
+
+/** Host local (`<host>.localhost`) del sitio de cada demo: la clave para los viejos y el slug para las de D44. */
+const siteHostOf = (spec: TenantPlan): string =>
+  spec.key === "costa" || spec.key === "altos" ? spec.slug : spec.key;
+
+/** Hash bcrypt de una contrasena aleatoria que nadie conoce: la cuenta real solo entra con «recuperar contrasena» (D44.4). */
+const unusablePasswordHash = (): Promise<string> =>
+  bcrypt.hash(randomBytes(32).toString("hex"), BCRYPT_COST);
 
 /** Una inmobiliaria: tenant, usuarios con la contrasena de la demo, suscripcion vigente y sitio publicado. Idempotente. */
 async function seedTenantRows(
@@ -163,6 +228,7 @@ async function seedTenantRows(
   roles: readonly ("owner" | "admin" | "agent")[],
   passwordHash: string,
   withSubscription = true,
+  accounts: DemoAccounts = NO_ACCOUNTS,
 ): Promise<void> {
   const cipherKey = state.secrets.encryption;
   const ports = portsFor(state.portBase);
@@ -181,15 +247,19 @@ async function seedTenantRows(
       // La vista previa del editor exige https: en la demo se corrige a mano el esquema en la barra (ver el guion).
       spec.key === "pilot"
         ? null
-        : `https://${spec.key}.localhost:${String(sitePortOf(spec.key, ports))}`,
+        : `https://${siteHostOf(spec)}.localhost:${String(sitePortOf(spec.key, ports))}`,
     ],
   );
   for (const role of roles) {
-    const email = userEmail(spec.slug, role);
+    // D44.4: el dueno de SmartProp puede ser una direccion real (de las variables locales; no se guarda ni se imprime), sin
+    // contrasena conocida.
+    const real =
+      spec.key === "smartprop" && role === "owner" ? accounts.identities.smartpropOwnerEmail : null;
+    const email = real ?? userEmail(spec.slug, role);
     await db.query(
       `INSERT INTO "User" ("tenantId","role","email","emailNorm","name","passwordHash")
          VALUES ($1,$2,$3,$3,$4,$5) ON CONFLICT ("emailNorm") DO NOTHING`,
-      [t.id, role, email, USER_NAMES[role], passwordHash],
+      [t.id, role, email, USER_NAMES[role], real ? await unusablePasswordHash() : passwordHash],
     );
   }
   // Suscripcion vigente (se pasa a mora al final de la siembra, cuando el contenido ya esta cargado).
@@ -213,10 +283,15 @@ async function seedTenantRows(
         `mpdemo-sub-${spec.key}`,
       ],
     );
-  // D37: solo «SmartProp» lleva logo (ids fijos dentro de `smartprop/<tenantId>/brand/`; la siembra de contenido sube los archivos).
-  const config = JSON.stringify(
-    demoSiteConfig(siteSpecOf(spec.key), spec.key === "smartprop" ? t.id : undefined),
-  );
+  // D37/D44: «SmartProp», «Costa Norte» y «Altos del Valle» llevan logo (ids fijos dentro de `smartprop/<tenantId>/brand/`; la
+  // siembra de contenido sube los archivos).
+  const logo =
+    spec.key === "smartprop"
+      ? { id: t.id, name: logoPublicId }
+      : spec.key === "costa" || spec.key === "altos"
+        ? { id: t.id, name: brandLogoPublicId }
+        : undefined;
+  const config = JSON.stringify(demoSiteConfig(siteSpecOf(spec.key), logo?.id, logo?.name));
   await db.query(
     `INSERT INTO "TenantSite" ("tenantId","draftConfig","publishedConfig","publishedVersion","publishedAt")
        VALUES ($1,$2::jsonb,$2::jsonb,1,now()) ON CONFLICT ("tenantId") DO NOTHING`,
@@ -230,7 +305,15 @@ async function seedTenantRows(
   );
 }
 
-export async function seedTenants(db: pg.Client, state: DemoState): Promise<void> {
+/** Direccion del superadmin: la real de D44.4 si esta configurada (solo en memoria) y, si no, la ficticia del estado. */
+export const superadminEmailOf = (state: DemoState, accounts: DemoAccounts): string =>
+  accounts.identities.superadminEmail ?? state.superadmin.email;
+
+export async function seedTenants(
+  db: pg.Client,
+  state: DemoState,
+  accounts: DemoAccounts = NO_ACCOUNTS,
+): Promise<void> {
   const passwordHash = await bcrypt.hash(state.password, BCRYPT_COST);
   const cipherKey = state.secrets.encryption;
 
@@ -250,7 +333,10 @@ export async function seedTenants(db: pg.Client, state: DemoState): Promise<void
     `INSERT INTO "User" ("tenantId","role","email","emailNorm","name","passwordHash","totpSecretEnc")
      VALUES (NULL,'superadmin',$1,$1,'Superadmin Demo',$2,'pendiente')
      ON CONFLICT ("emailNorm") DO NOTHING RETURNING "id"`,
-    [state.superadmin.email, passwordHash],
+    [
+      superadminEmailOf(state, accounts),
+      accounts.identities.superadminEmail ? await unusablePasswordHash() : passwordHash,
+    ],
   );
   if (sa.rows[0]) {
     await db.query(`UPDATE "User" SET "totpSecretEnc" = $1 WHERE "id" = $2`, [
@@ -272,11 +358,72 @@ export async function seedRealTenant(db: pg.Client, state: DemoState): Promise<v
 }
 
 /** D37: inmobiliaria «SmartProp»: owner y agente de ejemplo con la contrasena de la demo. Idempotente. */
-export async function seedSmartpropTenant(db: pg.Client, state: DemoState): Promise<void> {
+export async function seedSmartpropTenant(
+  db: pg.Client,
+  state: DemoState,
+  accounts: DemoAccounts = NO_ACCOUNTS,
+): Promise<void> {
   const t = state.tenants.smartprop;
   if (!t) throw new Error("Falta el estado de la inmobiliaria SmartProp");
   const passwordHash = await bcrypt.hash(state.password, BCRYPT_COST);
-  await seedTenantRows(db, state, DEMO_SMARTPROP_TENANT, t, ["owner", "agent"], passwordHash);
+  await seedTenantRows(
+    db,
+    state,
+    DEMO_SMARTPROP_TENANT,
+    t,
+    ["owner", "agent"],
+    passwordHash,
+    true,
+    accounts,
+  );
+}
+
+/** D44: demos publicas nuevas: owner y agente de ejemplo con la contrasena de la demo, plan Premium y suscripcion activa. Idempotente. */
+export async function seedCostaTenant(db: pg.Client, state: DemoState): Promise<void> {
+  const t = state.tenants.costa;
+  if (!t) throw new Error("Falta el estado de la inmobiliaria Costa Norte");
+  const passwordHash = await bcrypt.hash(state.password, BCRYPT_COST);
+  await seedTenantRows(db, state, DEMO_COSTA_TENANT, t, ["owner", "agent"], passwordHash);
+}
+
+export async function seedAltosTenant(db: pg.Client, state: DemoState): Promise<void> {
+  const t = state.tenants.altos;
+  if (!t) throw new Error("Falta el estado de la inmobiliaria Altos del Valle");
+  const passwordHash = await bcrypt.hash(state.password, BCRYPT_COST);
+  await seedTenantRows(db, state, DEMO_ALTOS_TENANT, t, ["owner", "agent"], passwordHash);
+}
+
+/**
+ * D44.4: en una demo instalada ANTES de configurar las direcciones reales, pasa el superadmin y el dueno de SmartProp de
+ * la direccion ficticia a la real y les deja una contrasena aleatoria que nadie conoce (se define con «recuperar
+ * contrasena»). Solo toca la fila cuyo email todavia es otro: si ya es la real, no cambia nada (y no pisa la contrasena
+ * que el titular haya elegido). El secreto TOTP no cambia (su AAD es el id del usuario). Devuelve cuantas filas cambio.
+ */
+export async function applyRealIdentities(
+  db: pg.Client,
+  state: DemoState,
+  accounts: DemoAccounts,
+): Promise<number> {
+  let changed = 0;
+  const { superadminEmail, smartpropOwnerEmail } = accounts.identities;
+  if (superadminEmail) {
+    const result = await db.query(
+      `UPDATE "User" SET "email" = $1, "emailNorm" = $1, "passwordHash" = $2
+        WHERE "role" = 'superadmin' AND "emailNorm" <> $1`,
+      [superadminEmail, await unusablePasswordHash()],
+    );
+    changed += result.rowCount ?? 0;
+  }
+  const smartprop = state.tenants.smartprop;
+  if (smartpropOwnerEmail && smartprop) {
+    const result = await db.query(
+      `UPDATE "User" SET "email" = $2, "emailNorm" = $2, "passwordHash" = $3
+        WHERE "tenantId" = $1 AND "role" = 'owner' AND "emailNorm" <> $2`,
+      [smartprop.id, smartpropOwnerEmail, await unusablePasswordHash()],
+    );
+    changed += result.rowCount ?? 0;
+  }
+  return changed;
 }
 
 /** D43: inmobiliaria piloto: owner de ejemplo, sin suscripcion y sin configuracion pagada. Idempotente. */
@@ -294,7 +441,14 @@ export async function seedPilotTenant(db: pg.Client, state: DemoState): Promise<
  * quien ya tiene un cobro de configuracion de cualquier estado. Devuelve cuantos se bonificaron.
  */
 export async function waiveDemoSetup(db: pg.Client, state: DemoState): Promise<number> {
-  const ids = [state.tenants.norte, state.tenants.sur, state.tenants.real, state.tenants.smartprop]
+  const ids = [
+    state.tenants.norte,
+    state.tenants.sur,
+    state.tenants.real,
+    state.tenants.smartprop,
+    state.tenants.costa,
+    state.tenants.altos,
+  ]
     .filter((t): t is DemoTenantState => t !== undefined)
     .map((t) => t.id);
   // Insertar un cobro bonificado es cosa del backoffice (D26): se usa su rol, como el resto de la siembra.

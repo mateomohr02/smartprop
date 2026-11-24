@@ -121,8 +121,10 @@ export async function uploadLogo(
   target: UploadTarget,
   tenantId: string,
   fetchImpl: typeof fetch = fetch,
+  /** D44: otro logo (las demos nuevas suben un SVG propio). Por defecto, el isotipo PNG de SmartProp. */
+  asset?: { publicId: string; bytes: Uint8Array; contentType: string; filename: string },
 ): Promise<string> {
-  const publicId = logoPublicId(tenantId);
+  const publicId = asset?.publicId ?? logoPublicId(tenantId);
   const params: Record<string, string> = {
     overwrite: "true",
     public_id: publicId,
@@ -135,8 +137,10 @@ export async function uploadLogo(
   form.set("signature", signUpload(params, target.apiSecret));
   form.set(
     "file",
-    new Blob([new Uint8Array(readFileSync(LOGO_FILE))], { type: "image/png" }),
-    "logo-isotipo.png",
+    new Blob([asset?.bytes ?? new Uint8Array(readFileSync(LOGO_FILE))], {
+      type: asset?.contentType ?? "image/png",
+    }),
+    asset?.filename ?? "logo-isotipo.png",
   );
   const response = await fetchImpl(
     `${target.base}/v1_1/${encodeURIComponent(target.cloudName)}/image/upload`,

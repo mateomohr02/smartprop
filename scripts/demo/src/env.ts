@@ -1,7 +1,15 @@
 import { NO_ACCOUNTS, type DemoAccounts } from "./accounts.js";
 import { HOST, portsFor, urlsFor } from "./config.js";
 import type { DemoGoogleReal } from "./google.js";
-import { DEMO_REAL_TENANT, DEMO_SMARTPROP_TENANT, DEMO_TENANTS, sitePortOf } from "./seed-db.js";
+import {
+  DEMO_ALTOS_TENANT,
+  DEMO_COSTA_TENANT,
+  DEMO_REAL_TENANT,
+  DEMO_SITE_URL_ENV,
+  DEMO_SMARTPROP_TENANT,
+  DEMO_TENANTS,
+  sitePortOf,
+} from "./seed-db.js";
 import { dbUrls, type DemoState } from "./state.js";
 
 /**
@@ -131,6 +139,8 @@ export function apiEnv(
       u.siteSur,
       ...(state.tenants.real ? [u.siteReal] : []),
       ...(state.tenants.smartprop ? [u.siteSmartprop] : []),
+      ...(state.tenants.costa ? [u.siteCosta] : []),
+      ...(state.tenants.altos ? [u.siteAltos] : []),
       u.smartpropOrigin,
     ].join(","),
     DATABASE_URL: dbUrls(state, p.postgres).app,
@@ -187,6 +197,8 @@ export function workerEnv(
           ...DEMO_TENANTS,
           ...(state.tenants.real ? [DEMO_REAL_TENANT] : []),
           ...(state.tenants.smartprop ? [DEMO_SMARTPROP_TENANT] : []),
+          ...(state.tenants.costa ? [DEMO_COSTA_TENANT] : []),
+          ...(state.tenants.altos ? [DEMO_ALTOS_TENANT] : []),
         ].map((t) => [t.domain, `http://${HOST}:${String(sitePortOf(t.key, p))}`]),
       ),
     ),
@@ -195,7 +207,7 @@ export function workerEnv(
 
 export function siteEnv(
   state: DemoState,
-  key: "norte" | "sur" | "real" | "smartprop",
+  key: "norte" | "sur" | "real" | "smartprop" | "costa" | "altos",
   accounts: DemoAccounts = NO_ACCOUNTS,
 ): Record<string, string> {
   const u = urlsFor(state.portBase);
@@ -227,14 +239,32 @@ export function siteEnv(
           ? u.siteSur
           : key === "real"
             ? u.siteReal
-            : u.siteSmartprop,
+            : key === "costa"
+              ? u.siteCosta
+              : key === "altos"
+                ? u.siteAltos
+                : u.siteSmartprop,
     HOSTNAME: HOST,
+  };
+}
+
+/**
+ * D44.2: URL local de cada demo publica para la landing (`NEXT_PUBLIC_DEMO_SITE_URL_CLASSIC`, `_EDITORIAL` y `_ESSENTIAL`).
+ * Solo las demos que existen en el estado; los tenants de prueba (norte, sur, piloto, real) no se exponen nunca.
+ */
+export function demoSiteUrlEnv(state: DemoState): Record<string, string> {
+  const u = urlsFor(state.portBase);
+  return {
+    ...(state.tenants.smartprop ? { [DEMO_SITE_URL_ENV.smartprop]: u.siteSmartprop } : {}),
+    ...(state.tenants.costa ? { [DEMO_SITE_URL_ENV.costa]: u.siteCosta } : {}),
+    ...(state.tenants.altos ? { [DEMO_SITE_URL_ENV.altos]: u.siteAltos } : {}),
   };
 }
 
 export function smartpropEnv(state: DemoState): Record<string, string> {
   const u = urlsFor(state.portBase);
   return {
+    ...demoSiteUrlEnv(state),
     NODE_ENV: "production",
     NEXT_PUBLIC_API_URL: `${u.api}/api/v1`,
     NEXT_PUBLIC_APP_URL: u.smartprop,

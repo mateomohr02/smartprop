@@ -15,11 +15,15 @@ export const URLS = {
   siteA: `http://${HOST}:${PORTS.siteA}`,
   siteB: `http://${HOST}:${PORTS.siteB}`,
   apiFeatures: `http://${HOST}:${PORTS.apiFeatures}`,
+  /** API de los cobros D43: Mercado Pago contra el simulador del servidor de fakes (ver `apiBillingEnv`). */
+  apiBilling: `http://${HOST}:${PORTS.apiBilling}`,
   siteF: `http://${HOST}:${PORTS.siteF}`,
   smartprop: `http://${HOST}:${PORTS.smartprop}`,
   fakes: `http://${HOST}:${PORTS.fakes}`,
   /** El basePath de apps/smartprop es /smartprop. */
   smartpropBase: `http://${HOST}:${PORTS.smartprop}/smartprop`,
+  /** Panel y backoffice que hablan con `apiBilling` (D43). */
+  smartpropBillingBase: `http://${HOST}:${PORTS.smartpropBilling}/smartprop`,
 } as const;
 
 function revalidateKeyFor(key: "A" | "B"): string {
@@ -140,6 +144,33 @@ function googleEnv(): Record<string, string> {
     GOOGLE_REDIRECT_URI: `${URLS.apiFeatures}/api/v1/auth/google/callback`,
     GOOGLE_OIDC_BASE_URL: `${URLS.fakes}/google`,
     APP_BASE_URL: URLS.smartprop,
+  };
+}
+
+/**
+ * D43 · tercera API: el mismo codigo y la misma base (rol `app`, RLS activo), pero con el cliente HTTP REAL de Mercado Pago
+ * apuntando al simulador del servidor de fakes (`<fakes>/mercadopago`): las preferencias, preaprobaciones y pagos viven en el
+ * simulador, que se maneja desde `/__control/mercadopago/*` y firma sus webhooks con la clave de prueba (que la API verifica
+ * con `MP_WEBHOOK_SECRET`). Cada objeto lleva la `notification_url` de ESTA API, asi que los webhooks llegan de verdad. Ninguna
+ * llamada sale a internet. Las otras APIs siguen con el Mercado Pago falso en memoria (NODE_ENV=test sin credenciales).
+ */
+export function apiBillingEnv(): Record<string, string> {
+  return {
+    ...apiEnv(),
+    PORT: String(PORTS.apiBilling),
+    MP_ACCESS_TOKEN: "TEST-e2e-simulador-mercadopago",
+    MP_API_BASE_URL: `${URLS.fakes}/mercadopago`,
+    MP_WEBHOOK_SECRET: TEST_KEYS.mercadopagoWebhookSecret,
+    MP_NOTIFICATION_URL: `${URLS.apiBilling}/api/v1/webhooks/mercadopago`,
+  };
+}
+
+/** Segunda instancia de `apps/smartprop` (mismo build): su API es `apiBilling`, para que el panel y el backoffice cobren contra el simulador. */
+export function smartpropBillingEnv(): Record<string, string> {
+  return {
+    ...smartpropEnv(),
+    NEXT_PUBLIC_API_URL: `${URLS.apiBilling}/api/v1`,
+    NEXT_PUBLIC_APP_URL: URLS.smartpropBillingBase,
   };
 }
 

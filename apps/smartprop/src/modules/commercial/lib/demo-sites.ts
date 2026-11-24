@@ -5,13 +5,33 @@ export interface DemoSite extends DemoSiteConfig {
   url: string | null;
 }
 
-type DemoEnvSource = Partial<Record<DemoEnvKey | "NODE_ENV", string | undefined>>;
+type DemoEnvSource = Partial<
+  Record<DemoEnvKey | "NODE_ENV" | "NEXT_PUBLIC_APP_URL", string | undefined>
+>;
 
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1"]);
 
+/** `localhost`, `127.0.0.1` o un subdominio de `.localhost` (RFC 6761: siempre resuelve a loopback). */
+function isLoopbackHost(hostname: string): boolean {
+  return LOCAL_HOSTS.has(hostname) || hostname.endsWith(".localhost");
+}
+
 /**
- * Valida la URL de un sitio de demo. Solo `https:`; `http:` unicamente hacia localhost o 127.0.0.1 y nunca en
- * produccion. Sin credenciales embebidas. Devuelve la URL normalizada o `null` (nada de `javascript:`, `data:`, etc.).
+ * Despliegue local: la propia app se sirve en un host de loopback (la demo local corre `next start`, o sea
+ * `NODE_ENV=production`, en `http://*.localhost`). En un despliegue real la app nunca esta en loopback.
+ */
+function isLocalDeployment(appUrl: string | undefined): boolean {
+  if (!appUrl) return false;
+  try {
+    return isLoopbackHost(new URL(appUrl).hostname);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Valida la URL de un sitio de demo. Solo `https:`; `http:` unicamente hacia un host de loopback y nunca en un
+ * despliegue real. Sin credenciales embebidas. Devuelve la URL normalizada o `null` (nada de `javascript:`, etc.).
  */
 export function parseDemoUrl(raw: string | undefined, isProduction: boolean): string | null {
   const value = raw?.trim();
@@ -24,7 +44,7 @@ export function parseDemoUrl(raw: string | undefined, isProduction: boolean): st
   }
   if (url.username || url.password) return null;
   if (url.protocol === "https:") return url.href;
-  if (url.protocol === "http:" && !isProduction && LOCAL_HOSTS.has(url.hostname)) return url.href;
+  if (url.protocol === "http:" && !isProduction && isLoopbackHost(url.hostname)) return url.href;
   return null;
 }
 
@@ -38,9 +58,11 @@ export function getDemoSites(
     NEXT_PUBLIC_DEMO_SITE_URL_EDITORIAL: process.env.NEXT_PUBLIC_DEMO_SITE_URL_EDITORIAL,
     NEXT_PUBLIC_DEMO_SITE_URL_ESSENTIAL: process.env.NEXT_PUBLIC_DEMO_SITE_URL_ESSENTIAL,
     NODE_ENV: process.env.NODE_ENV,
+    NEXT_PUBLIC_APP_URL: process.env.NEXT_PUBLIC_APP_URL,
   },
 ): DemoSite[] {
-  const isProduction = source.NODE_ENV === "production";
+  const isProduction =
+    source.NODE_ENV === "production" && !isLocalDeployment(source.NEXT_PUBLIC_APP_URL);
   return DEMO_SITES.map((site) => ({
     ...site,
     url: parseDemoUrl(source[site.envKey], isProduction),

@@ -1,6 +1,16 @@
 import { fileURLToPath } from "node:url";
 import { defineConfig, devices } from "@playwright/test";
-import { apiEnv, apiFeaturesEnv, HOST, PORTS, SITE_ENVS, smartpropEnv, URLS } from "./environment";
+import {
+  apiBillingEnv,
+  apiEnv,
+  apiFeaturesEnv,
+  HOST,
+  PORTS,
+  SITE_ENVS,
+  smartpropBillingEnv,
+  smartpropEnv,
+  URLS,
+} from "./environment";
 import { loadWorld } from "./support/world";
 import { DEFAULT_PORT_BASE, PORT_BASE } from "./support/ports";
 
@@ -49,6 +59,11 @@ const BACKOFFICE_SPECS = [
   BACKOFFICE_REVISION_SPECS,
 ];
 
+// E2E-13 (cobros D43): cambia el estado de facturacion de A (suscripcion, cobros, pagos, estado del tenant), mueve el simulador de
+// Mercado Pago (global) y usa sus propias instancias de API y panel. Corre despues de TODO lo demas y solo, para no pisar la
+// facturacion de A que otras pruebas siembran y comparan.
+const COBROS_SPECS = /e2e-13-cobros[^/\\]*\.spec\.ts$/;
+
 const nextStart = (port: number): string =>
   `pnpm exec next start --hostname ${HOST} --port ${port}`;
 
@@ -94,6 +109,7 @@ export default defineConfig({
         BLOG_SPECS,
         BLOGFLOW_SPECS,
         ...BACKOFFICE_SPECS,
+        COBROS_SPECS,
       ],
     },
     // E2E-08 y las pruebas de inventario de M3-07 escriben en el tenant B (barrios, auditoria, outbox e
@@ -153,6 +169,12 @@ export default defineConfig({
       testMatch: BACKOFFICE_REVISION_SPECS,
       dependencies: ["backoffice-alta"],
     },
+    {
+      name: "cobros",
+      use: { ...devices["Desktop Chrome"] },
+      testMatch: COBROS_SPECS,
+      dependencies: ["backoffice-revision"],
+    },
   ],
   webServer: [
     // Fakes de integraciones (Cloudinary falso por HTTP). Sin build: corre con tsx desde el codigo fuente.
@@ -179,6 +201,14 @@ export default defineConfig({
       cwd: appDir("api"),
       url: `${URLS.apiFeatures}/health`,
       env: apiFeaturesEnv(),
+    }),
+    // Tercera API (D43): Mercado Pago real (cliente HTTP) contra el simulador del servidor de fakes; recibe sus webhooks.
+    server({
+      name: "api-billing",
+      command: "node dist/server.js",
+      cwd: appDir("api"),
+      url: `${URLS.apiBilling}/health`,
+      env: apiBillingEnv(),
     }),
     server({
       name: "site-a",
@@ -216,6 +246,14 @@ export default defineConfig({
       cwd: appDir("smartprop"),
       url: URLS.smartpropBase,
       env: smartpropEnv(),
+    }),
+    // Segunda instancia del panel y el backoffice (D43): su API es `apiBilling`.
+    server({
+      name: "smartprop-billing",
+      command: nextStart(PORTS.smartpropBilling),
+      cwd: appDir("smartprop"),
+      url: URLS.smartpropBillingBase,
+      env: smartpropBillingEnv(),
     }),
   ],
 });

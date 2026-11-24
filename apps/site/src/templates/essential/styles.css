@@ -1,14 +1,57 @@
 /*
  * Estilos propios de la variante `essential` (D44). TODO selector va acotado por `[data-template="essential"]`
- * (el layout lo pone en <html>): nada de esto afecta a `classic` ni a `editorial`, y solo se descarga en los
- * sitios que usan esta variante (el registro carga la variante con `import()`).
+ * (el layout lo pone en <html>): nada de esto afecta a `classic` ni a `editorial`.
  *
  * Reglas:
- *  - Colores solo con las variables del tema del tenant (`var(--color-primary)`, `--color-secondary`,
- *    `--color-tertiary`, `--color-contrast` y sus `*-on-*`, D36). Nada de colores fijos por cliente.
- *  - Estas reglas no estan en una capa (`@layer`): ganan a las utilidades de Tailwind (que si lo estan).
- *  - Sin `@import` de fuentes ni de URLs externas: las fuentes se autoalojan con `next/font/local`.
+ *  - Colores solo con las variables del tema del tenant (D36). Nada de colores fijos por cliente.
+ *  - Estas reglas no estan en una capa (`@layer`): ganan a las utilidades de Tailwind. Se usan solo donde hace falta
+ *    (fuentes, radio, cifras, estados de hover); el resto del diseno va en utilidades.
+ *  - Sin @import de fuentes ni URLs externas: las fuentes se autoalojan con `next/font/local` (`fonts.ts`).
  */
-[data-template="essential"] {
+
+/* Tipografia propia y esquinas contenidas: la variante manda sobre las fuentes y el radio del tema. */
+html[data-template="essential"] {
   --template: "essential";
+  --radius: 0.25rem;
+  --site-font-heading: var(--font-ess-sans), ui-sans-serif, system-ui, sans-serif;
+  --site-font-body: var(--font-ess-sans), ui-sans-serif, system-ui, sans-serif;
+}
+
+/* Cifras (precios, superficies, ambientes, conteos): grotesca mono, tabular. */
+[data-template="essential"] .ess-num {
+  font-family: var(--font-ess-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+/* Tarjeta: el filete se afirma y la foto hace un zoom minimo (solo punteros finos y sin reduced-motion). */
+[data-template="essential"] .ess-card {
+  transition: border-color 160ms ease;
+}
+@media (hover: hover) {
+  [data-template="essential"] .ess-card:hover {
+    border-color: var(--color-foreground);
+  }
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  [data-template="essential"] .ess-photo img {
+    transition: transform 400ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  [data-template="essential"] .ess-card:hover .ess-photo img {
+    transform: scale(1.02);
+  }
+}
+
+/* Botones y controles: esquinas del radio contenido, sin elevacion al pasar el puntero (se usa el filete). */
+[data-template="essential"] .sp-btn:hover {
+  box-shadow: none;
+}
+[data-template="essential"] .sp-control {
+  font-size: 0.9375rem;
+}
+
+/* Error de carga (componente de cliente compartido): mismo lenguaje de filetes y tipografia. */
+[data-template="essential"] [data-slot="error-state"] {
+  border-top: 2px solid var(--color-foreground);
+  text-align: left;
 }

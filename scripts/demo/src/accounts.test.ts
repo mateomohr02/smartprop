@@ -250,7 +250,7 @@ describe("entorno de la demo con cuentas reales (D30)", () => {
       string
     >;
     expect(map[DEMO_REAL_TENANT.domain]).toBe("http://127.0.0.1:7106");
-    expect(Object.keys(JSON.parse(workerEnv(state).DEMO_REVALIDATE_MAP ?? "{}"))).toHaveLength(3);
+    expect(Object.keys(JSON.parse(workerEnv(state).DEMO_REVALIDATE_MAP ?? "{}"))).toHaveLength(5); // norte, sur, SmartProp y (D44) Costa Norte y Altos del Valle
     const owner = userEmail(DEMO_REAL_TENANT.slug, "owner");
     expect(owner).toMatch(/@demo-real\.example\.com$/);
     expect(demoGoogleAccounts(withReal).map((a) => a.email)).toContain(owner);
