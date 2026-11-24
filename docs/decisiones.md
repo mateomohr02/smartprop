@@ -1098,3 +1098,44 @@ Además: el rol `owner` en `Invitation` solo lo crea `migrator` (script de onboa
 1. En las lecturas de métricas, las vistas del detalle (`property_view`) y las visitas sin canal se cuentan como canal **«Directo»** (igual que Google Analytics con lo que no puede atribuir). Se resuelve al leer (`COALESCE`), así cubre también los datos anteriores; la ingesta y lo guardado no cambian.
 2. Las **consultas** (`Lead`) sin canal siguen aparte y se muestran como **«Carga manual»**: son las que se cargan a mano en el panel.
 3. Se mantiene la regla de privacidad de D34: el origen no se hereda entre cargas de documento.
+
+## D43 — Cobro de configuración, períodos de contratación y cambios de plan con Mercado Pago · Cerrada (aprobada por el humano el 2026-11-23)
+
+**Contexto.** D14 fija un arancel de configuración (setup) con dos precios ("en llamada" y de lista), pero M8 solo implementó la suscripción mensual. El humano pide la integración real según la documentación de Mercado Pago (Checkout Pro y Suscripciones), con link de pago para la configuración y luego la suscripción, varios períodos de contratación con precio propio, cambios de plan, pagos vencidos y aprobación demorada. Amplía D24; lo que no se menciona acá sigue como en D11 y D24.
+
+**Decisión.**
+1. **Dos tipos de cobro.**
+   - **Pago único** con Checkout Pro (`POST /checkout/preferences`; se comparte su `init_point`): la **configuración** y el **prorrateo de un upgrade**. Tabla nueva de tenant `Charge` (RLS como el resto): `kind` (`setup` | `proration`), plan y ciclo, monto y moneda (copia del precio del servidor), variante de precio (`list` | `call`, solo setup), estado (`pending` | `paid` | `expired` | `canceled` | `waived`), id de la preferencia, vencimiento, fecha de pago y quién lo creó. `external_reference` = `chg:<chargeId>`, nunca el tenant (como `sub:` en D24.2). Un `Payment` pertenece a una suscripción o a un `Charge`.
+   - **Suscripción** con preaprobación sin plan asociado y pago pendiente (`POST /preapproval`, `status: pending`, se redirige al `init_point`). Es lo que ya existe, ahora con la frecuencia del ciclo elegido.
+2. **Configuración.**
+   - Precios por plan como datos (D24.1): `setupListAmount` y `setupCallAmount`. El seed trae valores de prueba falsos.
+   - El **superadmin** genera el link desde el backoffice para una inmobiliaria, eligiendo plan y variante; nunca tipea un monto. El link "en llamada" vence a las **48 h** y el de lista a los **7 días** (regla igual para todos, D14). Un solo cobro de configuración activo por tenant: generar otro cancela el anterior.
+   - El dueño ve el link y su estado en la pantalla de pago (P8).
+   - El superadmin puede **bonificar** la configuración (`waived`, pilotos o acuerdos), con `AuditLog`.
+3. **Orden.** El **alta** de la suscripción (`POST /billing/checkout` sin suscripción previa) exige la configuración `paid` o `waived`; si no, responde 409 `SETUP_REQUIRED`. Regularizar un vencido o cambiar de plan no lo exige. Los pilotos exentos siguen sin `Subscription` (D24.5).
+4. **Períodos.**
+   - `BILLING_CYCLES` = `monthly`, `quarterly`, `semiannual` y `annual` (frecuencia de 1, 3, 6 y 12 meses en Mercado Pago).
+   - El precio de cada plan en cada ciclo es un dato (tabla global `PlanPrice`, como `Plan`).
+   - Por *expand/contract*, `Plan.priceAmount` y `Plan.billingCycle` se mantienen como el precio mensual hasta una migración de contracción.
+5. **Cambios de plan y de período.**
+   - **Upgrade** a mitad de un período pagado: se cobra ya, con un pago único (`proration`, vence a las 48 h), la diferencia del ciclo actual proporcional a los días que faltan: `round((precioNuevo − precioActual) × díasRestantes / díasDelPeríodo)`, en la unidad mínima. Al acreditarse, el plan y las features cambian en el acto y el monto de la preaprobación se actualiza (`PUT /preapproval/{id}`, por outbox y reintentable).
+   - Si la diferencia queda por debajo del mínimo cobrable, el cambio rige sin cobro.
+   - **Downgrade y cambio de período:** rigen al fin del período pagado, con una preaprobación nueva que empieza el día siguiente (el mecanismo de D24.5). No hay reintegros.
+   - **Un cambio por vez:** un pedido que sube de plan y cambia de período a la vez se rechaza (422) con el mensaje de hacerlo en dos pasos: primero el upgrade (prorrateo) y después el cambio de período (programado). Mientras haya un prorrateo o un cambio programado pendiente, no se acepta otro cambio (409); se puede cancelar el pendiente.
+   - **Mínimo cobrable:** `MIN_CHARGE_AMOUNT` es provisorio hasta confirmarlo en el sandbox de Mercado Pago.
+6. **Aprobación demorada.**
+   - Checkout Pro admite medios offline (Rapipago, Pago Fácil) y pagos `pending` o `in_process`, así que no se usa `binary_mode`.
+   - El cobro queda `pending`, y el panel lo muestra «en acreditación», hasta que la API **consulta** el pago aprobado. El vencimiento del ticket no supera el del link.
+   - Un pago aprobado sobre un cobro ya vencido o cancelado se registra y genera una alerta al superadmin, sin aplicar cambios (devolución manual).
+   - Además del webhook, un cron cada 10 minutos consulta los cobros y preaprobaciones pendientes. La conciliación diaria sigue.
+7. **Pagos vencidos.** Siguen los plazos de D11 y D24.3. Mercado Pago reintenta cada cuota rechazada hasta 4 veces en 10 días y da de baja la preaprobación tras 3 cuotas rechazadas. Si la API ve la preaprobación cancelada por Mercado Pago, la suscripción sigue su ciclo por tiempo y el dueño regulariza con un checkout nuevo (cualquier plan y ciclo, D24.6).
+8. **Webhooks.**
+   - Cada preferencia y preaprobación lleva su `notification_url`.
+   - La firma `x-signature` sigue siendo **obligatoria**. Si el sandbox muestra que las notificaciones de suscripciones llegan sin firma, las cubre el cron del punto 6. No se abre un camino sin firma sin decisión nueva.
+   - El cuerpo del webhook nunca es la fuente del estado.
+9. **Entornos.**
+   - Mercado Pago no acepta `localhost` en `back_urls` ni puede llamar al webhook local. La prueba contra el sandbox real se hace en **staging** (M11) con credenciales de prueba.
+   - La demo local y los E2E usan el simulador de Mercado Pago, que también simula la aprobación demorada.
+   - Producción usa credenciales productivas y un secreto de webhook distinto.
+
+**Motivo.** Mantener los precios como datos y la regla de D14 igual para todos, no cobrar dos veces lo ya pagado (prorrateo), seguir la integración que documenta Mercado Pago y no depender de que llegue cada webhook.
