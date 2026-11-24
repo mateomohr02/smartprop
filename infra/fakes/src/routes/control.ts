@@ -1,10 +1,8 @@
-import { randomUUID } from "node:crypto";
 import { Router } from "express";
 import { isAllowedWebhookUrl, obj, str } from "../http.js";
 import { isServiceName } from "../services.js";
-import { signMercadoPagoWebhook } from "../signing.js";
 import type { FakeState } from "../state.js";
-import { createMpPayment, MP_WEBHOOK_SECRET } from "./mercadopago.js";
+import { buildMpWebhook, postMpWebhook } from "./mercadopago.js";
 
 /**
  * Endpoints de control (`/__control`) e inspeccion (`/__inspect`) para las pruebas.
@@ -23,6 +21,7 @@ export function controlRouter(state: FakeState): Router {
       faults: state.faults,
       latencyMs: state.latencyMs,
       counts: {
+        mpPreferences: state.mp.preferences.size,
         mpPreapprovals: state.mpPreapprovals.size,
         mpPayments: state.mpPayments.size,
         vercelProjects: state.vercelProjects.size,
@@ -79,30 +78,10 @@ export function controlRouter(state: FakeState): Router {
     res.json({ ok: true });
   });
 
-  // Mercado Pago: crear un pago de una suscripcion { preapprovalId, status, amount, currency? }
-  router.post("/__control/mercadopago/payments", (req, res) => {
-    const body = obj(req.body);
-    const preapprovalId = str(body["preapprovalId"]);
-    const status = str(body["status"]);
-    const amount = Number(body["amount"]);
-    if (
-      !preapprovalId ||
-      !status ||
-      !Number.isFinite(amount) ||
-      !state.mpPreapprovals.has(preapprovalId)
-    ) {
-      res.status(400).json({ error: "known preapprovalId, status and amount required" });
-      return;
-    }
-    res
-      .status(201)
-      .json(
-        createMpPayment(state, { preapprovalId, status, amount, currency: str(body["currency"]) }),
-      );
-  });
-
-  // Mercado Pago: emitir un webhook firmado { type, dataId, url?, action?, invalidSignature? }
-  // Sin `url` no envia nada: devuelve headers y body listos para usar en una prueba.
+  // Mercado Pago (D43): pagos, acreditaciones, preaprobaciones y ajustes del simulador. El detalle de cada ruta esta en
+  // `mp-sim.ts` (`control`) y en el README de este paquete. Los endpoints fijos de abajo van ANTES de este comodin.
+  // Emitir un webhook a medida { type, dataId, url?, action?, invalidSignature? }: sin `url` no envia nada y devuelve
+  // headers y body listos para usar en una prueba.
   router.post("/__control/mercadopago/webhook", async (req, res) => {
     const input = obj(req.body);
     const type = str(input["type"]) ?? "payment";
@@ -111,54 +90,39 @@ export function controlRouter(state: FakeState): Router {
       res.status(400).json({ error: "dataId required" });
       return;
     }
-    const requestId = str(input["requestId"]) ?? randomUUID();
-    const ts = str(input["ts"]) ?? String(Date.now());
-    const secret = input["invalidSignature"] === true ? "wrong-secret" : MP_WEBHOOK_SECRET;
-    const headers = {
-      "content-type": "application/json",
-      "x-request-id": requestId,
-      "x-signature": signMercadoPagoWebhook(secret, dataId, requestId, ts),
-    };
-    const payload = {
-      id: Number(state.nextId("mp_evt").split("_").pop()),
-      live_mode: false,
+    const built = buildMpWebhook(state, {
       type,
-      action: str(input["action"]) ?? (type === "payment" ? "payment.created" : "updated"),
-      api_version: "v1",
-      date_created: new Date().toISOString(),
-      user_id: "fake-user",
-      data: { id: dataId },
-    };
+      dataId,
+      action: str(input["action"]),
+      requestId: str(input["requestId"]),
+      ts: str(input["ts"]),
+      invalidSignature: input["invalidSignature"] === true,
+    });
     const url = str(input["url"]);
     if (!url) {
-      res.json({ delivered: false, headers, body: payload });
+      res.json({ delivered: false, headers: built.headers, body: built.body });
       return;
     }
     if (!isAllowedWebhookUrl(url)) {
       res.status(400).json({ error: "url must be http(s) to loopback or a compose service host" });
       return;
     }
-    const delivery = {
-      url,
-      status: null as number | null,
-      error: null as string | null,
-      headers,
-      body: payload,
-    };
-    try {
-      const response = await fetch(url, { method: "POST", headers, body: JSON.stringify(payload) });
-      delivery.status = response.status;
-    } catch (error) {
-      delivery.error = error instanceof Error ? error.message : "delivery failed";
+    const delivery = await postMpWebhook(state, url, built);
+    res.json({ ...delivery, headers: built.headers, body: built.body });
+  });
+
+  router.use("/__control/mercadopago", async (req, res, next) => {
+    const result = await state.mp.control(
+      req.method,
+      req.path,
+      new URL(req.originalUrl, "http://fake").searchParams,
+      req.body as unknown,
+    );
+    if (result === null) {
+      next();
+      return;
     }
-    state.mpWebhooks.push(delivery);
-    res.json({
-      delivered: delivery.error === null,
-      status: delivery.status,
-      error: delivery.error,
-      headers,
-      body: payload,
-    });
+    res.status(result.status).json(result.body);
   });
 
   // Vercel: simula que el DNS del dominio ya propago
@@ -208,11 +172,11 @@ export function controlRouter(state: FakeState): Router {
     });
   });
   router.get("/__inspect/mercadopago", (_req, res) => {
-    res.json({
-      preapprovals: [...state.mpPreapprovals.values()],
-      payments: [...state.mpPayments.values()],
-      webhooks: state.mpWebhooks,
-    });
+    res.json({ ...state.mp.snapshot(), webhooks: state.mpWebhooks });
+  });
+  // Lo que llego por `PUT /preapproval/{id}` (monto, cancelacion): `?preapprovalId=` filtra por una.
+  router.get("/__inspect/mercadopago/preapproval-updates", (req, res) => {
+    res.json({ updates: state.mp.updatesOf(str(req.query["preapprovalId"]) ?? null) });
   });
   router.get("/__inspect/vercel", (_req, res) => {
     res.json({

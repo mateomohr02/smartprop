@@ -29,7 +29,7 @@ export const DEMO_TIMEZONE = "America/Argentina/Cordoba";
 const BCRYPT_COST = 10;
 
 export interface TenantPlan {
-  key: "norte" | "sur" | "real" | "smartprop";
+  key: "norte" | "sur" | "real" | "smartprop" | "pilot";
   slug: string;
   name: string;
   domain: string;
@@ -82,7 +82,21 @@ export const DEMO_SMARTPROP_TENANT: TenantPlan = {
   plan: "premium",
 };
 
-/** Puerto del sitio de cada inmobiliaria de la demo. */
+/**
+ * D43: quinta inmobiliaria, un PILOTO sin suscripcion y SIN configuracion pagada (D24.5): sirve para mostrar el flujo
+ * completo (el superadmin genera el link de configuracion, el dueño paga, recien despues contrata el plan). No tiene sitio
+ * servido (solo el registro, para que el panel y el editor existan): su dominio es ficticio.
+ */
+export const DEMO_PILOT_TENANT: TenantPlan = {
+  key: "pilot",
+  slug: "demo-piloto",
+  name: "Inmobiliaria Piloto",
+  domain: "piloto.demo.example.com",
+  legalName: "Piloto Propiedades S.R.L.",
+  plan: "base",
+};
+
+/** Puerto del sitio de cada inmobiliaria de la demo (el piloto no tiene sitio servido: reusa el de SmartProp solo para la URL). */
 export const sitePortOf = (key: TenantPlan["key"], ports: ReturnType<typeof portsFor>): number =>
   key === "norte"
     ? ports.siteNorte
@@ -136,7 +150,9 @@ const siteSpecOf = (key: TenantPlan["key"]): DemoSiteSpec =>
       ? SUR_SITE
       : key === "real"
         ? REAL_SITE
-        : SMARTPROP_SITE;
+        : key === "pilot"
+          ? { ...SUR_SITE, brand: DEMO_PILOT_TENANT.name }
+          : SMARTPROP_SITE;
 
 /** Una inmobiliaria: tenant, usuarios con la contrasena de la demo, suscripcion vigente y sitio publicado. Idempotente. */
 async function seedTenantRows(
@@ -146,6 +162,7 @@ async function seedTenantRows(
   t: DemoTenantState,
   roles: readonly ("owner" | "admin" | "agent")[],
   passwordHash: string,
+  withSubscription = true,
 ): Promise<void> {
   const cipherKey = state.secrets.encryption;
   const ports = portsFor(state.portBase);
@@ -162,7 +179,9 @@ async function seedTenantRows(
       encryptSecret(cipherKey, t.siteApiKey, t.id),
       encryptSecret(cipherKey, t.revalidateSecret, t.id),
       // La vista previa del editor exige https: en la demo se corrige a mano el esquema en la barra (ver el guion).
-      `https://${spec.key}.localhost:${String(sitePortOf(spec.key, ports))}`,
+      spec.key === "pilot"
+        ? null
+        : `https://${spec.key}.localhost:${String(sitePortOf(spec.key, ports))}`,
     ],
   );
   for (const role of roles) {
@@ -180,19 +199,20 @@ async function seedTenantRows(
   );
   if (!plan.rows[0]) throw new Error(`Falta el plan ${spec.plan}: corra db:seed:plans`);
   const periodEnd = addDays(toDayKey(new Date(), DEMO_TIMEZONE), 20);
-  await db.query(
-    `INSERT INTO "Subscription" ("tenantId","planId","status","featuresSnapshot","priceSnapshot","currentPeriodEnd","providerSubscriptionId")
+  if (withSubscription)
+    await db.query(
+      `INSERT INTO "Subscription" ("tenantId","planId","status","featuresSnapshot","priceSnapshot","currentPeriodEnd","providerSubscriptionId")
        VALUES ($1,$2,'active',$3::jsonb,$4,$5,$6) ON CONFLICT ("tenantId") DO NOTHING`,
-    [
-      t.id,
-      plan.rows[0].id,
-      JSON.stringify(buildFeaturesSnapshot(spec.plan, PLAN_FEATURES[spec.plan])),
-      plan.rows[0].priceAmount,
-      periodEnd,
-      // Sin id del proveedor, P8 responde 404: es la suscripcion "ya contratada" en el Mercado Pago de la demo.
-      `mpdemo-sub-${spec.key}`,
-    ],
-  );
+      [
+        t.id,
+        plan.rows[0].id,
+        JSON.stringify(buildFeaturesSnapshot(spec.plan, PLAN_FEATURES[spec.plan])),
+        plan.rows[0].priceAmount,
+        periodEnd,
+        // Sin id del proveedor, P8 responde 404: es la suscripcion "ya contratada" en el Mercado Pago de la demo.
+        `mpdemo-sub-${spec.key}`,
+      ],
+    );
   // D37: solo «SmartProp» lleva logo (ids fijos dentro de `smartprop/<tenantId>/brand/`; la siembra de contenido sube los archivos).
   const config = JSON.stringify(
     demoSiteConfig(siteSpecOf(spec.key), spec.key === "smartprop" ? t.id : undefined),
@@ -257,6 +277,40 @@ export async function seedSmartpropTenant(db: pg.Client, state: DemoState): Prom
   if (!t) throw new Error("Falta el estado de la inmobiliaria SmartProp");
   const passwordHash = await bcrypt.hash(state.password, BCRYPT_COST);
   await seedTenantRows(db, state, DEMO_SMARTPROP_TENANT, t, ["owner", "agent"], passwordHash);
+}
+
+/** D43: inmobiliaria piloto: owner de ejemplo, sin suscripcion y sin configuracion pagada. Idempotente. */
+export async function seedPilotTenant(db: pg.Client, state: DemoState): Promise<void> {
+  const t = state.tenants.pilot;
+  if (!t) throw new Error("Falta el estado de la inmobiliaria piloto");
+  const passwordHash = await bcrypt.hash(state.password, BCRYPT_COST);
+  await seedTenantRows(db, state, DEMO_PILOT_TENANT, t, ["owner"], passwordHash, false);
+}
+
+/**
+ * D43.3: las inmobiliarias de la demo que YA tienen suscripcion quedan con la configuracion `waived` (como lo hace
+ * `db:seed:plans` con los clientes anteriores; aca hace falta porque el catalogo se siembra ANTES de crear los tenants).
+ * Sin esto el alta de un plan seria 409 `SETUP_REQUIRED`. El piloto NO se bonifica a proposito. Idempotente: no toca a
+ * quien ya tiene un cobro de configuracion de cualquier estado. Devuelve cuantos se bonificaron.
+ */
+export async function waiveDemoSetup(db: pg.Client, state: DemoState): Promise<number> {
+  const ids = [state.tenants.norte, state.tenants.sur, state.tenants.real, state.tenants.smartprop]
+    .filter((t): t is DemoTenantState => t !== undefined)
+    .map((t) => t.id);
+  // Insertar un cobro bonificado es cosa del backoffice (D26): se usa su rol, como el resto de la siembra.
+  return withSuperadminRole(db, async () => {
+    const result = await db.query(
+      `INSERT INTO "Charge" ("tenantId", "kind", "status", "planId", "billingCycle", "amount", "currency",
+                              "priceVariant", "waivedReason")
+       SELECT s."tenantId", 'setup', 'waived', s."planId", 'monthly', 0, s."currency", 'list',
+              'Cliente de demostracion (D43)'
+         FROM "Subscription" s
+        WHERE s."tenantId" = ANY($1::uuid[])
+          AND NOT EXISTS (SELECT 1 FROM "Charge" c WHERE c."tenantId" = s."tenantId" AND c."kind" = 'setup')`,
+      [ids],
+    );
+    return result.rowCount ?? 0;
+  });
 }
 
 /**

@@ -142,6 +142,8 @@ export function apiEnv(
     MP_API_BASE_URL: u.mp,
     MP_ACCESS_TOKEN: state.secrets.mpToken,
     MP_WEBHOOK_SECRET: state.secrets.mpWebhook,
+    // D43.8: cada preferencia y preaprobacion lleva su `notification_url` (el simulador igual entrega siempre a esta API).
+    MP_NOTIFICATION_URL: `${u.api}/api/v1/webhooks/mercadopago`,
     // La demo hace decenas de altas seguidas con las mismas cuentas: se elevan los limites SOLO aca.
     INVENTORY_WRITE_RATE_LIMIT_TENANT_PER_MINUTE: "5000",
     INVENTORY_WRITE_RATE_LIMIT_USER_PER_MINUTE: "3000",

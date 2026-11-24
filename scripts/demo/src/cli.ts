@@ -26,9 +26,10 @@ import {
   nextBin,
   seedCatalog,
 } from "./infra.js";
-import { simulatePayment } from "./pay.js";
+import { parsePayArgs, simulatePayment } from "./pay.js";
 import { inviteRealUser, seedContent, seedRealContent, seedSmartpropContent } from "./seed-api.js";
 import {
+  DEMO_PILOT_TENANT,
   DEMO_REAL_TENANT,
   DEMO_SMARTPROP_TENANT,
   DEMO_TENANTS,
@@ -37,10 +38,12 @@ import {
   markSurPastDue,
   seedErrorLog,
   seedMetrics,
+  seedPilotTenant,
   seedRealTenant,
   seedSmartpropTenant,
   seedTenants,
   userEmail,
+  waiveDemoSetup,
 } from "./seed-db.js";
 import { httpOk, isOurs, startDetached, stopProc, waitFor } from "./sh.js";
 import {
@@ -72,6 +75,10 @@ const USAGE = `Uso: pnpm demo [up|stop|reset|status|totp|pay] [--no-build]
   pnpm demo status   que esta arriba y que pantallas responden
   pnpm demo totp     codigo 2FA vigente del superadmin de la demo
   pnpm demo pay sur  simula el pago aprobado del checkout pendiente de esa inmobiliaria (--rejected: rechazado)
+  pnpm demo pay <norte|sur|piloto> setup [--pending|--rejected]      paga el link de configuracion (D43)
+  pnpm demo pay <norte|sur|piloto> proration [--pending|--rejected]  paga el prorrateo de un upgrade (D43)
+  pnpm demo pay <norte|sur|piloto> accredit                          acredita el pago pendiente (offline)
+  pnpm demo pay <norte|sur|piloto> link                              links de pago simulados pendientes
 Puertos: base ${PORT_BASE_ENV} (por defecto 7100).`;
 
 async function withDb<T>(state: DemoState, work: (db: pg.Client) => Promise<T>): Promise<T> {
@@ -95,7 +102,12 @@ function startAll(state: DemoState, accounts: DemoAccounts): void {
   if (!up("mp")) {
     state.procs["mp"] = startDetached("mp", process.execPath, ["--import", "tsx", MP_SERVER], {
       cwd: DEMO_DIR,
-      env: { PORT: String(p.mp), MP_ACCESS_TOKEN: state.secrets.mpToken },
+      env: {
+        PORT: String(p.mp),
+        MP_ACCESS_TOKEN: state.secrets.mpToken,
+        MP_WEBHOOK_SECRET: state.secrets.mpWebhook,
+        API_URL: urlsFor(state.portBase).api,
+      },
       match: "mp-server.ts",
     });
   }
@@ -210,6 +222,8 @@ async function up(flags: Set<string>): Promise<void> {
   if (accounts.realUsers && !state.tenants.real) state.tenants.real = newTenantState();
   // D37: «SmartProp» se crea siempre (tambien en demos instaladas antes de que existiera).
   state.tenants.smartprop ??= newTenantState();
+  // D43: el piloto (sin configuracion pagada) tambien se crea siempre, incluso en demos instaladas antes.
+  state.tenants.pilot ??= newTenantState();
 
   const running = Object.values(state.procs).some((proc) => isOurs(proc));
   if (!running) {
@@ -286,6 +300,20 @@ async function up(flags: Set<string>): Promise<void> {
   if (state.tenants.smartprop && !state.steps.smartpropTenant) {
     await withDb(state, (db) => seedSmartpropTenant(db, state));
     state.steps.smartpropTenant = true;
+    saveState(state);
+  }
+
+  // D43: configuracion bonificada para las que ya tienen suscripcion, y el piloto SIN pagar (para mostrar el link).
+  if (!state.steps.setupWaived) {
+    await withDb(state, async (db) => {
+      await waiveDemoSetup(db, state);
+    });
+    state.steps.setupWaived = true;
+    saveState(state);
+  }
+  if (state.tenants.pilot && !state.steps.pilotTenant) {
+    await withDb(state, (db) => seedPilotTenant(db, state));
+    state.steps.pilotTenant = true;
     saveState(state);
   }
 
@@ -416,6 +444,10 @@ function printSummary(state: DemoState, accounts: DemoAccounts): void {
     log(`  ${DEMO_SMARTPROP_TENANT.name}`);
     for (const role of ["owner", "agent"] as const)
       log(`    ${role.padEnd(6)} ${userEmail(DEMO_SMARTPROP_TENANT.slug, role)}`);
+  }
+  if (state.tenants.pilot) {
+    log(`  ${DEMO_PILOT_TENANT.name} (piloto D43: sin suscripcion ni configuracion pagada)`);
+    log(`    owner  ${userEmail(DEMO_PILOT_TENANT.slug, "owner")}`);
   }
   if (state.tenants.real) {
     log(`  ${DEMO_REAL_TENANT.name}`);
@@ -555,15 +587,7 @@ function showTotp(): void {
 async function pay(args: string[], flags: Set<string>): Promise<void> {
   const state = loadState();
   if (!state) throw new DemoError("No hay una demo instalada: pnpm demo");
-  const key = args[1] === "norte" ? "norte" : args[1] === "sur" ? "sur" : null;
-  if (key === null) throw new DemoError("Uso: pnpm demo pay <norte|sur> [--rejected]");
-  for (const line of await simulatePayment(
-    state,
-    key,
-    flags.has("--rejected") ? "rejected" : "approved",
-  )) {
-    log(line);
-  }
+  for (const line of await simulatePayment(state, parsePayArgs(args, flags))) log(line);
 }
 
 async function status(): Promise<void> {
