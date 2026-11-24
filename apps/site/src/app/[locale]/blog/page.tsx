@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { ApiNotFoundError } from "@/lib/api/errors";
@@ -8,7 +7,7 @@ import { BLOG_PAGE_PARAM, blogPath, blogRoute, parseBlogPage } from "@/lib/route
 import { buildPageAlternates } from "@/lib/seo/hreflang";
 import { NOINDEX } from "@/lib/seo/page-metadata";
 import { loadRouteSite } from "@/lib/site/route-site";
-import { PostGrid } from "@/modules/blog/components/post-card";
+import { getTemplate } from "@/templates/registry";
 import { metricsBeaconEnabled } from "@/config/metrics-beacon";
 import { MetricsBeacon } from "@/modules/metrics/components/metrics-beacon";
 
@@ -63,52 +62,26 @@ export async function generateMetadata({ params, searchParams }: PageProps): Pro
 
 /** Lista del blog (S5): notas publicadas con traduccion publica en el idioma de la pagina, de la mas reciente a la mas antigua. */
 export default async function BlogPage({ params, searchParams }: PageProps) {
-  const { locale, defaultLocale, preview, page, data } = await load(params, searchParams);
-  const t = await getTranslations({ locale, namespace: "blog" });
+  const { site, locale, defaultLocale, preview, page, data } = await load(params, searchParams);
+  const template = await getTemplate(site);
   const base = blogPath(locale, defaultLocale);
   const href = (target: number) =>
     target <= 1 ? base : `${base}?${BLOG_PAGE_PARAM}=${String(target)}`;
-  const link =
-    "border-line hover:bg-surface inline-flex min-h-11 items-center rounded-md border px-5 font-semibold transition-colors";
 
   return (
-    <div className="mx-auto max-w-6xl px-4 pt-8 pb-12 sm:pt-12">
+    <>
       {metricsBeaconEnabled() && preview === null ? (
         <MetricsBeacon pageType="blog" locale={locale} />
       ) : null}
-      <h1 className="text-3xl font-bold sm:text-4xl">{t("title")}</h1>
-      {data.items.length === 0 ? (
-        <p className="text-muted mt-6">{t("empty")}</p>
-      ) : (
-        <div className="mt-6">
-          <PostGrid
-            posts={data.items}
-            locale={locale}
-            defaultLocale={defaultLocale}
-            heading="h2"
-            preloadFirst
-          />
-        </div>
-      )}
-      {data.totalPages > 1 ? (
-        <nav aria-label={t("pagination")} className="mt-8 flex items-center justify-between gap-4">
-          {page > 1 ? (
-            <Link href={href(page - 1)} rel="prev" className={link}>
-              {t("prev")}
-            </Link>
-          ) : (
-            <span />
-          )}
-          <p className="sp-num text-muted text-sm">{t("page", { page, pages: data.totalPages })}</p>
-          {page < data.totalPages ? (
-            <Link href={href(page + 1)} rel="next" className={link}>
-              {t("next")}
-            </Link>
-          ) : (
-            <span />
-          )}
-        </nav>
-      ) : null}
-    </div>
+      <template.BlogIndex
+        posts={data.items}
+        locale={locale}
+        defaultLocale={defaultLocale}
+        page={page}
+        totalPages={data.totalPages}
+        prevHref={page > 1 ? href(page - 1) : null}
+        nextHref={page < data.totalPages ? href(page + 1) : null}
+      />
+    </>
   );
 }

@@ -1,16 +1,7 @@
-import {
-  LOCALE_HREFLANG,
-  resolveLocalizedText,
-  type Locale,
-  type PublicSiteDto,
-} from "@smartprop/shared/site";
 import Link from "next/link";
-import { getTranslations } from "next-intl/server";
-import { localizedPath } from "@/i18n/routing";
-import { mainNav } from "../lib/nav";
-import { contactCta } from "../lib/contact-cta";
-import { BrandMark } from "./brand-mark";
-import { MobileMenu, type MenuContact, type MenuLink } from "./mobile-menu";
+import { BrandMark } from "@/modules/site-shell/components/brand-mark";
+import { MobileMenu } from "@/modules/site-shell/components/mobile-menu";
+import type { HeaderViewProps } from "../types";
 
 /**
  * Cabecera clara y pegajosa (fondo del tema con leve desenfoque): la marca a la izquierda, la navegacion (datos, no
@@ -19,49 +10,21 @@ import { MobileMenu, type MenuContact, type MenuLink } from "./mobile-menu";
  * shadcn/Radix). El selector lleva a la home de cada idioma; la version de una propiedad en otro idioma se ofrece
  * en su detalle.
  */
-export async function SiteHeader({ site, locale }: { site: PublicSiteDto; locale: Locale }) {
-  const [t, tp, tf] = await Promise.all([
-    getTranslations({ locale, namespace: "layout" }),
-    getTranslations({ locale, namespace: "property.languages" }),
-    getTranslations({ locale, namespace: "layout.footer" }),
-  ]);
-  const def = site.locales.default;
-  const nav: MenuLink[] = mainNav(site, locale, {
-    home: t("home"),
-    listings: t("listings"),
-    blog: t("blog"),
-  });
-  const { contact } = site;
-  const hours = resolveLocalizedText(contact.hours, locale, def);
-  const cta = contactCta(contact);
-  const menuContact: MenuContact | undefined =
-    contact.whatsapp || contact.phone || hours
-      ? {
-          title: tf("contact"),
-          ...(contact.whatsapp
-            ? { whatsappHref: `https://wa.me/${contact.whatsapp.slice(1)}` }
-            : {}),
-          whatsappLabel: tf("whatsapp"),
-          ...(contact.phone ? { phone: contact.phone } : {}),
-          phoneLabel: tf("call"),
-          ...(hours ? { hours } : {}),
-        }
-      : undefined;
-  const languages: MenuLink[] =
-    site.locales.enabled.length > 1
-      ? site.locales.enabled.map((l) => ({
-          href: localizedPath("/", l, def),
-          label: tp(l),
-          lang: LOCALE_HREFLANG[l],
-          current: l === locale,
-        }))
-      : [];
-
+export function ClassicHeader({
+  site,
+  locale,
+  nav,
+  languages,
+  cta,
+  menuContact,
+  menuLabels,
+  labels,
+}: HeaderViewProps) {
   return (
     <header className="bg-background/90 border-line sticky top-0 z-40 border-b backdrop-blur-md">
       <div className="sp-wrap flex h-16 items-center gap-4 md:h-[4.5rem] md:gap-6">
         <BrandMark site={site} locale={locale} />
-        <nav aria-label={t("mainNavigation")} className="ml-4 hidden md:block">
+        <nav aria-label={labels.mainNavigation} className="ml-4 hidden md:block">
           <ul className="flex items-center gap-1">
             {nav.map((item) => (
               <li key={item.href}>
@@ -77,7 +40,7 @@ export async function SiteHeader({ site, locale }: { site: PublicSiteDto; locale
         </nav>
         <div className="ml-auto flex items-center gap-3">
           {languages.length > 0 ? (
-            <nav aria-label={t("languageNav")} className="hidden md:block">
+            <nav aria-label={labels.languageNav} className="hidden md:block">
               <ul className="border-line flex items-center gap-0.5 rounded-full border p-0.5">
                 {languages.map((language) => (
                   <li key={language.href}>
@@ -105,7 +68,7 @@ export async function SiteHeader({ site, locale }: { site: PublicSiteDto; locale
               {...(cta.external ? { rel: "noopener noreferrer" } : {})}
               className="sp-btn sp-btn-sm sp-btn-accent"
             >
-              {t("contactCta")}
+              {cta.label}
             </a>
           ) : null}
           <MobileMenu
@@ -113,13 +76,7 @@ export async function SiteHeader({ site, locale }: { site: PublicSiteDto; locale
             items={nav}
             languages={languages}
             brand={<BrandMark site={site} locale={locale} />}
-            labels={{
-              openMenu: t("openMenu"),
-              closeMenu: t("closeMenu"),
-              menuTitle: t("menuTitle"),
-              mainNavigation: t("mainNavigation"),
-              languageNav: t("languageNav"),
-            }}
+            labels={menuLabels}
           />
         </div>
       </div>

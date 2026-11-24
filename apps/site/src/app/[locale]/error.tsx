@@ -15,7 +15,7 @@ export default function ErrorPage({
 }) {
   const t = useErrorLabels();
   return (
-    <div className="mx-auto max-w-3xl px-4 py-20 text-center sm:py-28">
+    <div data-slot="error-state" className="mx-auto max-w-3xl px-4 py-20 text-center sm:py-28">
       <meta name="robots" content="noindex" />
       <h1 className="text-3xl font-bold sm:text-4xl">{t.title}</h1>
       <p className="text-muted mt-3">{t.body}</p>

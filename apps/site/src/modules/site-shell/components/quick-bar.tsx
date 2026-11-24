@@ -9,19 +9,24 @@ import { getAmenityOptions, getLocations, getPropertyTypeOptions } from "@/lib/a
 import { FiltersDisclosure } from "@/modules/search/components/filters-disclosure";
 import { SearchForm } from "@/modules/search/components/search-form";
 import { buildLocationOptions, listingsHref, VIEW_PARAM } from "@/modules/search/lib/filter-ui";
-import { MapIcon } from "@/modules/ui/icons";
-import { PendingLink } from "@/modules/ui/components/pending-link";
-import { BrandMark } from "./brand-mark";
+import type { TemplateViews } from "@/templates/types";
 
 const NO_FILTERS: ListingFilters = { sort: LISTING_SORTS[0], page: 1 };
 
 /**
- * Barra de dos acciones bajo la cabecera, solo en pantallas chicas. «Ver mapa» lleva al listado en la vista de mapa
- * (`?vista=mapa`) y muestra su estado pendiente al instante. «Filtrar» abre AHI MISMO, en la portada, el panel
- * completo de filtros (el mismo formulario del listado, D41): al aplicar, el formulario GET navega al listado con
- * los filtros en la URL. Antes llevaba al listado y habia que tocar «Filtros» de nuevo.
+ * Contenedor (comportamiento) de la barra rapida de la portada: carga ubicaciones, tipos y comodidades, arma el
+ * panel de filtros (`FiltersDisclosure` + `SearchForm`, D41) y se lo da a la vista de la plantilla. Solo se ve en
+ * pantallas chicas; la vista decide como.
  */
-export async function QuickBar({ site, locale }: { site: PublicSiteDto; locale: Locale }) {
+export async function QuickBar({
+  site,
+  locale,
+  template,
+}: {
+  site: PublicSiteDto;
+  locale: Locale;
+  template: Pick<TemplateViews, "QuickBar" | "Brand">;
+}) {
   const def = site.locales.default;
   const [t, tl, ts, locations, types, amenities] = await Promise.all([
     getTranslations({ locale, namespace: "layout.quickBar" }),
@@ -31,26 +36,22 @@ export async function QuickBar({ site, locale }: { site: PublicSiteDto; locale: 
     getPropertyTypeOptions(locale),
     getAmenityOptions(locale),
   ]);
+  const { QuickBar: View, Brand } = template;
   return (
-    <nav aria-label={t("label")} className="bg-surface border-line border-b py-2.5 md:hidden">
-      <div className="sp-wrap flex gap-3">
-        <div className="flex-1">
-          <PendingLink
-            href={listingsHref({ sort: LISTING_SORTS[0], page: 1 }, locale, def, {
-              [VIEW_PARAM]: "mapa",
-            })}
-            pendingLabel={tl("navigating")}
-            className="sp-btn sp-btn-outline sp-btn-sm w-full"
-          >
-            <MapIcon />
-            {t("map")}
-          </PendingLink>
-        </div>
+    <View
+      label={t("label")}
+      mapLabel={t("map")}
+      filterLabel={t("filter")}
+      pendingLabel={tl("navigating")}
+      mapHref={listingsHref({ sort: LISTING_SORTS[0], page: 1 }, locale, def, {
+        [VIEW_PARAM]: "mapa",
+      })}
+      filters={
         <FiltersDisclosure
           variant="home"
           label={t("filter")}
           closeLabel={ts("closeFilters")}
-          brand={<BrandMark site={site} locale={locale} />}
+          brand={<Brand site={site} locale={locale} />}
         >
           <SearchForm
             variant="filters"
@@ -62,7 +63,7 @@ export async function QuickBar({ site, locale }: { site: PublicSiteDto; locale: 
             amenities={amenities}
           />
         </FiltersDisclosure>
-      </div>
-    </nav>
+      }
+    />
   );
 }

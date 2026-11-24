@@ -17,16 +17,14 @@ import {
   type SegmentRoute,
 } from "@/lib/routes/site-routes";
 import { loadRouteSite } from "@/lib/site/route-site";
-import { LegalPage } from "@/modules/legal/components/legal-page";
 import { metricsBeaconEnabled } from "@/config/metrics-beacon";
 import { MetricsBeacon } from "@/modules/metrics/components/metrics-beacon";
-import { GoneNotice } from "@/modules/property/components/gone-notice";
-import { ListingGridSkeleton } from "@/modules/property/components/listing-grid";
 import {
   ListingsContent,
   type RawSearchParams,
 } from "@/modules/search/components/listings-content";
 import { parseView, VIEW_PARAM } from "@/modules/search/lib/filter-ui";
+import { getTemplate } from "@/templates/registry";
 
 /**
  * El listado lee `searchParams` (filtros en la URL): una pagina que los usa no puede generarse como ISR, asi que la
@@ -99,7 +97,8 @@ export async function generateMetadata({ params, searchParams }: PageProps): Pro
 export default async function SegmentPage({ params, searchParams }: PageProps) {
   const { site, locale, defaultLocale, preview, resolved } = await resolve(params);
 
-  if (resolved.kind === GONE_NOTICE) return <GoneNotice />;
+  const template = await getTemplate(site);
+  if (resolved.kind === GONE_NOTICE) return <template.GoneNotice />;
 
   if (resolved.kind === "legal") {
     const doc = site.legal[resolved.doc];
@@ -109,7 +108,7 @@ export default async function SegmentPage({ params, searchParams }: PageProps) {
         {metricsBeaconEnabled() && preview === null ? (
           <MetricsBeacon pageType="legal" locale={locale} />
         ) : null}
-        <LegalPage doc={doc} locale={locale} defaultLocale={defaultLocale} />
+        <template.LegalPage doc={doc} locale={locale} defaultLocale={defaultLocale} />
       </>
     );
   }
@@ -126,32 +125,19 @@ export default async function SegmentPage({ params, searchParams }: PageProps) {
       {metricsBeaconEnabled() && preview === null ? (
         <MetricsBeacon pageType="listing" locale={locale} />
       ) : null}
-      <div className="bg-surface border-line border-b py-8 sm:py-12">
-        <div className="sp-wrap">
-          <span aria-hidden="true" className="bg-secondary mb-4 block h-1 w-12 rounded-full" />
-          <h1 className="sp-title">{t("title")}</h1>
-        </div>
-      </div>
-      <Suspense
-        key={suspenseKey}
-        fallback={
-          <div className="sp-wrap pt-6 pb-16">
-            <p role="status" className="sr-only">
-              {t("loading")}
-            </p>
-            <div className="grid items-start gap-5 md:grid-cols-[19rem_1fr] md:gap-10">
-              <div className="sp-skeleton h-12 w-32 md:h-[28rem] md:w-auto" />
-              {mapView ? (
-                <div className="sp-skeleton h-[32rem] w-full rounded-xl" />
-              ) : (
-                <ListingGridSkeleton />
-              )}
-            </div>
-          </div>
-        }
-      >
-        <ListingsContent site={site} locale={locale} searchParams={Promise.resolve(raw)} />
-      </Suspense>
+      <template.ListingsPage title={t("title")}>
+        <Suspense
+          key={suspenseKey}
+          fallback={<template.ListingsLoading loadingLabel={t("loading")} mapView={mapView} />}
+        >
+          <ListingsContent
+            site={site}
+            locale={locale}
+            searchParams={Promise.resolve(raw)}
+            template={template}
+          />
+        </Suspense>
+      </template.ListingsPage>
     </>
   );
 }

@@ -1,0 +1,14 @@
+/*
+ * Estilos propios de la variante `editorial` (D44). TODO selector va acotado por `[data-template="editorial"]`
+ * (el layout lo pone en <html>): nada de esto afecta a `classic` ni a `essential`, y solo se descarga en los
+ * sitios que usan esta variante (el registro carga la variante con `import()`).
+ *
+ * Reglas:
+ *  - Colores solo con las variables del tema del tenant (`var(--color-primary)`, `--color-secondary`,
+ *    `--color-tertiary`, `--color-contrast` y sus `*-on-*`, D36). Nada de colores fijos por cliente.
+ *  - Estas reglas no estan en una capa (`@layer`): ganan a las utilidades de Tailwind (que si lo estan).
+ *  - Sin `@import` de fuentes ni de URLs externas: las fuentes se autoalojan con `next/font/local`.
+ */
+[data-template="editorial"] {
+  --template: "editorial";
+}
