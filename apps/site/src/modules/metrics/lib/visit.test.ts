@@ -1,4 +1,4 @@
-import type { BeaconEvent } from "@smartprop/shared/metrics";
+import { BeaconEventSchema, type BeaconEvent } from "@smartprop/shared/metrics";
 import { describe, expect, it } from "vitest";
 import { resolveVisit, withVisitSignals, SIGNAL_CARRIER_TYPES } from "./visit";
 
@@ -113,8 +113,7 @@ describe("withVisitSignals: las senales de la entrada acompanan a los eventos po
     expect(withVisitSignals(entryView, visit)).toBe(entryView);
   });
 
-  it("el evento con senales sigue siendo valido para el contrato del beacon", async () => {
-    const { BeaconEventSchema } = await import("@smartprop/shared/metrics");
+  it("el evento con senales sigue siendo valido para el contrato del beacon", () => {
     expect(BeaconEventSchema.safeParse(withVisitSignals(propertyView, visit)).success).toBe(true);
   });
 });
