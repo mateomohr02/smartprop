@@ -73,6 +73,12 @@ export const ChargeDtoSchema = z
     expiresAt: UtcInstantSchema.nullable(),
     paidAt: UtcInstantSchema.nullable(),
     createdAt: UtcInstantSchema,
+    /**
+     * Expand (D43.6): `true` cuando Mercado Pago tiene un pago `pending` o `in_process` asociado al cobro
+     * (p. ej. un ticket de Rapipago o Pago Fácil todavía sin acreditar). El panel muestra «en acreditación». Solo
+     * tiene sentido con `status: "pending"`; ausente o `false` = sin pago en curso. Una API anterior no lo manda.
+     */
+    paymentInProgress: z.boolean().optional(),
   })
   .refine((c) => c.checkoutUrl === null || c.status === "pending", {
     message: "Solo un cobro pendiente tiene dirección de pago",
@@ -130,3 +136,18 @@ export const WaiveSetupRequestSchema = z.strictObject({
     .refine((v) => !CONTROL_CHARS.test(v), "El motivo contiene caracteres no permitidos"),
 });
 export type WaiveSetupRequest = z.infer<typeof WaiveSetupRequestSchema>;
+
+/**
+ * Resultado de `DELETE /billing/pending-change` (D43.5, 200): qué se canceló. `proration` = un prorrateo sin pagar
+ * (su link se vence en Mercado Pago); `subscription` = un cambio programado o una regularización sin autorizar
+ * (se cancela la preaprobación pendiente). Si no había nada pendiente, la API responde 404.
+ */
+export const CANCELED_PENDING_CHANGES = ["proration", "subscription"] as const;
+export const CancelPendingChangeResultDtoSchema = z.object({
+  canceled: z.enum(CANCELED_PENDING_CHANGES, "El cambio cancelado no es válido"),
+});
+export type CancelPendingChangeResultDto = z.infer<typeof CancelPendingChangeResultDtoSchema>;
+export const CancelPendingChangeResponseSchema = apiSuccessSchema(
+  CancelPendingChangeResultDtoSchema,
+);
+export type CancelPendingChangeResponse = z.infer<typeof CancelPendingChangeResponseSchema>;
