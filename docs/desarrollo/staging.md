@@ -21,6 +21,11 @@ Fecha de armado: 2026-11-24. Guía de origen: `despliegue.md` y `mercadopago-ent
 | Ingreso del superadmin | **Verificado** (2026-11-24): el humano definió su contraseña con `staging-set-password` (queda en `AuditLog`), cargó el 2FA en su app de autenticación y entró al backoffice; el TCP proxy temporal se borró |
 | Mercado Pago, Cloudinary, Resend | Cargadas en `web` y `worker`; webhook de prueba configurado y `MP_WEBHOOK_SECRET` real en `web` |
 
+## Redeploy del panel (2026-11-24, main `a474585`)
+
+Solo `apps/smartprop` (la API no cambió desde `05a091c`): deployment Preview `dpl_FYnNXCVdGgoSyWRX7cinW1CbGv5r` con el alias
+`staging.smartbusiness.ar`. Trae la atribución «© OpenStreetMap contributors». Antes, E2E completa sobre main con builds limpios: 433 de 433.
+
 ## Último despliegue: main `05a091c` (2026-11-24)
 
 - `release`: 8 migraciones nuevas aplicadas (054 a 061), 40 en total (32 + 8). El árbol tiene 40 archivos de migración: la numeración llega a
