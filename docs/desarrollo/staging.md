@@ -50,6 +50,8 @@ Fecha de armado: 2026-11-24. Guía de origen: `despliegue.md` y `mercadopago-ent
 - Redeploy de los dos: `worker` loguea "worker started" con sus 10 tareas; `web` SUCCESS y `/health` = 200.
 - Webhook (modo de prueba) configurado por el humano en la aplicación smartprop: URL `https://api-staging.smartbusiness.ar/api/v1/webhooks/mercadopago`,
   eventos Planes y suscripciones y Pagos (legacy). Su clave secreta cargada en `MP_WEBHOOK_SECRET` de `web`; redeploy SUCCESS, `/health` = 200.
+- Prueba con "Simular notificación" (`subscription_preapproval`, id ficticio) el 2026-11-24 16:34 UTC: `POST /api/v1/webhooks/mercadopago` = 200
+  (el verificador de firma corre antes del handler, así que la firma con el secreto cargado es válida).
 
 ## Cómo se despliega el código (sin remoto Git)
 
