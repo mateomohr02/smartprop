@@ -963,9 +963,7 @@ test("E2E-13 · D43.5 · downgrade programado al fin del periodo · sigue el pla
     addDays(periodEnd, 1).slice(0, 4),
   ];
   await expect(
-    page.getByText(
-      new RegExp(`^Pasás al plan Base( con período Mensual)? el ${dd}/${mm}/${yyyy}[.]$`),
-    ),
+    page.getByText(new RegExp(`^Tu plan pasa a Base el ${dd}/${mm}/${yyyy}[.]$`)),
   ).toBeVisible();
   await expect(
     page.getByRole("region", { name: "Tu plan" }).getByText("Premium", { exact: true }),
@@ -1060,7 +1058,7 @@ test("E2E-13 · D43.5 · cambio de periodo programado · mensual a trimestral ri
   await openSubscription(page, billingUrl);
   const when = `${day.slice(8, 10)}/${day.slice(5, 7)}/${day.slice(0, 4)}`;
   await expect(
-    page.getByText(new RegExp(`^Pasás al (plan Base con )?período Trimestral el ${when}[.]$`)),
+    page.getByText(new RegExp(`^Tu período pasa a Trimestral el ${when}[.]$`)),
   ).toBeVisible();
 
   // Mercado Pago cobra la preaprobacion trimestral: rige el periodo nuevo y su precio.
