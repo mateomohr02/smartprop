@@ -125,6 +125,9 @@ export const CATALOG_ADMIN_KEYS = [
   "revision",
   // Cuenta que solo usa la API (aprueba el barrio destino): el 2FA es monotono y la interfaz usa la de arriba.
   "revisionapi",
+  // D43 (E2E-13, cobros): una cuenta para el backoffice por la interfaz y otra para la API (el 2FA es monotono).
+  "cobros",
+  "cobrosapi",
 ] as const;
 
 /** Superadmin: la fila exige un secreto TOTP al insertarse; se reemplaza por el cifrado con AAD = su id. */
@@ -284,6 +287,9 @@ export async function provision(): Promise<Provisioned> {
         )),
         siteApiKey: omegaKey,
       };
+      const cobros1 = await insertTenant(db, cipher, standardTenant("cobrosuno"), passwordHash);
+      const cobros2 = await insertTenant(db, cipher, standardTenant("cobrosdos"), passwordHash);
+      const cobros3 = await insertTenant(db, cipher, standardTenant("cobrostres"), passwordHash);
       const superadmin = await insertSuperadmin(
         db,
         cipher,
@@ -320,7 +326,21 @@ export async function provision(): Promise<Provisioned> {
         password,
         superadmin,
         catalogAdmins,
-        tenants: { A, B, C, F, M, N, blocked, pastDue, siteSuspended, canceled },
+        tenants: {
+          A,
+          B,
+          C,
+          F,
+          M,
+          N,
+          cobros1,
+          cobros2,
+          cobros3,
+          blocked,
+          pastDue,
+          siteSuspended,
+          canceled,
+        },
       };
       const started = mailpit;
       return {

@@ -73,6 +73,13 @@ export interface World {
     readonly M: WorldTenant;
     /** Gemelo de M con el plan Base (sin features): el panel de metricas lo usa en lugar de A, que otras pruebas llenan de consultas y rechazos. */
     readonly N: WorldTenant;
+    /**
+     * Tenants dedicados a los cobros D43 (E2E-13): la API limita el alta y el cambio de plan a 5 por hora y por usuario (10 por
+     * inmobiliaria), asi que cada recorrido que hace varios cambios usa el suyo. A y B siguen siendo el actor y el espectador.
+     */
+    readonly cobros1: WorldTenant;
+    readonly cobros2: WorldTenant;
+    readonly cobros3: WorldTenant;
     /** Tenants en otros estados de suscripcion (rama H de L12 / A6 de L01). */
     readonly blocked: WorldTenant;
     readonly pastDue: WorldTenant;
