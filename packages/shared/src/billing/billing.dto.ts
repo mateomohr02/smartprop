@@ -164,6 +164,45 @@ export const BillingSubscriptionDtoSchema = z.object({
   pendingCharges: z.array(ChargeDtoSchema).optional(),
 });
 export type BillingSubscriptionDto = z.infer<typeof BillingSubscriptionDtoSchema>;
+/**
+ * Inmobiliaria BONIFICADA (D45.1): `Tenant.status = 'active'` y sin suscripcion confirmada con Mercado Pago (sin fila
+ * `Subscription`, o con `providerSubscriptionId` nulo). Se deriva de los datos: no hay columna ni accion nueva. Una en
+ * `provisioning` sin suscripcion NO lo es (todavia tiene que contratar); tampoco `past_due`, `blocked`, etc.
+ */
+export function isComplimentaryTenant(input: {
+  tenantStatus: TenantStatus;
+  /** `null` = no hay fila `Subscription`; si la hay, su `providerSubscriptionId` (nulo = sin confirmar). */
+  subscription: { providerSubscriptionId: string | null } | null;
+}): boolean {
+  return (
+    input.tenantStatus === "active" &&
+    (input.subscription === null || input.subscription.providerSubscriptionId === null)
+  );
+}
+
+/**
+ * `GET /billing/overview` (D45): estado de cobro de la inmobiliaria para P8, SIEMPRE 200 (no tiene el 404 de
+ * `GET /billing/subscription`). Expand/contract: es una lectura nueva, ninguna respuesta existente cambia.
+ *  - `complimentary: true` (bonificada): P8 muestra «Sin cargo» y no ofrece contratar ni cambiar de plan. `plan` es el de
+ *    la `Subscription` si la hay (clave y nombre), `null` si no ("Plan bonificado"). Nunca montos, precios ni ids del
+ *    proveedor.
+ *  - `complimentary: false`: todo sigue como hoy (P8 usa `GET /billing/subscription`, `/billing/plans`, `/billing/charges`);
+ *    `plan` es siempre `null`.
+ */
+export const BillingOverviewDtoSchema = z
+  .object({
+    complimentary: z.boolean(),
+    plan: z.object({ slug: PlanSlugSchema, name: z.string().min(1).max(40) }).nullable(),
+  })
+  .refine((dto) => dto.complimentary || dto.plan === null, {
+    message: "Solo una inmobiliaria bonificada informa el plan",
+    path: ["plan"],
+  });
+export type BillingOverviewDto = z.infer<typeof BillingOverviewDtoSchema>;
+
+export const BillingOverviewResponseSchema = apiSuccessSchema(BillingOverviewDtoSchema);
+export type BillingOverviewResponse = z.infer<typeof BillingOverviewResponseSchema>;
+
 export const BillingSubscriptionResponseSchema = apiSuccessSchema(BillingSubscriptionDtoSchema);
 export type BillingSubscriptionResponse = z.infer<typeof BillingSubscriptionResponseSchema>;
 
