@@ -1,17 +1,39 @@
-import { classicTemplate } from "../classic";
 import type { TemplateViews } from "../types";
+import { EssentialBlogIndex, EssentialBlogPost } from "./blog";
+import { EssentialBrand } from "./brand";
+import { essentialFontClassName } from "./fonts";
+import { EssentialFooter } from "./footer";
+import { EssentialHeader } from "./header";
+import { EssentialListingCard } from "./listing-card";
+import { EssentialListingsLoading, EssentialListingsPage } from "./listings-page";
+import { EssentialListingsResults } from "./listings-results";
+import { EssentialGoneNotice, EssentialLegalPage, EssentialNotFound } from "./pages";
+import { EssentialPropertyDetail } from "./property-detail";
+import { EssentialQuickBar } from "./quick-bar";
+import { essentialSectionViews } from "./sections";
 
 /**
- * Variante `essential` (D44). ESQUELETO: hoy reusa las vistas de `classic` para que el sitio funcione desde ya; el
- * diseno se construye reemplazando, una por una, las vistas de este objeto por componentes propios de este
- * directorio (ver `README.md`). Nada fuera de `src/templates/essential/` debe tocarse para eso.
+ * Variante `essential` (D44): minimalista, directa y funcional, tipo herramienta de busqueda. Busqueda y filtros
+ * primero (hero compacto con el buscador dominante), grillas densas con cifras en fuente mono, filetes finos, jerarquia
+ * por tipografia y espacio; colores solo con las variables del tema (D36). Cambia SOLO el diseno: el tracking, las
+ * URLs, el formulario, el mapa y la galeria son los componentes de `../behavior.ts`.
  */
 export const essentialTemplate: TemplateViews = {
-  ...classicTemplate,
   id: "essential",
-  // Estilos propios: al sumar reglas reales a `styles.css`, importarlo aca arriba (`import "./styles.css";`).
-  // Cuidado: Next agrega el CSS de TODA variante alcanzable por `import()` a las paginas de todos los sitios
-  // (medido), asi que el CSS propio se mantiene minimo; el grueso del diseno va en utilidades de Tailwind.
-  // Sumar fuentes propias con `next/font/local` (archivos en este directorio) y poner aca `font.variable`.
-  fontClassName: "",
+  fontClassName: essentialFontClassName,
+  Brand: EssentialBrand,
+  Header: EssentialHeader,
+  Footer: EssentialFooter,
+  QuickBar: EssentialQuickBar,
+  sections: essentialSectionViews,
+  ListingCard: EssentialListingCard,
+  ListingsPage: EssentialListingsPage,
+  ListingsLoading: EssentialListingsLoading,
+  ListingsResults: EssentialListingsResults,
+  PropertyDetail: EssentialPropertyDetail,
+  BlogIndex: EssentialBlogIndex,
+  BlogPost: EssentialBlogPost,
+  LegalPage: EssentialLegalPage,
+  GoneNotice: EssentialGoneNotice,
+  NotFound: EssentialNotFound,
 };

@@ -1,0 +1,182 @@
+import Link from "next/link";
+import { useTranslations } from "next-intl";
+import { listingsPath } from "@/lib/routes/site-routes";
+import type { ListingView } from "@/modules/search/lib/filter-ui";
+import {
+  FiltersDisclosure,
+  LazyMap,
+  listingsHref,
+  Pagination,
+  PendingLink,
+  SearchForm,
+  SortSelect,
+  VIEW_PARAM,
+  whatsappHref,
+} from "../behavior";
+import type { ListingsResultsViewProps } from "../types";
+import { EssentialBrand } from "./brand";
+import { EssentialListingGrid } from "./listing-grid";
+import { WRAP } from "./parts";
+
+const viewClass = (active: boolean) =>
+  `inline-flex min-h-11 items-center px-4 text-sm font-semibold transition-colors ${
+    active ? "bg-foreground text-background" : "text-foreground hover:bg-surface"
+  }`;
+
+/**
+ * Resultados del listado (S2): panel de filtros a la izquierda (pegajoso en escritorio); a la derecha una barra con el
+ * conteo, el orden y el selector lista/mapa, y debajo la grilla densa (o el mapa, o el estado vacio) con su
+ * paginacion. Filtros, orden, paginas y vista salen de los componentes de `behavior.ts`.
+ */
+export function EssentialListingsResults({
+  site,
+  locale,
+  defaultLocale,
+  filters,
+  view,
+  showMap,
+  activeFilterCount,
+  results,
+  filterOptions,
+  sort,
+  mapConfig,
+  map,
+  ui,
+}: ListingsResultsViewProps) {
+  const t = useTranslations("listings");
+  const te = useTranslations("listings.empty");
+  const viewLink = (target: ListingView) =>
+    listingsHref(filters, locale, defaultLocale, target === "map" ? { [VIEW_PARAM]: "mapa" } : {});
+  return (
+    <div
+      className={`${WRAP} grid items-start gap-4 pt-5 pb-4 md:grid-cols-[19rem_minmax(0,1fr)] md:gap-8 md:pt-6`}
+    >
+      <aside aria-label={t("title")} className="md:sticky md:top-[4.5rem]">
+        <FiltersDisclosure
+          label={ui.search.filters}
+          closeLabel={ui.search.closeFilters}
+          activeCount={activeFilterCount}
+          brand={<EssentialBrand site={site} locale={locale} />}
+        >
+          <SearchForm
+            variant="filters"
+            filters={filters}
+            locale={locale}
+            defaultLocale={defaultLocale}
+            locationOptions={filterOptions.locationOptions}
+            types={filterOptions.types}
+            amenities={filterOptions.amenities}
+            view={view}
+          />
+        </FiltersDisclosure>
+      </aside>
+
+      <div className="min-w-0">
+        <div className="border-foreground flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b pb-2">
+          <p aria-live="polite" className="ess-num text-sm font-medium">
+            {t("count", { count: results.total })}
+          </p>
+          <div className="flex flex-wrap items-center gap-3">
+            <SortSelect
+              action={sort.action}
+              label={ui.search.sort}
+              submitLabel={ui.search.apply}
+              name={sort.name}
+              value={sort.value}
+              options={sort.options}
+              hidden={sort.keptParams}
+            />
+            {mapConfig ? (
+              <nav aria-label={t("viewLabel")} className="border-foreground flex border">
+                <PendingLink
+                  href={viewLink("list")}
+                  pendingLabel={t("navigating")}
+                  aria-current={view === "list" ? "page" : undefined}
+                  className={viewClass(view === "list")}
+                >
+                  {t("viewList")}
+                </PendingLink>
+                <PendingLink
+                  href={viewLink("map")}
+                  pendingLabel={t("navigating")}
+                  aria-current={view === "map" ? "page" : undefined}
+                  className={viewClass(view === "map")}
+                >
+                  {t("viewMap")}
+                </PendingLink>
+              </nav>
+            ) : null}
+          </div>
+        </div>
+
+        <div className="mt-4">
+          {showMap && map && mapConfig ? (
+            <>
+              {map.truncated ? (
+                <p className="text-muted mb-2 text-sm">
+                  {t("mapTruncated", { count: map.points.length })}
+                </p>
+              ) : null}
+              {map.points.length === 0 ? (
+                <p role="status" className="border-line rounded-md border p-6 text-center">
+                  {t("mapEmpty")}
+                </p>
+              ) : (
+                <LazyMap
+                  eager
+                  labels={ui.map}
+                  className="border-line h-[28rem] w-full overflow-hidden rounded-md border md:h-[calc(100vh-14rem)] md:min-h-[28rem]"
+                  tileUrl={mapConfig.tileUrl}
+                  attribution={mapConfig.attribution}
+                  points={map.points}
+                />
+              )}
+            </>
+          ) : results.items.length === 0 ? (
+            <div role="status" className="border-line rounded-md border border-dashed px-4 py-12">
+              <h2 className="text-lg font-semibold">{te("title")}</h2>
+              <p className="text-muted mt-1">{te("hint")}</p>
+              <div className="mt-5 flex flex-wrap gap-3">
+                <Link
+                  href={listingsPath(locale, defaultLocale)}
+                  className="sp-btn sp-btn-outline sp-btn-sm"
+                >
+                  {te("clear")}
+                </Link>
+                {site.contact.whatsapp ? (
+                  <a
+                    href={whatsappHref(site.contact.whatsapp, te("whatsapp"))}
+                    rel="noopener noreferrer"
+                    className="sp-btn sp-btn-primary sp-btn-sm"
+                  >
+                    {te("whatsapp")}
+                  </a>
+                ) : null}
+              </div>
+            </div>
+          ) : (
+            <EssentialListingGrid
+              items={results.items}
+              locale={locale}
+              defaultLocale={defaultLocale}
+              heading="h2"
+              preloadFirst
+              context="results"
+            />
+          )}
+        </div>
+
+        {showMap ? null : (
+          <Pagination
+            filters={filters}
+            page={results.page}
+            totalPages={results.totalPages}
+            locale={locale}
+            defaultLocale={defaultLocale}
+            view={view}
+          />
+        )}
+      </div>
+    </div>
+  );
+}
