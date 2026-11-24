@@ -204,6 +204,8 @@ export const MESSAGES = {
     required: "Todavía no tenés el link de pago de la configuración. Escribinos y te lo enviamos.",
     pendingBadge: "Pendiente de pago",
     awaitingBadge: "En acreditación",
+    expiredBadge: "Link vencido",
+    linkExpired: "El link de pago venció. Escribinos y te enviamos uno nuevo.",
     paidBadge: "Pagada",
     waivedBadge: "Bonificada",
     amount: "Monto",
@@ -225,6 +227,8 @@ export const MESSAGES = {
     prorationHeading: (plan: string) => `Diferencia para subir al plan ${plan}`,
     pendingBadge: "Pendiente de pago",
     awaitingBadge: "En acreditación",
+    expiredBadge: "Link vencido",
+    expiredText: "El link de pago venció: cancelá este cambio y pedilo de nuevo.",
     amount: "Monto",
     expires: "El link vence el",
     payButton: "Pagar diferencia",
@@ -270,8 +274,10 @@ export function checkoutErrorText(kind: CallFailureKind, code?: string): string 
   if (code === "INVALID_TRANSITION") {
     return "Tu inmobiliaria está dada de baja: para reactivarla escribinos.";
   }
+  if (code === "PENDING_CHANGE_EXISTS")
+    return "Hay un cambio pendiente. Cancelalo antes de pedir otro.";
   if (code === "CONFLICT") {
-    return "Ya tenés ese plan y período, o hay un cambio pendiente. Si hay uno pendiente, cancelalo antes de pedir otro.";
+    return "Ya tenés ese plan y período contratados.";
   }
   if (code === "VALIDATION_ERROR") {
     return "Ese cambio no se puede pedir así: si subís de plan, mantené tu período; el cambio de período se pide aparte. Un cambio por vez.";

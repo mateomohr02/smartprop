@@ -50,7 +50,13 @@ const fail = (reason: "empty" | "forbidden" | "error") => ({
 });
 
 // Una configuracion cuyo link ya vencio pero sigue pendiente: el pago esta en proceso (Rapipago, Pago Facil).
-const AWAITING = charge({ expiresAt: "2026-11-19T10:00:00.000Z", checkoutUrl: null });
+const AWAITING = charge({
+  expiresAt: "2026-11-19T10:00:00.000Z",
+  checkoutUrl: null,
+  paymentInProgress: true,
+});
+// Link vencido sin pago en curso (o API anterior que no manda la marca).
+const LINK_EXPIRED = charge({ expiresAt: "2026-11-19T10:00:00.000Z", checkoutUrl: null });
 const PRORATION = charge({
   id: uuid(51),
   kind: "proration",
@@ -86,6 +92,22 @@ describe("SetupStatus", () => {
     expect(screen.getByText("En acreditación")).toBeTruthy();
     expect(screen.getByText(/No pagues de nuevo/)).toBeTruthy();
     expect(screen.queryByRole("link", { name: "Pagar configuración" })).toBeNull();
+  });
+
+  it("sin la marca paymentInProgress y con el link vencido: 'Link vencido', nunca 'en acreditacion'", () => {
+    view({ status: "pending", charge: LINK_EXPIRED });
+    expect(screen.getByText("Link vencido")).toBeTruthy();
+    expect(screen.queryByText("En acreditación")).toBeNull();
+    expect(screen.getByText(/El link de pago venció/)).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Pagar configuración" })).toBeNull();
+  });
+
+  it("con pago en curso pero cobro ya cerrado no muestra 'en acreditacion'", () => {
+    view({
+      status: "paid",
+      charge: charge({ status: "paid", checkoutUrl: null, paymentInProgress: true }),
+    });
+    expect(screen.queryByText("En acreditación")).toBeNull();
   });
 
   it("nunca muestra el link de un cobro vencido, cancelado o cerrado", () => {
@@ -164,9 +186,25 @@ describe("PendingChanges", () => {
 
   it("pago offline (Rapipago/Pago Facil): 'En acreditacion' y sin link", () => {
     setup({
-      charges: [{ ...PRORATION, expiresAt: "2026-11-19T10:00:00.000Z", checkoutUrl: null }],
+      charges: [
+        {
+          ...PRORATION,
+          expiresAt: "2026-11-19T10:00:00.000Z",
+          checkoutUrl: null,
+          paymentInProgress: true,
+        },
+      ],
     });
     expect(screen.getByText("En acreditación")).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Pagar diferencia" })).toBeNull();
+  });
+
+  it("prorrateo con el link vencido y sin pago en curso: 'Link vencido', no 'en acreditacion'", () => {
+    setup({
+      charges: [{ ...PRORATION, expiresAt: "2026-11-19T10:00:00.000Z", checkoutUrl: null }],
+    });
+    expect(screen.getByText("Link vencido")).toBeTruthy();
+    expect(screen.queryByText("En acreditación")).toBeNull();
     expect(screen.queryByRole("link", { name: "Pagar diferencia" })).toBeNull();
   });
 
@@ -287,6 +325,16 @@ describe("P8 · alta con la configuracion (D43.3)", () => {
         .disabled,
     ).toBe(true);
     expect(await seriousViolations(view.container)).toEqual([]);
+  });
+
+  it("link vencido sin pago en curso: lo dice y el alta sigue deshabilitada", () => {
+    screenWith({ charges: ok({ items: [LINK_EXPIRED] }) });
+    expect(screen.getByText("Link vencido")).toBeTruthy();
+    expect(screen.queryByText("En acreditación")).toBeNull();
+    expect(
+      (screen.getByRole("button", { name: "Contratar con Mercado Pago" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
   });
 
   it("pendiente con link: boton de pago y alta deshabilitada", () => {

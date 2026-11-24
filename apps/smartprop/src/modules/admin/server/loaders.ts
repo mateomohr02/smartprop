@@ -1,5 +1,6 @@
 import "server-only";
 import {
+  AdminPlanListDtoSchema,
   AdminTenantDetailDtoSchema,
   AdminTenantListDtoSchema,
   CatalogReviewListDtoSchema,
@@ -12,6 +13,7 @@ import {
   OutboxFailedListDtoSchema,
   SiteDraftDtoSchema,
   SiteVersionListDtoSchema,
+  type AdminPlanListDto,
   type AdminTenantDetailDto,
   type AdminTenantListDto,
   type CatalogReviewListDto,
@@ -179,6 +181,13 @@ export function loadTenantCharges(
       context: "render",
       returnTo,
     }),
+  );
+}
+
+/** `GET /admin/plans`: planes con su `id` y los dos aranceles de configuracion (solo el superadmin los recibe). */
+export function loadAdminPlans(returnTo: string): Promise<Loaded<AdminPlanListDto>> {
+  return load(() =>
+    authedRequest("/admin/plans", { schema: AdminPlanListDtoSchema, context: "render", returnTo }),
   );
 }
 

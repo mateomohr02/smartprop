@@ -6,9 +6,9 @@ import {
   SETUP_PRICE_VARIANTS,
   isMercadoPagoCheckoutUrl,
   setupLinkTtlHours,
+  type AdminPlanDto,
   type ChargeDto,
   type CreateSetupChargeRequest,
-  type PlanSlug,
 } from "@smartprop/shared";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
@@ -25,13 +25,10 @@ import { formatDateTime } from "../lib/datetime";
 import type { ActionResult } from "../types/action-result";
 
 /** Un plan que se puede elegir para el link: su id (lo exige la API) y los aranceles de configuracion del servidor. */
-export interface SetupPlanOption {
-  id: string;
-  slug: PlanSlug;
-  name: string;
-  setupListAmount: number;
-  setupCallAmount: number;
-}
+export type SetupPlanOption = Pick<
+  AdminPlanDto,
+  "id" | "slug" | "name" | "setupListAmount" | "setupCallAmount"
+>;
 
 export type CreateSetupChargeAction = (
   tenantId: string,
@@ -41,6 +38,8 @@ export type CreateSetupChargeAction = (
 export interface SetupChargeFormProps {
   tenantId: string;
   plans: readonly SetupPlanOption[];
+  /** `true` si la lista de planes no se pudo cargar. */
+  plansError?: boolean;
   /** Zona de la inmobiliaria: el vencimiento se muestra en su calendario. */
   timeZone: string;
   /** Se inyecta para probar; por defecto la Server Action. */
@@ -61,6 +60,7 @@ function amountFor(plan: SetupPlanOption | undefined, variant: "list" | "call"):
 export function SetupChargeForm({
   tenantId,
   plans,
+  plansError = false,
   timeZone,
   action = createSetupChargeAction,
 }: SetupChargeFormProps) {
@@ -124,7 +124,8 @@ export function SetupChargeForm({
         {t.title}
       </h2>
       <p className="text-sm text-muted-foreground">{t.intro}</p>
-      {plans.length === 0 ? <Alert variant="info">{t.noPlans}</Alert> : null}
+      {plansError ? <Alert variant="error">{t.plansError}</Alert> : null}
+      {plans.length === 0 && !plansError ? <Alert variant="info">{t.noPlans}</Alert> : null}
       {error ? <Alert variant="error">{error}</Alert> : null}
       <form onSubmit={onSubmit} noValidate className="space-y-3" aria-label={t.title}>
         <FormField id="sc-plan" label={t.plan} error={errors.planId?.message}>

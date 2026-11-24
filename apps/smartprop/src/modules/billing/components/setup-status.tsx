@@ -4,7 +4,7 @@ import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { COMMERCIAL_PATHS } from "@/modules/commercial/content/site";
 import { cn } from "@/lib/utils";
-import { isAwaitingCredit, usableCheckoutUrl } from "../lib/charges";
+import { isAwaitingCredit, isLinkExpired, usableCheckoutUrl } from "../lib/charges";
 import { formatInstant, formatInstantTime, formatPrice } from "../lib/format";
 import { MESSAGES } from "../messages";
 
@@ -25,7 +25,8 @@ export function SetupStatus({ setup, timeZone, nowIso }: SetupStatusProps) {
   const nowMs = new Date(nowIso).getTime();
   const charge = setup.charge;
   const url = charge ? usableCheckoutUrl(charge, nowMs) : null;
-  const awaiting = charge ? isAwaitingCredit(charge, nowMs) : false;
+  const awaiting = charge ? isAwaitingCredit(charge) : false;
+  const expired = charge ? isLinkExpired(charge, nowMs) : false;
 
   return (
     <section aria-labelledby="configuracion-inicial" className="space-y-3 card p-4 md:p-5">
@@ -38,7 +39,10 @@ export function SetupStatus({ setup, timeZone, nowIso }: SetupStatusProps) {
         {setup.status === "pending" && awaiting ? (
           <Badge tone="warn">{t.awaitingBadge}</Badge>
         ) : null}
-        {setup.status === "pending" && !awaiting ? (
+        {setup.status === "pending" && !awaiting && expired ? (
+          <Badge tone="err">{t.expiredBadge}</Badge>
+        ) : null}
+        {setup.status === "pending" && !awaiting && !expired ? (
           <Badge tone="muted">{t.pendingBadge}</Badge>
         ) : null}
       </div>
@@ -77,7 +81,7 @@ export function SetupStatus({ setup, timeZone, nowIso }: SetupStatusProps) {
 
       {setup.status === "required" || (setup.status === "pending" && !awaiting && url === null) ? (
         <p className="text-sm">
-          {t.required}{" "}
+          {expired ? t.linkExpired : t.required}{" "}
           <Link
             href={COMMERCIAL_PATHS.contact}
             className="font-medium text-primary underline underline-offset-2"

@@ -12,8 +12,7 @@ import { TenantOverview } from "@/modules/admin/components/tenant-overview";
 import { TenantStatusForm } from "@/modules/admin/components/tenant-status-form";
 import { isUuid } from "@/modules/admin/lib/list-query";
 import { MESSAGES } from "@/modules/admin/messages";
-import { loadTenant, loadTenantCharges } from "@/modules/admin/server/loaders";
-import { loadSetupPlanOptions } from "@/modules/admin/server/setup-plans";
+import { loadAdminPlans, loadTenant, loadTenantCharges } from "@/modules/admin/server/loaders";
 
 export const metadata: Metadata = {
   title: "Inmobiliaria · Backoffice",
@@ -30,10 +29,10 @@ export default async function AdminTenantPage({ params }: { params: Promise<{ id
   const { id } = await params;
   if (!isUuid(id)) notFound();
   const returnTo = adminTenantPath(id);
-  const [tenant, charges, setupPlans] = await Promise.all([
+  const [tenant, charges, adminPlans] = await Promise.all([
     loadTenant(id, returnTo),
     loadTenantCharges(id, returnTo),
-    loadSetupPlanOptions(),
+    loadAdminPlans(returnTo),
   ]);
 
   if (!tenant.ok) {
@@ -42,6 +41,8 @@ export default async function AdminTenantPage({ params }: { params: Promise<{ id
   }
 
   const data = tenant.data;
+  // Solo planes a la venta: el link de configuracion no se genera para uno que no se vende (la API tambien lo rechaza).
+  const setupPlans = adminPlans.ok ? adminPlans.data.items.filter((plan) => plan.isSellable) : [];
   return (
     <div className="space-y-6">
       <TenantOverview tenant={data} />
@@ -50,7 +51,12 @@ export default async function AdminTenantPage({ params }: { params: Promise<{ id
         <TenantFeaturesForm tenantId={data.id} features={data.features} />
         <TenantEmailForm tenantId={data.id} sender={data.emailSender} />
         <TenantDataForm tenant={data} />
-        <SetupChargeForm tenantId={data.id} plans={setupPlans} timeZone={data.timezone} />
+        <SetupChargeForm
+          tenantId={data.id}
+          plans={setupPlans}
+          plansError={!adminPlans.ok}
+          timeZone={data.timezone}
+        />
         <WaiveSetupForm tenantId={data.id} />
       </div>
       <TenantCharges charges={charges.ok ? charges.data : null} timeZone={data.timezone} />

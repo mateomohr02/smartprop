@@ -1,6 +1,6 @@
 "use client";
 
-import type { ChargeDto } from "@smartprop/shared";
+import type { CancelPendingChangeResultDto, ChargeDto } from "@smartprop/shared";
 import { PLAN_NAMES } from "@smartprop/shared";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
@@ -10,13 +10,12 @@ import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { cn } from "@/lib/utils";
-import { isAwaitingCredit, usableCheckoutUrl } from "../lib/charges";
+import { isAwaitingCredit, isLinkExpired, usableCheckoutUrl } from "../lib/charges";
 import { formatInstantTime, formatPrice } from "../lib/format";
 import { MESSAGES } from "../messages";
-import type { CancelPendingChangeResult } from "../schemas/pending-change.schema";
 import type { ActionResult } from "../types/action-result";
 
-export type CancelPendingAction = () => Promise<ActionResult<CancelPendingChangeResult>>;
+export type CancelPendingAction = () => Promise<ActionResult<CancelPendingChangeResultDto>>;
 
 export interface PendingChangesProps {
   /** Cobros pendientes de la suscripcion (prorrateo de un upgrade en curso). */
@@ -93,7 +92,8 @@ export function PendingChanges({
           <ul className="space-y-3">
             {open.map((charge) => {
               const url = usableCheckoutUrl(charge, nowMs);
-              const awaiting = isAwaitingCredit(charge, nowMs);
+              const awaiting = isAwaitingCredit(charge);
+              const expired = isLinkExpired(charge, nowMs);
               return (
                 <li key={charge.id} className="space-y-2 rounded-lg bg-muted/40 p-3">
                   <div className="flex flex-wrap items-center gap-2">
@@ -102,6 +102,8 @@ export function PendingChanges({
                     </h3>
                     {awaiting ? (
                       <Badge tone="warn">{t.awaitingBadge}</Badge>
+                    ) : expired ? (
+                      <Badge tone="err">{t.expiredBadge}</Badge>
                     ) : (
                       <Badge tone="muted">{t.pendingBadge}</Badge>
                     )}
@@ -123,6 +125,7 @@ export function PendingChanges({
                     ) : null}
                   </dl>
                   {awaiting ? <p className="text-sm">{t.awaitingText}</p> : null}
+                  {expired ? <p className="text-sm">{t.expiredText}</p> : null}
                   {url ? (
                     <a href={url} className={cn(buttonVariants({ size: "sm" }))}>
                       {t.payButton}

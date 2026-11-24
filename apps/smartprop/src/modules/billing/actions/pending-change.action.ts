@@ -2,9 +2,9 @@
 
 import { callAction } from "@/lib/api/server/action-call";
 import {
-  CancelPendingChangeResultSchema,
-  type CancelPendingChangeResult,
-} from "../schemas/pending-change.schema";
+  CancelPendingChangeResultDtoSchema,
+  type CancelPendingChangeResultDto,
+} from "@smartprop/shared";
 import type { ActionResult } from "../types/action-result";
 
 /**
@@ -13,10 +13,10 @@ import type { ActionResult } from "../types/action-result";
  * pendiente (la UI lo toma como un estado, no como un error).
  */
 export async function cancelPendingChangeAction(): Promise<
-  ActionResult<CancelPendingChangeResult>
+  ActionResult<CancelPendingChangeResultDto>
 > {
   return callAction("/billing/pending-change", {
     method: "DELETE",
-    schema: CancelPendingChangeResultSchema,
+    schema: CancelPendingChangeResultDtoSchema,
   });
 }

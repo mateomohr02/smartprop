@@ -40,8 +40,8 @@ export const CHARGES = {
       "Elegí el plan y cómo se cotizó. El monto sale del plan en el servidor: no se escribe a mano.",
     plan: "Plan",
     planPlaceholder: "Elegí un plan",
-    noPlans:
-      "No hay planes para elegir: la lista de planes con su identificador todavía no llega al backoffice.",
+    noPlans: "No hay planes a la venta para elegir.",
+    plansError: "No pudimos cargar los planes. Recargá la pantalla para reintentar.",
     variant: "Cómo se cotizó",
     amount: "Monto a cobrar",
     amountMissing:

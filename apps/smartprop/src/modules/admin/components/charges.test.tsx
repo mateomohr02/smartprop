@@ -97,7 +97,7 @@ describe("Generar link de configuracion", () => {
 
   it("sin planes disponibles lo explica y no permite generar", () => {
     setup(undefined, []);
-    expect(screen.getByText(/No hay planes para elegir/)).toBeTruthy();
+    expect(screen.getByText(/No hay planes a la venta para elegir/)).toBeTruthy();
     expect(
       (screen.getByRole("button", { name: "Generar link" }) as HTMLButtonElement).disabled,
     ).toBe(true);

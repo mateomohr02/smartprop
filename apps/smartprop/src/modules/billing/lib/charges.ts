@@ -20,13 +20,19 @@ export function usableCheckoutUrl(charge: ChargeDto, nowMs: number): string | nu
 }
 
 /**
- * "En acreditacion": el link ya vencio pero el cobro sigue `pending`. La API no lo cierra mientras Mercado Pago
- * tiene un pago en proceso (Rapipago, Pago Facil); si no hubiera pago, el cron lo pasa a `expired`. Es una deduccion
- * (el DTO no trae una marca explicita): ver el informe de huecos de contrato.
+ * "En acreditacion": Mercado Pago tiene un pago en proceso para el cobro (`ChargeDto.paymentInProgress`, p. ej. un
+ * ticket de Rapipago o Pago Facil sin acreditar). Solo con el cobro `pending`. Si la API es anterior y no manda la marca,
+ * nunca se muestra "en acreditacion": no se deduce del vencimiento del link.
  */
-export function isAwaitingCredit(charge: ChargeDto, nowMs: number): boolean {
+export function isAwaitingCredit(charge: ChargeDto): boolean {
+  return charge.status === "pending" && charge.paymentInProgress === true;
+}
+
+/** Cobro `pending` con el link vencido y sin pago en curso: se muestra como "link vencido". */
+export function isLinkExpired(charge: ChargeDto, nowMs: number): boolean {
   return (
     charge.status === "pending" &&
+    !isAwaitingCredit(charge) &&
     charge.expiresAt !== null &&
     new Date(charge.expiresAt).getTime() <= nowMs
   );
@@ -38,13 +44,11 @@ export function setupSatisfied(setup: SetupInfoDto | null): boolean {
 }
 
 /** Estado de la configuracion a partir de la lista de cobros (cuando todavia no hay suscripcion). */
-export function setupFromCharges(items: readonly ChargeDto[], nowMs: number): SetupInfoDto {
+export function setupFromCharges(items: readonly ChargeDto[]): SetupInfoDto {
   const setups = items.filter((charge) => charge.kind === "setup");
   const closed = setups.find((charge) => charge.status === "paid" || charge.status === "waived");
   if (closed) return { status: closed.status === "paid" ? "paid" : "waived", charge: closed };
   const open = setups.find((charge) => charge.status === "pending");
-  if (open && (usableCheckoutUrl(open, nowMs) !== null || isAwaitingCredit(open, nowMs))) {
-    return { status: "pending", charge: open };
-  }
+  if (open) return { status: "pending", charge: open };
   return { status: "required" };
 }

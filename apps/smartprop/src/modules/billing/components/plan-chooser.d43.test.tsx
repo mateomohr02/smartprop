@@ -277,10 +277,11 @@ describe("configuracion pendiente (D43.3)", () => {
 
 describe("errores de D43 y links ajenos", () => {
   it.each([
+    ["conflict", "CONFLICT", "Ya tenés ese plan y período contratados."],
     [
       "conflict",
-      "CONFLICT",
-      "Ya tenés ese plan y período, o hay un cambio pendiente. Si hay uno pendiente, cancelalo antes de pedir otro.",
+      "PENDING_CHANGE_EXISTS",
+      "Hay un cambio pendiente. Cancelalo antes de pedir otro.",
     ],
     [
       "validation",

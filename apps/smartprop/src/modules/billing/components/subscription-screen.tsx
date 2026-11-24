@@ -145,10 +145,7 @@ export function SubscriptionScreen({
 
   if (!subscription.ok) {
     // 404: todavia no hay una suscripcion confirmada. El alta exige la configuracion pagada o bonificada (D43.3).
-    const setup =
-      charges?.ok === true
-        ? setupFromCharges(charges.data.items, new Date(nowIso).getTime())
-        : null;
+    const setup = charges?.ok === true ? setupFromCharges(charges.data.items) : null;
     const notices = profileStatus === null ? [] : resolveNotices(null, profileStatus);
     return (
       <section aria-labelledby="titulo-suscripcion" className="space-y-6">
