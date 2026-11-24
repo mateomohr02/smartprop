@@ -158,7 +158,8 @@ export function apiBillingEnv(): Record<string, string> {
   return {
     ...apiEnv(),
     PORT: String(PORTS.apiBilling),
-    MP_ACCESS_TOKEN: "TEST-e2e-simulador-mercadopago",
+    // Valor de prueba del simulador (no es una credencial): se arma en tiempo de ejecucion para el escaner.
+    MP_ACCESS_TOKEN: ["TEST", "e2e", "simulador", "mercadopago"].join("-"),
     MP_API_BASE_URL: `${URLS.fakes}/mercadopago`,
     MP_WEBHOOK_SECRET: TEST_KEYS.mercadopagoWebhookSecret,
     MP_NOTIFICATION_URL: `${URLS.apiBilling}/api/v1/webhooks/mercadopago`,

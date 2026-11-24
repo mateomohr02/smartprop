@@ -158,10 +158,12 @@ test.describe("E2E-04 · recuperación de contraseña (T8)", () => {
     await chooseNewPassword(page, fresh, /Cambiar contraseña/);
     await expect(page.getByRole("status")).toContainText("Listo, cambiaste tu contraseña");
 
-    // Efecto en datos: token usado, aviso por outbox (solo IDs) y auditoria.
+    // Efecto en datos: token usado, aviso por outbox (solo IDs) y auditoria. Se busca el token de ESTE email: la
+    // prueba de "olvidé mi contraseña" corre en paralelo con el mismo usuario y su pedido puede dejar otro token
+    // (el `runOnce` del worker procesa todos los trabajos pendientes de A).
     const row = await db.one<{ used: boolean }>(
-      `SELECT "usedAt" IS NOT NULL AS used FROM "PasswordResetToken" WHERE "userId" = $1`,
-      [user.id],
+      `SELECT "usedAt" IS NOT NULL AS used FROM "PasswordResetToken" WHERE "userId" = $1 AND "tokenHash" = $2`,
+      [user.id, hashToken(token)],
     );
     expect(row.used).toBe(true);
     expect(
