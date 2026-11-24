@@ -23,6 +23,7 @@ export function EditorialHero({ props, locale, defaultLocale, imageSrc, search }
               fill
               sizes="100vw"
               preload
+              fetchPriority="high"
               className="-z-20 object-cover"
             />
             <div
