@@ -1,0 +1,116 @@
+# Staging de SmartProp (estado y pasos pendientes)
+
+Fecha de armado: 2026-11-24. Guía de origen: `despliegue.md` y `mercadopago-entornos.md` §5.2 (en la rama
+`feat/d43-backend`, commit 8869f3f). Este documento no contiene secretos: solo nombres e ids.
+
+## Estado resumido
+
+| Pieza | Estado |
+| --- | --- |
+| Proyecto Railway `smartprop-staging`, entorno `staging` | Creado |
+| Postgres (imagen `postgres-ssl:18`, volumen 5 GB) | Creado y corriendo (la guía pide 16: ver "Dudas") |
+| Servicios `web`, `worker`, `release` | Creados, configurados y con variables; **sin código desplegado** |
+| Dominio `api-staging.smartbusiness.ar` en `web` | Alta hecha en Railway; **falta DNS** |
+| Roles de base (`migrator`, `app`, `readonly`) | **Pendiente** (bootstrap) |
+| Código, migraciones, seed de planes | **Pendiente**: no hay CLI ni remoto Git (ver bloqueo) |
+| Vercel `smartprop-app-staging` | **Pendiente**: sin sesión |
+| Cloudflare DNS | **Pendiente**: sin sesión |
+| Mercado Pago (token, secreto del webhook) | **Pendiente** |
+| Cloudinary, Resend | **Pendiente**: sin credenciales |
+
+## Bloqueo principal: no hay forma de subir código desde esta máquina
+
+- No hay `railway` ni `vercel` instalados ni sesiones; el repositorio no tiene remoto Git (sin push, sin GitHub).
+- El MCP de Railway solo despliega desde un repo de GitHub o una imagen **pública** de Docker.
+- Por eso el humano tiene que hacer `railway login` (paso 1). No se pidieron ni usaron credenciales de sesión.
+- Vercel y Cloudflare (navegador de Playwright) piden inicio de sesión; no se ingresó nada.
+
+## Recursos creados (ids no secretos)
+
+- Workspace "Smart's Projects": `0c237e34-6d85-4cc0-a097-978988785528`.
+- Proyecto `smartprop-staging`: `70dd62b4-3d5b-424b-8779-05a9ee0d9eaf`; entorno `staging`: `a9773a82-d834-4baf-826b-106da4d0cdaa`.
+- Servicios: `web` `92cde97e-aa52-42e3-82b8-3d5349266969`, `worker` `5b55b0c0-452b-4ae4-90f9-4df1e8e390dd`,
+  `release` `8ef46170-cba5-40b0-a1f6-0f8a1330365b`, `Postgres` `0644ef42-4e93-4359-9647-23e42779ed2a`.
+- Dominio de Railway de `web`: `web-staging-fd79995d.up.railway.app` (puerto 3001; hoy responde 404: no hay despliegue).
+- Dominio propio de `web`: `api-staging.smartbusiness.ar` (id `779ac7fa-74f1-4e0b-8d74-0e443999d72c`).
+- Región `us-east4-eqdc4a`. Réplicas de `web`: **1** (la guía admite 1 en staging; subir a 2 tras el primer despliegue si el plan lo permite).
+- Los servicios usan comandos directos (el MCP no permite *Config as code* en servicios nuevos) con los mismos valores que
+  `infra/railway/*.railway.json`: build `pnpm install --frozen-lockfile && pnpm turbo run build --filter=@smartprop/api...`;
+  `web` start `pnpm --filter @smartprop/api start` con healthcheck `/health`; `worker` start
+  `pnpm --filter @smartprop/api run start:worker`; `release` start `pnpm db:deploy` con restart `NEVER`.
+  No se cambió ningún archivo de configuración del repo.
+
+## Variables por servicio (solo nombres)
+
+Compartidas del entorno (aleatorias, generadas para staging): `DATA_ENCRYPTION_KEY`, `APP_DB_PASSWORD`,
+`MIGRATOR_DB_PASSWORD`, `READONLY_DB_PASSWORD`.
+
+- **web**: `NODE_ENV=production`, `PORT`, `LOG_LEVEL`, `TRUST_PROXY_HOPS=2` (a medir, paso 9), `CORS_ORIGINS`, `APP_BASE_URL`,
+  `DATABASE_URL` (rol `app`, red privada), `JWT_ACCESS_SECRET`, `DATA_ENCRYPTION_KEY`, `SMARTPROP_SERVER_SECRET`,
+  `PUBLIC_LOCATION_SECRET`, `SITE_PREVIEW_SECRET`, `RATE_LIMIT_HASH_SALT`, `TURNSTILE_SECRET_KEY` (clave de prueba pública de
+  Cloudflare, siempre aprueba: cambiarla si staging se abre al público), `MP_NOTIFICATION_URL`, `BILLING_BACK_URL`.
+- **worker**: `NODE_ENV`, `LOG_LEVEL`, `APP_BASE_URL`, `DATABASE_URL`, `DATA_ENCRYPTION_KEY`, `ADMIN_ALERT_EMAIL` (el email del
+  titular de la cuenta de Railway; no se envía nada mientras falte Resend).
+- **release**: `NODE_ENV`, `MIGRATOR_DATABASE_URL` (rol `migrator`).
+- **Faltan**: `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` (web y worker); `RESEND_API_KEY`,
+  `EMAIL_FALLBACK_FROM_ADDRESS` (worker); `MP_ACCESS_TOKEN` (web y worker); `MP_WEBHOOK_SECRET` (web). Sin ellas la API y el worker
+  **no arrancan** (NODE_ENV=production, `apps/api/src/config/env.ts`).
+- `SMARTPROP_SERVER_SECRET` de Vercel debe ser el mismo valor que el de `web`: copiarlo del panel de Railway al de Vercel.
+- Los valores secretos pasaron por la sesión del agente que armó el entorno (el MCP de Railway no ofrece otra vía y no genera
+  valores del lado servidor fuera de plantillas). Es staging; para higiene total, rotarlos en Railway antes de cargar datos reales.
+
+## Dudas de diseño que hay que decidir
+
+1. **Emails en staging.** Con `NODE_ENV=production` el worker exige `RESEND_API_KEY` real y **rechaza** `EMAIL_ALLOWED_RECIPIENTS`
+   (D30 solo vale con base local). Un staging en producción enviaría emails reales a cualquier destinatario. Hace falta decidir:
+   un modo de staging con lista de permitidos fuera de loopback, o no cargar Resend (y entonces el worker no arranca). No se cargó Resend.
+2. **Cloudinary y Turnstile falsos** solo se admiten con base de loopback: en Railway hace falta una cuenta real de Cloudinary
+   (carpetas fijas, subida raw desactivada; ver `apps/api/src/modules/media/README.md`) y Turnstile (hoy, la clave de prueba).
+3. **Postgres 18** (plantilla de Railway) en vez de 16. `unaccent` y `pg_trgm` son estándar, pero hay que validar migraciones y RLS en 18
+   o fijar una imagen 16.
+
+## Pasos pendientes para el humano (en orden)
+
+1. **Railway CLI**: `npm i -g @railway/cli`, `railway login`, `railway link` (proyecto `smartprop-staging`, entorno `staging`).
+2. **Bootstrap de roles** (una vez, desde esta máquina). Habilitar el TCP proxy público de Postgres (Postgres > Settings > Networking).
+   En `apps/api`, con `BOOTSTRAP_DATABASE_URL` = la `DATABASE_PUBLIC_URL` del servicio Postgres y `MIGRATOR_DB_PASSWORD`,
+   `APP_DB_PASSWORD`, `READONLY_DB_PASSWORD` = las variables compartidas del entorno con esos nombres (verlas con `railway variables`):
+   `pnpm --filter @smartprop/api run db:bootstrap`. Quitar el TCP proxy después.
+3. **Cloudinary**: cargar las tres variables en `web` y `worker`.
+4. **Mercado Pago**: cargar `MP_ACCESS_TOKEN` (credencial de prueba de la cuenta vendedora, que está en el archivo `.env.sandbox.local`
+   de `apps/api`) en `web` y `worker`, copiando del archivo al panel de Railway (Raw Editor). Un hook de seguridad impide que el
+   agente lea ese archivo; es lo correcto.
+5. **Código**, desde la raíz del repo y el commit a probar: `railway up --service release` (esperar exit 0 y revisar logs: migraciones
+   y particiones); después `railway up --service web` y `railway up --service worker`.
+6. **DNS de la API (Cloudflare)**, zona `smartbusiness.ar`:
+   - `CNAME api-staging` -> `vrpwbdsa.up.railway.app`, proxy **sí** (nube naranja).
+   - `TXT _railway-verify.api-staging` -> `railway-verify=19745acf3c7ae89c9298a4f90275d6fcfa3bc29af02d6d19ab578c37019aa25a`
+     (solo DNS).
+   - SSL/TLS en "Full (strict)". Verificar `curl -i https://api-staging.smartbusiness.ar/health` = 200.
+7. **Seed de planes** (rol migrator, precios de prueba, sin tenants `norte`/`sur`):
+   `railway run --service release -- pnpm --filter @smartprop/api run db:seed:plans --allow-production`
+   (el script exige `--allow-production` con `NODE_ENV=production`; correcto en staging). Cualquier otro seed (demos D44) sigue el
+   mismo patrón con `MIGRATOR_DATABASE_URL`: `railway run --service release -- pnpm --filter @smartprop/api run <script>`. `railway run`
+   ejecuta localmente con las variables inyectadas: la base debe ser alcanzable (TCP proxy, y usar la URL pública en
+   `MIGRATOR_DATABASE_URL`).
+8. **Vercel**: `npm i -g vercel`, `vercel login`, crear `smartprop-app-staging` (Root Directory `apps/smartprop`, Next.js) con
+   `NEXT_PUBLIC_API_URL=https://api-staging.smartbusiness.ar/api/v1`, `NEXT_PUBLIC_APP_URL=https://staging.smartbusiness.ar/smartprop`,
+   `SMARTPROP_SERVER_SECRET` (igual al de `web`) y `MAP_TILES_ORIGIN`. Protegerlo (Vercel Authentication o contraseña). Desplegar con
+   `vercel deploy --prod` desde la raíz. Agregar el dominio `staging.smartbusiness.ar` en Vercel y crear el registro que indique
+   (normalmente `CNAME staging` -> `cname.vercel-dns.com`, sin proxy hasta validar). Con el `basePath /smartprop` la landing queda en
+   `https://staging.smartbusiness.ar/smartprop`.
+9. **`TRUST_PROXY_HOPS`**: medir con un pedido con `X-Forwarded-For` conocido a través de Cloudflare y ajustar (hoy 2).
+10. **Webhook de Mercado Pago, modo prueba** (paso 9 y 11 de la guía): URL
+    `https://api-staging.smartbusiness.ar/api/v1/webhooks/mercadopago`, eventos Pagos y Planes y suscripciones; copiar la clave secreta a
+    `MP_WEBHOOK_SECRET` en `web` y usar "Simular notificación" (esperado: 200).
+11. Decidir Resend (Dudas 1) y subir `web` a 2 réplicas si el plan lo permite.
+
+## Redeploy
+
+`railway up --service release` (esperar exit 0), luego `web` y `worker`; Vercel con `vercel deploy --prod`. Siempre desde el checkout
+local del commit a probar, sin push.
+
+## Costos
+
+Un proyecto de Railway con 4 servicios y un volumen de 5 GB; se factura por uso según el plan de la cuenta. No se activó ningún plan
+de pago ni se tocó Vercel ni Cloudflare.
