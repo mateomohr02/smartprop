@@ -18,6 +18,7 @@ Fecha de armado: 2026-11-24. Guía de origen: `despliegue.md` y `mercadopago-ent
 | Vercel `smartprop-app-staging` (`apps/smartprop`) | **Desplegado** en `https://staging.smartbusiness.ar/smartprop`; el ingreso llega a la API (401 con credenciales falsas) |
 | Cloudflare | No aplica: la zona no está ahí |
 | Cuentas y demo SmartProp (D44.4) | **Sembradas** (2026-11-24): superadmin real, inmobiliaria `demo-smartprop` (plantilla `classic`) con su dueño real, 10 publicaciones, 5 consultas y métricas; Google habilitado en `web` (ver "Cuentas de demo y Google") |
+| Ingreso del superadmin | **Verificado** (2026-11-24): el humano definió su contraseña con `staging-set-password` (queda en `AuditLog`), cargó el 2FA en su app de autenticación y entró al backoffice; el TCP proxy temporal se borró |
 | Mercado Pago, Cloudinary, Resend | Cargadas en `web` y `worker`; webhook de prueba configurado y `MP_WEBHOOK_SECRET` real en `web` |
 
 ## Último despliegue: main `05a091c` (2026-11-24)
@@ -252,18 +253,16 @@ alternativa es crear `smartprop-app-staging` como proyecto nuevo. Nota a futuro:
 
 ## Pasos pendientes para el humano (en orden)
 
-1. **Cloudinary**: cargar `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY` y `CLOUDINARY_API_SECRET` reales en `web` **y** `worker`
-   (reemplazan los placeholders de `web`).
-2. **Mercado Pago**: cargar `MP_ACCESS_TOKEN` (credencial de prueba de la cuenta vendedora; está en el archivo de sandbox local de
-   `apps/api`, que un hook de seguridad impide leer al agente) en `web` (reemplaza el placeholder) y en `worker`.
-3. **Webhook de Mercado Pago, modo prueba** (pasos 9 y 11 de la guía): URL `https://api-staging.smartbusiness.ar/api/v1/webhooks/mercadopago`,
-   eventos Pagos y Planes y suscripciones; copiar la clave secreta a `MP_WEBHOOK_SECRET` en `web` (reemplaza el placeholder) y usar
-   "Simular notificación" (esperado: 200).
-4. **Resend** (modo lista permitida, ver Dudas 1): en `worker`, `RESEND_API_KEY`, `EMAIL_FALLBACK_FROM_ADDRESS`, `EMAIL_DELIVERY_MODE=allowlist`
-   y `EMAIL_ALLOWLIST` (las direcciones del humano). Hasta cargarlas el `worker` no arranca.
-5. (`MAP_TILES_ORIGIN` ya cargada, ver "Mapa".) Decidir la protección de acceso de staging (Mercado Pago debe poder volver a `BILLING_BACK_URL`).
-6. Subir `web` a 2 réplicas si el plan lo permite (hoy 1).
-7. Opcional: rotar los secretos de Railway (pasaron por la sesión del agente).
+Hechos (2026-11-24): Cloudinary, `MP_ACCESS_TOKEN` en `web` y `worker`, webhook de prueba con `MP_WEBHOOK_SECRET` (simulación 200),
+Resend en modo allowlist, contraseña y 2FA del superadmin (ingreso verificado).
+
+1. **Google Cloud**: agregar la URI `https://api-staging.smartbusiness.ar/api/v1/auth/google/callback` al cliente OAuth y, si la app está
+   en modo prueba, la cuenta del dueño como usuario de prueba.
+2. **Comprador de prueba de Mercado Pago**: autorizar el MCP de Mercado Pago (`/mcp`) para crearlo y cargar `MP_TEST_BUYER_EMAIL`.
+3. (`MAP_TILES_ORIGIN` ya cargada, ver "Mapa".) Decidir la protección de acceso de staging (Mercado Pago debe poder volver a `BILLING_BACK_URL`).
+4. (`MAP_TILES_ORIGIN` ya cargada, ver "Mapa".) Decidir la protección de acceso de staging (Mercado Pago debe poder volver a `BILLING_BACK_URL`).
+5. Subir `web` a 2 réplicas si el plan lo permite (hoy 1).
+6. Opcional: rotar los secretos de Railway (pasaron por la sesión del agente).
 
 ## Cómo correr un seed o comando de base en staging
 
