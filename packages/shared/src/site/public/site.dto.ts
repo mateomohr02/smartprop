@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { SiteTemplateSchema } from "../../enums/site-template.enum.js";
 import { hasFeature, type FeatureSet } from "../features.js";
 import { SiteLocalesSchema, effectiveLocales } from "../locale.js";
 import { PublicSectionSchema, visibleSections } from "../sections.schema.js";
@@ -9,6 +10,7 @@ import {
   SiteContactSchema,
   SiteLegalSchema,
   SiteTrackingSchema,
+  resolveSiteTemplate,
   type TenantSite,
 } from "../tenant-site.schema.js";
 
@@ -24,6 +26,11 @@ export const PublicSiteDtoSchema = z.object({
   /** `Tenant.domain`: base de canónicos, `metadataBase`, sitemap y robots. */
   canonicalHost: SiteHostSchema,
   brand: SiteBrandSchema,
+  /**
+   * D44: variante visual. Opcional (expand, D4): un sitio nuevo contra una API anterior no la recibe y usa
+   * `classic`. La API nueva siempre la envía resuelta.
+   */
+  template: SiteTemplateSchema.optional(),
   /** Datos legales del tenant que el pie del sitio muestra (viven en `Tenant`, no en `TenantSite`). */
   broker: z.object({
     legalName: z.string().nullable(),
@@ -62,6 +69,7 @@ export function toPublicSiteDto(site: TenantSite, ctx: PublicSiteContext): Publi
     version: ctx.version,
     canonicalHost: ctx.canonicalHost,
     brand: site.brand,
+    template: resolveSiteTemplate(site),
     broker: { legalName: ctx.legalName ?? null, licenseNumber: ctx.brokerLicense ?? null },
     locales: effectiveLocales(site.locales, ctx.features),
     theme: site.theme,

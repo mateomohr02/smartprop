@@ -55,3 +55,5 @@ export * from "./deployment.enum.js";
 export * from "./onboarding.enum.js";
 export * from "./smoke-check.enum.js";
 export * from "./health-level.enum.js";
+// Variantes de plantilla del sitio (D44).
+export * from "./site-template.enum.js";

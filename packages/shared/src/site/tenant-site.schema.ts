@@ -1,4 +1,9 @@
 import { z } from "zod";
+import {
+  DEFAULT_SITE_TEMPLATE,
+  SiteTemplateSchema,
+  type SiteTemplate,
+} from "../enums/site-template.enum.js";
 import type { FeatureSet } from "./features.js";
 import { LOCALES, SiteLocalesSchema, effectiveLocales } from "./locale.js";
 import { localizedTextSchema } from "./localized-text.schema.js";
@@ -165,6 +170,11 @@ function buildTenantSiteSchema<T extends z.ZodType<Theme>>(themeSchema: T) {
         "La versión de la configuración no es válida",
       ),
       brand: SiteBrandSchema,
+      /**
+       * D44: variante visual. Expand (D4): opcional al leer y al guardar; si falta rige `classic`
+       * (`resolveSiteTemplate`). Solo la fija el superadmin (D1.7); el tenant no edita esta config.
+       */
+      template: SiteTemplateSchema.optional(),
       theme: themeSchema,
       locales: SiteLocalesSchema,
       contact: SiteContactSchema,
@@ -214,6 +224,11 @@ export type TenantSite = z.infer<typeof TenantSiteSchema>;
  * los once colores. Misma salida (`TenantSite`).
  */
 export const TenantSiteSaveSchema = buildTenantSiteSchema(ThemeSaveSchema);
+
+/** Plantilla efectiva del sitio: la elegida o `classic` si falta (configs anteriores a D44). */
+export function resolveSiteTemplate(site: { template?: SiteTemplate | undefined }): SiteTemplate {
+  return site.template ?? DEFAULT_SITE_TEMPLATE;
+}
 
 /** Error de validación por campo, compatible con `FieldError` del sobre de la API. */
 export interface SiteConfigIssue {
