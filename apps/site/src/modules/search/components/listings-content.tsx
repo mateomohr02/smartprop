@@ -21,43 +21,32 @@ import {
 } from "@/lib/api/public-listings";
 import { formatPublicPrice } from "@/lib/format/price";
 import { listingsPath } from "@/lib/routes/site-routes";
-import { PendingLink } from "@/modules/ui/components/pending-link";
-import { LazyMap } from "@/modules/map/components/lazy-map";
 import { SearchBeacon, SearchImpressionBeacon } from "@/modules/metrics/components/metrics-beacon";
-import { ListingGrid } from "@/modules/property/components/listing-grid";
 import { toMapPoint } from "@/modules/property/lib/view";
-import {
-  buildLocationOptions,
-  listingsHref,
-  parseView,
-  VIEW_PARAM,
-  type ListingView,
-} from "../lib/filter-ui";
+import type { TemplateViews } from "@/templates/types";
+import { buildLocationOptions, parseView, VIEW_PARAM, type ListingView } from "../lib/filter-ui";
 import { toImpressionEvent, toSearchEvent } from "../lib/search-event";
-import { BrandMark } from "@/modules/site-shell/components/brand-mark";
-import { FiltersDisclosure } from "./filters-disclosure";
-import { ListingsEmpty } from "./listings-empty";
-import { Pagination } from "./pagination";
-import { SearchForm } from "./search-form";
-import { SortSelect } from "./sort-select";
 
 export type RawSearchParams = Record<string, string | string[] | undefined>;
 
 /**
- * Contenido del listado (S2). Lee los filtros de la URL con `parseListingFilters` (nunca lanza: un parametro
- * invalido se descarta), pide la pagina, las ubicaciones, los tipos y, en la vista de mapa, los puntos. Todo por
- * `cachedApiCall` con la query canonica. Un error de la API se propaga a `error.tsx` (estado "error de carga").
- * Es un componente aparte, dentro de un `<Suspense>`, para que la pagina pueda responder 404 antes de que empiece el
- * stream y mostrar el estado "cargando" mientras llegan los datos.
+ * Contenido del listado (S2, contenedor). Lee los filtros de la URL con `parseListingFilters` (nunca lanza: un
+ * parametro invalido se descarta), pide la pagina, las ubicaciones, los tipos y, en la vista de mapa, los puntos.
+ * Todo por `cachedApiCall` con la query canonica. Un error de la API se propaga a `error.tsx` (estado "error de
+ * carga"). Emite los beacons de busqueda y de impresiones (comportamiento) y le da los datos ya cargados a la
+ * vista `ListingsResults` de la plantilla. Es un componente aparte, dentro de un `<Suspense>`, para que la pagina
+ * pueda responder 404 antes de que empiece el stream y mostrar el estado "cargando" mientras llegan los datos.
  */
 export async function ListingsContent({
   site,
   locale,
   searchParams,
+  template,
 }: {
   site: PublicSiteDto;
   locale: Locale;
   searchParams: Promise<RawSearchParams>;
+  template: Pick<TemplateViews, "ListingsResults">;
 }) {
   const raw = await searchParams;
   const filters = parseListingFilters(raw);
@@ -66,8 +55,7 @@ export async function ListingsContent({
   const mapConfig = getMediaConfig().map;
   const showMap = view === "map" && mapConfig !== null;
 
-  const [t, ts, page, locations, types, amenities, map] = await Promise.all([
-    getTranslations({ locale, namespace: "listings" }),
+  const [ts, page, locations, types, amenities, map] = await Promise.all([
     getTranslations({ locale, namespace: "sort" }),
     getListingsPage(filters, locale),
     getLocations(locale),
@@ -77,13 +65,6 @@ export async function ListingsContent({
   ]);
   const tc = await getTranslations({ locale, namespace: "card" });
   const ui = await loadMessages(locale);
-
-  const viewLink = (target: ListingView) =>
-    listingsHref(filters, locale, def, target === "map" ? { [VIEW_PARAM]: "mapa" } : {});
-  const viewClass = (active: boolean) =>
-    `inline-flex min-h-11 items-center rounded-md px-5 text-sm font-semibold transition-colors ${
-      active ? "bg-primary text-on-primary" : "text-foreground hover:bg-background"
-    }`;
 
   // Solo con metricas habilitadas (produccion o modo local) y con filtros activos (una busqueda): ver `toSearchEvent`.
   const searchEvent = metricsBeaconEnabled() ? toSearchEvent(filters, locale, page.total) : null;
@@ -114,122 +95,51 @@ export async function ListingsContent({
     ([key, value]) => key !== "sort" && key !== "page" && value !== undefined,
   ).length;
 
+  const Results = template.ListingsResults;
   return (
-    <div className="sp-wrap grid items-start gap-5 pt-6 pb-16 md:grid-cols-[19rem_1fr] md:gap-10 md:pt-8">
+    <>
       {searchEvent ? <SearchBeacon event={searchEvent} /> : null}
       {impressionEvent ? <SearchImpressionBeacon event={impressionEvent} /> : null}
-      <aside aria-label={t("title")}>
-        <FiltersDisclosure
-          label={ui.search.filters}
-          closeLabel={ui.search.closeFilters}
-          activeCount={activeCount}
-          brand={<BrandMark site={site} locale={locale} />}
-        >
-          <SearchForm
-            variant="filters"
-            filters={filters}
-            locale={locale}
-            defaultLocale={def}
-            locationOptions={buildLocationOptions(locations)}
-            types={types}
-            amenities={amenities}
-            view={view}
-          />
-        </FiltersDisclosure>
-      </aside>
-
-      <div>
-        <div className="flex flex-wrap items-center justify-between gap-3 md:min-h-11">
-          <p aria-live="polite" className="sp-num text-foreground font-semibold">
-            {t("count", { count: page.total })}
-          </p>
-          <div className="flex flex-wrap items-center gap-3">
-            <SortSelect
-              action={listingsPath(locale, def)}
-              label={ui.search.sort}
-              submitLabel={ui.search.apply}
-              name={LISTING_URL_PARAMS.sort}
-              value={SORT_URL_VALUES[filters.sort]}
-              options={sortOptions}
-              hidden={keptParams}
-            />
-            {mapConfig ? (
-              <nav aria-label={t("viewLabel")} className="bg-surface flex gap-0.5 rounded-lg p-1">
-                <PendingLink
-                  href={viewLink("list")}
-                  pendingLabel={t("navigating")}
-                  aria-current={view === "list" ? "page" : undefined}
-                  className={viewClass(view === "list")}
-                >
-                  {t("viewList")}
-                </PendingLink>
-                <PendingLink
-                  href={viewLink("map")}
-                  pendingLabel={t("navigating")}
-                  aria-current={view === "map" ? "page" : undefined}
-                  className={viewClass(view === "map")}
-                >
-                  {t("viewMap")}
-                </PendingLink>
-              </nav>
-            ) : null}
-          </div>
-        </div>
-
-        <div className="mt-4">
-          {showMap && map && mapConfig ? (
-            <>
-              {map.truncated ? (
-                <p className="text-muted mb-2 text-sm">
-                  {t("mapTruncated", { count: map.points.length })}
-                </p>
-              ) : null}
-              {map.points.length === 0 ? (
-                <p role="status" className="bg-surface text-foreground rounded-xl p-6 text-center">
-                  {t("mapEmpty")}
-                </p>
-              ) : (
-                <LazyMap
-                  eager
-                  labels={ui.map}
-                  className="border-line h-[32rem] w-full overflow-hidden rounded-xl border"
-                  tileUrl={mapConfig.tileUrl}
-                  attribution={mapConfig.attribution}
-                  points={map.points.map((point) =>
-                    toMapPoint(
-                      point,
-                      formatPublicPrice(point.price, locale) ?? tc("consultPrice"),
-                      locale,
-                      def,
-                    ),
-                  )}
-                />
-              )}
-            </>
-          ) : page.items.length === 0 ? (
-            <ListingsEmpty contact={site.contact} locale={locale} defaultLocale={def} />
-          ) : (
-            <ListingGrid
-              items={page.items}
-              locale={locale}
-              defaultLocale={def}
-              heading="h2"
-              preloadFirst
-            />
-          )}
-        </div>
-
-        {showMap ? null : (
-          <Pagination
-            filters={filters}
-            page={page.page}
-            totalPages={page.totalPages}
-            locale={locale}
-            defaultLocale={def}
-            view={view}
-          />
-        )}
-      </div>
-    </div>
+      <Results
+        site={site}
+        locale={locale}
+        defaultLocale={def}
+        filters={filters}
+        view={view}
+        showMap={showMap}
+        activeFilterCount={activeCount}
+        results={{
+          items: page.items,
+          total: page.total,
+          page: page.page,
+          totalPages: page.totalPages,
+        }}
+        filterOptions={{ locationOptions: buildLocationOptions(locations), types, amenities }}
+        sort={{
+          action: listingsPath(locale, def),
+          name: LISTING_URL_PARAMS.sort,
+          value: SORT_URL_VALUES[filters.sort],
+          options: sortOptions,
+          keptParams,
+        }}
+        mapConfig={mapConfig}
+        map={
+          showMap && map
+            ? {
+                truncated: map.truncated,
+                points: map.points.map((point) =>
+                  toMapPoint(
+                    point,
+                    formatPublicPrice(point.price, locale) ?? tc("consultPrice"),
+                    locale,
+                    def,
+                  ),
+                ),
+              }
+            : null
+        }
+        ui={ui}
+      />
+    </>
   );
 }

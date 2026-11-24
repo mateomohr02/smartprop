@@ -1,12 +1,8 @@
-import type { Locale, PublicSiteDto } from "@smartprop/shared/site";
-import { resolveLocalizedText } from "@smartprop/shared/site";
 import Link from "next/link";
-import type { ReactNode } from "react";
-import { getTranslations } from "next-intl/server";
-import { legalPath, type LegalKind } from "@/lib/routes/site-routes";
+import { useTranslations } from "next-intl";
 import { ClockIcon, MapPinIcon, PhoneIcon, WhatsAppIcon } from "@/modules/ui/icons";
-import { mainNav } from "../lib/nav";
-import { BrandMark } from "./brand-mark";
+import { BrandMark } from "@/modules/site-shell/components/brand-mark";
+import type { FooterViewProps } from "../types";
 
 const LINK =
   "sp-link text-on-contrast/85 hover:text-on-contrast inline-flex min-h-11 items-center gap-2.5 transition-colors";
@@ -17,31 +13,17 @@ const HEADING = "font-heading text-on-contrast text-sm font-semibold tracking-[0
  * razon social y matricula del corredor (Tenant), la misma navegacion del menu, contacto con iconos, enlaces legales
  * y, si el tenant usa tracking, las preferencias de cookies.
  */
-export async function SiteFooter({
+export function ClassicFooter({
   site,
   locale,
+  nav,
+  legalLinks,
+  hours,
   cookiePreferences,
-}: {
-  site: PublicSiteDto;
-  locale: Locale;
-  /** Boton de preferencias de cookies; solo se pasa si el tenant activa GA4/Pixel/GTM. */
-  cookiePreferences?: ReactNode;
-}) {
-  const t = await getTranslations({ locale, namespace: "layout.footer" });
-  const tl = await getTranslations({ locale, namespace: "layout" });
+}: FooterViewProps) {
+  const t = useTranslations("layout.footer");
+  const tl = useTranslations("layout");
   const { contact, broker } = site;
-  const hours = resolveLocalizedText(contact.hours, locale, site.locales.default);
-  const def = site.locales.default;
-  const nav = mainNav(site, locale, {
-    home: tl("home"),
-    listings: tl("listings"),
-    blog: tl("blog"),
-  });
-  const legalLinks: Array<{ doc: LegalKind; label: string }> = [
-    { doc: "terms", label: t("terms") },
-    { doc: "privacy", label: t("privacy") },
-    ...(site.legal.cookies ? [{ doc: "cookies" as const, label: t("cookies") }] : []),
-  ];
   return (
     <footer className="bg-contrast text-on-contrast border-secondary border-t-4 pt-14 pb-6 text-sm">
       <div className="sp-wrap grid gap-10 md:grid-cols-[1.3fr_1fr_1.4fr]">
@@ -111,8 +93,8 @@ export async function SiteFooter({
           <nav aria-label={tl("legalNav")}>
             <ul className="flex flex-wrap gap-x-5">
               {legalLinks.map((link) => (
-                <li key={link.doc}>
-                  <Link href={legalPath(link.doc, locale, def)} className={LINK}>
+                <li key={link.href}>
+                  <Link href={link.href} className={LINK}>
                     {link.label}
                   </Link>
                 </li>

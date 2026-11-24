@@ -10,6 +10,7 @@ import { buildOrganizationJsonLd } from "@/lib/seo/json-ld";
 import { loadRouteSite } from "@/lib/site/route-site";
 import { QuickBar } from "@/modules/site-shell/components/quick-bar";
 import { SectionRenderer } from "@/sections/registry";
+import { getTemplate } from "@/templates/registry";
 
 export function generateStaticParams(): Array<{ locale: string }> {
   return [];
@@ -36,6 +37,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 export default async function HomePage({ params }: PageProps) {
   const { site, locale, defaultLocale, preview } = await loadRouteSite(params);
   const siteUrl = `${getPublicEnv().NEXT_PUBLIC_SITE_URL}${localizedPath("/", locale, defaultLocale)}`;
+  const template = await getTemplate(site);
   const logo = site.brand.logo?.light;
   const logoUrl = logo ? mediaBaseUrl(logo.cloudinaryId) : null;
   return (
@@ -44,8 +46,13 @@ export default async function HomePage({ params }: PageProps) {
         <MetricsBeacon pageType="home" locale={locale} />
       ) : null}
       <JsonLd data={buildOrganizationJsonLd(site, siteUrl, logoUrl)} />
-      <QuickBar site={site} locale={locale} />
-      <SectionRenderer sections={site.sections} locale={locale} defaultLocale={defaultLocale} />
+      <QuickBar site={site} locale={locale} template={template} />
+      <SectionRenderer
+        sections={site.sections}
+        locale={locale}
+        defaultLocale={defaultLocale}
+        views={template.sections}
+      />
     </>
   );
 }

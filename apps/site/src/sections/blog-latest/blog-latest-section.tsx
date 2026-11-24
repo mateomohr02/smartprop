@@ -1,22 +1,22 @@
-import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { ApiNotFoundError } from "@/lib/api/errors";
 import { getPostsPage } from "@/lib/api/public-posts";
 import { blogPath } from "@/lib/routes/blog-routes";
-import { ArrowRightIcon } from "@/modules/ui/icons";
-import { PostGrid } from "@/modules/blog/components/post-card";
+import { classicSectionViews } from "@/templates/classic/sections";
 import { sectionText, type SectionComponentProps } from "../section-props";
 
 /**
- * "Del blog" (S1, feature `blog`): las ultimas notas publicadas en el idioma de la pagina, desde
+ * "Del blog" (S1, feature `blog`; contenedor): las ultimas notas publicadas en el idioma de la pagina, desde
  * `GET /public/posts` (tag `tenant:<id>:posts`, asi que se actualiza con el mismo webhook que la lista del blog).
  * La API solo entrega esta seccion si el plan tiene la feature (`visibleSections`); la cantidad la fija la config
- * (`maxItems`). Sin notas en este idioma la seccion no se dibuja (un titulo sin tarjetas no aporta).
+ * (`maxItems`). Sin notas en este idioma la seccion no se dibuja (un titulo sin tarjetas no aporta). La
+ * presentacion es la `blog_latest` de la plantilla.
  */
 export async function BlogLatestSection({
   props,
   locale,
   defaultLocale,
+  views = classicSectionViews,
 }: SectionComponentProps<"blog_latest">) {
   let page;
   try {
@@ -28,23 +28,15 @@ export async function BlogLatestSection({
   }
   if (page.items.length === 0) return null;
   const t = await getTranslations({ locale, namespace: "blog" });
+  const View = views.blog_latest;
   return (
-    <section data-section="blog_latest" className="bg-surface text-foreground py-16 sm:py-24">
-      <div className="sp-wrap">
-        <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
-          <h2 className="sp-title">{sectionText(props.title, locale, defaultLocale)}</h2>
-          <Link
-            href={blogPath(locale, defaultLocale)}
-            className="text-primary sp-link inline-flex min-h-11 items-center gap-2 font-semibold"
-          >
-            {t("viewAll")}
-            <ArrowRightIcon width={18} height={18} />
-          </Link>
-        </div>
-        <div className="mt-8 sm:mt-10">
-          <PostGrid posts={page.items} locale={locale} defaultLocale={defaultLocale} heading="h3" />
-        </div>
-      </div>
-    </section>
+    <View
+      title={sectionText(props.title, locale, defaultLocale)}
+      posts={page.items}
+      locale={locale}
+      defaultLocale={defaultLocale}
+      viewAllHref={blogPath(locale, defaultLocale)}
+      viewAllLabel={t("viewAll")}
+    />
   );
 }

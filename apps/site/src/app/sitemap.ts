@@ -18,6 +18,8 @@ import { detailPath, legalPath, listingsPath } from "@/lib/routes/site-routes";
 export const dynamic = "force-dynamic";
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  // Sitio de demo (D44): no se ofrece nada a los buscadores (`robots.txt` tampoco lo anuncia).
+  if (getPublicEnv().isDemoSite) return [];
   const [data, site] = await Promise.all([getSitemap(), getPublicSite()]);
   const base = getPublicEnv().NEXT_PUBLIC_SITE_URL;
   const abs = (path: string) => `${base}${path}`;

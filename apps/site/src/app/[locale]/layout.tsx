@@ -16,8 +16,8 @@ import {
 import { PreviewBar } from "@/modules/preview/components/preview-bar";
 import { CONSENT_EARLY_SCRIPT } from "@/modules/consent/lib/consent-early-script";
 import { validatedTrackers } from "@/modules/consent/lib/trackers-config";
-import { SiteFooter } from "@/modules/site-shell/components/site-footer";
-import { SiteHeader } from "@/modules/site-shell/components/site-header";
+import { getTemplate } from "@/templates/registry";
+import { buildFooterProps, buildHeaderProps } from "@/templates/shell-data";
 import "../globals.css";
 
 /**
@@ -44,11 +44,21 @@ export default async function LocaleLayout({ children, params }: LayoutProps) {
   const { site, locale, preview } = await loadRouteSite(params);
   const messages = await loadMessages(locale);
   const consentRequired = requiresCookieConsent(site.tracking);
+  // D44: la variante visual la elige el dato `site.template` (no el navegador ni el host). Solo cambia la presentacion.
+  const template = await getTemplate(site);
+  const [headerProps, footerProps] = await Promise.all([
+    buildHeaderProps(site, locale),
+    buildFooterProps(site, locale),
+  ]);
   // Las fotos salen de Cloudinary (otro origen): abrir la conexion mientras llega el HTML, no al pedir la primera foto.
   if (getMediaConfig().cloudinaryCloudName) preconnect("https://res.cloudinary.com");
 
   return (
-    <html lang={LOCALE_HREFLANG[locale]} className={themeFontClassName(site.theme)}>
+    <html
+      lang={LOCALE_HREFLANG[locale]}
+      data-template={template.id}
+      className={[themeFontClassName(site.theme), template.fontClassName].filter(Boolean).join(" ")}
+    >
       <head>
         {/* Valores de un conjunto cerrado y revalidados en buildThemeCss: no hay CSS arbitrario. */}
         <style dangerouslySetInnerHTML={{ __html: buildThemeCss(site.theme) }} />
@@ -66,13 +76,12 @@ export default async function LocaleLayout({ children, params }: LayoutProps) {
           {messages.layout.skipToContent}
         </a>
         <ErrorLabelsProvider labels={messages.error}>
-          <SiteHeader site={site} locale={locale} />
+          <template.Header {...headerProps} />
           <main id="contenido" tabIndex={-1} className="flex-1 outline-none">
             {children}
           </main>
-          <SiteFooter
-            site={site}
-            locale={locale}
+          <template.Footer
+            {...footerProps}
             {...(consentRequired
               ? {
                   cookiePreferences: (
