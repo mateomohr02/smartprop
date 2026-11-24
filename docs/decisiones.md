@@ -1184,3 +1184,16 @@ Además: el rol `owner` en `Invitation` solo lo crea `migrator` (script de onboa
    - Esas dos direcciones se suman a la lista permitida de envíos reales de D30.
 
 **Motivo.** Mostrar el producto terminado sin exponer datos de pruebas, sin forks por cliente (la variante es dato), y separar la demo pública de las plantillas de la demo guiada del panel.
+
+## D45 — Inmobiliarias bonificadas: la pantalla de suscripción muestra «sin cargo» · Cerrada (aprobada por el humano el 2026-11-24)
+
+**Contexto.** Los pilotos exentos no tienen `Subscription` (D24.5) y la demo SmartProp de staging tiene una sin id de Mercado Pago. En los dos casos `GET /billing/subscription` responde 404 y P8 muestra «Contratar un plan», que no corresponde a una inmobiliaria que no paga por acuerdo.
+
+**Decisión.**
+1. Una inmobiliaria está **bonificada** cuando su `Tenant.status` es `active` y no tiene una suscripción confirmada con Mercado Pago (sin `Subscription`, o con `providerSubscriptionId` nulo). Se deriva de los datos: no hay columna ni acción nueva. Una inmobiliaria en `provisioning` sin suscripción sigue viendo «Contratar un plan».
+2. P8 muestra un estado «Sin cargo»: el plan, si hay una `Subscription` (por ejemplo «Plan Premium · sin cargo»), o «Plan bonificado» si no la hay, y el texto de que la bonificación la gestiona SmartBusiness. **No** ofrece contratar, cambiar de plan ni de período, ni el link de la configuración. Pasar a un plan pago lo hace el superadmin, como hoy.
+3. El contrato se amplía con *expand/contract*: el estado nuevo es un valor más de la respuesta del panel, definido en `packages/shared`; ninguna respuesta existente cambia de forma. Para quien no está bonificado todo sigue igual (incluido el 404 de `GET /billing/subscription`).
+4. Las rutas de cobro (`/billing/checkout`, cambios de plan, configuración) no cambian sus reglas: el panel deja de ofrecerlas a una bonificada, y la API no las abre por esto.
+5. Pasa por el circuito de auditoría estricta de pagos y por la suite de aislamiento (B no ve el estado de A).
+
+**Motivo.** La demo y los 3 pilotos tienen que ver su situación real en el panel sin inventar un cobro ni un id de Mercado Pago, y sin cambiar el modelo de datos.
