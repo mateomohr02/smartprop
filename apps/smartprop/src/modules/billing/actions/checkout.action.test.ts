@@ -5,13 +5,15 @@ vi.mock("@/lib/api/server/action-call", () => ({ callAction }));
 
 import { checkoutAction } from "./checkout.action";
 
+const MP_URL = "https://www.mercadopago.com.ar/checkout/v1/redirect?pref_id=test";
+
 afterEach(() => vi.clearAllMocks());
 
 describe("checkoutAction · el cliente nunca manda precio ni tenantId", () => {
   it("manda solo { planSlug } a POST /billing/checkout", async () => {
     callAction.mockResolvedValue({
       ok: true,
-      data: { provider: "mercadopago", checkoutUrl: "https://mp.example/pay" },
+      data: { kind: "subscription", provider: "mercadopago", checkoutUrl: MP_URL },
     });
     const result = await checkoutAction({ planSlug: "premium" });
     expect(result.ok).toBe(true);

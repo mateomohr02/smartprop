@@ -43,3 +43,18 @@ export function formatInstant(iso: string, timeZone: string): string {
   const get = (type: string) => parts.find((part) => part.type === type)?.value ?? "";
   return `${get("day")}/${get("month")}/${get("year")}`;
 }
+
+/** Instante UTC -> `13/11/2026 14:30` en la zona de la inmobiliaria: para el vencimiento de un link (48 h). */
+export function formatInstantTime(iso: string, timeZone: string): string {
+  const parts = new Intl.DateTimeFormat("es-AR", {
+    timeZone,
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(new Date(iso));
+  const get = (type: string) => parts.find((part) => part.type === type)?.value ?? "";
+  return `${get("day")}/${get("month")}/${get("year")} ${get("hour")}:${get("minute")}`;
+}

@@ -91,6 +91,10 @@ export const NOTICE_FALLBACK: Partial<Record<TenantStatus, string>> = {
     "Tu suscripción fue dada de baja y tu sitio no está publicado. Para reactivarla, escribinos.",
 };
 
+/** Un solo texto para la configuracion pendiente: lo usa la explicacion del alta deshabilitada y el 409 `SETUP_REQUIRED`. */
+export const SETUP_REQUIRED_TEXT =
+  "Para contratar un plan primero tenés que pagar la configuración inicial de tu sitio. Cuando se acredite, vas a poder elegir tu plan.";
+
 export const BANNER = {
   seeSubscription: "Ver mi suscripción",
   askOwner: "Pedile al dueño o a un administrador de tu inmobiliaria que lo regularice.",
@@ -119,6 +123,9 @@ export const MESSAGES = {
     overdueSince: (days: number) =>
       days === 1 ? "Vencido hace 1 día" : `Vencido hace ${String(days)} días`,
     pendingChange: (plan: string, day: string) => `Pasás al plan ${plan} el ${day}.`,
+    pendingCycleChange: (cycle: string, day: string) => `Pasás al período ${cycle} el ${day}.`,
+    pendingPlanAndCycleChange: (plan: string, cycle: string, day: string) =>
+      `Pasás al plan ${plan} con período ${cycle} el ${day}.`,
     pendingLabel: "Cambio programado",
     includedHeading: "Incluido en tu plan",
     otherPlanHeading: "Disponible en otro plan",
@@ -153,14 +160,27 @@ export const MESSAGES = {
     continueChange: "Cambiar de plan",
     confirmSubscribeTitle: (plan: string) => `Contratar el plan ${plan}`,
     confirmChangeTitle: (plan: string) => `Cambiar al plan ${plan}`,
+    confirmCycleTitle: (cycle: string) => `Cambiar al período ${cycle}`,
     currentBadge: "Tu plan actual",
-    confirmOverdueText: (price: string) =>
-      `Vas a pagar ${price} por mes con Mercado Pago para regularizar tu suscripción. Cuando Mercado Pago confirma el pago se reactiva todo. Te llevamos a Mercado Pago para completarlo: nunca te pedimos los datos de tu tarjeta.`,
-    confirmDeferredText: (price: string, plan: string, current: string, day: string) =>
-      `Pasás al plan ${plan} (${price} por mes) cuando termine tu período pagado, el ${day}: hasta entonces seguís con ${current} y no se te cobra de más. Te llevamos a Mercado Pago para autorizarlo: nunca te pedimos los datos de tu tarjeta.`,
-    confirmText: (price: string) =>
-      `Vas a pagar ${price} por mes con Mercado Pago. El plan nuevo rige cuando Mercado Pago confirma el primer pago; hasta entonces seguís con el actual. Te llevamos a Mercado Pago para completarlo: nunca te pedimos los datos de tu tarjeta.`,
+    // `priceText` ya trae el periodo: `$ 45.000 por mes`, `$ 120.000 cada 3 meses`.
+    confirmOverdueText: (priceText: string) =>
+      `Vas a pagar ${priceText} con Mercado Pago para regularizar tu suscripción. Cuando Mercado Pago confirma el pago se reactiva todo. Te llevamos a Mercado Pago para completarlo: nunca te pedimos los datos de tu tarjeta.`,
+    confirmDeferredText: (priceText: string, plan: string, current: string, day: string) =>
+      `Pasás al plan ${plan} (${priceText}) cuando termine tu período pagado, el ${day}: hasta entonces seguís con ${current} y no se te cobra de más. Te llevamos a Mercado Pago para autorizarlo: nunca te pedimos los datos de tu tarjeta.`,
+    confirmText: (priceText: string) =>
+      `Vas a pagar ${priceText} con Mercado Pago. El plan nuevo rige cuando Mercado Pago confirma el primer pago; hasta entonces seguís con el actual. Te llevamos a Mercado Pago para completarlo: nunca te pedimos los datos de tu tarjeta.`,
+    confirmProrationText: (plan: string) =>
+      `Vamos a calcular la diferencia por los días que te quedan de tu período y te damos un link de pago de Mercado Pago, válido por 48 horas. El plan ${plan} rige cuando se acredita ese pago; hasta entonces seguís con el actual.`,
+    confirmCycleText: (priceText: string, cycle: string, day: string) =>
+      `Pasás al período ${cycle} (${priceText}) cuando termine tu período pagado, el ${day}. Hasta entonces seguís como hasta ahora. Te llevamos a Mercado Pago para autorizarlo: nunca te pedimos los datos de tu tarjeta.`,
+    cycleLegend: "Período de contratación",
+    cycleSavings: (percent: number) => `Ahorrás ${String(percent)}% frente a pagar mes a mes`,
+    noPriceForCycle: "No tiene precio para este período.",
+    sameAsCurrent: "Es tu plan y período actuales.",
+    keepCycleToUpgrade: (cycle: string) =>
+      `Para subir de plan mantené tu período actual (${cycle}). El cambio de período se pide aparte, después.`,
     confirmButton: "Ir a Mercado Pago",
+    confirmContinue: "Continuar",
     redirecting: "Redirigiendo a Mercado Pago…",
     noneForSale:
       "Todavía no hay planes a la venta. Escribinos y te avisamos apenas estén disponibles.",
@@ -179,6 +199,64 @@ export const MESSAGES = {
   canceled: {
     text: "Para reactivar tu cuenta escribinos: la reactivación la hace el equipo de SmartProp.",
   },
+  setup: {
+    heading: "Configuración inicial",
+    required: "Todavía no tenés el link de pago de la configuración. Escribinos y te lo enviamos.",
+    pendingBadge: "Pendiente de pago",
+    awaitingBadge: "En acreditación",
+    paidBadge: "Pagada",
+    waivedBadge: "Bonificada",
+    amount: "Monto",
+    expires: "El link vence el",
+    payButton: "Pagar configuración",
+    awaitingText:
+      "Estamos esperando que Mercado Pago confirme tu pago. Si pagaste en efectivo (Rapipago, Pago Fácil) puede demorar. No pagues de nuevo: apenas se acredite se habilita la contratación de tu plan.",
+    paidText: (day: string) => `Pagaste la configuración el ${day}.`,
+    paidTextNoDate: "La configuración está paga.",
+    waivedText: "La configuración fue bonificada: no tenés que pagarla.",
+    loadError:
+      "No pudimos cargar el estado de la configuración. Recargá la página para reintentar.",
+    blockedSignup: SETUP_REQUIRED_TEXT,
+  },
+  pending: {
+    heading: "Cambios pendientes",
+    oneAtATime: "Hacés un cambio por vez: para pedir otro, primero cancelá el que está pendiente.",
+    scheduledOnly: "Tenés un cambio programado. Para pedir otro, primero cancelalo.",
+    prorationHeading: (plan: string) => `Diferencia para subir al plan ${plan}`,
+    pendingBadge: "Pendiente de pago",
+    awaitingBadge: "En acreditación",
+    amount: "Monto",
+    expires: "El link vence el",
+    payButton: "Pagar diferencia",
+    awaitingText:
+      "Estamos esperando que Mercado Pago confirme tu pago. Si pagaste en efectivo (Rapipago, Pago Fácil) puede demorar. No pagues de nuevo.",
+    cancelButton: "Cancelar cambio pendiente",
+    confirmTitle: "Cancelar el cambio pendiente",
+    confirmText:
+      "El cambio se cancela y el link de pago deja de valer. Tu plan actual sigue igual. Si ya pagaste, escribinos antes de cancelar.",
+    confirmButton: "Sí, cancelar el cambio",
+    back: "Volver",
+    canceling: "Cancelando…",
+    done: "Cambio cancelado.",
+    gone: "Ya no hay ningún cambio pendiente. Actualizamos la pantalla.",
+    error: "No pudimos cancelar el cambio. Probá de nuevo.",
+    forbidden: "Solo el dueño y los administradores pueden cancelar un cambio pendiente.",
+    unavailable: "No pudimos cancelar el cambio en este momento. Probá de nuevo en unos minutos.",
+  },
+  result: {
+    prorationTitle: "Pagá la diferencia para subir de plan",
+    prorationText: (amount: string) =>
+      `La diferencia por los días que te quedan de tu período es ${amount}. El link de pago vale 48 horas.`,
+    prorationAfter: "El plan nuevo rige cuando se acredita el pago.",
+    prorationButton: "Pagar con Mercado Pago",
+    scheduledTitle: "Cambio programado",
+    scheduledText: (day: string) =>
+      `El cambio rige el ${day}. Hasta entonces seguís como hasta ahora.`,
+    scheduledAuthorize: "Para que funcione, autorizá el cobro nuevo en Mercado Pago.",
+    scheduledButton: "Autorizar en Mercado Pago",
+    appliedTitle: "Cambio aplicado",
+    appliedText: "El cambio ya rige y no tiene un cobro adicional.",
+  },
   readOnly: {
     title: "Suscripción",
     text: "Solo el dueño y los administradores ven el detalle de la suscripción y de los pagos, y pueden cambiar de plan.",
@@ -188,8 +266,15 @@ export const MESSAGES = {
 
 /** Texto de cada fallo del cobro por tipo (la UI decide por `kind`/`code`, nunca por el texto de la API). */
 export function checkoutErrorText(kind: CallFailureKind, code?: string): string {
+  if (code === "SETUP_REQUIRED") return SETUP_REQUIRED_TEXT;
   if (code === "INVALID_TRANSITION") {
     return "Tu inmobiliaria está dada de baja: para reactivarla escribinos.";
+  }
+  if (code === "CONFLICT") {
+    return "Ya tenés ese plan y período, o hay un cambio pendiente. Si hay uno pendiente, cancelalo antes de pedir otro.";
+  }
+  if (code === "VALIDATION_ERROR") {
+    return "Ese cambio no se puede pedir así: si subís de plan, mantené tu período; el cambio de período se pide aparte. Un cambio por vez.";
   }
   if (code === "PLAN_NOT_FOUND") return "Ese plan ya no existe. Recargá la página y elegí otro.";
   if (code === "PLAN_NOT_SELLABLE")

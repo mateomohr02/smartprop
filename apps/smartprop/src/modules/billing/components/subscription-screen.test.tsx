@@ -16,6 +16,7 @@ import { SubscriptionScreen, type SubscriptionScreenProps } from "./subscription
 afterEach(() => vi.clearAllMocks());
 
 const TZ = "America/Argentina/Cordoba";
+const NOW_ISO = "2026-11-19T15:00:00.000Z";
 const ok = <T,>(data: T) => ({ ok: true as const, data });
 const fail = (reason: "empty" | "forbidden" | "error") => ({
   ok: false as const,
@@ -31,6 +32,7 @@ function screenWith(overrides: Partial<SubscriptionScreenProps> = {}) {
     payments: ok(payments([payment()])),
     plans: ok(CATALOG),
     timeZone: TZ,
+    nowIso: NOW_ISO,
     ...overrides,
   };
   return render(<SubscriptionScreen {...props} />);
