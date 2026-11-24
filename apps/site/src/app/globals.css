@@ -1,5 +1,10 @@
 @import "tailwindcss";
 
+/* Variantes de plantilla (D44): cada una acota sus reglas con [data-template="<id>"]. Se incluyen en el
+ * unico CSS global (sin hojas extra por pagina). Presupuesto: <= 8 KB sin comprimir por variante. */
+@import "../templates/editorial/styles.css";
+@import "../templates/essential/styles.css";
+
 /*
  * Tema del tenant (D1, D8). Los nombres de las variables son los de `THEME_CSS_VARIABLES` (packages/shared);
  * el layout inyecta en `:root` los valores del tenant con `themeToCssVariables` y, al ir fuera de toda capa, le
