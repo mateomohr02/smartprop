@@ -232,7 +232,9 @@ describe("compatibilidad hacia atrás (expand/contract, D4)", () => {
     expect(ERROR_CODES).toContain("INVITATION_EXPIRED");
     // D43: cobro de configuración (expand) suma SETUP_REQUIRED.
     expect(ERROR_CODES).toContain("SETUP_REQUIRED");
-    expect(ERROR_CODES.length).toBe(previous.length + 12);
+    // D43.5: un cambio por vez (expand) suma PENDING_CHANGE_EXISTS.
+    expect(ERROR_CODES).toContain("PENDING_CHANGE_EXISTS");
+    expect(ERROR_CODES.length).toBe(previous.length + 13);
   });
 
   it("el código nuevo viaja en el sobre de error", () => {
