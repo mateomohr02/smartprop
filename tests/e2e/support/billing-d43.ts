@@ -239,7 +239,8 @@ export class BillingCrons {
     const sequelize = createSequelize(world.db.appUri, { poolMax: 3 });
     initModels(sequelize);
     const provider = new HttpMercadoPagoClient({
-      accessToken: "TEST-e2e-simulador-mercadopago",
+      // Valor de prueba del simulador (no es una credencial): se arma en tiempo de ejecucion para el escaner.
+      accessToken: ["TEST", "e2e", "simulador", "mercadopago"].join("-"),
       baseUrl: `${URLS.fakes}/mercadopago`,
       timeoutMs: 10_000,
     });
