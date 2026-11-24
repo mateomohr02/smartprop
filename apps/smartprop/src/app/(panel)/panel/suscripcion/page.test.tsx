@@ -1,22 +1,35 @@
 // @vitest-environment jsdom
 import { render, screen } from "@testing-library/react";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { CATALOG, payment, payments, subscription } from "@/test/billing";
 
-const { loadSubscription, loadPayments, loadPlans, getSessionView, cookieJar, redirect } =
-  vi.hoisted(() => ({
-    loadSubscription: vi.fn(),
-    loadPayments: vi.fn(),
-    loadPlans: vi.fn(),
-    loadPanelSession: vi.fn(),
-    getSessionView: vi.fn(),
-    cookieJar: { has: vi.fn(() => false) },
-    redirect: vi.fn((to: string) => {
-      throw new Error(`REDIRECT:${to}`);
-    }),
-  }));
+const {
+  loadSubscription,
+  loadPayments,
+  loadPlans,
+  loadCharges,
+  getSessionView,
+  cookieJar,
+  redirect,
+} = vi.hoisted(() => ({
+  loadSubscription: vi.fn(),
+  loadCharges: vi.fn(),
+  loadPayments: vi.fn(),
+  loadPlans: vi.fn(),
+  loadPanelSession: vi.fn(),
+  getSessionView: vi.fn(),
+  cookieJar: { has: vi.fn(() => false) },
+  redirect: vi.fn((to: string) => {
+    throw new Error(`REDIRECT:${to}`);
+  }),
+}));
 
-vi.mock("@/modules/billing/server/loaders", () => ({ loadSubscription, loadPayments, loadPlans }));
+vi.mock("@/modules/billing/server/loaders", () => ({
+  loadSubscription,
+  loadPayments,
+  loadPlans,
+  loadCharges,
+}));
 vi.mock("@/modules/billing/actions/checkout.action", () => ({ checkoutAction: vi.fn() }));
 vi.mock("@/lib/auth/session", () => ({ getSessionView }));
 vi.mock("next/headers", () => ({ cookies: async () => cookieJar }));
@@ -30,6 +43,7 @@ vi.mock("next/navigation", () => ({
 import SubscriptionLoading from "./loading";
 import SubscriptionPage, { metadata } from "./page";
 
+beforeEach(() => loadCharges.mockResolvedValue({ ok: true, data: { items: [] } }));
 afterEach(() => vi.clearAllMocks());
 beforeAll(() => {
   HTMLDialogElement.prototype.showModal = function showModal() {

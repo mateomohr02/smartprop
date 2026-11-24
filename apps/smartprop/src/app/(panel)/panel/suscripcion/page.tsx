@@ -11,7 +11,13 @@ import {
   ReadOnlyStatus,
   SubscriptionScreen,
 } from "@/modules/billing/components/subscription-screen";
-import { loadPayments, loadPlans, loadSubscription } from "@/modules/billing/server/loaders";
+import {
+  loadCharges,
+  loadPayments,
+  loadPlans,
+  loadSubscription,
+} from "@/modules/billing/server/loaders";
+import { currentTimeMs } from "@/modules/billing/lib/clock";
 
 export const metadata: Metadata = {
   title: "Suscripción",
@@ -58,13 +64,14 @@ export default async function SubscriptionPage({
 
   if (!canManageBilling(profile.role)) return <ReadOnlyStatus status={profileStatus} />;
 
-  const [subscription, payments, plans] = await Promise.all([
+  const [subscription, payments, plans, charges] = await Promise.all([
     loadSubscription(returnTo),
     loadPayments(
       `?page=${String(page)}&pageSize=${String(PAGE_SIZE)}${tableQs === "" ? "" : `&${tableQs}`}`,
       returnTo,
     ),
     loadPlans(returnTo),
+    loadCharges(returnTo),
   ]);
 
   // La cookie de pantalla (`sp_profile`) se fija al renovar la sesion: si el estado real cambio (se pago, o vencio), se
@@ -86,6 +93,8 @@ export default async function SubscriptionPage({
       payments={payments}
       tableQs={tableQs}
       plans={plans}
+      charges={charges}
+      nowIso={new Date(currentTimeMs()).toISOString()}
       timeZone={resolveTimezone(subscription.ok ? subscription.data.timezone : undefined)}
     />
   );

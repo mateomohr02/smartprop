@@ -1,9 +1,11 @@
 import "server-only";
 import {
   BillingSubscriptionDtoSchema,
+  ChargeListDtoSchema,
   PaymentListDtoSchema,
   PlanListDtoSchema,
   type BillingSubscriptionDto,
+  type ChargeListDto,
   type PaymentListDto,
   type PlanDto,
 } from "@smartprop/shared";
@@ -40,6 +42,20 @@ export function loadSubscription(returnTo: string): Promise<BillingLoaded<Billin
   return load(() =>
     authedRequest("/billing/subscription", {
       schema: BillingSubscriptionDtoSchema,
+      context: "render",
+      returnTo,
+    }),
+  );
+}
+
+/**
+ * `GET /billing/charges`: cobros propios (configuracion y prorrateos). Es lo que lee P8 para saber el estado de la
+ * configuracion antes de que exista la suscripcion (`GET /billing/subscription` es 404 hasta el primer pago).
+ */
+export function loadCharges(returnTo: string): Promise<BillingLoaded<ChargeListDto>> {
+  return load(() =>
+    authedRequest("/billing/charges", {
+      schema: ChargeListDtoSchema,
       context: "render",
       returnTo,
     }),

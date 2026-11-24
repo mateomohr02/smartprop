@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import type { CheckoutDto } from "@smartprop/shared";
+import type { CheckoutResultDto } from "@smartprop/shared";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -9,6 +9,10 @@ import type { CheckoutAction } from "../hooks/use-checkout";
 import type { ActionResult } from "../types/action-result";
 import { PayNowButton } from "./pay-now-button";
 import { PlanChooser } from "./plan-chooser";
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
+}));
 
 // jsdom no implementa <dialog>: se simula lo minimo que usa el dialogo de confirmacion.
 beforeAll(() => {
@@ -26,15 +30,15 @@ beforeAll(() => {
 
 afterEach(() => vi.clearAllMocks());
 
-const URL_OK = "https://www.mercadopago.com.ar/subscriptions/checkout?preapproval_id=abc";
-const success = (checkoutUrl = URL_OK): ActionResult<CheckoutDto> => ({
+const URL_OK = "https://www.mercadopago.com.ar/checkout/v1/redirect?pref_id=test";
+const success = (checkoutUrl = URL_OK): ActionResult<CheckoutResultDto> => ({
   ok: true,
-  data: { provider: "mercadopago", checkoutUrl },
+  data: { kind: "subscription", provider: "mercadopago", checkoutUrl },
 });
 const failure = (
   kind: "conflict" | "validation" | "unavailable" | "forbidden" | "rate_limited",
   code?: string,
-): ActionResult<CheckoutDto> => ({
+): ActionResult<CheckoutResultDto> => ({
   ok: false,
   kind,
   statusCode: 409,

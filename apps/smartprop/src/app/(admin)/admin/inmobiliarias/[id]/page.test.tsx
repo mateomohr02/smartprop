@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { seriousViolations } from "@/test/axe";
 import { tenantDetail, uuid } from "@/test/admin";
+import { charge } from "@/test/billing-d43";
 
 const actions = vi.hoisted(() => ({
   changeTenantStatusAction: vi.fn(),
@@ -11,8 +12,15 @@ const actions = vi.hoisted(() => ({
   updateEmailSenderAction: vi.fn(),
   setEmailDomainStatusAction: vi.fn(),
   updateTenantAction: vi.fn(),
+  createSetupChargeAction: vi.fn(),
+  waiveSetupChargeAction: vi.fn(),
 }));
-const { loadTenant, refresh } = vi.hoisted(() => ({ loadTenant: vi.fn(), refresh: vi.fn() }));
+const { loadTenant, loadTenantCharges, loadAdminPlans, refresh } = vi.hoisted(() => ({
+  loadTenant: vi.fn(),
+  loadTenantCharges: vi.fn(),
+  loadAdminPlans: vi.fn(),
+  refresh: vi.fn(),
+}));
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), refresh }),
@@ -20,11 +28,20 @@ vi.mock("next/navigation", () => ({
     throw new Error("NEXT_NOT_FOUND");
   },
 }));
-vi.mock("@/modules/admin/server/loaders", () => ({ loadTenant }));
+vi.mock("@/modules/admin/server/loaders", () => ({
+  loadTenant,
+  loadTenantCharges,
+  loadAdminPlans,
+}));
 vi.mock("@/modules/admin/actions/tenant.actions", () => actions);
+vi.mock("@/modules/admin/actions/charges.actions", () => actions);
 
 import AdminTenantPage from "./page";
 
+beforeEach(() => {
+  loadTenantCharges.mockResolvedValue({ ok: true, data: { items: [] } });
+  loadAdminPlans.mockResolvedValue({ ok: true, data: { items: [] } });
+});
 afterEach(() => vi.clearAllMocks());
 
 async function renderPage(id = uuid(1)) {
@@ -104,6 +121,82 @@ describe("B1 · detalle de una inmobiliaria", () => {
     expect(screen.getByRole("link", { name: "Reintentar" }).getAttribute("href")).toBe(
       `/admin/inmobiliarias/${uuid(1)}`,
     );
+  });
+});
+
+describe("B1 · cobro de configuracion", () => {
+  it("muestra generar link, bonificar y la lista de cobros; sin planes dice por que no se puede generar", async () => {
+    loadTenant.mockResolvedValue({ ok: true, data: tenantDetail() });
+    loadTenantCharges.mockResolvedValue({
+      ok: true,
+      data: {
+        items: [charge({ status: "paid", checkoutUrl: null, paidAt: "2026-11-19T14:00:00.000Z" })],
+      },
+    });
+    const view = await renderPage();
+    expect(screen.getByRole("region", { name: "Generar link de configuración" })).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Bonificar configuración" })).toBeTruthy();
+    expect(screen.getByRole("table", { name: "Cobros de la inmobiliaria" })).toBeTruthy();
+    expect(screen.getByText(/No hay planes a la venta para elegir/)).toBeTruthy();
+    expect(loadTenantCharges).toHaveBeenCalledWith(uuid(1), `/admin/inmobiliarias/${uuid(1)}`);
+    expect(await seriousViolations(view.container)).toEqual([]);
+  });
+
+  it("los planes salen de GET /admin/plans: solo los vendibles, y el link se genera de punta a punta", async () => {
+    const plan = (n: number, slug: string, isSellable: boolean) => ({
+      id: uuid(n),
+      slug,
+      name: slug === "premium" ? "Premium" : slug === "pro" ? "Pro" : "Base",
+      isSellable,
+      currency: "ARS",
+      setupListAmount: 1_234_500,
+      setupCallAmount: 777_700,
+      prices: [],
+    });
+    loadTenant.mockResolvedValue({ ok: true, data: tenantDetail() });
+    loadAdminPlans.mockResolvedValue({
+      ok: true,
+      data: { items: [plan(70, "premium", true), plan(71, "pro", false), plan(72, "base", true)] },
+    });
+    actions.createSetupChargeAction.mockResolvedValue({
+      ok: true,
+      data: charge({ amount: 777_700 }),
+    });
+    const user = userEvent.setup();
+    await renderPage();
+    expect(loadAdminPlans).toHaveBeenCalledWith(`/admin/inmobiliarias/${uuid(1)}`);
+    const region = screen.getByRole("region", { name: "Generar link de configuración" });
+    const options = within(within(region).getByLabelText("Plan")).getAllByRole("option");
+    expect(options.map((o) => o.textContent)).toEqual(["Elegí un plan", "Premium", "Base"]);
+    await user.selectOptions(within(region).getByLabelText("Plan"), uuid(70));
+    // Ambos precios se muestran en el backoffice.
+    expect(within(region).getByText("$ 12.345")).toBeTruthy();
+    await user.click(within(region).getByRole("radio", { name: "En llamada" }));
+    expect(within(region).getByText("$ 7.777")).toBeTruthy();
+    await user.click(within(region).getByRole("button", { name: "Generar link" }));
+    expect(actions.createSetupChargeAction).toHaveBeenCalledWith(uuid(1), {
+      planId: uuid(70),
+      variant: "call",
+    });
+    expect(await within(region).findByLabelText("Link de pago")).toBeTruthy();
+  });
+
+  it("si GET /admin/plans falla lo dice y no deja generar", async () => {
+    loadTenant.mockResolvedValue({ ok: true, data: tenantDetail() });
+    loadAdminPlans.mockResolvedValue({ ok: false, statusCode: 503 });
+    await renderPage();
+    expect(screen.getByText(/No pudimos cargar los planes/)).toBeTruthy();
+    expect(
+      (screen.getByRole("button", { name: "Generar link" }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+  });
+
+  it("si los cobros no cargan, la seccion falla sola y el resto sigue", async () => {
+    loadTenant.mockResolvedValue({ ok: true, data: tenantDetail() });
+    loadTenantCharges.mockResolvedValue({ ok: false, statusCode: 503 });
+    await renderPage();
+    expect(screen.getByText("No pudimos cargar los cobros de la inmobiliaria.")).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Suscripción" })).toBeTruthy();
   });
 });
 

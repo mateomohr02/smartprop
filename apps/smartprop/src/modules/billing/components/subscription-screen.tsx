@@ -1,5 +1,6 @@
 import type {
   BillingSubscriptionDto,
+  ChargeListDto,
   PaymentListDto,
   PlanDto,
   TenantStatus,
@@ -14,6 +15,8 @@ import { COMMERCIAL_PATHS } from "@/modules/commercial/content/site";
 import { ROUTES } from "@/config/routes";
 import { cn } from "@/lib/utils";
 import { checkoutAction } from "../actions/checkout.action";
+import { setupFromCharges, setupSatisfied } from "../lib/charges";
+import { hasCyclePrices } from "../lib/cycles";
 import { resolveNotices } from "../lib/notices";
 import { MESSAGES, TENANT_STATUS_LABELS } from "../messages";
 import type { BillingLoaded } from "../server/loaders";
@@ -21,7 +24,9 @@ import { ComingSoonPlans } from "./coming-soon-plans";
 import { NoticeAlerts } from "./notice-alerts";
 import { PayNowButton } from "./pay-now-button";
 import { PaymentsSection } from "./payments-table";
+import { PendingChanges } from "./pending-changes";
 import { PlanChooser } from "./plan-chooser";
+import { SetupStatus } from "./setup-status";
 import { SubscriptionSummary } from "./subscription-summary";
 
 export interface SubscriptionScreenProps {
@@ -31,7 +36,11 @@ export interface SubscriptionScreenProps {
   subscription: BillingLoaded<BillingSubscriptionDto>;
   payments: BillingLoaded<PaymentListDto>;
   plans: BillingLoaded<PlanDto[]>;
+  /** Cobros propios (`GET /billing/charges`): de ahi sale el estado de la configuracion mientras no hay suscripcion. */
+  charges?: BillingLoaded<ChargeListDto>;
   timeZone: string;
+  /** Reloj de la pantalla (instante UTC): decide que links siguen vigentes. Lo pone el servidor; en pruebas se fija. */
+  nowIso: string;
   /** D40: orden y filtros del historial de pagos (query canonica de la tabla). */
   tableQs?: string;
 }
@@ -97,7 +106,9 @@ export function SubscriptionScreen({
   subscription,
   payments,
   plans,
+  charges,
   timeZone,
+  nowIso,
   tableQs = "",
 }: SubscriptionScreenProps) {
   if (!canManageBilling(role)) return <ReadOnlyStatus status={profileStatus} />;
@@ -133,7 +144,8 @@ export function SubscriptionScreen({
   const comingSoon = catalog?.filter((plan) => !plan.isSellable) ?? [];
 
   if (!subscription.ok) {
-    // 404: todavia no hay una suscripcion confirmada.
+    // 404: todavia no hay una suscripcion confirmada. El alta exige la configuracion pagada o bonificada (D43.3).
+    const setup = charges?.ok === true ? setupFromCharges(charges.data.items) : null;
     const notices = profileStatus === null ? [] : resolveNotices(null, profileStatus);
     return (
       <section aria-labelledby="titulo-suscripcion" className="space-y-6">
@@ -146,8 +158,19 @@ export function SubscriptionScreen({
             {MESSAGES.empty.text}
           </StateCard>
         </div>
+        {setup ? (
+          <SetupStatus setup={setup} timeZone={timeZone} nowIso={nowIso} />
+        ) : (
+          <Alert variant="error">{MESSAGES.setup.loadError}</Alert>
+        )}
         {plans.ok ? (
-          <PlanChooser plans={sellable} hasSubscription={false} action={checkoutAction} />
+          <PlanChooser
+            plans={sellable}
+            hasSubscription={false}
+            action={checkoutAction}
+            locked={setupSatisfied(setup) ? null : "setup"}
+            timeZone={timeZone}
+          />
         ) : (
           <Alert variant="error">{MESSAGES.plans.plansError}</Alert>
         )}
@@ -161,12 +184,20 @@ export function SubscriptionScreen({
   const canceled = status === "canceled" || status === "purged";
   const overdue = status === "past_due" || status === "blocked" || status === "site_suspended";
   // D24.6: con la suscripcion vencida se puede contratar CUALQUIER plan vendible (el actual incluido); al dia, no el actual.
+  // Con precios por periodo (D43.4) el plan actual se ofrece tambien al dia: sirve para cambiar de periodo.
+  const cycleChanges = plans.ok && hasCyclePrices(sellable);
   const choosable = plans.ok
-    ? sellable.filter((plan) => overdue || plan.slug !== sub.plan.slug)
+    ? sellable.filter((plan) => overdue || cycleChanges || plan.slug !== sub.plan.slug)
     : overdue
       ? [sub.plan, ...sub.availablePlans].filter((plan) => plan.isSellable)
       : sub.availablePlans;
   const panelLocked = sub.access.panel !== "full";
+  // Un cambio por vez (D43.5): con un prorrateo o un cambio programado pendiente no se pide otro (al dia).
+  const hasScheduledChange = Boolean(sub.pendingPlanSlug ?? sub.pendingBillingCycle);
+  const pendingCharges = sub.pendingCharges ?? [];
+  const hasPendingChange =
+    hasScheduledChange ||
+    pendingCharges.some((charge) => charge.kind === "proration" && charge.status === "pending");
 
   return (
     <section aria-labelledby="titulo-suscripcion" className="space-y-6">
@@ -177,7 +208,12 @@ export function SubscriptionScreen({
 
       {overdue ? (
         <div className="max-w-2xl space-y-2">
-          <PayNowButton planSlug={sub.plan.slug} action={checkoutAction} />
+          <PayNowButton
+            planSlug={sub.plan.slug}
+            billingCycle={sub.billingCycle}
+            action={checkoutAction}
+            timeZone={timeZone}
+          />
           <p className="text-sm text-muted-foreground">
             {panelLocked ? `${MESSAGES.overdue.onlyAction} ` : ""}
             {MESSAGES.overdue.changeHint} {MESSAGES.contactHint} <ContactLink />
@@ -192,13 +228,29 @@ export function SubscriptionScreen({
 
       <SubscriptionSummary subscription={sub} catalog={catalog} />
 
+      {sub.setup ? <SetupStatus setup={sub.setup} timeZone={timeZone} nowIso={nowIso} /> : null}
+
+      <PendingChanges
+        charges={pendingCharges}
+        hasScheduledChange={hasScheduledChange}
+        timeZone={timeZone}
+        nowIso={nowIso}
+      />
+
       {canceled ? null : (
         <PlanChooser
           plans={choosable}
           hasSubscription
           overdue={overdue}
-          current={{ slug: sub.plan.slug, name: sub.plan.name, periodEnd: sub.currentPeriodEnd }}
+          current={{
+            slug: sub.plan.slug,
+            name: sub.plan.name,
+            periodEnd: sub.currentPeriodEnd,
+            billingCycle: sub.billingCycle,
+          }}
+          locked={!overdue && hasPendingChange ? "pending" : null}
           action={checkoutAction}
+          timeZone={timeZone}
         />
       )}
 

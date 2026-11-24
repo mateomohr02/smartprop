@@ -1,8 +1,10 @@
 import "server-only";
 import {
+  AdminPlanListDtoSchema,
   AdminTenantDetailDtoSchema,
   AdminTenantListDtoSchema,
   CatalogReviewListDtoSchema,
+  ChargeListDtoSchema,
   ErrorLogDetailDtoSchema,
   ErrorLogListDtoSchema,
   ExportListDtoSchema,
@@ -11,9 +13,11 @@ import {
   OutboxFailedListDtoSchema,
   SiteDraftDtoSchema,
   SiteVersionListDtoSchema,
+  type AdminPlanListDto,
   type AdminTenantDetailDto,
   type AdminTenantListDto,
   type CatalogReviewListDto,
+  type ChargeListDto,
   type ErrorLogDetailDto,
   type ErrorLogListDto,
   type ExportListDto,
@@ -163,6 +167,27 @@ export function loadFailedJobs(
       context: "render",
       returnTo,
     }),
+  );
+}
+
+/** `GET /admin/tenants/:id/charges`: cobros de la inmobiliaria (configuracion y prorrateos), el mas nuevo primero. */
+export function loadTenantCharges(
+  tenantId: string,
+  returnTo: string,
+): Promise<Loaded<ChargeListDto>> {
+  return load(() =>
+    authedRequest(`/admin/tenants/${tenantId}/charges`, {
+      schema: ChargeListDtoSchema,
+      context: "render",
+      returnTo,
+    }),
+  );
+}
+
+/** `GET /admin/plans`: planes con su `id` y los dos aranceles de configuracion (solo el superadmin los recibe). */
+export function loadAdminPlans(returnTo: string): Promise<Loaded<AdminPlanListDto>> {
+  return load(() =>
+    authedRequest("/admin/plans", { schema: AdminPlanListDtoSchema, context: "render", returnTo }),
   );
 }
 

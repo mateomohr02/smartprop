@@ -1,10 +1,12 @@
 import {
   PLAN_NAMES,
+  addDays,
   type BillingSubscriptionDto,
   type FeatureKey,
   type PlanDto,
 } from "@smartprop/shared";
 import { Badge } from "@/components/ui/badge";
+import { CYCLE_LABELS, CYCLE_PRICE_SUFFIX } from "../lib/cycles";
 import { formatDay, formatPrice } from "../lib/format";
 import { MESSAGES, SUBSCRIPTION_STATUS_LABELS, TENANT_STATUS_LABELS } from "../messages";
 import { PlanFeatures } from "./plan-features";
@@ -37,6 +39,25 @@ export function SubscriptionSummary({ subscription, catalog }: SubscriptionSumma
     ? (catalog?.find((candidate) => candidate.slug === subscription.pendingPlanSlug)?.name ??
       PLAN_NAMES[subscription.pendingPlanSlug])
     : null;
+  const pendingCycle = subscription.pendingBillingCycle ?? null;
+  // El downgrade y el cambio de periodo rigen el dia siguiente al fin del periodo pagado (D43.5).
+  const pendingDay =
+    subscription.pendingStartsAt ??
+    (subscription.currentPeriodEnd ? addDays(subscription.currentPeriodEnd, 1) : null);
+  const pendingText =
+    pendingDay === null
+      ? null
+      : pendingPlan && pendingCycle
+        ? t.pendingPlanAndCycleChange(
+            pendingPlan,
+            CYCLE_LABELS[pendingCycle],
+            formatDay(pendingDay),
+          )
+        : pendingPlan
+          ? t.pendingChange(pendingPlan, formatDay(pendingDay))
+          : pendingCycle
+            ? t.pendingCycleChange(CYCLE_LABELS[pendingCycle], formatDay(pendingDay))
+            : null;
   const otherPlans = featuresInOtherPlans(plan, catalog);
   const warn =
     subscription.tenantStatus !== "active" && subscription.tenantStatus !== "provisioning";
@@ -56,7 +77,9 @@ export function SubscriptionSummary({ subscription, catalog }: SubscriptionSumma
             <dt className="text-sm text-white/85">{t.price}</dt>
             <dd className="num-display text-2xl font-bold">
               {formatPrice(subscription.price)}{" "}
-              <span className="text-sm font-medium text-white/85">{t.perMonth}</span>
+              <span className="text-sm font-medium text-white/85">
+                {CYCLE_PRICE_SUFFIX[subscription.billingCycle]}
+              </span>
             </dd>
           </div>
           <div>
@@ -87,11 +110,11 @@ export function SubscriptionSummary({ subscription, catalog }: SubscriptionSumma
               <dd className="font-medium">{formatDay(subscription.currentPeriodEnd)}</dd>
             </div>
           ) : null}
-          {pendingPlan && subscription.pendingStartsAt ? (
+          {pendingText ? (
             <div>
               <dt className="text-sm text-muted-foreground">{t.pendingLabel}</dt>
               <dd data-pending="true" className="font-medium">
-                {t.pendingChange(pendingPlan, formatDay(subscription.pendingStartsAt))}
+                {pendingText}
               </dd>
             </div>
           ) : null}
