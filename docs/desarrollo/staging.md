@@ -10,11 +10,11 @@ Fecha de armado: 2026-11-24. Guía de origen: `despliegue.md` y `mercadopago-ent
 | Proyecto Railway `smartprop-staging`, entorno `staging` | Creado |
 | Postgres 16.16 (imagen `postgres-ssl:16`, volumen 5 GB), servicio `Postgres-CQCv` | Creado y corriendo (verificado en el log) |
 | Servicios `web`, `worker`, `release` | Creados, configurados y con variables; **sin código desplegado** |
-| Dominio `api-staging.smartbusiness.ar` en `web` | Alta hecha en Railway; **falta DNS** |
+| Dominio `api-staging.smartbusiness.ar` en `web` | Alta en Railway y DNS en Vercel DNS hechos; certificado en validación |
 | Roles de base (`migrator`, `app`, `readonly`) | **Pendiente** (bootstrap) |
-| Código, migraciones, seed de planes | **Pendiente**: no hay CLI ni remoto Git (ver bloqueo) |
-| Vercel `smartprop-app-staging` | **Pendiente**: sin sesión |
-| Cloudflare DNS | **Pendiente**: sin sesión |
+| Código de la API, migraciones, seed de planes | **Pendiente**: falta la CLI de Railway con sesión (ver bloqueo) |
+| Vercel `smartprop-app-staging` (`apps/smartprop`) | **Desplegado** en `https://staging.smartbusiness.ar/smartprop` (landing e ingreso cargan; API aún no) |
+| Cloudflare | No aplica: la zona no está ahí |
 | Mercado Pago (token, secreto del webhook) | **Pendiente** |
 | Cloudinary, Resend | **Pendiente**: sin credenciales |
 
@@ -79,8 +79,30 @@ alternativa es crear `smartprop-app-staging` como proyecto nuevo. Nota a futuro:
 
 **Decisión del humano:** `smart-client` no se toca. Staging va a un proyecto **nuevo** `smartprop-app-staging` en
 `staging.smartbusiness.ar`. La CLI de Vercel 66.6.0 quedó instalada globalmente (`npm i -g vercel`) y se lanzó `vercel login`
-(device flow): queda esperando que el humano apruebe el código en `https://vercel.com/oauth/device`. Hasta que se apruebe no se creó el
-proyecto ni se desplegó. Emails de staging: modo "solo lista permitida" (lo implementa otro agente); las variables de Resend siguen sin cargar.
+(device flow); el humano aprobó el código y la CLI quedó logueada. Emails de staging: modo "solo lista permitida" (lo implementa otro agente); las variables de Resend siguen sin cargar.
+
+## Vercel: `smartprop-app-staging` (hecho)
+
+- Proyecto `smartprop-app-staging` (`prj_N7FDsGL3q3dTSAANowZEaIHezfvN`, equipo `mateomohr02s-projects`, plan **Hobby**). Root Directory
+  `apps/smartprop`, Next.js, Node 22, archivos fuera del root habilitados, install `pnpm install --frozen-lockfile`, build
+  `pnpm --filter @smartprop/shared run build && pnpm --filter @smartprop/smartprop run build`.
+- Variables (production y preview): `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_APP_URL`, `SMARTPROP_SERVER_SECRET` (sensible, mismo valor que
+  `web` de Railway). Falta `MAP_TILES_ORIGIN` (sin él la ficha del panel no dibuja el mapa).
+- **Se despliega como Preview, no como Production, a propósito.** Un deploy `--prod` falla en el build por `assertReadyToPublish`
+  (`apps/smartprop/src/modules/commercial/content/readiness.ts`): con `VERCEL_ENV=production` el sitio comercial exige precios
+  reales y textos sin `[A COMPLETAR]`. Como Preview, `VERCEL_ENV=preview` (no se indexa y la guarda no aplica). Hobby no tiene
+  entornos personalizados. Consecuencia: cada redeploy son dos pasos, `vercel deploy` y luego reasignar el alias.
+- Alias `staging.smartbusiness.ar` asignado al deployment `smartprop-app-staging-3zjxmufjx-mateomohr02s-projects.vercel.app`
+  (`vercel alias set`; el DNS usa el comodín ya existente de la zona; no se creó ningún registro nuevo para este nombre).
+- Protegido por **Vercel Authentication** (los deploys Preview la traen): sin sesión de Vercel del equipo, `curl` responde 302 al SSO.
+  Ojo: el retorno de Mercado Pago y cualquier prueba externa también exigirán esa sesión (o desactivar la protección o usar un
+  bypass de automatización, decisión del humano).
+- Evidencia (2026-11-24, navegador con sesión de Vercel): `/smartprop` carga con título "SmartProp, el sitio y el panel para tu
+  inmobiliaria"; `/smartprop/ingresar` carga "Ingresar a SmartProp" con campos de email y contraseña (la ruta de ingreso es
+  `/ingresar`, no `/login`). Un error de consola es la CSP bloqueando `vercel.live` (feedback de Preview), irrelevante.
+- `smart-client` no se tocó.
+- Redeploy de la app: desde la raíz del repo (vinculado con `vercel link`, carpeta `.vercel/` ignorada por git):
+  `vercel deploy --yes --scope mateomohr02s-projects`, y luego `vercel alias set <url-del-deployment> staging.smartbusiness.ar --scope mateomohr02s-projects`.
 
 ## Pasos pendientes para el humano (en orden)
 
@@ -110,12 +132,8 @@ proyecto ni se desplegó. Emails de staging: modo "solo lista permitida" (lo imp
    mismo patrón con `MIGRATOR_DATABASE_URL`: `railway run --service release -- pnpm --filter @smartprop/api run <script>`. `railway run`
    ejecuta localmente con las variables inyectadas: la base debe ser alcanzable (TCP proxy, y usar la URL pública en
    `MIGRATOR_DATABASE_URL`).
-8. **Vercel**: `npm i -g vercel`, `vercel login`, crear `smartprop-app-staging` (Root Directory `apps/smartprop`, Next.js) con
-   `NEXT_PUBLIC_API_URL=https://api-staging.smartbusiness.ar/api/v1`, `NEXT_PUBLIC_APP_URL=https://staging.smartbusiness.ar/smartprop`,
-   `SMARTPROP_SERVER_SECRET` (igual al de `web`) y `MAP_TILES_ORIGIN`. Protegerlo (Vercel Authentication o contraseña). Desplegar con
-   `vercel deploy --prod` desde la raíz. Agregar el dominio `staging.smartbusiness.ar` en Vercel y crear el registro que indique
-   (normalmente `CNAME staging` -> `cname.vercel-dns.com`, sin proxy hasta validar). Con el `basePath /smartprop` la landing queda en
-   `https://staging.smartbusiness.ar/smartprop`.
+8. **Vercel**: hecho (ver sección anterior). Falta `MAP_TILES_ORIGIN` y decidir la protección de acceso (Mercado Pago debe poder volver
+   a `BILLING_BACK_URL`).
 9. **`TRUST_PROXY_HOPS`**: medir con un pedido con `X-Forwarded-For` conocido y ajustar (hoy 1, sin Cloudflare).
 10. **Webhook de Mercado Pago, modo prueba** (paso 9 y 11 de la guía): URL
     `https://api-staging.smartbusiness.ar/api/v1/webhooks/mercadopago`, eventos Pagos y Planes y suscripciones; copiar la clave secreta a

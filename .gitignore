@@ -31,3 +31,6 @@ apps/api/.email-preview/
 
 # Archivos temporales de Office (Word abierto)
 ~$*
+
+# Vercel CLI (vinculo local del proyecto)
+.vercel/
