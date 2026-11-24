@@ -35,11 +35,17 @@ export function SubscriptionSummary({ subscription, catalog }: SubscriptionSumma
   const t = MESSAGES.summary;
   const { plan, overdue, nextCharge } = subscription;
   // Cambio programado real (downgrade diferido al fin del periodo, D24): lo informa la API, no se deduce.
-  const pendingPlan = subscription.pendingPlanSlug
-    ? (catalog?.find((candidate) => candidate.slug === subscription.pendingPlanSlug)?.name ??
-      PLAN_NAMES[subscription.pendingPlanSlug])
-    : null;
-  const pendingCycle = subscription.pendingBillingCycle ?? null;
+  const pendingPlan =
+    subscription.pendingPlanSlug && subscription.pendingPlanSlug !== plan.slug
+      ? (catalog?.find((candidate) => candidate.slug === subscription.pendingPlanSlug)?.name ??
+        PLAN_NAMES[subscription.pendingPlanSlug])
+      : null;
+  // Un ciclo pendiente igual al actual no es un cambio de periodo (un downgrade lo trae igual): no se nombra.
+  const pendingCycle =
+    subscription.pendingBillingCycle &&
+    subscription.pendingBillingCycle !== subscription.billingCycle
+      ? subscription.pendingBillingCycle
+      : null;
   // El downgrade y el cambio de periodo rigen el dia siguiente al fin del periodo pagado (D43.5).
   const pendingDay =
     subscription.pendingStartsAt ??

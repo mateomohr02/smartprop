@@ -18,6 +18,7 @@ import {
   loadSubscription,
 } from "@/modules/billing/server/loaders";
 import { currentTimeMs } from "@/modules/billing/lib/clock";
+import { isRejectedReturn } from "@/modules/billing/lib/return-status";
 
 export const metadata: Metadata = {
   title: "Suscripción",
@@ -95,6 +96,7 @@ export default async function SubscriptionPage({
       plans={plans}
       charges={charges}
       nowIso={new Date(currentTimeMs()).toISOString()}
+      paymentRejected={isRejectedReturn(search)}
       timeZone={resolveTimezone(subscription.ok ? subscription.data.timezone : undefined)}
     />
   );

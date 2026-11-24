@@ -41,6 +41,8 @@ export interface SubscriptionScreenProps {
   timeZone: string;
   /** Reloj de la pantalla (instante UTC): decide que links siguen vigentes. Lo pone el servidor; en pruebas se fija. */
   nowIso: string;
+  /** La persona vuelve de Mercado Pago con un pago rechazado (`isRejectedReturn`): solo avisa, no cambia estados. */
+  paymentRejected?: boolean;
   /** D40: orden y filtros del historial de pagos (query canonica de la tabla). */
   tableQs?: string;
 }
@@ -109,6 +111,7 @@ export function SubscriptionScreen({
   charges,
   timeZone,
   nowIso,
+  paymentRejected = false,
   tableQs = "",
 }: SubscriptionScreenProps) {
   if (!canManageBilling(role)) return <ReadOnlyStatus status={profileStatus} />;
@@ -158,6 +161,9 @@ export function SubscriptionScreen({
             {MESSAGES.empty.text}
           </StateCard>
         </div>
+        {paymentRejected && setup?.status === "pending" ? (
+          <Alert variant="error">{MESSAGES.returnRejected}</Alert>
+        ) : null}
         {setup ? (
           <SetupStatus setup={setup} timeZone={timeZone} nowIso={nowIso} />
         ) : (
@@ -195,6 +201,7 @@ export function SubscriptionScreen({
   // Un cambio por vez (D43.5): con un prorrateo o un cambio programado pendiente no se pide otro (al dia).
   const hasScheduledChange = Boolean(sub.pendingPlanSlug ?? sub.pendingBillingCycle);
   const pendingCharges = sub.pendingCharges ?? [];
+  const hasPendingCharge = pendingCharges.some((charge) => charge.status === "pending");
   const hasPendingChange =
     hasScheduledChange ||
     pendingCharges.some((charge) => charge.kind === "proration" && charge.status === "pending");
@@ -228,6 +235,9 @@ export function SubscriptionScreen({
 
       <SubscriptionSummary subscription={sub} catalog={catalog} />
 
+      {paymentRejected && (sub.setup?.status === "pending" || hasPendingCharge) ? (
+        <Alert variant="error">{MESSAGES.returnRejected}</Alert>
+      ) : null}
       {sub.setup ? <SetupStatus setup={sub.setup} timeZone={timeZone} nowIso={nowIso} /> : null}
 
       <PendingChanges

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { render, screen } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { charge } from "@/test/billing-d43";
 import { CATALOG, payment, payments, subscription } from "@/test/billing";
 
 const {
@@ -119,6 +120,18 @@ describe("P8 · pagina", () => {
     await renderPage();
     expect(screen.getByText("Todavía no tenés una suscripción activa")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Contratar con Mercado Pago" })).toBeTruthy();
+  });
+
+  it("vuelta de Mercado Pago con ?resultado=fallido y la configuracion pendiente: avisa que el pago fue rechazado", async () => {
+    getSessionView.mockResolvedValue(session("owner", "provisioning"));
+    loadSubscription.mockResolvedValue({ ok: false, reason: "empty", statusCode: 404 });
+    loadPayments.mockResolvedValue({ ok: false, reason: "empty", statusCode: 404 });
+    loadPlans.mockResolvedValue(ok(CATALOG));
+    const future = new Date(Date.now() + 3_600_000).toISOString();
+    loadCharges.mockResolvedValue(ok({ items: [charge({ expiresAt: future })] }));
+    await renderPage({ resultado: "fallido" });
+    expect(screen.getByText("El pago fue rechazado. Probá con otro medio de pago.")).toBeTruthy();
+    expect(screen.getByText("Pendiente de pago")).toBeTruthy();
   });
 
   it("el estado real cambio (se pago): renueva la sesion una vez para actualizar menu y avisos", async () => {

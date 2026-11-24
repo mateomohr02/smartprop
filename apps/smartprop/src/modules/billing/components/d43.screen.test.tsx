@@ -414,7 +414,7 @@ describe("P8 · cambios pendientes y programados con suscripcion", () => {
       ),
     });
     const plan = screen.getByRole("region", { name: "Tu plan" });
-    expect(within(plan).getByText("Pasás al período Trimestral el 11/12/2026.")).toBeTruthy();
+    expect(within(plan).getByText("Tu período pasa a Trimestral el 11/12/2026.")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Cancelar cambio pendiente" })).toBeTruthy();
     expect(
       (screen.getByRole("button", { name: "Cambiar de plan" }) as HTMLButtonElement).disabled,
@@ -431,7 +431,7 @@ describe("P8 · cambios pendientes y programados con suscripcion", () => {
         }),
       ),
     });
-    expect(screen.getByText("Pasás al plan Base con período Anual el 11/12/2026.")).toBeTruthy();
+    expect(screen.getByText("Tu plan pasa a Base Anual el 11/12/2026.")).toBeTruthy();
   });
 
   it("al dia con precios por periodo: el plan actual se ofrece (para cambiar de periodo) y el selector aparece", () => {
