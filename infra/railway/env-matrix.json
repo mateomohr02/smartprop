@@ -18,7 +18,10 @@
         "CLOUDINARY_CLOUD_NAME",
         "CLOUDINARY_API_KEY",
         "CLOUDINARY_API_SECRET",
-        "TURNSTILE_SECRET_KEY"
+        "TURNSTILE_SECRET_KEY",
+        "MP_NOTIFICATION_URL",
+        "MP_WEBHOOK_SECRET",
+        "MP_ACCESS_TOKEN"
       ],
       "optional": {
         "D28 inicio de sesion con Google (las cuatro juntas o ninguna; sin ellas la ruta de inicio responde 404 y el panel no muestra el boton)": [
@@ -42,7 +45,8 @@
         "RESEND_API_KEY",
         "EMAIL_FALLBACK_FROM_ADDRESS",
         "ADMIN_ALERT_EMAIL",
-        "APP_BASE_URL"
+        "APP_BASE_URL",
+        "MP_ACCESS_TOKEN"
       ]
     },
     "release": {
