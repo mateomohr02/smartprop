@@ -1,4 +1,8 @@
+import { deliverMpEvent } from "./routes/mercadopago.js";
+import { MercadoPagoSimulator, type MpPayment, type MpPreapproval } from "./mp-sim.js";
 import type { ServiceName } from "./services.js";
+
+export type { MpPayment, MpPreapproval };
 
 export interface Fault {
   service: ServiceName;
@@ -10,19 +14,6 @@ export interface Fault {
   body?: unknown;
 }
 
-export interface MpPreapproval {
-  id: string;
-  status: string;
-  [key: string]: unknown;
-}
-export interface MpPayment {
-  id: string;
-  status: string;
-  preapproval_id: string;
-  transaction_amount: number;
-  currency_id: string;
-  [key: string]: unknown;
-}
 export interface MpWebhookDelivery {
   url: string;
   status: number | null;
@@ -110,9 +101,18 @@ export class FakeState {
   counters: Record<string, number> = {};
   requestLog: { service: ServiceName; method: string; path: string; status: number }[] = [];
 
-  mpPreapprovals = new Map<string, MpPreapproval>();
-  mpPayments = new Map<string, MpPayment>();
+  /** Simulador de Mercado Pago (D43): preferencias, preaprobaciones, pagos y sus webhooks. */
+  mp: MercadoPagoSimulator = new MercadoPagoSimulator({
+    deliver: (event) => deliverMpEvent(this, event),
+  });
   mpWebhooks: MpWebhookDelivery[] = [];
+
+  get mpPreapprovals(): Map<string, MpPreapproval> {
+    return this.mp.preapprovals;
+  }
+  get mpPayments(): Map<string, MpPayment> {
+    return this.mp.payments;
+  }
 
   vercelProjects = new Map<string, VercelProject>();
   vercelDomains = new Map<string, VercelDomain>();
@@ -146,8 +146,7 @@ export class FakeState {
     this.latencyMs = {};
     this.counters = {};
     this.requestLog = [];
-    this.mpPreapprovals.clear();
-    this.mpPayments.clear();
+    this.mp.reset();
     this.mpWebhooks = [];
     this.vercelProjects.clear();
     this.vercelDomains.clear();
