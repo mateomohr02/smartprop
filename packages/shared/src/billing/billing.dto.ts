@@ -167,13 +167,16 @@ export type BillingSubscriptionDto = z.infer<typeof BillingSubscriptionDtoSchema
 /**
  * Inmobiliaria BONIFICADA (D45.1): `Tenant.status = 'active'` y sin suscripcion confirmada con Mercado Pago (sin fila
  * `Subscription`, o con `providerSubscriptionId` nulo) Y SIN contratacion en curso: ni `pendingProviderSubscriptionId`
- * (alta o cambio con preaprobacion) ni `pendingPlanId` (plan elegido sin pagar). Con algo pendiente NO es bonificada: P8
+ * (alta o cambio con preaprobacion) ni `pendingPlanId` (plan elegido sin pagar), ni un `Charge` en estado `pending` (p. ej.
+ * el link de la configuracion que genero el superadmin). Con algo pendiente NO es bonificada: P8
  * sigue el flujo normal de pago y nunca muestra «sin cargo» (ni un plan elegido sin pagar). Se deriva de los datos: no hay
  * columna ni accion nueva. Una en `provisioning` sin suscripcion NO lo es (todavia tiene que contratar); tampoco
  * `past_due`, `blocked`, etc.
  */
 export function isComplimentaryTenant(input: {
   tenantStatus: TenantStatus;
+  /** Hay un `Charge` del tenant en estado `pending` (cobro por pagar). */
+  hasPendingCharge: boolean;
   /** `null` = no hay fila `Subscription`; si la hay, su `providerSubscriptionId` (nulo = sin confirmar) y lo pendiente. */
   subscription: {
     providerSubscriptionId: string | null;
@@ -181,7 +184,7 @@ export function isComplimentaryTenant(input: {
     pendingPlanId: string | null;
   } | null;
 }): boolean {
-  if (input.tenantStatus !== "active") return false;
+  if (input.tenantStatus !== "active" || input.hasPendingCharge) return false;
   const sub = input.subscription;
   if (sub === null) return true;
   return (
@@ -195,7 +198,8 @@ export function isComplimentaryTenant(input: {
  * `GET /billing/overview` (D45): estado de cobro de la inmobiliaria para P8, SIEMPRE 200 (no tiene el 404 de
  * `GET /billing/subscription`). Expand/contract: es una lectura nueva, ninguna respuesta existente cambia.
  *  - `complimentary: true` (bonificada): P8 muestra «Sin cargo» y no ofrece contratar ni cambiar de plan. `plan` es el de
- *    la `Subscription` si la hay (clave y nombre), `null` si no ("Plan bonificado"). Nunca montos, precios ni ids del
+ *    la `Subscription` solo si esta habilita features (`featuresSnapshot.features` no vacio: un plan elegido y nunca pagado
+ *    no se muestra); `null` si no ("Plan bonificado"). Nunca montos, precios ni ids del
  *    proveedor.
  *  - `complimentary: false`: todo sigue como hoy (P8 usa `GET /billing/subscription`, `/billing/plans`, `/billing/charges`);
  *    `plan` es siempre `null`.

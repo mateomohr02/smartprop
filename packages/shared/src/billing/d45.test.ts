@@ -15,17 +15,30 @@ const NONE = {
 /** D45.1: bonificada = `active` sin suscripcion confirmada con Mercado Pago y sin contratacion en curso. */
 describe("isComplimentaryTenant (D45.1)", () => {
   it("active sin fila Subscription: bonificada", () => {
-    expect(isComplimentaryTenant({ tenantStatus: "active", subscription: null })).toBe(true);
+    expect(
+      isComplimentaryTenant({
+        tenantStatus: "active",
+        hasPendingCharge: false,
+        subscription: null,
+      }),
+    ).toBe(true);
   });
 
   it("active con Subscription sin providerSubscriptionId ni nada pendiente: bonificada", () => {
-    expect(isComplimentaryTenant({ tenantStatus: "active", subscription: NONE })).toBe(true);
+    expect(
+      isComplimentaryTenant({
+        tenantStatus: "active",
+        hasPendingCharge: false,
+        subscription: NONE,
+      }),
+    ).toBe(true);
   });
 
   it("active con suscripcion confirmada: no", () => {
     expect(
       isComplimentaryTenant({
         tenantStatus: "active",
+        hasPendingCharge: false,
         subscription: { ...NONE, providerSubscriptionId: "mp-sub-1" },
       }),
     ).toBe(false);
@@ -35,6 +48,7 @@ describe("isComplimentaryTenant (D45.1)", () => {
     expect(
       isComplimentaryTenant({
         tenantStatus: "active",
+        hasPendingCharge: false,
         subscription: { ...NONE, pendingProviderSubscriptionId: "mp-sub-2" },
       }),
     ).toBe(false);
@@ -44,8 +58,18 @@ describe("isComplimentaryTenant (D45.1)", () => {
     expect(
       isComplimentaryTenant({
         tenantStatus: "active",
+        hasPendingCharge: false,
         subscription: { ...NONE, pendingPlanId: "00000000-0000-4000-8000-000000000001" },
       }),
+    ).toBe(false);
+  });
+
+  it("active con un Charge pendiente (link de la configuracion por pagar): no, con o sin Subscription", () => {
+    expect(
+      isComplimentaryTenant({ tenantStatus: "active", hasPendingCharge: true, subscription: null }),
+    ).toBe(false);
+    expect(
+      isComplimentaryTenant({ tenantStatus: "active", hasPendingCharge: true, subscription: NONE }),
     ).toBe(false);
   });
 
@@ -53,8 +77,12 @@ describe("isComplimentaryTenant (D45.1)", () => {
     const others = TENANT_STATUSES.filter((status) => status !== "active");
     expect(others.length).toBeGreaterThan(0);
     for (const tenantStatus of others) {
-      expect(isComplimentaryTenant({ tenantStatus, subscription: null })).toBe(false);
-      expect(isComplimentaryTenant({ tenantStatus, subscription: NONE })).toBe(false);
+      expect(
+        isComplimentaryTenant({ tenantStatus, hasPendingCharge: false, subscription: null }),
+      ).toBe(false);
+      expect(
+        isComplimentaryTenant({ tenantStatus, hasPendingCharge: false, subscription: NONE }),
+      ).toBe(false);
     }
   });
 });
