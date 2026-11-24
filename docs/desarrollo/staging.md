@@ -17,7 +17,7 @@ Fecha de armado: 2026-11-24. Guía de origen: `despliegue.md` y `mercadopago-ent
 | Dominio `api-staging.smartbusiness.ar` | Resuelve y responde 200 con certificado |
 | Vercel `smartprop-app-staging` (`apps/smartprop`) | **Desplegado** en `https://staging.smartbusiness.ar/smartprop`; el ingreso llega a la API (401 con credenciales falsas) |
 | Cloudflare | No aplica: la zona no está ahí |
-| Mercado Pago, Cloudinary, Resend | Cargadas en `web` y `worker`; falta `MP_WEBHOOK_SECRET` real en `web` (placeholder) |
+| Mercado Pago, Cloudinary, Resend | Cargadas en `web` y `worker`; webhook de prueba configurado y `MP_WEBHOOK_SECRET` real en `web` |
 
 ## Último despliegue: main `05a091c` (2026-11-24)
 
@@ -48,8 +48,8 @@ Fecha de armado: 2026-11-24. Guía de origen: `despliegue.md` y `mercadopago-ent
 - `EMAIL_ALLOWLIST` cargada en `worker` (las dos direcciones del humano). `MP_ACCESS_TOKEN` cargado en `web` y `worker` con el Access Token
   de la cuenta de prueba que el humano copió del panel de Mercado Pago (credencial de prueba, nunca en el repo).
 - Redeploy de los dos: `worker` loguea "worker started" con sus 10 tareas; `web` SUCCESS y `/health` = 200.
-- **Pendiente**: webhook de staging en la aplicación smartprop de Mercado Pago (URL `https://api-staging.smartbusiness.ar/api/v1/webhooks/mercadopago`,
-  eventos Pagos y Planes y suscripciones) y su clave secreta en `MP_WEBHOOK_SECRET` de `web`. Requiere la verificación 2FA del humano.
+- Webhook (modo de prueba) configurado por el humano en la aplicación smartprop: URL `https://api-staging.smartbusiness.ar/api/v1/webhooks/mercadopago`,
+  eventos Planes y suscripciones y Pagos (legacy). Su clave secreta cargada en `MP_WEBHOOK_SECRET` de `web`; redeploy SUCCESS, `/health` = 200.
 
 ## Cómo se despliega el código (sin remoto Git)
 
