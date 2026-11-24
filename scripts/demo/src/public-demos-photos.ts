@@ -255,10 +255,10 @@ export const COSTA_NORTE_PHOTOS: Record<CostaNortePropertyKey, readonly DemoPhot
       "Casa de madera con galería y cortinas blancas",
     ),
     photo(
-      "1693740658465-7567e94a0da7",
-      "RtWpuiuyPg0",
-      "Anya Chernykh",
-      "Fachada cubierta de plantas trepadoras",
+      "1758279745629-631607131fb2",
+      "El-r78XpmrA",
+      "Annie Spratt",
+      "Patio de piedra y jardín con la casa al fondo, vistos desde una ventana",
     ),
   ],
   "oficina-parana": [
