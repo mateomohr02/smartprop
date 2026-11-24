@@ -3,15 +3,33 @@ import type { DemoAccounts } from "./accounts.js";
 import { CLOUDINARY_REAL_API_ORIGIN } from "./cloudinary.js";
 import { DemoError } from "./config.js";
 import { placeholderPng } from "./crypto.js";
-import { DEMO_REAL_TENANT, DEMO_SMARTPROP_TENANT, userEmail } from "./seed-db.js";
+import { ALTOS_DEL_VALLE_LOGO_SVG, COSTA_NORTE_LOGO_SVG } from "./public-demos-brand.js";
+import {
+  ALTOS_POSTS,
+  ALTOS_PROPERTIES,
+  COSTA_NORTE_POSTS,
+  COSTA_NORTE_PROPERTIES,
+  type DemoPost,
+  type PublicDemoProperty,
+} from "./public-demos-data.js";
+import { ALTOS_PHOTOS, COSTA_NORTE_PHOTOS } from "./public-demos-photos.js";
+import {
+  DEMO_ALTOS_TENANT,
+  DEMO_COSTA_TENANT,
+  DEMO_REAL_TENANT,
+  DEMO_SMARTPROP_TENANT,
+  userEmail,
+  type TenantPlan,
+} from "./seed-db.js";
+import { brandLogoPublicId } from "./sitecfg.js";
 import { cachePhoto, uploadLogo, uploadTargetFor } from "./smartprop-assets.js";
 import {
   SMARTPROP_PROPERTIES,
   buildListingBody,
   buildPropertyBody,
-  type SmartpropProperty,
+  type DemoPropertyInput,
 } from "./smartprop-data.js";
-import { SMARTPROP_PHOTOS } from "./smartprop-photos.js";
+import { SMARTPROP_PHOTOS, type DemoPhoto } from "./smartprop-photos.js";
 
 /**
  * Siembra de contenido POR LA API real (sesion del owner, como el panel): propiedades y publicaciones con fotos de
@@ -625,7 +643,7 @@ interface CatalogItem {
 
 /** Ids del catalogo global que usa una publicacion de SmartProp. Falla con el nombre de lo que falte (nunca adivina). */
 function catalogIds(
-  prop: SmartpropProperty,
+  prop: DemoPropertyInput,
   catalog: { types: CatalogItem[]; amenities: CatalogItem[]; rooms: CatalogItem[] },
 ): { typeId: string; amenityIds: string[]; garageId: string | undefined } {
   const need = (list: CatalogItem[], slug: string, what: string): string => {
@@ -737,6 +755,181 @@ export async function seedSmartpropContent(input: {
       data: { to: "published" },
     });
     listingIds.push(listing.id);
+  }
+  return listingIds;
+}
+
+/** Documento Tiptap solo con parrafos (los nodos que ya usa la nota de ejemplo de las otras demos). */
+function postDoc(paragraphs: readonly string[]): Record<string, unknown> {
+  return {
+    type: "doc",
+    content: paragraphs.map((text) => ({ type: "paragraph", content: [{ type: "text", text }] })),
+  };
+}
+
+/**
+ * D44: contenido de una demo publica nueva («Costa Norte Propiedades» o «Altos del Valle»). Igual que `seedSmartpropContent`:
+ * sube el logo SVG directo a Cloudinary (id fijo dentro de `smartprop/<tenantId>/brand/`), crea por la API, como el owner,
+ * las 10 publicaciones con TODOS sus datos y sus fotos reales de Unsplash, las publica y asigna agente a las que lo piden;
+ * ademas crea las notas de blog (portada = primera foto de una publicacion) y las publica. Las fotos se descargan antes
+ * de tocar la API. Devuelve los ids de publicacion.
+ */
+export async function seedPublicDemoContent(input: {
+  apiUrl: string;
+  fakesUrl: string;
+  password: string;
+  accounts: DemoAccounts;
+  tenant: "costa" | "altos";
+  tenantId: string;
+  photosDir?: string;
+}): Promise<string[]> {
+  const spec: {
+    tenant: TenantPlan;
+    properties: readonly PublicDemoProperty<string>[];
+    photos: Record<string, readonly DemoPhoto[]>;
+    posts: readonly DemoPost[];
+    logo: { svg: string };
+  } =
+    input.tenant === "costa"
+      ? {
+          tenant: DEMO_COSTA_TENANT,
+          properties: COSTA_NORTE_PROPERTIES,
+          photos: COSTA_NORTE_PHOTOS,
+          posts: COSTA_NORTE_POSTS,
+          logo: { svg: COSTA_NORTE_LOGO_SVG },
+        }
+      : {
+          tenant: DEMO_ALTOS_TENANT,
+          properties: ALTOS_PROPERTIES,
+          photos: ALTOS_PHOTOS,
+          posts: ALTOS_POSTS,
+          logo: { svg: ALTOS_DEL_VALLE_LOGO_SVG },
+        };
+  const cloudinaryUploadBase = input.accounts.cloudinary ? CLOUDINARY_REAL_API_ORIGIN : undefined;
+  useUploadTarget({
+    fakesUrl: input.fakesUrl,
+    ...(cloudinaryUploadBase ? { cloudinaryUploadBase } : {}),
+  });
+
+  // 1) Fotos al cache local (falla temprano si alguna URL dejo de responder).
+  const cached = new Map<string, Uint8Array>();
+  for (const prop of spec.properties) {
+    for (const photo of spec.photos[prop.key] ?? []) {
+      const file = await cachePhoto(photo, input.photosDir);
+      cached.set(photo.id, new Uint8Array(readFileSync(file.path)));
+    }
+  }
+
+  // 2) Logo SVG.
+  await uploadLogo(uploadTargetFor(input.accounts, input.fakesUrl), input.tenantId, fetch, {
+    publicId: brandLogoPublicId(input.tenantId),
+    bytes: new TextEncoder().encode(spec.logo.svg),
+    contentType: "image/svg+xml",
+    filename: "logo.svg",
+  });
+
+  // 3) Publicaciones.
+  const api = new Api(input.apiUrl);
+  const token = await login(api, userEmail(spec.tenant.slug, "owner"), input.password);
+  const catalog = {
+    types: await api.ok<CatalogItem[]>("GET", "/api/v1/catalog/property-types", 200, { token }),
+    amenities: await api.ok<CatalogItem[]>("GET", "/api/v1/catalog/amenities", 200, { token }),
+    rooms: await api.ok<CatalogItem[]>("GET", "/api/v1/catalog/room-types", 200, { token }),
+  };
+  const users = await api.ok<{ id: string; email: string; role: string }[]>(
+    "GET",
+    "/api/v1/users",
+    200,
+    { token },
+  );
+  const agentEmail = userEmail(spec.tenant.slug, "agent");
+  const agentId = users.find((user) => user.email === agentEmail)?.id;
+  if (!agentId) throw new DemoError(`No existe el agente de ${spec.tenant.name} en la API.`);
+
+  const listingIds: string[] = [];
+  const byKey = new Map<string, string>();
+  for (const prop of spec.properties) {
+    const { typeId, amenityIds, garageId } = catalogIds(prop, catalog);
+    const hits = await api.ok<{ id: string; name: string; path: string[] }[]>(
+      "GET",
+      `/api/v1/catalog/locations?${new URLSearchParams({ q: prop.locality[0], kind: "locality", limit: "50" }).toString()}`,
+      200,
+      { token },
+    );
+    const locality = hits.find(
+      (h) => h.name === prop.locality[0] && h.path[2] === prop.locality[1],
+    );
+    if (!locality) {
+      throw new DemoError(
+        `No existe la localidad ${prop.locality[0]} (${prop.locality[1]}) en el catalogo.`,
+      );
+    }
+    const property = await api.ok<{ id: string }>("POST", "/api/v1/properties", 201, {
+      token,
+      data: buildPropertyBody(prop, { typeId, localityId: locality.id, amenityIds, garageId }),
+    });
+    const listing = await api.ok<{ id: string }>("POST", "/api/v1/listings", 201, {
+      token,
+      data: buildListingBody(prop, property.id, agentId),
+    });
+    for (const photo of spec.photos[prop.key] ?? []) {
+      const bytes = cached.get(photo.id);
+      if (!bytes) throw new DemoError(`Falta en el cache la foto ${photo.id}.`);
+      const cloudinaryId = await uploadImage(
+        api,
+        token,
+        `/api/v1/properties/${property.id}/media/sign`,
+        bytes,
+        "image/jpeg",
+      );
+      await api.ok("POST", `/api/v1/properties/${property.id}/media`, 201, {
+        token,
+        data: { type: "image", cloudinaryId, altByLocale: { es: photo.alt } },
+      });
+    }
+    await api.ok("POST", `/api/v1/listings/${listing.id}/transition`, 200, {
+      token,
+      data: { to: "published" },
+    });
+    listingIds.push(listing.id);
+    byKey.set(prop.key, listing.id);
+  }
+
+  // 4) Blog: portada = primera foto de la publicacion que cada nota nombra, asociada a esa publicacion.
+  for (const post of spec.posts) {
+    const cover = spec.photos[post.coverOf]?.[0];
+    const coverBytes = cover ? cached.get(cover.id) : undefined;
+    const listingId = byKey.get(post.coverOf);
+    if (!cover || !coverBytes || !listingId) {
+      throw new DemoError(`La nota «${post.title}» apunta a una publicacion que no existe.`);
+    }
+    const created = await api.ok<{ id: string }>("POST", "/api/v1/posts", 201, {
+      token,
+      data: {
+        coverCloudinaryId: await uploadImage(
+          api,
+          token,
+          "/api/v1/posts/media/sign",
+          coverBytes,
+          "image/jpeg",
+        ),
+        listingIds: [listingId],
+        translations: [
+          {
+            locale: "es",
+            title: post.title,
+            excerpt: post.excerpt,
+            coverAlt: cover.alt,
+            status: "draft",
+            contentJson: postDoc(post.paragraphs),
+          },
+        ],
+      },
+    });
+    await api.ok("POST", `/api/v1/posts/${created.id}/transition`, 200, {
+      token,
+      data: { to: "published" },
+    });
   }
   return listingIds;
 }

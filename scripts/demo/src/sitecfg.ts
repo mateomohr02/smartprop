@@ -1,4 +1,10 @@
-import { TenantSiteSaveSchema, type TenantSite } from "@smartprop/shared";
+import {
+  TenantSiteSaveSchema,
+  type SiteTemplate,
+  type TenantSite,
+  type ThemeFont,
+  type ThemeRadius,
+} from "@smartprop/shared";
 
 /**
  * Configuracion del sitio de cada inmobiliaria de la demo (`TenantSite`): MISMA plantilla, distinto dato (tema,
@@ -21,6 +27,16 @@ export interface DemoSiteSpec {
   address: string;
   hours: string;
   withServices: boolean;
+  /** D44: variante visual (`TenantSite.template`). Sin valor rige `classic`: los sitios anteriores no la llevan. */
+  template?: SiteTemplate;
+  /** D44: fondo, texto, tipografias y radio propios (por defecto los de la plantilla clasica: blanco, #1A1A1A, Plus Jakarta Sans). */
+  background?: string;
+  foreground?: string;
+  fontHeading?: ThemeFont;
+  fontBody?: ThemeFont;
+  radius?: ThemeRadius;
+  /** D44: titulos y textos de los servicios (por defecto los de SmartProp y Del Norte). */
+  services?: readonly { title: string; description: string }[];
 }
 
 export const NORTE_SITE: DemoSiteSpec = {
@@ -110,9 +126,18 @@ export const logoPublicId = (tenantId: string): string =>
 
 const es = (value: string): Record<string, string> => ({ es: value });
 
-export function demoSiteConfig(spec: DemoSiteSpec, logoTenantId?: string): TenantSite {
+/** Id publico (Cloudinary) del logo SVG de las demos nuevas (D44), dentro de `smartprop/<tenantId>/`. */
+export const brandLogoPublicId = (tenantId: string): string =>
+  `smartprop/${tenantId.toLowerCase()}/brand/logo`;
+
+export function demoSiteConfig(
+  spec: DemoSiteSpec,
+  logoTenantId?: string,
+  logoId: (tenantId: string) => string = logoPublicId,
+): TenantSite {
   return TenantSiteSaveSchema.parse({
     schemaVersion: 1,
+    ...(spec.template === undefined ? {} : { template: spec.template }),
     brand: {
       name: spec.brand,
       ...(logoTenantId === undefined
@@ -120,7 +145,7 @@ export function demoSiteConfig(spec: DemoSiteSpec, logoTenantId?: string): Tenan
         : {
             logo: {
               light: {
-                cloudinaryId: logoPublicId(logoTenantId),
+                cloudinaryId: logoId(logoTenantId),
                 alt: es(`Logo de ${spec.brand}`),
               },
             },
@@ -132,8 +157,8 @@ export function demoSiteConfig(spec: DemoSiteSpec, logoTenantId?: string): Tenan
         onPrimary: "#FFFFFF",
         secondary: spec.secondary,
         onSecondary: "#000000",
-        background: "#FFFFFF",
-        foreground: "#1A1A1A",
+        background: spec.background ?? "#FFFFFF",
+        foreground: spec.foreground ?? "#1A1A1A",
         surface: spec.surface,
         tertiary: spec.tertiary,
         onTertiary: spec.onTertiary,
@@ -141,8 +166,9 @@ export function demoSiteConfig(spec: DemoSiteSpec, logoTenantId?: string): Tenan
         onContrast: spec.onContrast,
       },
       // D36: una sola familia moderna para titulares y texto (mejor LCP que dos familias).
-      fontHeading: "plus-jakarta-sans",
-      fontBody: "plus-jakarta-sans",
+      fontHeading: spec.fontHeading ?? "plus-jakarta-sans",
+      fontBody: spec.fontBody ?? "plus-jakarta-sans",
+      ...(spec.radius === undefined ? {} : { radius: spec.radius }),
     },
     locales: { default: "es", enabled: ["es"] },
     contact: {
@@ -167,16 +193,18 @@ export function demoSiteConfig(spec: DemoSiteSpec, logoTenantId?: string): Tenan
               enabled: true,
               props: {
                 title: es(`Servicios de ${spec.brand}`),
-                items: [
-                  {
-                    title: es("Compra y venta"),
-                    description: es("Tasación, publicación y gestión completa."),
-                  },
-                  {
-                    title: es("Alquileres"),
-                    description: es("Búsqueda de inquilinos y contratos."),
-                  },
-                ],
+                items: (
+                  spec.services ?? [
+                    {
+                      title: "Compra y venta",
+                      description: "Tasación, publicación y gestión completa.",
+                    },
+                    {
+                      title: "Alquileres",
+                      description: "Búsqueda de inquilinos y contratos.",
+                    },
+                  ]
+                ).map((item) => ({ title: es(item.title), description: es(item.description) })),
               },
             },
           ]
@@ -196,3 +224,88 @@ export function demoSiteConfig(spec: DemoSiteSpec, logoTenantId?: string): Tenan
     },
   });
 }
+
+/**
+ * D44 · «Costa Norte Propiedades»: plantilla `editorial` (tipo revista: la foto manda, titulares en serif, tonos calidos).
+ * Terracota profundo como primario (blanco encima), dorado arena de acento (negro encima), fondo crema, terciario verde
+ * salvia (blanco encima) y contraste marron oscuro (blanco encima). Los pares los valida la prueba. El logo es un SVG
+ * simple (circulo con olas) que sube la siembra.
+ */
+export const COSTA_SITE: DemoSiteSpec = {
+  brand: "Costa Norte Propiedades",
+  headline: "La vida sobre el río empieza acá",
+  subtitle:
+    "Casas, departamentos y quintas sobre la costa del Paraná y del Uruguay, en Entre Ríos y Santa Fe. Historias de lugares para quedarse.",
+  primary: "#7B2D12",
+  secondary: "#E0A458",
+  surface: "#F1E6D6",
+  tertiary: "#4F6F52",
+  onTertiary: "#FFFFFF",
+  contrast: "#2B1A12",
+  onContrast: "#FFFFFF",
+  background: "#FBF7F0",
+  foreground: "#2A1B14",
+  phone: "+5493446000800",
+  whatsapp: "+5493446000888",
+  address: "Av. Costanera 410, Gualeguaychú, Entre Ríos",
+  hours: "Lunes a viernes de 9 a 19 · Sábados de 10 a 13",
+  withServices: true,
+  template: "editorial",
+  fontHeading: "playfair-display",
+  fontBody: "inter",
+  radius: "sm",
+  services: [
+    {
+      title: "Compra y venta",
+      description: "Tasación, fotografía profesional y acompañamiento hasta la escritura.",
+    },
+    {
+      title: "Alquileres y temporada",
+      description: "Alquiler tradicional y turístico en toda la costa.",
+    },
+    {
+      title: "Quintas y terrenos",
+      description: "Propiedades con costa, parque y proyecto para construir.",
+    },
+  ],
+};
+
+/**
+ * D44 · «Altos del Valle»: plantilla `essential` (minimalista y directa, alto contraste). Negro como primario (blanco
+ * encima, 18:1), naranja de acento (negro encima), fondo blanco, texto casi negro, terciario verde profundo (blanco
+ * encima) y contraste negro puro. El logo es un SVG simple (dos picos) que sube la siembra.
+ */
+export const ALTOS_SITE: DemoSiteSpec = {
+  brand: "Altos del Valle",
+  headline: "Propiedades en las sierras, sin vueltas",
+  subtitle:
+    "Casas, cabañas, departamentos y lotes en Punilla, Calamuchita y Traslasierra. Información clara y atención directa.",
+  primary: "#111111",
+  secondary: "#F26B2A",
+  surface: "#F2F2F2",
+  tertiary: "#0F6B5B",
+  onTertiary: "#FFFFFF",
+  contrast: "#000000",
+  onContrast: "#FFFFFF",
+  background: "#FFFFFF",
+  foreground: "#111111",
+  phone: "+5493541000900",
+  whatsapp: "+5493541000999",
+  address: "Av. San Martín 210, Cosquín, Córdoba",
+  hours: "Lunes a viernes de 9 a 17",
+  withServices: true,
+  template: "essential",
+  fontHeading: "manrope",
+  fontBody: "manrope",
+  radius: "none",
+  services: [
+    {
+      title: "Venta",
+      description: "Tasación y publicación de casas, cabañas y lotes.",
+    },
+    {
+      title: "Alquiler",
+      description: "Alquiler anual y temporario con contrato claro.",
+    },
+  ],
+};

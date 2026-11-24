@@ -42,6 +42,9 @@ export interface SmartpropProperty {
   financing?: { available: true; detail: string };
 }
 
+/** Lo que necesitan los cuerpos de la API de una publicacion (D44: lo comparten las demos nuevas, que tienen otras claves). */
+export type DemoPropertyInput = Omit<SmartpropProperty, "key">;
+
 export const SMARTPROP_PROPERTIES: readonly SmartpropProperty[] = [
   {
     key: "depto-nueva-cordoba",
@@ -351,7 +354,7 @@ export const SMARTPROP_PROPERTIES: readonly SmartpropProperty[] = [
 
 /** Cuerpo de `POST /properties` de una publicacion de SmartProp (con los ids del catalogo ya resueltos). */
 export function buildPropertyBody(
-  prop: SmartpropProperty,
+  prop: DemoPropertyInput,
   ids: {
     typeId: string;
     localityId: string;
@@ -380,7 +383,7 @@ export function buildPropertyBody(
 
 /** Cuerpo de `POST /listings` de una publicacion de SmartProp. */
 export function buildListingBody(
-  prop: SmartpropProperty,
+  prop: DemoPropertyInput,
   propertyId: string,
   agentId: string,
 ): Record<string, unknown> {

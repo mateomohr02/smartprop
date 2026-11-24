@@ -1,6 +1,14 @@
 import { existsSync, readFileSync } from "node:fs";
 import { LOCAL_ENV_FILE, parseEnvVars } from "./env-file.js";
-import { DEMO_REAL_TENANT, DEMO_SMARTPROP_TENANT, DEMO_TENANTS, userEmail } from "./seed-db.js";
+import { NO_ACCOUNTS, type DemoAccounts } from "./accounts.js";
+import {
+  DEMO_ALTOS_TENANT,
+  DEMO_COSTA_TENANT,
+  DEMO_REAL_TENANT,
+  DEMO_SMARTPROP_TENANT,
+  DEMO_TENANTS,
+  userEmail,
+} from "./seed-db.js";
 import type { DemoState } from "./state.js";
 
 /**
@@ -42,12 +50,16 @@ export function readRealGoogle(file: string = GOOGLE_ENV_FILE): DemoGoogleReal |
 }
 
 /** Cuentas que ofrece la pantalla "elegir cuenta" del proveedor falso: los usuarios de la demo y dos que deben ser rechazadas. */
-export function demoGoogleAccounts(state: DemoState): {
+export function demoGoogleAccounts(
+  state: DemoState,
+  /** D44.4: con las direcciones reales configuradas, el fake las ofrece (en lugar de las ficticias). */
+  accounts: DemoAccounts = NO_ACCOUNTS,
+): {
   sub: string;
   email: string;
   name: string;
 }[] {
-  const accounts = DEMO_TENANTS.flatMap((tenant) =>
+  const offered = DEMO_TENANTS.flatMap((tenant) =>
     (["owner", "admin", "agent"] as const).map((role) => ({
       sub: `demo-google-${tenant.slug}-${role}`,
       email: userEmail(tenant.slug, role),
@@ -56,24 +68,41 @@ export function demoGoogleAccounts(state: DemoState): {
   );
   // D30: la inmobiliaria real de prueba solo tiene un owner de ejemplo; sus dos usuarios son invitaciones pendientes.
   if (state.tenants.real) {
-    accounts.push({
+    offered.push({
       sub: `demo-google-${DEMO_REAL_TENANT.slug}-owner`,
       email: userEmail(DEMO_REAL_TENANT.slug, "owner"),
       name: `${DEMO_REAL_TENANT.name} · owner`,
     });
   }
-  // D37: «SmartProp» tiene un owner y un agente.
+  // D37: «SmartProp» tiene un owner y un agente. D44.4: el owner puede ser la direccion real configurada.
   if (state.tenants.smartprop) {
     for (const role of ["owner", "agent"] as const) {
-      accounts.push({
+      offered.push({
         sub: `demo-google-${DEMO_SMARTPROP_TENANT.slug}-${role}`,
-        email: userEmail(DEMO_SMARTPROP_TENANT.slug, role),
+        email:
+          role === "owner" && accounts.identities.smartpropOwnerEmail
+            ? accounts.identities.smartpropOwnerEmail
+            : userEmail(DEMO_SMARTPROP_TENANT.slug, role),
         name: `${DEMO_SMARTPROP_TENANT.name} · ${role}`,
       });
     }
   }
+  // D44: las dos demos publicas nuevas tienen un owner y un agente.
+  for (const [key, tenant] of [
+    ["costa", DEMO_COSTA_TENANT],
+    ["altos", DEMO_ALTOS_TENANT],
+  ] as const) {
+    if (!state.tenants[key]) continue;
+    for (const role of ["owner", "agent"] as const) {
+      offered.push({
+        sub: `demo-google-${tenant.slug}-${role}`,
+        email: userEmail(tenant.slug, role),
+        name: `${tenant.name} · ${role}`,
+      });
+    }
+  }
   return [
-    ...accounts,
+    ...offered,
     {
       sub: "demo-google-sin-usuario",
       email: "sin.usuario@example.com",
@@ -81,18 +110,23 @@ export function demoGoogleAccounts(state: DemoState): {
     },
     {
       sub: "demo-google-superadmin",
-      email: state.superadmin.email,
+      // La API rechaza el inicio con Google del superadmin (entra con contrasena y 2FA, D21): se ofrece para verlo.
+      email: accounts.identities.superadminEmail ?? state.superadmin.email,
       name: "Superadmin (se rechaza)",
     },
   ];
 }
 
 /** Carga esas cuentas en el servidor de fakes (en memoria: se repite en cada `pnpm demo`). */
-export async function offerDemoGoogleAccounts(fakesUrl: string, state: DemoState): Promise<void> {
+export async function offerDemoGoogleAccounts(
+  fakesUrl: string,
+  state: DemoState,
+  accounts: DemoAccounts = NO_ACCOUNTS,
+): Promise<void> {
   const response = await fetch(`${fakesUrl}/google/__control/accounts`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ accounts: demoGoogleAccounts(state) }),
+    body: JSON.stringify({ accounts: demoGoogleAccounts(state, accounts) }),
   });
   if (!response.ok) throw new Error("No se pudieron cargar las cuentas del Google falso");
 }
