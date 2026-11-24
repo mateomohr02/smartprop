@@ -1155,3 +1155,32 @@ Además: el rol `owner` en `Invitation` solo lo crea `migrator` (script de onboa
    - **No es una función `SECURITY DEFINER`**: las cinco de D20 siguen siendo las únicas.
 3. **Precio "en llamada" fuera del panel.** `setupCallAmount` no se entrega al panel del tenant (`GET /billing/plans`). Solo lo ven el backoffice y el monto del link generado.
 4. **Un cobro no pasa a `paid` sin pago.** La base exige un `Payment` aprobado del mismo monto y moneda para marcar un `Charge` como `paid`.
+
+## D44 — Variantes de plantilla del sitio, demos en la landing y cuentas reales de la demo · Cerrada (pedida por el humano el 2026-11-24)
+
+**Contexto.** El humano quiere que la landing de SmartProp muestre plantillas ya desarrolladas como demo. La demo "en llamada" que se pide desde la landing muestra solo el panel de administración. D36 fijaba una sola plantilla; esta decisión la amplía.
+
+**Decisión.**
+1. **Variantes de plantilla como dato.**
+   - `TenantSite.template` elige la variante visual del sitio. Los valores son `classic` (la actual de D36, valor por defecto), `editorial` y `essential`.
+   - Es expand: si falta, rige `classic`.
+   - Las variantes cambian **solo el diseño**: tienen las mismas secciones de `TenantSite`, los mismos datos y endpoints de la API, el mismo tracking de métricas (que se ven en el mismo panel), los mismos filtros en la URL, i18n, SEO, consentimiento y accesibilidad.
+   - No hay forks por cliente: el código de cada variante vive en `apps/site` y lo elige el dato.
+   - La variante la fija el superadmin (backoffice o seed). El panel del tenant no cambia.
+   - Cada variante cumple las metas de D8 y Calidad: Lighthouse ≥ 90, Core Web Vitals "bueno" en mobile y axe sin errores.
+   - Se diseñan con las skills `design-taste-frontend` e `impeccable`.
+2. **Demos en la landing.**
+   - La landing de `apps/smartprop` suma una sección «Demos» con una card por sitio de demo: la SmartProp de D37 (`classic`, sin cambios) y dos inmobiliarias de demo nuevas, una por variante (`editorial` y `essential`). Cada demo nueva tiene publicaciones y fotos con licencia libre, como D37.
+   - Las cards llevan al sitio de cada demo.
+   - El CTA «Solicitar demo» agenda una demostración **del panel de administración**.
+   - Los tenants de prueba `norte` y `sur` (y otros de pruebas) siguen existiendo para la suite de aislamiento y los E2E, pero no aparecen en la sección Demos ni se crean en staging ni en producción.
+3. **Dominios de las demos.**
+   - Excepción a la regla de dominio propio: los sitios de demo son de SmartBusiness, no de un cliente, y se publican en subdominios de `smartbusiness.ar` con la forma `<slug>.demo.smartbusiness.ar`.
+   - Llevan `noindex`, para no competir en buscadores con clientes reales.
+4. **Cuentas reales.**
+   - En la demo y en staging, el superadmin y el dueño de la inmobiliaria SmartProp de demo usan direcciones reales que se configuran **solo por variables de entorno** sin commitear (`DEMO_SUPERADMIN_EMAIL` y `DEMO_SMARTPROP_OWNER_EMAIL`). Nunca se guardan en el repo, en el estado de la demo ni en los logs.
+   - Ingresan con Google o con contraseña. La contraseña la define el titular con «recuperar contraseña».
+   - El superadmin mantiene el 2FA obligatorio (D21).
+   - Esas dos direcciones se suman a la lista permitida de envíos reales de D30.
+
+**Motivo.** Mostrar el producto terminado sin exponer datos de pruebas, sin forks por cliente (la variante es dato), y separar la demo pública de las plantillas de la demo guiada del panel.
