@@ -129,6 +129,10 @@ async function goneResponse(
  */
 function withRuntimeCsp(response: NextResponse): NextResponse {
   response.headers.set("Content-Security-Policy", buildRuntimeCsp(process.env));
+  // D44: un sitio de demo (`<slug>.demo.smartbusiness.ar`) lleva `noindex` tambien en produccion. `next.config` no
+  // puede ponerlo (se evalua al compilar y un mismo build sirve a varios sitios): se decide aca, con el host del
+  // despliegue (`NEXT_PUBLIC_SITE_URL`), no con la cabecera `Host` del pedido.
+  if (getPublicEnv().isDemoSite) response.headers.set("X-Robots-Tag", "noindex, nofollow");
   return response;
 }
 

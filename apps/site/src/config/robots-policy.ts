@@ -25,14 +25,20 @@ export interface RobotsInput {
   isProduction: boolean;
   /** Origen publico del sitio, sin barra final. */
   siteUrl: string;
+  /** Sitio de demo (D44): como fuera de produccion, ningun bot entra y no se ofrece sitemap. */
+  isDemoSite?: boolean;
 }
 
 /**
  * Fuera de produccion todo bot queda afuera (`Disallow: /`, ademas del `X-Robots-Tag: noindex` de la config).
  * En produccion cada grupo repite los `Disallow`: un bot con grupo propio ignora el grupo `*`.
  */
-export function buildRobots({ isProduction, siteUrl }: RobotsInput): MetadataRoute.Robots {
-  if (!isProduction) return { rules: [{ userAgent: "*", disallow: "/" }] };
+export function buildRobots({
+  isProduction,
+  siteUrl,
+  isDemoSite = false,
+}: RobotsInput): MetadataRoute.Robots {
+  if (!isProduction || isDemoSite) return { rules: [{ userAgent: "*", disallow: "/" }] };
   return {
     rules: [
       { userAgent: [...SEARCH_AND_USER_BOTS], allow: "/", disallow: [...DISALLOWED_PATHS] },

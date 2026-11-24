@@ -1,4 +1,5 @@
 import "server-only";
+import { isDemoSiteHost } from "@smartprop/shared/site";
 import { z } from "zod";
 import { isSafeHost } from "./security-headers";
 import { CLIENT_IP_HEADERS, type VisitorConfig } from "@/lib/visitor/request-info";
@@ -24,11 +25,17 @@ const PublicEnvSchema = z
       });
     }
   })
-  .transform((env) => ({
-    ...env,
-    NEXT_PUBLIC_SITE_URL: (env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000").replace(/\/+$/, ""),
-    isProduction: isProductionEnv(env.VERCEL_ENV),
-  }));
+  .transform((env) => {
+    const siteUrl = (env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000").replace(/\/+$/, "");
+    return {
+      ...env,
+      NEXT_PUBLIC_SITE_URL: siteUrl,
+      isProduction: isProductionEnv(env.VERCEL_ENV),
+      // D44: un sitio de demo (`<slug>.demo.smartbusiness.ar`) nunca se indexa, ni en produccion. El host sale de la
+      // variable de entorno del despliegue, nunca de la cabecera `Host` del pedido.
+      isDemoSite: isDemoSiteHost(new URL(siteUrl).host),
+    };
+  });
 
 /** Variables solo de servidor. `SITE_API_KEY` jamas se expone al cliente. */
 const ServerOnlyEnvSchema = z.object({
