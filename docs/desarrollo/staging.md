@@ -26,9 +26,9 @@ worktree. El MCP de Railway no sube código. `pnpm install` y `pnpm --filter @sm
 
 ## Hallazgos del primer despliegue
 
-1. **Extensiones.** `db:bootstrap` no instala `unaccent` ni `pg_trgm` y la migración `013-catalog` las exige ("instalarlas como superusuario
-   antes de migrar"). Se instalaron con el superusuario de Postgres por el TCP proxy. La guía (`despliegue.md` §7 y §1) debería agregar este
-   paso: `CREATE EXTENSION IF NOT EXISTS unaccent; CREATE EXTENSION IF NOT EXISTS pg_trgm;` antes del primer `release`.
+1. **Extensiones.** La migración `013-catalog` exige `unaccent` y `pg_trgm`. `db:bootstrap` ahora las instala solo (con el usuario del bootstrap,
+   antes del primer `release`; ver `despliegue.md`), así que ya no hay paso manual. **En este staging ya se hizo a mano** con el superusuario de
+   Postgres por el TCP proxy; volver a correr el bootstrap es idempotente.
 2. **Placeholders en `web`.** Para que `web` arranque se cargaron valores marcados `REEMPLAZAR-...` en `CLOUDINARY_CLOUD_NAME`,
    `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`, `MP_ACCESS_TOKEN` y `MP_WEBHOOK_SECRET`. No son credenciales: Cloudinary y Mercado
    Pago fallarán hasta que el humano los reemplace por los reales. **Riesgo:** si se olvida, la API parece sana y los medios y cobros fallan.
@@ -78,9 +78,10 @@ Compartidas del entorno (aleatorias, generadas para staging): `DATA_ENCRYPTION_K
 
 ## Dudas de diseño que hay que decidir
 
-1. **Emails en staging.** Con `NODE_ENV=production` el worker exige `RESEND_API_KEY` real y **rechaza** `EMAIL_ALLOWED_RECIPIENTS`
-   (D30 solo vale con base local). Un staging en producción enviaría emails reales a cualquier destinatario. Hace falta decidir:
-   un modo de staging con lista de permitidos fuera de loopback, o no cargar Resend (y entonces el worker no arranca). No se cargó Resend.
+1. **Emails en staging (resuelta: «solo lista permitida»).** Con `NODE_ENV=production` el worker exige `RESEND_API_KEY` real y D30
+   (`EMAIL_ALLOWED_RECIPIENTS`) solo vale con base local. Se agregó `EMAIL_DELIVERY_MODE=allowlist` + `EMAIL_ALLOWLIST`: Resend real solo a esas
+   direcciones; el resto se descarta y se registra sin la dirección. En el worker de staging: `EMAIL_DELIVERY_MODE=allowlist`,
+   `EMAIL_ALLOWLIST=<direcciones del humano, separadas por coma>`, `RESEND_API_KEY`, `EMAIL_FALLBACK_FROM_ADDRESS`. Todavía no se cargaron.
 2. **Cloudinary y Turnstile falsos** solo se admiten con base de loopback: en Railway hace falta una cuenta real de Cloudinary
    (carpetas fijas, subida raw desactivada; ver `apps/api/src/modules/media/README.md`) y Turnstile (hoy, la clave de prueba).
 
@@ -130,8 +131,8 @@ alternativa es crear `smartprop-app-staging` como proyecto nuevo. Nota a futuro:
 3. **Webhook de Mercado Pago, modo prueba** (pasos 9 y 11 de la guía): URL `https://api-staging.smartbusiness.ar/api/v1/webhooks/mercadopago`,
    eventos Pagos y Planes y suscripciones; copiar la clave secreta a `MP_WEBHOOK_SECRET` en `web` (reemplaza el placeholder) y usar
    "Simular notificación" (esperado: 200).
-4. **Resend** (decisión de emails en modo lista permitida, ver Dudas 1): `RESEND_API_KEY` y `EMAIL_FALLBACK_FROM_ADDRESS` en `worker`
-   cuando el código lo permita. Hasta entonces el `worker` no arranca.
+4. **Resend** (modo lista permitida, ver Dudas 1): en `worker`, `RESEND_API_KEY`, `EMAIL_FALLBACK_FROM_ADDRESS`, `EMAIL_DELIVERY_MODE=allowlist`
+   y `EMAIL_ALLOWLIST` (las direcciones del humano). Hasta cargarlas el `worker` no arranca.
 5. `MAP_TILES_ORIGIN` en Vercel, y decidir la protección de acceso de staging (Mercado Pago debe poder volver a `BILLING_BACK_URL`).
 6. Subir `web` a 2 réplicas si el plan lo permite (hoy 1).
 7. Opcional: rotar los secretos de Railway (pasaron por la sesión del agente).
