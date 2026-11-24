@@ -260,9 +260,8 @@ Resend en modo allowlist, contraseña y 2FA del superadmin (ingreso verificado).
    en modo prueba, la cuenta del dueño como usuario de prueba.
 2. **Comprador de prueba de Mercado Pago**: autorizar el MCP de Mercado Pago (`/mcp`) para crearlo y cargar `MP_TEST_BUYER_EMAIL`.
 3. (`MAP_TILES_ORIGIN` ya cargada, ver "Mapa".) Decidir la protección de acceso de staging (Mercado Pago debe poder volver a `BILLING_BACK_URL`).
-4. (`MAP_TILES_ORIGIN` ya cargada, ver "Mapa".) Decidir la protección de acceso de staging (Mercado Pago debe poder volver a `BILLING_BACK_URL`).
-5. Subir `web` a 2 réplicas si el plan lo permite (hoy 1).
-6. Opcional: rotar los secretos de Railway (pasaron por la sesión del agente).
+4. Subir `web` a 2 réplicas si el plan lo permite (hoy 1).
+5. Opcional: rotar los secretos de Railway (pasaron por la sesión del agente).
 
 ## Cómo correr un seed o comando de base en staging
 
