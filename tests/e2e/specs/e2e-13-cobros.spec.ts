@@ -129,8 +129,10 @@ test("E2E-13 · D43.3 · sin configuracion pagada · alta deshabilitada en el pa
   const bGlobal = await db.fingerprint(B.id);
 
   const owner = await ownerToken(api, world, A);
+  // La API limita el alta y el cambio de plan por usuario y por inmobiliaria (por hora): estos recorridos reparten sus pedidos
+  // entre cuentas y tenants para no depender de lo que otras pruebas ya gastaron.
   const checkout = await billingApi.post("/api/v1/billing/checkout", {
-    token: owner,
+    token: await loginAs(api, world, A.admin!),
     data: { planSlug: "base" },
   });
   expectFail(checkout, 409, "SETUP_REQUIRED");
@@ -165,8 +167,6 @@ test("E2E-13 · D43.3 · sin configuracion pagada · alta deshabilitada en el pa
 
 test("E2E-13 · D43.2 · backoffice · link «en llamada» (48 h) y de «lista» (7 d), el nuevo cancela al anterior, bonificar con motivo habilita el alta; B no cambia", async ({
   page,
-  api,
-  billingApi,
   billingUrl,
   world,
   db,
@@ -258,7 +258,7 @@ test("E2E-13 · D43.2 · backoffice · link «en llamada» (48 h) y de «lista»
   ]);
   for (const row of audit) expect(row.raw).not.toContain(OWNER_REASON);
 
-  // 4) El dueño de A ve la configuracion bonificada y el alta habilitada; la API acepta el alta.
+  // 4) El dueño de A ve la configuracion bonificada y el alta habilitada (el alta por la API tras bonificar: ver las pruebas siguientes).
   await page.context().clearCookies();
   await signInPanel(page, billingUrl, world, A.owner.email);
   await openSubscription(page, billingUrl);
@@ -269,13 +269,6 @@ test("E2E-13 · D43.2 · backoffice · link «en llamada» (48 h) y de «lista»
   ).toBeVisible();
   await expect(page.locator('[data-locked-reason="setup"]')).toHaveCount(0);
   await expect(page.getByRole("radio", { name: /^Base/ })).toBeEnabled();
-  const owner = await ownerToken(api, world, A);
-  const signup = await billingApi.post("/api/v1/billing/checkout", {
-    token: owner,
-    data: { planSlug: "base", billingCycle: "monthly" },
-  });
-  expect(signup.status, JSON.stringify(signup.body)).toBe(201);
-  expect(dataOf<{ kind: string }>(signup).kind).toBe("subscription");
 
   expect(await billingFingerprint(db, B.id)).toBe(bBefore);
   expect(await db.fingerprint(B.id)).toBe(bGlobal);
@@ -289,19 +282,19 @@ test("E2E-13 · D43.1 · configuracion paga (webhook) y alta mensual y trimestra
   world,
   db,
 }) => {
-  const { A, B } = world.tenants;
-  await resetBilling(db, A.id);
+  const { cobros1: T, B } = world.tenants;
+  await resetBilling(db, T.id);
   const bBefore = await billingFingerprint(db, B.id);
   const bGlobal = await db.fingerprint(B.id);
   const admin = await adminToken(api, world);
   const basePlan = await planIdOf(billingApi, admin, "base");
 
   // Configuracion: el link se paga, el webhook firmado llega y la API CONSULTA el pago antes de marcarla pagada.
-  const charge = await createSetupCharge(billingApi, admin, A.id, basePlan, "list");
+  const charge = await createSetupCharge(billingApi, admin, T.id, basePlan, "list");
   expect(charge.checkoutUrl).toMatch(MP_URL);
   const payment = await payChargeApproved(db, charge.id);
   expect(payment.transaction_amount).toBe(SETUP.base.list / 100);
-  const [paid] = await chargeRows(db, A.id);
+  const [paid] = await chargeRows(db, T.id);
   expect(paid).toMatchObject({ status: "paid", amount: SETUP.base.list });
   expect(paid!.paidAt).not.toBeNull();
   const paymentRows = await db.rows<{
@@ -310,13 +303,13 @@ test("E2E-13 · D43.1 · configuracion paga (webhook) y alta mensual y trimestra
     chargeId: string | null;
     subscriptionId: string | null;
   }>(`SELECT "status","amount","chargeId","subscriptionId" FROM "Payment" WHERE "tenantId" = $1`, [
-    A.id,
+    T.id,
   ]);
   expect(paymentRows).toEqual([
     { status: "approved", amount: SETUP.base.list, chargeId: charge.id, subscriptionId: null },
   ]);
 
-  await signInPanel(page, billingUrl, world, A.owner.email);
+  await signInPanel(page, billingUrl, world, T.owner.email);
   await openSubscription(page, billingUrl);
   const setup = page.getByRole("region", { name: "Configuración inicial" });
   await expect(setup.getByText("Pagada", { exact: true })).toBeVisible();
@@ -334,7 +327,7 @@ test("E2E-13 · D43.1 · configuracion paga (webhook) y alta mensual y trimestra
   await dialog.getByRole("button", { name: "Ir a Mercado Pago" }).click();
   await page.waitForURL(MP_URL);
   expect(visited).toHaveLength(1);
-  let sub = await subscriptionRow(db, A.id);
+  let sub = await subscriptionRow(db, T.id);
   expect(sub!.providerSubscriptionId).toBeNull();
   let [pre] = await sim.preapprovals(`sub:${sub!.id}`);
   expect(pre!.status).toBe("pending");
@@ -347,9 +340,9 @@ test("E2E-13 · D43.1 · configuracion paga (webhook) y alta mensual y trimestra
   const paidMonthly = await sim.payPreapproval(pre!.id, { outcome: "approved" });
   expect(paidMonthly.status, JSON.stringify(paidMonthly.body)).toBe(201);
   await expect
-    .poll(async () => (await subscriptionRow(db, A.id))?.providerSubscriptionId)
+    .poll(async () => (await subscriptionRow(db, T.id))?.providerSubscriptionId)
     .toBe(pre!.id);
-  sub = await subscriptionRow(db, A.id);
+  sub = await subscriptionRow(db, T.id);
   expect(sub).toMatchObject({
     plan: "base",
     billingCycle: "monthly",
@@ -367,8 +360,8 @@ test("E2E-13 · D43.1 · configuracion paga (webhook) y alta mensual y trimestra
   await expect(summary.getByText("Al día", { exact: true })).toBeVisible();
 
   // Alta TRIMESTRAL: otra suscripcion (la configuracion ya esta paga y no se vuelve a pedir). Premium cada 3 meses.
-  await db.exec(`DELETE FROM "Payment" WHERE "tenantId" = $1 AND "chargeId" IS NULL`, [A.id]);
-  await db.exec(`DELETE FROM "Subscription" WHERE "tenantId" = $1`, [A.id]);
+  await db.exec(`DELETE FROM "Payment" WHERE "tenantId" = $1 AND "chargeId" IS NULL`, [T.id]);
+  await db.exec(`DELETE FROM "Subscription" WHERE "tenantId" = $1`, [T.id]);
   await openSubscription(page, billingUrl);
   await page.getByRole("radio", { name: "Trimestral" }).check();
   await expect(
@@ -379,7 +372,7 @@ test("E2E-13 · D43.1 · configuracion paga (webhook) y alta mensual y trimestra
   await expect(page.getByRole("dialog").getByText("Contratar el plan Premium")).toBeVisible();
   await page.getByRole("dialog").getByRole("button", { name: "Ir a Mercado Pago" }).click();
   await page.waitForURL(MP_URL);
-  sub = await subscriptionRow(db, A.id);
+  sub = await subscriptionRow(db, T.id);
   [pre] = await sim.preapprovals(`sub:${sub!.id}`);
   expect(pre!.auto_recurring).toMatchObject({
     frequency: 3,
@@ -388,9 +381,9 @@ test("E2E-13 · D43.1 · configuracion paga (webhook) y alta mensual y trimestra
   });
   expect((await sim.payPreapproval(pre!.id, { outcome: "approved" })).status).toBe(201);
   await expect
-    .poll(async () => (await subscriptionRow(db, A.id))?.providerSubscriptionId)
+    .poll(async () => (await subscriptionRow(db, T.id))?.providerSubscriptionId)
     .toBe(pre!.id);
-  sub = await subscriptionRow(db, A.id);
+  sub = await subscriptionRow(db, T.id);
   expect(sub).toMatchObject({
     plan: "premium",
     billingCycle: "quarterly",
@@ -783,31 +776,31 @@ test("E2E-13 · D24.2 · alta con un monto que no coincide · la suscripcion no 
   world,
   db,
 }) => {
-  const { A, B } = world.tenants;
-  await resetBilling(db, A.id);
+  const { cobros2: T, B } = world.tenants;
+  await resetBilling(db, T.id);
   const bBefore = await billingFingerprint(db, B.id);
   const admin = await adminToken(api, world);
-  await waiveSetupCharge(billingApi, admin, A.id);
-  const adminUser = await loginAs(api, world, A.admin!);
-  const alertsBefore = await errorCount(db, A.id, "BillingAmountMismatch");
+  await waiveSetupCharge(billingApi, admin, T.id);
+  const adminUser = await loginAs(api, world, T.admin!);
+  const alertsBefore = await errorCount(db, T.id, "BillingAmountMismatch");
   const checkout = await billingApi.post("/api/v1/billing/checkout", {
     token: adminUser,
     data: { planSlug: "base", billingCycle: "monthly" },
   });
   expect(checkout.status, JSON.stringify(checkout.body)).toBe(201);
-  const pre = (await subscriptionRow(db, A.id))!.pendingProviderSubscriptionId!;
+  const pre = (await subscriptionRow(db, T.id))!.pendingProviderSubscriptionId!;
   const wrong = await sim.payPreapproval(pre, { outcome: "approved", amountMinor: 2_000_000 });
   expect(wrong.status, JSON.stringify(wrong.body)).toBe(201);
   await expect
-    .poll(async () => errorCount(db, A.id, "BillingAmountMismatch"))
+    .poll(async () => errorCount(db, T.id, "BillingAmountMismatch"))
     .toBeGreaterThan(alertsBefore);
-  const row = await subscriptionRow(db, A.id);
+  const row = await subscriptionRow(db, T.id);
   expect(row!.providerSubscriptionId).toBeNull();
   expect(row!.tenantStatus).toBe("active");
   // Con el monto correcto (el que fijo el checkout) se activa.
   expect((await sim.payPreapproval(pre, { outcome: "approved" })).status).toBe(201);
   await expect
-    .poll(async () => (await subscriptionRow(db, A.id))?.providerSubscriptionId)
+    .poll(async () => (await subscriptionRow(db, T.id))?.providerSubscriptionId)
     .toBe(pre);
   expect(await billingFingerprint(db, B.id)).toBe(bBefore);
 });
