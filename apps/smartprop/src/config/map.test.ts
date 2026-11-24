@@ -10,7 +10,7 @@ describe("parseMapEnv", () => {
     expect(parseMapEnv({ MAP_TILES_ORIGIN: "https://tiles.example.com/" })).toEqual({
       tileUrl: "https://tiles.example.com/{z}/{x}/{y}.png",
       origin: "https://tiles.example.com",
-      attribution: "© OpenStreetMap",
+      attribution: "© OpenStreetMap contributors",
     });
   });
 

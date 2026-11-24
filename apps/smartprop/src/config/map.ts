@@ -46,7 +46,10 @@ export function parseMapEnv(source: Source): MapConfig | null {
     return {
       tileUrl: `${url.origin}${path}`,
       origin: url.origin,
-      attribution: (source.MAP_TILES_ATTRIBUTION?.trim() || "© OpenStreetMap").slice(0, 200),
+      attribution: (source.MAP_TILES_ATTRIBUTION?.trim() || "© OpenStreetMap contributors").slice(
+        0,
+        200,
+      ),
     };
   } catch {
     return null;

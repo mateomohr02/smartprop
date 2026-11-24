@@ -217,7 +217,7 @@ export function siteEnv(
     NODE_ENV: "production",
     // Nombre PUBLICO de la nube (va en la ruta de las URLs de entrega, que la CSP ya permite por `res.cloudinary.com`).
     CLOUDINARY_CLOUD_NAME: accounts.cloudinary?.cloudName ?? fakesCloudinary().cloudName,
-    // Teselas reales de OpenStreetMap (ruta por defecto `/{z}/{x}/{y}.png`, atribucion "© OpenStreetMap"). SOLO para la
+    // Teselas reales de OpenStreetMap (ruta por defecto `/{z}/{x}/{y}.png`, atribucion "© OpenStreetMap contributors"). SOLO para la
     // demo local: la politica de uso de OSM no admite trafico de produccion; produccion usa el proveedor comercial
     // configurable. Las pruebas E2E mantienen su origen falso (tests/e2e/environment.ts).
     MAP_TILES_ORIGIN: DEMO_MAP_TILES_ORIGIN,

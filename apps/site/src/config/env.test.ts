@@ -86,7 +86,7 @@ describe("parseMediaEnv (fotos y mapa, lectura en runtime)", () => {
     expect(env.cloudinaryCloudName).toBe("mi-cuenta");
     expect(env.map).toEqual({
       tileUrl: "https://tiles.example.com/{z}/{x}/{y}.png",
-      attribution: "© OpenStreetMap",
+      attribution: "© OpenStreetMap contributors",
     });
   });
 
