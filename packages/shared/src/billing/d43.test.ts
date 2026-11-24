@@ -33,7 +33,9 @@ import {
   changeChargesProration,
   checkoutBillingCycle,
   classifyPlanChange,
+  MercadoPagoCheckoutUrlSchema,
   computeProration,
+  isMercadoPagoCheckoutUrl,
   isChargeableAmount,
   normalizeMercadoPagoPaymentStatus,
   parseMercadoPagoAnyReference,
@@ -619,4 +621,80 @@ describe("ciclos de facturación existentes", () => {
   it("un Plan con ciclo mensual sigue válido", () => {
     expect(BillingCycleSchema.parse("monthly")).toBe("monthly");
   });
+});
+
+describe("MercadoPagoCheckoutUrlSchema (SEC-03)", () => {
+  it.each([
+    "https://www.mercadopago.com.ar/checkout/v1/redirect?pref_id=x",
+    "https://mercadopago.com.ar/subscriptions/checkout?preapproval_id=x",
+    "https://mercadopago.com/x",
+    "https://www.mercadopago.com/x",
+  ])("válida: %s", (url) => {
+    expect(MercadoPagoCheckoutUrlSchema.safeParse(url).success).toBe(true);
+    expect(isMercadoPagoCheckoutUrl(url)).toBe(true);
+  });
+
+  it.each([
+    ["http", "http://www.mercadopago.com.ar/x"],
+    ["userinfo", "https://www.mercadopago.com.ar@evil.com/x"],
+    ["credenciales", "https://user:pass@www.mercadopago.com.ar/x"],
+    ["sufijo ajeno", "https://mercadopago.com.ar.evil.com"],
+    ["prefijo pegado", "https://evilmercadopago.com.ar"],
+    ["puerto", "https://www.mercadopago.com.ar:8443/x"],
+    ["demasiado larga", `https://www.mercadopago.com.ar/${"a".repeat(2048)}`],
+    ["javascript", "javascript:alert(1)"],
+    ["no es URL", "no-es-una-url"],
+    ["vacía", ""],
+  ])("inválida: %s", (_name, url) => {
+    expect(MercadoPagoCheckoutUrlSchema.safeParse(url).success).toBe(false);
+    expect(isMercadoPagoCheckoutUrl(url)).toBe(false);
+  });
+
+  it("se aplica a la preferencia, al cobro y al resultado del checkout", () => {
+    const evil = "https://mercadopago.com.ar.evil.com/x";
+    expect(
+      ProviderPreferenceSchema.safeParse({ providerPreferenceId: "1", checkoutUrl: evil }).success,
+    ).toBe(false);
+    expect(
+      CheckoutDtoSchema.safeParse({ provider: "mercadopago", checkoutUrl: evil }).success,
+    ).toBe(false);
+    expect(
+      CheckoutResultDtoSchema.safeParse({
+        kind: "subscription",
+        provider: "mercadopago",
+        checkoutUrl: evil,
+      }).success,
+    ).toBe(false);
+  });
+});
+
+describe("computeProration: entradas hostiles", () => {
+  const ok = {
+    currentCycleAmount: 1_000_000,
+    newCycleAmount: 2_000_000,
+    periodStart: "2026-11-01",
+    periodEnd: "2026-11-30",
+    today: "2026-11-15",
+  };
+
+  it("válido: devuelve un entero dentro de la diferencia", () => {
+    const r = computeProration(ok);
+    expect(Number.isInteger(r)).toBe(true);
+    expect(r).toBeGreaterThan(0);
+    expect(r).toBeLessThanOrEqual(1_000_000);
+  });
+
+  it.each(["2026-13-01", "", "x", "2026-02-30"])("fecha inválida %j lanza RangeError", (bad) => {
+    expect(() => computeProration({ ...ok, periodStart: bad })).toThrow(RangeError);
+    expect(() => computeProration({ ...ok, periodEnd: bad })).toThrow(RangeError);
+    expect(() => computeProration({ ...ok, today: bad })).toThrow(RangeError);
+  });
+
+  it.each([Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY])(
+    "monto %s lanza RangeError",
+    (bad) => {
+      expect(() => computeProration({ ...ok, currentCycleAmount: bad })).toThrow(RangeError);
+      expect(() => computeProration({ ...ok, newCycleAmount: bad })).toThrow(RangeError);
+    },
+  );
 });
