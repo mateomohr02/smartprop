@@ -17,6 +17,11 @@ vi.mock("next/image", () => ({
   ),
 }));
 
+// La URL de las imagenes sale de la configuracion del servidor (en pruebas no hay cuenta): se fija una.
+vi.mock("@/lib/images/media-url", () => ({
+  mediaBaseUrl: (id: string) => `https://res.cloudinary.com/demo/image/upload/${id}`,
+}));
+
 const text = (value: string) => ({ es: value, pt: `${value} (pt)` });
 const site = makePublicSite({
   contact: { phone: "+5493434123456", whatsapp: "+5493434123456", social: {} },
@@ -370,10 +375,12 @@ describe("essential: reglas de la variante", () => {
     }
   });
 
-  it("styles.css: acotado por data-template, bajo el presupuesto y sin URLs externas", () => {
+  it("styles.css: acotado por data-template (salvo @keyframes), bajo el presupuesto y sin URLs externas", () => {
     const css = readFileSync(join(here, "styles.css"), "utf8");
     expect(css.length).toBeLessThanOrEqual(8 * 1024);
-    const code = css.replace(/\/\*[\s\S]*?\*\//g, "");
+    const code = css
+      .replace(/\/\*[\s\S]*?\*\//g, "")
+      .replace(/@keyframes[^{]+\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, "");
     expect(code).not.toMatch(/@import|https?:\/\//);
     const rules = code.match(/[^{}]+(?=\{)/g) ?? [];
     for (const selector of rules) {
@@ -381,5 +388,120 @@ describe("essential: reglas de la variante", () => {
       if (sel.startsWith("@")) continue;
       expect(sel, sel).toContain('[data-template="essential"]');
     }
+  });
+
+  it("entre editorial y essential no pasan de 8 KB", () => {
+    const own = readFileSync(join(here, "styles.css"), "utf8");
+    const editorial = readFileSync(join(here, "../editorial/styles.css"), "utf8");
+    expect(own.length + editorial.length).toBeLessThanOrEqual(8 * 1024);
+  });
+
+  it("el movimiento propio (la cota que se redibuja) respeta prefers-reduced-motion", () => {
+    const css = readFileSync(join(here, "styles.css"), "utf8");
+    expect(css).toMatch(
+      /prefers-reduced-motion: no-preference\)\s*\{\s*\[data-template="essential"\] \[data-listing-card\]:hover \.ess-dim/,
+    );
+  });
+
+  it("fuentes propias: latin-1, sin precarga y con los pesos que se usan", () => {
+    const fonts = readFileSync(join(here, "fonts.ts"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    expect(fonts.match(/preload: false/g)).toHaveLength(2);
+    expect(fonts).toContain("schibsted-grotesk-latin1.woff2");
+    expect(fonts).toContain("geist-mono-latin1.woff2");
+    expect(fonts.match(/weight: "400 700"/g)).toHaveLength(2);
+    for (const name of ["schibsted-grotesk-latin1.woff2", "geist-mono-latin1.woff2"]) {
+      expect(statSync(join(here, "fonts", name)).size, name).toBeLessThan(40 * 1024);
+    }
+  });
+});
+
+describe("essential: la cota y la adaptacion al panel", () => {
+  it("la ficha rotula su foto con la superficie en una cota; sin superficie no hay cota", () => {
+    const withArea = renderIntl(
+      <t.ListingCard item={card} imageSrc={IMG} locale="es" defaultLocale="es" heading="h3" />,
+    );
+    expect(withArea).toContain("ess-dim");
+    expect(withArea).toContain(`${card.coveredM2} m² cub.`);
+    const without = renderIntl(
+      <t.ListingCard
+        item={{ ...card, coveredM2: null, totalM2: null }}
+        imageSrc={IMG}
+        locale="es"
+        defaultLocale="es"
+        heading="h3"
+      />,
+    );
+    expect(without).not.toContain("ess-dim");
+  });
+
+  it("las destacadas reparten las columnas segun la cantidad (nunca media fila vacia)", () => {
+    const grid = (n: number) =>
+      renderIntl(
+        <t.sections.featured_listings
+          title="Destacadas"
+          items={Array.from({ length: n }, (_, i) => ({ ...card, id: `${card.id}-${String(i)}` }))}
+          locale="es"
+          defaultLocale="es"
+          viewAllHref="/propiedades"
+          viewAllLabel="Ver todas"
+        />,
+      );
+    expect(grid(1)).toContain("max-w-4xl");
+    expect(grid(2)).toContain("lg:grid-cols-2");
+    expect(grid(3)).toContain("lg:grid-cols-3");
+    expect(grid(4)).toContain("xl:grid-cols-4");
+  });
+
+  it("un titular largo baja de escalon y la bajada ausente deja el titular a todo el ancho", () => {
+    const hero = (headline: string, imageSrc: string | null) =>
+      renderIntl(
+        <t.sections.hero
+          props={{ headline: text(headline), showSearch: false }}
+          locale="es"
+          defaultLocale="es"
+          imageSrc={imageSrc}
+          search={null}
+        />,
+      );
+    expect(hero("Corto", null)).toContain("6rem");
+    expect(hero("x".repeat(110), null)).toContain("3.25rem");
+    expect(hero("Con foto", IMG)).toContain("lg:grid-cols-[minmax(0,1fr)_24rem]");
+  });
+
+  it("la marca usa el logo oscuro con tema oscuro y, sin el, apoya el claro en una placa clara", () => {
+    const logo = (id: string) => ({ cloudinaryId: id, alt: { es: "Logo" } });
+    const dark = (brand: object) =>
+      makePublicSite({
+        brand: { name: "Marca", ...brand } as never,
+        theme: {
+          ...site.theme,
+          colors: {
+            primary: "#E8C547",
+            onPrimary: "#111111",
+            secondary: "#7FB7A4",
+            onSecondary: "#0B1411",
+            background: "#14110F",
+            foreground: "#F3EEE6",
+            surface: "#201B18",
+            tertiary: "#C9774A",
+            onTertiary: "#140C08",
+            contrast: "#050403",
+            onContrast: "#F3EEE6",
+          },
+        },
+      });
+    const both = renderIntl(
+      <t.Brand
+        site={dark({ logo: { light: logo("tenant-x/claro"), dark: logo("tenant-x/oscuro") } })}
+        locale="es"
+      />,
+    );
+    expect(both).toContain("tenant-x/oscuro");
+    expect(both).not.toContain("tenant-x/claro");
+    const onlyLight = renderIntl(
+      <t.Brand site={dark({ logo: { light: logo("tenant-x/claro") } })} locale="es" />,
+    );
+    expect(onlyLight).toContain("tenant-x/claro");
+    expect(onlyLight).toContain("bg-foreground");
   });
 });
