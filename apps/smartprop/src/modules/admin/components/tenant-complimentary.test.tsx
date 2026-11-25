@@ -120,6 +120,49 @@ describe("Bonificacion de la suscripcion · sin marca", () => {
     expect((await screen.findByRole("alert")).textContent).toMatch(/dada de baja/);
   });
 
+  it("409 SUBSCRIPTION_ACTIVE (ya paga): mensaje fijo en español", async () => {
+    const set = vi.fn<SetComplimentaryAction>().mockResolvedValue(
+      failure({
+        kind: "conflict",
+        statusCode: 409,
+        code: "SUBSCRIPTION_ACTIVE",
+        message: "texto crudo de la API",
+      }),
+    );
+    const { user } = setup(null, { set });
+    await user.type(screen.getByLabelText("Motivo"), "Acuerdo comercial");
+    await user.click(screen.getByRole("button", { name: "Bonificar suscripción" }));
+    await user.click(
+      within(await screen.findByRole("dialog")).getByRole("button", { name: "Sí, bonificar" }),
+    );
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toMatch(/ya paga una suscripción: no se puede bonificar/);
+    expect(alert.textContent).not.toMatch(/texto crudo/);
+  });
+
+  it.each([
+    ["unknown", 500],
+    ["unavailable", 503],
+  ] as const)(
+    "fallo %s: texto fijo en español, nunca el mensaje crudo de la API",
+    async (kind, statusCode) => {
+      const set = vi
+        .fn<SetComplimentaryAction>()
+        .mockResolvedValue(
+          failure({ kind, statusCode, message: "SequelizeConnectionError: password=secreto" }),
+        );
+      const { user } = setup(null, { set });
+      await user.type(screen.getByLabelText("Motivo"), "Acuerdo comercial");
+      await user.click(screen.getByRole("button", { name: "Bonificar suscripción" }));
+      await user.click(
+        within(await screen.findByRole("dialog")).getByRole("button", { name: "Sí, bonificar" }),
+      );
+      const alert = await screen.findByRole("alert");
+      expect(alert.textContent).not.toMatch(/Sequelize|secreto/);
+      expect(alert.textContent?.length).toBeGreaterThan(10);
+    },
+  );
+
   it("422 del motivo va al campo", async () => {
     const set = vi.fn<SetComplimentaryAction>().mockResolvedValue(
       failure({

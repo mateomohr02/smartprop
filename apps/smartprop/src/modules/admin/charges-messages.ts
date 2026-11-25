@@ -104,6 +104,8 @@ export const CHARGES = {
       "La inmobiliaria vuelve al flujo normal: va a poder contratar un plan y pagarlo con Mercado Pago.",
     clearConfirm: "Sí, quitar",
     clearDone: "Bonificación quitada.",
+    subscriptionActive:
+      "La inmobiliaria ya paga una suscripción: no se puede bonificar. Para dejarla sin cargo, primero hay que dar de baja su suscripción.",
     invalidTransition:
       "No se puede bonificar una inmobiliaria dada de baja. Recargá la pantalla para ver su estado.",
   },
@@ -130,6 +132,7 @@ export function chargeFailureText(
 ): string {
   if (kind === "conflict" && code === "CONFLICT") return CHARGES.generate.alreadyClosed;
   if (code === "INVALID_TRANSITION") return CHARGES.complimentary.invalidTransition;
+  if (code === "SUBSCRIPTION_ACTIVE") return CHARGES.complimentary.subscriptionActive;
   if (code === "PLAN_NOT_FOUND" || code === "PLAN_NOT_SELLABLE") return CHARGES.generate.planGone;
   return failureText(kind, code, apiMessage);
 }
