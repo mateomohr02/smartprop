@@ -80,6 +80,33 @@ export const CHARGES = {
     confirm: "Sí, bonificar",
     done: "Configuración bonificada.",
   },
+  complimentary: {
+    title: "Bonificación de la suscripción",
+    intro:
+      "Una inmobiliaria bonificada no paga la suscripción por acuerdo: su panel muestra «Sin cargo» y no le ofrece contratar. Queda registrado quién y cuándo.",
+    off: "Esta inmobiliaria no está bonificada.",
+    on: "Esta inmobiliaria está bonificada.",
+    reasonLabel: "Motivo",
+    since: "Desde",
+    reasonHint:
+      "Entre 3 y 200 caracteres. No incluyas datos personales (nombres, emails ni teléfonos).",
+    set: "Bonificar suscripción",
+    setting: "Bonificando…",
+    setConfirmTitle: "Bonificar la suscripción",
+    setConfirmText:
+      "El panel de la inmobiliaria va a mostrar «Sin cargo» y no va a poder contratar ni cambiar de plan hasta que quites la bonificación.",
+    setConfirm: "Sí, bonificar",
+    setDone: "Suscripción bonificada.",
+    clear: "Quitar bonificación",
+    clearing: "Quitando…",
+    clearConfirmTitle: "Quitar la bonificación",
+    clearConfirmText:
+      "La inmobiliaria vuelve al flujo normal: va a poder contratar un plan y pagarlo con Mercado Pago.",
+    clearConfirm: "Sí, quitar",
+    clearDone: "Bonificación quitada.",
+    invalidTransition:
+      "No se puede bonificar una inmobiliaria dada de baja. Recargá la pantalla para ver su estado.",
+  },
   list: {
     title: "Cobros",
     empty: "Todavía no hay cobros para esta inmobiliaria.",
@@ -102,6 +129,7 @@ export function chargeFailureText(
   apiMessage: string,
 ): string {
   if (kind === "conflict" && code === "CONFLICT") return CHARGES.generate.alreadyClosed;
+  if (code === "INVALID_TRANSITION") return CHARGES.complimentary.invalidTransition;
   if (code === "PLAN_NOT_FOUND" || code === "PLAN_NOT_SELLABLE") return CHARGES.generate.planGone;
   return failureText(kind, code, apiMessage);
 }

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { adminTenantPath } from "@/config/routes";
 import { SetupChargeForm } from "@/modules/admin/components/setup-charge-form";
+import { TenantComplimentary } from "@/modules/admin/components/tenant-complimentary";
 import { TenantCharges } from "@/modules/admin/components/tenant-charges";
 import { WaiveSetupForm } from "@/modules/admin/components/waive-setup-form";
 import { LoadError } from "@/modules/admin/components/load-error";
@@ -58,6 +59,11 @@ export default async function AdminTenantPage({ params }: { params: Promise<{ id
           timeZone={data.timezone}
         />
         <WaiveSetupForm tenantId={data.id} />
+        <TenantComplimentary
+          tenantId={data.id}
+          complimentary={data.complimentary ?? null}
+          timeZone={data.timezone}
+        />
       </div>
       <TenantCharges charges={charges.ok ? charges.data : null} timeZone={data.timezone} />
     </div>

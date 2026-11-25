@@ -120,6 +120,8 @@ export const CATALOG_ADMIN_KEYS = [
   "barrio",
   // M9-05 (vista previa protegida del sitio, L07): edita el borrador de A y pide tokens de vista previa.
   "vistaprevia",
+  // D45 (bonificacion de la suscripcion desde B1): el superadmin pone y quita la marca de A.
+  "bonificacion",
   // M9-04 (backoffice): una cuenta por spec (E2E-05 editor del sitio, E2E-12 alta y detalle, B3 revision y errores).
   "editor",
   "revision",
