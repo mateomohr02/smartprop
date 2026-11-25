@@ -27,6 +27,10 @@ const fakeDb = {
   failRefreshUpdate: false,
   /** Se llama justo antes de cada actualizacion del hash del dueno (para mirar el estado en ese instante). */
   onOwnerUpdate: undefined as undefined | ((n: number) => void),
+  /** Publicaciones por tenant (`id`); sin entrada vale `listings`. */
+  listingsByTenant: new Map<string, number>(),
+  /** Los `Tenant` que existen en la base falsa: `id -> { domain, siteUrl }`. El INSERT no pisa; el UPDATE converge. */
+  tenants: new Map<string, { domain: string | null; siteUrl: string | null }>(),
 };
 
 vi.mock("pg", () => {
@@ -67,8 +71,29 @@ vi.mock("pg", () => {
           rowCount: 1,
         };
       }
+      if (sql.includes(`INSERT INTO "Tenant"`)) {
+        const id = params[0] as string;
+        // `ON CONFLICT ("id") DO NOTHING`: un tenant que ya existe no se pisa.
+        if (!fakeDb.tenants.has(id))
+          fakeDb.tenants.set(id, { domain: params[3] as string, siteUrl: params[8] as string });
+        return { rows: [], rowCount: 1 };
+      }
+      if (sql.includes(`UPDATE "Tenant" SET "domain"`)) {
+        const row = fakeDb.tenants.get(params[0] as string);
+        if (!row || (row.domain === params[1] && row.siteUrl === params[2]))
+          return { rows: [], rowCount: 0 };
+        fakeDb.tenants.set(params[0] as string, {
+          domain: params[1] as string,
+          siteUrl: params[2] as string,
+        });
+        return { rows: [], rowCount: 1 };
+      }
+      if (sql.includes(`SELECT count(*) AS n FROM "Tenant"`)) {
+        return { rows: [{ n: fakeDb.tenants.has(params[0] as string) ? "1" : "0" }], rowCount: 1 };
+      }
       if (sql.includes(`SELECT count(*) AS n FROM "Listing"`)) {
-        return { rows: [{ n: String(fakeDb.listings) }], rowCount: 1 };
+        const own = fakeDb.listingsByTenant.get(params[0] as string);
+        return { rows: [{ n: String(own ?? fakeDb.listings) }], rowCount: 1 };
       }
       if (sql.includes("count(*) AS n")) return { rows: [{ n: "1" }], rowCount: 1 };
       if (sql.includes(`FROM "Plan"`)) {
@@ -80,10 +105,26 @@ vi.mock("pg", () => {
   return { default: { Client } };
 });
 
+/** Llama al `seedMetrics` real (contra la base falsa) y deja registrado con que tenant y escala se lo llamo. */
+const metricsSpy = vi.hoisted(() => vi.fn());
+vi.mock("./seed-db.js", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  const realSeedMetrics = actual["seedMetrics"] as (...args: unknown[]) => Promise<void>;
+  return {
+    ...actual,
+    seedMetrics: (...args: unknown[]) => {
+      metricsSpy(args[1], args[3]);
+      return realSeedMetrics(...args);
+    },
+  };
+});
+
 const seedContent = vi.fn();
+const seedPublicContent = vi.fn();
 vi.mock("./seed-api.js", () => ({
   seedSmartpropContent: (...args: unknown[]) => seedContent(...args) as Promise<string[]>,
   seedSmartpropLeads: vi.fn(async () => 5),
+  seedPublicDemoContent: (...args: unknown[]) => seedPublicContent(...args) as Promise<string[]>,
 }));
 
 const {
@@ -103,7 +144,8 @@ const {
   normalizeEmailKey,
   RATE_LIMIT_SCOPES,
 } = await import("./staging.js");
-const { saveStagingState, STAGING_API_ORIGIN, STAGING_SITE_DOMAIN } = await import("./staging.js");
+const { saveStagingState, STAGING_API_ORIGIN, STAGING_SITE_DOMAINS, stagingSiteUrl } =
+  await import("./staging.js");
 const { STAGING_RAILWAY_PROJECT_ID } = await import("../staging-guard.mjs");
 
 const SUPERADMIN = "superadmin-real@example.org";
@@ -135,6 +177,8 @@ beforeEach(() => {
   fakeDb.ownerUpdates = 0;
   fakeDb.failRefreshUpdate = false;
   fakeDb.onOwnerUpdate = undefined;
+  fakeDb.listingsByTenant.clear();
+  fakeDb.tenants.clear();
 });
 
 describe("resolveStagingConfig: staging se declara de forma explicita", () => {
@@ -289,13 +333,26 @@ describe("seedStaging", () => {
     fakeDb.listings = 0;
     seedContent.mockReset();
     seedContent.mockResolvedValue(Array.from({ length: 10 }, (_, i) => `listing-${String(i)}`));
+    seedPublicContent.mockReset();
+    seedPublicContent.mockResolvedValue(
+      Array.from({ length: 10 }, (_, i) => `listing-${String(i)}`),
+    );
   });
   afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
   const run = () =>
     seedStaging(resolveStagingConfig(baseEnv), { stateFile: file, stateKey: undefined });
-  const hashWrites = () =>
-    calls.filter((c) => c.sql.includes(`UPDATE "User" SET "passwordHash"`)).map((c) => c.params[2]);
+  /** Hashes que se escribieron al dueno de una inmobiliaria (por defecto el de SmartProp, que usa la direccion real). */
+  const hashWrites = (ownerEmail: string = OWNER) =>
+    calls
+      .filter(
+        (c) => c.sql.includes(`UPDATE "User" SET "passwordHash"`) && c.params[1] === ownerEmail,
+      )
+      .map((c) => c.params[2]);
+  const COSTA_OWNER = "dueno@costa-norte.example.com";
+  const ALTOS_OWNER = "dueno@altos-del-valle.example.com";
+  const tenantInserts = () => calls.filter((c) => c.sql.includes(`INSERT INTO "Tenant"`));
+  const tenantBySlug = (slug: string) => tenantInserts().find((c) => c.params[1] === slug);
 
   it("crea todo y deja el estado sin direcciones ni contrasenas", async () => {
     const result = await run();
@@ -307,20 +364,352 @@ describe("seedStaging", () => {
     expect(JSON.parse(text)).toMatchObject({ target: "staging", steps: { content: true } });
   });
 
-  it("la suscripcion no lleva id de Mercado Pago y el sitio es classic en el dominio de demo", async () => {
+  it("las suscripciones no llevan id de Mercado Pago y cada sitio tiene su plantilla y su dominio por constante", async () => {
     await run();
-    const sub = calls.find((c) => c.sql.includes(`INSERT INTO "Subscription"`));
-    expect(sub?.params[5]).toBeNull();
-    expect(JSON.stringify(sub?.params)).not.toContain("mpdemo");
-    const tenant = calls.find((c) => c.sql.includes(`INSERT INTO "Tenant"`));
-    expect(tenant?.params).toContain(STAGING_SITE_DOMAIN);
-    expect(tenant?.params).toContain(`https://${STAGING_SITE_DOMAIN}`);
-    const site = calls.find((c) => c.sql.includes(`INSERT INTO "TenantSite" `));
-    expect((JSON.parse(site?.params[1] as string) as { template: string }).template).toBe(
-      "classic",
+    const subs = calls.filter((c) => c.sql.includes(`INSERT INTO "Subscription"`));
+    expect(subs).toHaveLength(3);
+    for (const sub of subs) {
+      expect(sub.params[5]).toBeNull();
+      expect(JSON.stringify(sub.params)).not.toContain("mpdemo");
+    }
+    expect(tenantInserts().map((c) => c.params[1])).toEqual([
+      "demo-smartprop",
+      "costa-norte",
+      "altos-del-valle",
+    ]);
+    const sites = calls.filter((c) => c.sql.includes(`INSERT INTO "TenantSite" `));
+    const templates = sites.map(
+      (c) => (JSON.parse(c.params[1] as string) as { template?: string }).template,
     );
-    const waive = calls.find((c) => c.sql.includes(`INSERT INTO "Charge"`));
-    expect(waive).toBeDefined();
+    expect(templates).toEqual(["classic", "editorial", "essential"]);
+    // Una sola espera de bonificacion de configuracion por tenant.
+    expect(calls.filter((c) => c.sql.includes(`INSERT INTO "Charge"`))).toHaveLength(3);
+  });
+
+  describe("dominios de los sitios (constantes en un solo lugar)", () => {
+    it("son los de *.vercel.app acordados y siteUrl es https://<host>", () => {
+      expect(STAGING_SITE_DOMAINS).toEqual({
+        "demo-smartprop": "smartprop-demo-inmobiliaria.vercel.app",
+        "costa-norte": "costa-norte-demo.vercel.app",
+        "altos-del-valle": "altos-del-valle-demo.vercel.app",
+      });
+      expect(stagingSiteUrl("costa-norte")).toBe("https://costa-norte-demo.vercel.app");
+    });
+
+    it("cada tenant nuevo se crea con domain = host y siteUrl = https://host de su constante", async () => {
+      await run();
+      for (const slug of ["demo-smartprop", "costa-norte", "altos-del-valle"] as const) {
+        const insert = tenantBySlug(slug);
+        expect(insert?.params[3]).toBe(STAGING_SITE_DOMAINS[slug]);
+        expect(insert?.params[8]).toBe(`https://${STAGING_SITE_DOMAINS[slug]}`);
+      }
+      // El formato lo admite la base: sin CHECK, solo el indice unico; y cumple el regex de host de `@smartprop/shared`.
+      for (const host of Object.values(STAGING_SITE_DOMAINS))
+        expect(host).toMatch(/^(?=.{4,253}$)(?!-)([a-z0-9-]{1,63}(?<!-)\.)+[a-z]{2,63}$/);
+    });
+
+    it("un tenant que ya existe con otro dominio converge al de la constante, con SET LOCAL de superadmin", async () => {
+      await run();
+      // Estado de ANTES del cambio de DNS: SmartProp ya existia en el dominio de demo propio y Costa Norte sin sitio.
+      const smartpropId = tenantBySlug("demo-smartprop")?.params[0] as string;
+      const costaId = tenantBySlug("costa-norte")?.params[0] as string;
+      fakeDb.tenants.set(smartpropId, {
+        domain: "smartprop.demo.smartbusiness.ar",
+        siteUrl: "https://smartprop.demo.smartbusiness.ar",
+      });
+      fakeDb.tenants.set(costaId, { domain: null, siteUrl: null });
+      calls.length = 0;
+      fakeDb.superadminInserted = 0;
+      fakeDb.listings = 10;
+      await run();
+      expect(fakeDb.tenants.get(smartpropId)).toEqual({
+        domain: STAGING_SITE_DOMAINS["demo-smartprop"],
+        siteUrl: `https://${STAGING_SITE_DOMAINS["demo-smartprop"]}`,
+      });
+      expect(fakeDb.tenants.get(costaId)?.domain).toBe(STAGING_SITE_DOMAINS["costa-norte"]);
+      const updates = calls.filter((c) => c.sql.includes(`UPDATE "Tenant" SET "domain"`));
+      expect(updates).toHaveLength(3);
+      // Solo cambia si es distinto (idempotente) y dentro de una transaccion con el rol de superadmin (trigger).
+      expect(updates[0]?.sql).toMatch(/IS DISTINCT FROM/);
+      const sqls = calls.map((c) => c.sql.trim());
+      const first = calls.indexOf(updates[0]!);
+      const begin = sqls.lastIndexOf("BEGIN", first);
+      const setLocal = sqls.lastIndexOf("SET LOCAL app.role = 'superadmin'", first);
+      expect(begin).toBeGreaterThan(-1);
+      expect(setLocal).toBeGreaterThan(begin);
+      expect(sqls.indexOf("COMMIT", first)).toBeGreaterThan(first);
+      // Y no vuelve a escribir un dominio que ya converge: la tercera corrida no cambia nada.
+      const third = await run();
+      expect(third.demos.map((d) => d.domain)).toEqual(["sin cambios", "sin cambios"]);
+    });
+
+    it("informa que actualizo el dominio de las demos nuevas que ya existian", async () => {
+      await run();
+      const altosId = tenantBySlug("altos-del-valle")?.params[0] as string;
+      fakeDb.tenants.set(altosId, {
+        domain: "altos-del-valle.demo.smartbusiness.ar",
+        siteUrl: "https://altos-del-valle.demo.smartbusiness.ar",
+      });
+      fakeDb.superadminInserted = 0;
+      fakeDb.listings = 10;
+      const again = await run();
+      expect(again.demos).toMatchObject([
+        { slug: "costa-norte", domain: "sin cambios" },
+        { slug: "altos-del-valle", tenant: "ya existia", domain: "actualizado" },
+      ]);
+    });
+  });
+
+  describe("Costa Norte y Altos del Valle", () => {
+    it("se crean como premium con suscripcion activa sin id de MP y NO se marcan como bonificadas", async () => {
+      const result = await run();
+      expect(result.demos.map((d) => [d.slug, d.tenant, d.contentSeeded])).toEqual([
+        ["costa-norte", "creada", true],
+        ["altos-del-valle", "creada", true],
+      ]);
+      const plans = calls.filter((c) => c.sql.includes(`SELECT "id","priceAmount" FROM "Plan"`));
+      expect(plans.map((c) => c.params[0])).toEqual(["premium", "premium", "premium"]);
+      // D45.6: la unica marca es la de demo-smartprop; con otro slug `markComplimentary` ni siquiera escribe.
+      const marks = calls.filter((c) => c.sql.includes(`"complimentaryReason"`));
+      expect(marks).toHaveLength(1);
+      expect(marks[0]?.params[2]).toBe("demo-smartprop");
+      const costaId = tenantBySlug("costa-norte")?.params[0];
+      const altosId = tenantBySlug("altos-del-valle")?.params[0];
+      expect(marks.some((c) => c.params[0] === costaId || c.params[0] === altosId)).toBe(false);
+    });
+
+    it("el dueno y el agente usan direcciones derivadas y hash aleatorio que nadie conoce", async () => {
+      await run();
+      const users = calls.filter(
+        (c) => c.sql.includes(`INSERT INTO "User"`) && !c.sql.includes("'superadmin'"),
+      );
+      expect(users.map((c) => [c.params[1], c.params[2]])).toEqual([
+        ["owner", OWNER],
+        ["agent", "agente@demo-smartprop.example.com"],
+        ["owner", COSTA_OWNER],
+        ["agent", "agente@costa-norte.example.com"],
+        ["owner", ALTOS_OWNER],
+        ["agent", "agente@altos-del-valle.example.com"],
+      ]);
+      const hashes = users.map((c) => c.params[4] as string);
+      expect(hashes.every((h) => h.startsWith("$2"))).toBe(true);
+      expect(new Set(hashes).size).toBe(6);
+      // Nunca una direccion real (la del dueno de SmartProp) en las demos nuevas.
+      expect(JSON.stringify(users.slice(2).map((c) => c.params))).not.toContain(OWNER);
+    });
+
+    it("el sitio lleva su logo (SVG de marca) y las claves del sitio nacen aleatorias y cifradas, distintas por tenant", async () => {
+      await run();
+      const sites = calls.filter((c) => c.sql.includes(`INSERT INTO "TenantSite" `));
+      for (const site of sites.slice(1)) {
+        const config = JSON.parse(site.params[1] as string) as {
+          brand: { logo?: { light: { cloudinaryId: string } } };
+        };
+        expect(config.brand.logo?.light.cloudinaryId).toMatch(
+          /^smartprop\/[0-9a-f-]{36}\/brand\/logo$/,
+        );
+      }
+      const keys = tenantInserts().flatMap((c) => [c.params[6], c.params[7]] as string[]);
+      expect(keys.every((k) => /^v1\./.test(k))).toBe(true);
+      expect(new Set(keys).size).toBe(6);
+    });
+
+    it("el contenido se siembra por la API con fakesUrl vacio, Cloudinary real y el tenant correcto", async () => {
+      await run();
+      expect(seedPublicContent).toHaveBeenCalledTimes(2);
+      const [costa, altos] = seedPublicContent.mock.calls.map(
+        (c) =>
+          c[0] as {
+            tenant: string;
+            tenantId: string;
+            fakesUrl: string;
+            apiUrl: string;
+            password: string;
+            accounts: { cloudinary?: unknown };
+          },
+      );
+      expect(costa?.tenant).toBe("costa");
+      expect(altos?.tenant).toBe("altos");
+      expect(costa?.tenantId).toBe(tenantBySlug("costa-norte")?.params[0]);
+      expect(altos?.tenantId).toBe(tenantBySlug("altos-del-valle")?.params[0]);
+      for (const call of [costa, altos]) {
+        expect(call?.fakesUrl).toBe("");
+        expect(call?.apiUrl).toBe(STAGING_API_ORIGIN);
+        expect(call?.accounts.cloudinary).toBeDefined();
+        expect(call?.password.length).toBeGreaterThanOrEqual(32);
+      }
+      expect(costa?.password).not.toBe(altos?.password);
+    });
+
+    it("las metricas se siembran por tenant con la escala de la demo local (0.7, 0.8 y 0.6)", async () => {
+      metricsSpy.mockClear();
+      await run();
+      expect(metricsSpy.mock.calls).toEqual([
+        [tenantBySlug("demo-smartprop")?.params[0], 0.7],
+        [tenantBySlug("costa-norte")?.params[0], 0.8],
+        [tenantBySlug("altos-del-valle")?.params[0], 0.6],
+      ]);
+    });
+
+    it("estado nuevo: los ids de los tenants nuevos y sus pasos quedan en staging.json, sin claves ni direcciones", async () => {
+      await run();
+      const text = readFileSync(file, "utf8");
+      const state = JSON.parse(text) as {
+        demos: Record<string, { id: string; steps: Record<string, boolean> }>;
+      };
+      expect(Object.keys(state.demos)).toEqual(["costa-norte", "altos-del-valle"]);
+      expect(state.demos["costa-norte"]?.id).toBe(tenantBySlug("costa-norte")?.params[0]);
+      expect(state.demos["altos-del-valle"]?.steps).toEqual({ tenant: true, content: true });
+      for (const secret of [OWNER, COSTA_OWNER, ALTOS_OWNER, "siteApiKey", "revalidateSecret"])
+        expect(text).not.toContain(secret);
+    });
+
+    it("un estado viejo (solo SmartProp) se lee y se completa con las dos demos nuevas sin tocar SmartProp", async () => {
+      await run();
+      const full = JSON.parse(readFileSync(file, "utf8")) as Record<string, unknown>;
+      const old = { ...full };
+      delete old["demos"];
+      writeFileSync(file, JSON.stringify(old));
+      expect(loadStagingState(file, undefined)?.demos).toBeUndefined();
+      // Base como si SmartProp ya estuviera completa y las nuevas no existieran.
+      const smartpropId = (full["tenant"] as { id: string }).id;
+      calls.length = 0;
+      fakeDb.tenants.clear();
+      fakeDb.tenants.set(smartpropId, {
+        domain: STAGING_SITE_DOMAINS["demo-smartprop"],
+        siteUrl: stagingSiteUrl("demo-smartprop"),
+      });
+      fakeDb.superadminInserted = 0;
+      seedContent.mockClear();
+      seedPublicContent.mockClear();
+      const result = await run();
+      expect(seedContent).not.toHaveBeenCalled();
+      expect(seedPublicContent).toHaveBeenCalledTimes(2);
+      expect(result).toMatchObject({ tenant: "ya existia", contentSeeded: false });
+      expect(result.demos.map((d) => [d.slug, d.tenant, d.contentSeeded])).toEqual([
+        ["costa-norte", "creada", true],
+        ["altos-del-valle", "creada", true],
+      ]);
+      const after = JSON.parse(readFileSync(file, "utf8")) as {
+        tenant: { id: string };
+        demos: Record<string, { id: string }>;
+      };
+      expect(after.tenant.id).toBe(smartpropId);
+      expect(Object.keys(after.demos)).toEqual(["costa-norte", "altos-del-valle"]);
+    });
+
+    it("si una demo tiene publicaciones pero su paso de contenido no termino, se niega", async () => {
+      await run();
+      const state = JSON.parse(readFileSync(file, "utf8")) as {
+        demos: Record<string, { id: string; steps: Record<string, boolean> }>;
+      };
+      const altos = state.demos["altos-del-valle"]!;
+      delete altos.steps["content"];
+      writeFileSync(file, JSON.stringify(state));
+      fakeDb.listingsByTenant.set(altos.id, 4);
+      fakeDb.superadminInserted = 0;
+      seedPublicContent.mockClear();
+      await expect(run()).rejects.toThrow(/Altos del Valle.*a medias|revisar/s);
+      expect(seedPublicContent).not.toHaveBeenCalled();
+    });
+
+    it("si la siembra de una demo falla, SmartProp ya quedo hecha y la siguiente corrida retoma desde esa demo", async () => {
+      seedPublicContent.mockRejectedValueOnce(new DemoError("fallo de Costa"));
+      await expect(run()).rejects.toThrow(/fallo de Costa/);
+      const partial = JSON.parse(readFileSync(file, "utf8")) as {
+        steps: Record<string, boolean>;
+        demos: Record<string, { steps: Record<string, boolean>; ownerTempPending?: boolean }>;
+      };
+      expect(partial.steps["content"]).toBe(true);
+      expect(partial.demos["costa-norte"]?.steps).toEqual({ tenant: true });
+      expect(partial.demos["costa-norte"]?.ownerTempPending).toBeUndefined();
+      expect(partial.demos["altos-del-valle"]?.steps).toEqual({});
+    });
+  });
+
+  describe("contrasena temporal por tenant", () => {
+    const onDisk = () =>
+      JSON.parse(readFileSync(file, "utf8")) as {
+        ownerTempPending?: boolean;
+        demos: Record<string, { ownerTempPending?: boolean; steps: Record<string, boolean> }>;
+      };
+
+    it("cada dueno recibe una temporal propia y vuelve a un hash aleatorio nuevo (dos escrituras por dueno)", async () => {
+      await run();
+      for (const email of [OWNER, COSTA_OWNER, ALTOS_OWNER]) {
+        const writes = hashWrites(email) as string[];
+        expect(writes).toHaveLength(2);
+        expect(writes[0]).not.toBe(writes[1]);
+      }
+      const temporaries = [
+        ...seedContent.mock.calls.map((c) => (c[0] as { password: string }).password),
+        ...seedPublicContent.mock.calls.map((c) => (c[0] as { password: string }).password),
+      ];
+      expect(temporaries).toHaveLength(3);
+      expect(new Set(temporaries).size).toBe(3);
+      for (const temporary of temporaries) expect(JSON.stringify(calls)).not.toContain(temporary);
+    });
+
+    it("la bandera de cada tenant se guarda ANTES de poner su temporal y se baja al restablecer", async () => {
+      const seen: { costa?: boolean | undefined; altos?: boolean | undefined } = {};
+      fakeDb.onOwnerUpdate = (n) => {
+        // 1-2: SmartProp (temporal y restablecer); 3: temporal de Costa; 5: temporal de Altos.
+        if (n === 3) seen.costa = onDisk().demos["costa-norte"]?.ownerTempPending;
+        if (n === 5) seen.altos = onDisk().demos["altos-del-valle"]?.ownerTempPending;
+      };
+      await run();
+      expect(seen).toEqual({ costa: true, altos: true });
+      const final = onDisk();
+      expect(final.ownerTempPending).toBeUndefined();
+      expect(final.demos["costa-norte"]?.ownerTempPending).toBeUndefined();
+      expect(final.demos["altos-del-valle"]?.ownerTempPending).toBeUndefined();
+    });
+
+    it("si no se puede restablecer el hash de una demo, su bandera queda arriba y la proxima corrida la restablece primero", async () => {
+      fakeDb.failOwnerUpdate = 4; // SmartProp usa 1-2; Costa: 3 (temporal) y 4 (restablecer, falla)
+      await expect(run()).rejects.toThrow(/fallo simulado/);
+      expect(onDisk().demos["costa-norte"]?.ownerTempPending).toBe(true);
+      expect(onDisk().demos["costa-norte"]?.steps["content"]).toBeUndefined();
+      expect(onDisk().ownerTempPending).toBeUndefined();
+
+      calls.length = 0;
+      fakeDb.failOwnerUpdate = 0;
+      fakeDb.ownerUpdates = 0;
+      fakeDb.superadminInserted = 0;
+      fakeDb.listings = 0;
+      await run();
+      const firstHashWrite = calls.findIndex((c) =>
+        c.sql.includes(`UPDATE "User" SET "passwordHash"`),
+      );
+      const firstInsert = calls.findIndex((c) => c.sql.includes(`INSERT INTO "User"`));
+      expect(calls[firstHashWrite]?.params[1]).toBe(COSTA_OWNER);
+      expect(firstHashWrite).toBeLessThan(firstInsert);
+      expect(onDisk().demos["costa-norte"]?.ownerTempPending).toBeUndefined();
+      expect(onDisk().demos["costa-norte"]?.steps["content"]).toBe(true);
+      expect(onDisk().demos["altos-del-valle"]?.steps["content"]).toBe(true);
+    });
+
+    it("si el proceso murio con la bandera de una demo arriba, solo restablece a ese dueno aunque el contenido ya estuviera", async () => {
+      await run();
+      const state = onDisk() as unknown as Record<string, unknown> & {
+        demos: Record<string, Record<string, unknown>>;
+      };
+      state.demos["altos-del-valle"] = {
+        ...state.demos["altos-del-valle"],
+        ownerTempPending: true,
+      };
+      writeFileSync(file, JSON.stringify(state));
+      calls.length = 0;
+      fakeDb.superadminInserted = 0;
+      fakeDb.listings = 10;
+      seedPublicContent.mockClear();
+      await run();
+      expect(hashWrites(ALTOS_OWNER)).toHaveLength(1);
+      expect(hashWrites(COSTA_OWNER)).toHaveLength(0);
+      expect(hashWrites(OWNER)).toHaveLength(0);
+      expect(seedPublicContent).not.toHaveBeenCalled();
+      expect(onDisk().demos["altos-del-valle"]?.ownerTempPending).toBeUndefined();
+    });
   });
 
   it("D45: SmartProp se marca como bonificada con el motivo fijo, solo si no tiene marca, con el rol del superadmin", async () => {
@@ -340,11 +729,11 @@ describe("seedStaging", () => {
     expect(calls.filter((c) => c.sql.includes(`"complimentaryReason"`))).toHaveLength(1);
   });
 
-  it("el dueno y el agente nacen con un hash aleatorio y el dueno usa la direccion real", async () => {
+  it("el dueno y el agente de SmartProp nacen con un hash aleatorio y el dueno usa la direccion real", async () => {
     await run();
-    const users = calls.filter(
-      (c) => c.sql.includes(`INSERT INTO "User"`) && !c.sql.includes("'superadmin'"),
-    );
+    const users = calls
+      .filter((c) => c.sql.includes(`INSERT INTO "User"`) && !c.sql.includes("'superadmin'"))
+      .slice(0, 2);
     expect(users.map((c) => c.params[1])).toEqual(["owner", "agent"]);
     expect(users[0]?.params[2]).toBe(OWNER);
     expect(users[1]?.params[2]).toBe("agente@demo-smartprop.example.com");

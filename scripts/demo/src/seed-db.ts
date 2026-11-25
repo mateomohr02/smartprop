@@ -171,7 +171,7 @@ const USER_NAMES = {
   agent: "Lucía Benítez",
 } as const;
 
-async function withSuperadminRole<T>(db: pg.Client, work: () => Promise<T>): Promise<T> {
+export async function withSuperadminRole<T>(db: pg.Client, work: () => Promise<T>): Promise<T> {
   // El trigger de `Tenant` solo deja cambiar estado y claves al contexto de superadmin. `SET LOCAL` dentro de una
   // transaccion: el rol vale solo hasta el COMMIT/ROLLBACK y no queda en la conexion si algo falla a mitad de camino.
   await db.query("BEGIN");

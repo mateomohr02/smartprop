@@ -6,8 +6,10 @@ import pg from "pg";
 import { resolveAccounts, type DemoAccounts, type DemoCloudinaryReal } from "./accounts.js";
 import { DemoError, STATE_DIR } from "./config.js";
 import { decryptSecret, encodeBase32, encryptSecret, totp } from "./crypto.js";
-import { seedSmartpropContent, seedSmartpropLeads } from "./seed-api.js";
+import { seedPublicDemoContent, seedSmartpropContent, seedSmartpropLeads } from "./seed-api.js";
 import {
+  DEMO_ALTOS_TENANT,
+  DEMO_COSTA_TENANT,
   DEMO_SMARTPROP_TENANT,
   insertTenantRows,
   listingIdsOf,
@@ -16,8 +18,17 @@ import {
   userEmail,
   markComplimentary,
   waiveSetupFor,
+  withSuperadminRole,
+  type TenantPlan,
 } from "./seed-db.js";
-import { SMARTPROP_SITE, demoSiteConfig, logoPublicId } from "./sitecfg.js";
+import {
+  ALTOS_SITE,
+  COSTA_SITE,
+  SMARTPROP_SITE,
+  brandLogoPublicId,
+  demoSiteConfig,
+  logoPublicId,
+} from "./sitecfg.js";
 import { NewPasswordSchema } from "@smartprop/shared";
 import {
   STAGING_PROXY_SUFFIX,
@@ -27,9 +38,11 @@ import {
 } from "../staging-guard.mjs";
 
 /**
- * Seed de la demo en STAGING (`pnpm demo staging-seed`): crea en la base de staging al superadmin real y la inmobiliaria
- * SmartProp de demo (plantilla `classic`) con su dueno real, 10 publicaciones, consultas y metricas. Reusa los datos y la
- * siembra por la API de la demo local; lo que cambia es el destino, que se declara de forma EXPLICITA (no se adivina).
+ * Seed de la demo en STAGING (`pnpm demo staging-seed`): crea en la base de staging al superadmin real y las tres demos
+ * publicas (D44): SmartProp (plantilla `classic`, con su dueno real, consultas y la marca de bonificada), Costa Norte
+ * (`editorial`) y Altos del Valle (`essential`), cada una con 10 publicaciones, logo y metricas (Costa Norte y Altos
+ * ademas con blog). Reusa los datos y la siembra por la API de la demo local; lo que cambia es el destino, que se declara
+ * de forma EXPLICITA (no se adivina).
  *
  * Reglas:
  *  - Solo corre con `DEMO_TARGET=staging` y la API de staging (`api-staging.smartbusiness.ar`). Sin eso se niega.
@@ -37,9 +50,14 @@ import {
  *    ya conectado, la base tiene que coincidir con `STAGING_DB_MARKER` (`<proyecto>:<base>`, lo arma `staging-run.mjs`
  *    desde Railway), ser accedida como `migrator` y tener el esquema de SmartProp. Si algo no coincide, se niega.
  *  - Nada de lo que entra por entorno (direcciones, claves, URL de la base) se imprime ni se guarda en el repo.
- *  - Nadie elige contrasenas: las dos cuentas nacen con un hash aleatorio que nadie conoce y se definen con «Olvide mi
- *    contrasena». Para sembrar el contenido por la API (con las mismas validaciones, guard y RLS), el dueno recibe unos
- *    minutos una contrasena aleatoria que vive solo en memoria; al terminar (o fallar) vuelve a un hash aleatorio nuevo.
+ *  - Nadie elige contrasenas: las cuentas nacen con un hash aleatorio que nadie conoce y se definen con «Olvide mi
+ *    contrasena». Para sembrar el contenido por la API (con las mismas validaciones, guard y RLS), el dueno de CADA
+ *    inmobiliaria recibe unos minutos una contrasena aleatoria que vive solo en memoria; al terminar (o fallar) vuelve a
+ *    un hash aleatorio nuevo. Los duenos de Costa Norte y Altos usan direcciones derivadas (`@<slug>.example.com`, sin
+ *    buzon real); solo el de SmartProp es una direccion real (`DEMO_SMARTPROP_OWNER_EMAIL`).
+ *  - Los sitios viven en direcciones `*.vercel.app` mientras no haya DNS propio (`STAGING_SITE_DOMAINS`, un solo lugar).
+ *    Cuando haya DNS (D44.3) se cambian esas constantes y se vuelve a correr: el paso CONVERGE (actualiza `domain` y
+ *    `siteUrl` de los tenants que ya existen, con el rol de superadmin que exige `tenant_protect_columns`).
  *  - El secreto TOTP del superadmin se genera aca, se guarda cifrado en la base (como lo exige la API) y en
  *    `scripts/demo/.state/staging.json` (ignorado por git, permisos 0600; cifrado con `DEMO_STATE_KEY` si esta definida).
  *    `pnpm demo totp --staging` da el codigo. Las claves del sitio (`siteApiKey`, `revalidateSecret`) NO se guardan alli.
@@ -48,8 +66,19 @@ import {
  */
 export const STAGING_TARGET_VALUE = "staging";
 export const STAGING_API_ORIGIN = "https://api-staging.smartbusiness.ar";
-/** D44.3: los sitios de demo viven en `<slug>.demo.smartbusiness.ar`. */
-export const STAGING_SITE_DOMAIN = "smartprop.demo.smartbusiness.ar";
+/**
+ * Host del sitio de cada demo en staging, en UN solo lugar. Mientras no haya DNS propio (D44.3) van en `*.vercel.app`; cuando
+ * lo haya (`<slug>.demo.smartbusiness.ar`) se cambian estas constantes y se vuelve a correr `staging-seed`, que converge.
+ * `Tenant.domain` es el host y `Tenant.siteUrl` es `https://<host>`.
+ */
+export const STAGING_SITE_DOMAINS = {
+  "demo-smartprop": "smartprop-demo-inmobiliaria.vercel.app",
+  "costa-norte": "costa-norte-demo.vercel.app",
+  "altos-del-valle": "altos-del-valle-demo.vercel.app",
+} as const;
+export type StagingDemoSlug = keyof typeof STAGING_SITE_DOMAINS;
+export const stagingSiteUrl = (slug: StagingDemoSlug): string =>
+  `https://${STAGING_SITE_DOMAINS[slug]}`;
 /** La suscripcion de la demo en staging no vence en un rato (la bonifica el equipo; no hay cobro real). */
 const PERIOD_DAYS = 365;
 const BCRYPT_COST = 10;
@@ -216,17 +245,34 @@ export function resolveStagingConfig(env: Env): StagingConfig {
  * Nunca guarda direcciones, contrasenas ni las claves del sitio (`siteApiKey`, `revalidateSecret`): esas viven solo
  * cifradas en la base de staging.
  */
-export interface StagingState {
-  version: 1;
-  target: "staging";
-  tenant: { id: string };
-  superadmin: { totpSecret: string };
-  steps: { superadmin?: boolean; tenant?: boolean; content?: boolean };
+/** Avance de UNA inmobiliaria: pasos terminados y la bandera de la contrasena temporal de su dueno. */
+export interface TenantProgress {
+  steps: { tenant?: boolean; content?: boolean };
   /**
    * `true` desde ANTES de poner la contrasena temporal al dueno hasta que se restablece a un hash aleatorio. Si el
    * proceso muere en el medio, la proxima corrida lo ve y restablece el hash antes de hacer cualquier otra cosa.
    */
   ownerTempPending?: boolean;
+}
+
+/** Costa Norte y Altos del Valle: id propio (se crea en la primera corrida que los ve) y su avance. */
+export interface StagingExtraTenant extends TenantProgress {
+  id: string;
+}
+
+/** Las demos que se suman a SmartProp; un estado viejo (solo SmartProp) no las trae. */
+export const STAGING_EXTRA_SLUGS = ["costa-norte", "altos-del-valle"] as const;
+export type StagingExtraSlug = (typeof STAGING_EXTRA_SLUGS)[number];
+
+export interface StagingState extends TenantProgress {
+  version: 1;
+  target: "staging";
+  /** SmartProp (la primera demo; su avance es `steps` y `ownerTempPending` de este mismo objeto). */
+  tenant: { id: string };
+  superadmin: { totpSecret: string };
+  steps: TenantProgress["steps"] & { superadmin?: boolean };
+  /** Costa Norte y Altos del Valle, por slug. Ausente en los estados de antes de que existieran. */
+  demos?: Partial<Record<StagingExtraSlug, StagingExtraTenant>>;
 }
 
 export function newStagingState(): StagingState {
@@ -267,6 +313,13 @@ function normalizeState(raw: unknown): StagingState {
     typeof superadmin["totpSecret"] !== "string"
   )
     throw new DemoError("El archivo de estado de staging esta incompleto o danado.");
+  const demos: NonNullable<StagingState["demos"]> = {};
+  const rawDemos = isRecord(raw["demos"]) ? raw["demos"] : {};
+  for (const slug of STAGING_EXTRA_SLUGS) {
+    const demo = rawDemos[slug];
+    if (isRecord(demo) && typeof demo["id"] === "string")
+      demos[slug] = { id: demo["id"], ...progressOf(demo) };
+  }
   return {
     version: 1,
     target: "staging",
@@ -274,6 +327,18 @@ function normalizeState(raw: unknown): StagingState {
     superadmin: { totpSecret: superadmin["totpSecret"] },
     steps: {
       ...(steps["superadmin"] === true ? { superadmin: true } : {}),
+      ...progressOf(raw).steps,
+    },
+    ...(raw["ownerTempPending"] === true ? { ownerTempPending: true } : {}),
+    ...(Object.keys(demos).length > 0 ? { demos } : {}),
+  };
+}
+
+/** Lee solo los pasos y la bandera de avance de un objeto (todo lo demas se descarta). */
+function progressOf(raw: Record<string, unknown>): TenantProgress {
+  const steps = isRecord(raw["steps"]) ? raw["steps"] : {};
+  return {
+    steps: {
       ...(steps["tenant"] === true ? { tenant: true } : {}),
       ...(steps["content"] === true ? { content: true } : {}),
     },
@@ -355,13 +420,27 @@ export function stagingTotpSetup(
   };
 }
 
+/** Lo que paso con Costa Norte o Altos del Valle en una corrida. */
+export interface StagingDemoResult {
+  slug: StagingExtraSlug;
+  tenant: "creada" | "ya existia";
+  /** `actualizado` si el tenant ya existia con otro `domain`/`siteUrl` y se lo convergio al de la constante. */
+  domain: "actualizado" | "sin cambios";
+  contentSeeded: boolean;
+  listings: number;
+  metricRows: number;
+}
+
 export interface StagingSeedResult {
   superadmin: "creado" | "ya existia";
+  /** SmartProp. */
   tenant: "creada" | "ya existia";
   contentSeeded: boolean;
   listings: number;
   leads: number;
   metricRows: number;
+  /** Costa Norte y Altos del Valle, en ese orden. */
+  demos: StagingDemoResult[];
 }
 
 async function countOf(db: pg.Client, sql: string, params: unknown[] = []): Promise<number> {
@@ -386,7 +465,94 @@ async function setOwnerHash(
     [tenantId, ownerEmail, hash],
   );
   if (result.rowCount !== 1 && !options.allowMissing)
-    throw new DemoError("No se encontro el dueno de SmartProp en staging.");
+    throw new DemoError("No se encontro el dueno de una inmobiliaria de la demo en staging.");
+}
+
+/**
+ * Una inmobiliaria de la demo de staging: lo que la distingue (plantilla, dueno, escala de metricas, como se siembra su
+ * contenido) y donde se anota su avance. SmartProp anota en el propio estado; las otras, en `demos[slug]`.
+ */
+interface DemoTarget {
+  plan: TenantPlan;
+  slug: StagingDemoSlug;
+  tenantId: string;
+  ownerEmail: string;
+  progress: TenantProgress;
+  siteConfig: ReturnType<typeof demoSiteConfig>;
+  /** Escala del resumen de metricas de ejemplo (la misma que la demo local). */
+  metricsScale: number;
+  /** D45.6: solo la demo SmartProp lleva la marca de bonificada. */
+  complimentary: boolean;
+  /** Siembra el contenido por la API con la contrasena temporal del dueno; devuelve nada que se guarde. */
+  seedContent: (temporaryPassword: string) => Promise<void>;
+}
+
+/** Restablece el hash del dueno de un tenant si una corrida anterior murio con la contrasena temporal puesta. */
+async function restoreOwnerHashIfPending(db: pg.Client, target: DemoTarget): Promise<boolean> {
+  if (!target.progress.ownerTempPending) return false;
+  await setOwnerHash(db, target.tenantId, target.ownerEmail, await unusablePasswordHash(), {
+    allowMissing: true,
+  });
+  delete target.progress.ownerTempPending;
+  return true;
+}
+
+/**
+ * Le pone al dueno una contrasena aleatoria que vive solo en memoria mientras corre `work`, y SIEMPRE la descarta despues
+ * con un hash aleatorio nuevo. La bandera se guarda ANTES de que la contrasena exista en la base: si el proceso muere, la
+ * proxima corrida la ve y restablece el hash. Solo se baja despues de restablecerlo; si eso falla, queda arriba.
+ */
+async function withTemporaryOwnerPassword(
+  db: pg.Client,
+  target: DemoTarget,
+  persist: () => void,
+  work: (temporaryPassword: string) => Promise<void>,
+): Promise<void> {
+  const temporary = randomBytes(24).toString("base64url");
+  target.progress.ownerTempPending = true;
+  persist();
+  try {
+    await setOwnerHash(
+      db,
+      target.tenantId,
+      target.ownerEmail,
+      await bcrypt.hash(temporary, BCRYPT_COST),
+    );
+    await work(temporary);
+  } finally {
+    await setOwnerHash(db, target.tenantId, target.ownerEmail, await unusablePasswordHash());
+    delete target.progress.ownerTempPending;
+    persist();
+  }
+}
+
+/**
+ * Hace que `domain` y `siteUrl` de un tenant que YA existe sean los de las constantes (cambiar de `*.vercel.app` al DNS
+ * propio). `insertTenantRows` no pisa nada (`ON CONFLICT DO NOTHING`) y el trigger `tenant_protect_columns` solo deja
+ * escribir esas columnas con `app.role = 'superadmin'`, asi que va en una transaccion con `SET LOCAL`. Devuelve `true`
+ * si cambio algo.
+ */
+async function convergeSite(db: pg.Client, target: DemoTarget): Promise<boolean> {
+  const domain = STAGING_SITE_DOMAINS[target.slug];
+  const changed = await withSuperadminRole(db, async () => {
+    const result = await db.query(
+      `UPDATE "Tenant" SET "domain" = $2, "siteUrl" = $3, "updatedAt" = now()
+        WHERE "id" = $1 AND ("domain" IS DISTINCT FROM $2 OR "siteUrl" IS DISTINCT FROM $3)`,
+      [target.tenantId, domain, stagingSiteUrl(target.slug)],
+    );
+    return result.rowCount ?? 0;
+  });
+  return changed > 0;
+}
+
+/** Costa Norte y Altos del Valle: usuarios derivados (sin buzon real) y hash aleatorio que nadie conoce. */
+async function derivedUsers(
+  slug: string,
+): Promise<{ role: "owner" | "agent"; email: string; passwordHash: string }[]> {
+  return [
+    { role: "owner", email: userEmail(slug, "owner"), passwordHash: await unusablePasswordHash() },
+    { role: "agent", email: userEmail(slug, "agent"), passwordHash: await unusablePasswordHash() },
+  ];
 }
 
 /** Crea o completa el seed de staging. Idempotente: cada paso deja su bandera en `staging.json`. */
@@ -406,21 +572,106 @@ export async function seedStaging(
   const loaded = loadStagingState(stateFile, stateKey);
   const state = loaded ?? newStagingState();
   const persist = (): void => saveStagingState(state, stateFile, stateKey);
+  const photos = options.photosDir ? { photosDir: options.photosDir } : {};
 
   const db = new pg.Client({ connectionString: config.databaseUrl });
   await db.connect();
   try {
     // 0) Destino: antes de leer o escribir nada, la base tiene que ser la de staging.
     await assertStagingDatabase(db, config.marker);
+
+    // Un estado de antes de que existieran Costa Norte y Altos no los trae: se les da su id y su avance ahora.
+    const demos = (state.demos ??= {});
+    for (const slug of STAGING_EXTRA_SLUGS) demos[slug] ??= { id: randomUUID(), steps: {} };
     persist();
 
-    // 0b) Una corrida anterior pudo morir con la contrasena temporal del dueno puesta: se restablece ANTES de todo.
-    if (state.ownerTempPending) {
-      log("Restableciendo la contrasena temporal que dejo una corrida anterior...");
-      await setOwnerHash(db, state.tenant.id, config.ownerEmail, await unusablePasswordHash(), {
-        allowMissing: true,
-      });
-      delete state.ownerTempPending;
+    // Las tres demos, en orden (clasica, editorial, essential). Las claves del sitio se generan al crear cada tenant, van
+    // cifradas a la base y NO se guardan en ningun archivo: el onboarding las lee de la base cuando arma Vercel.
+    const costa = demos["costa-norte"] as StagingExtraTenant;
+    const altos = demos["altos-del-valle"] as StagingExtraTenant;
+    const targets: DemoTarget[] = [
+      {
+        plan: DEMO_SMARTPROP_TENANT,
+        slug: "demo-smartprop",
+        tenantId: state.tenant.id,
+        ownerEmail: config.ownerEmail,
+        progress: state,
+        siteConfig: demoSiteConfig(
+          { ...SMARTPROP_SITE, template: "classic" },
+          state.tenant.id,
+          logoPublicId,
+        ),
+        metricsScale: 0.7,
+        complimentary: true,
+        seedContent: async (password) => {
+          const listingIds = await seedSmartpropContent({
+            apiUrl: config.apiUrl,
+            fakesUrl: "",
+            password,
+            accounts: config.accounts,
+            tenantId: state.tenant.id,
+            ownerEmail: config.ownerEmail,
+            ...photos,
+          });
+          await seedSmartpropLeads({
+            apiUrl: config.apiUrl,
+            ownerEmail: config.ownerEmail,
+            password,
+            listingIds,
+          });
+        },
+      },
+      {
+        plan: DEMO_COSTA_TENANT,
+        slug: "costa-norte",
+        tenantId: costa.id,
+        ownerEmail: userEmail(DEMO_COSTA_TENANT.slug, "owner"),
+        progress: costa,
+        siteConfig: demoSiteConfig(COSTA_SITE, costa.id, brandLogoPublicId),
+        metricsScale: 0.8,
+        complimentary: false,
+        seedContent: async (password) => {
+          await seedPublicDemoContent({
+            apiUrl: config.apiUrl,
+            fakesUrl: "",
+            password,
+            accounts: config.accounts,
+            tenant: "costa",
+            tenantId: costa.id,
+            ...photos,
+          });
+        },
+      },
+      {
+        plan: DEMO_ALTOS_TENANT,
+        slug: "altos-del-valle",
+        tenantId: altos.id,
+        ownerEmail: userEmail(DEMO_ALTOS_TENANT.slug, "owner"),
+        progress: altos,
+        siteConfig: demoSiteConfig(ALTOS_SITE, altos.id, brandLogoPublicId),
+        metricsScale: 0.6,
+        complimentary: false,
+        seedContent: async (password) => {
+          await seedPublicDemoContent({
+            apiUrl: config.apiUrl,
+            fakesUrl: "",
+            password,
+            accounts: config.accounts,
+            tenant: "altos",
+            tenantId: altos.id,
+            ...photos,
+          });
+        },
+      },
+    ];
+
+    // 0b) Una corrida anterior pudo morir con la contrasena temporal de algun dueno puesta: se restablece ANTES de todo.
+    for (const target of targets) {
+      if (!target.progress.ownerTempPending) continue;
+      log(
+        `Restableciendo la contrasena temporal que dejo una corrida anterior (${target.slug})...`,
+      );
+      await restoreOwnerHashIfPending(db, target);
       persist();
     }
 
@@ -428,7 +679,7 @@ export async function seedStaging(
     if (plans === 0) throw new DemoError("Falta el plan premium: corra db:seed:plans en staging.");
 
     // 1) Superadmin: contrasena aleatoria que nadie conoce y TOTP cifrado con AAD = su id (como exige la API).
-    log("1/4 Superadmin (sin contrasena conocida; 2FA TOTP)...");
+    log("Superadmin (sin contrasena conocida; 2FA TOTP)...");
     const superadminId = randomUUID();
     const inserted = await db.query<{ id: string }>(
       `INSERT INTO "User" ("id","tenantId","role","email","emailNorm","name","passwordHash","totpSecretEnc")
@@ -451,121 +702,111 @@ export async function seedStaging(
     state.steps.superadmin = true;
     persist();
 
-    // 2) Inmobiliaria SmartProp (classic): tenant, dueno real y agente de ejemplo sin contrasena, suscripcion y sitio.
-    //    Las claves del sitio se generan aca, van cifradas a la base y NO se guardan en ningun archivo: el onboarding
-    //    (`generate_secrets` / `set_env_vars`) las lee de la base cuando arma el proyecto de Vercel.
-    log("2/4 Inmobiliaria SmartProp (plantilla classic), dueno y agente...");
-    const tenantExists = await countOf(db, `SELECT count(*) AS n FROM "Tenant" WHERE "id" = $1`, [
-      state.tenant.id,
-    ]);
-    await insertTenantRows(db, {
-      tenantId: state.tenant.id,
-      slug: DEMO_SMARTPROP_TENANT.slug,
-      domain: STAGING_SITE_DOMAIN,
-      legalName: DEMO_SMARTPROP_TENANT.legalName,
-      siteUrl: `https://${STAGING_SITE_DOMAIN}`,
-      siteApiKey: randomBytes(24).toString("hex"),
-      revalidateSecret: randomBytes(24).toString("hex"),
-      cipherKey: config.encryptionKey,
-      users: [
-        { role: "owner", email: config.ownerEmail, passwordHash: await unusablePasswordHash() },
-        {
-          role: "agent",
-          email: userEmail(DEMO_SMARTPROP_TENANT.slug, "agent"),
-          passwordHash: await unusablePasswordHash(),
-        },
-      ],
-      planSlug: DEMO_SMARTPROP_TENANT.plan,
-      withSubscription: true,
-      providerSubscriptionId: null,
-      periodDays: PERIOD_DAYS,
-      siteConfig: demoSiteConfig(
-        { ...SMARTPROP_SITE, template: "classic" },
-        state.tenant.id,
-        logoPublicId,
-      ),
-    });
-    await waiveSetupFor(db, [state.tenant.id]);
-    // D45.6: marca de bonificada con motivo fijo. Idempotente y sin pisar una marca puesta a mano desde el backoffice.
-    await markComplimentary(db, {
-      id: state.tenant.id,
-      slug: DEMO_SMARTPROP_TENANT.slug,
-    });
-    state.steps.tenant = true;
-    persist();
+    // 2) Cada inmobiliaria: tenant (dueno y agente sin contrasena conocida, suscripcion y sitio), convergencia del dominio,
+    //    contenido por la API (con la contrasena temporal en memoria) y metricas.
+    const outcomes: {
+      target: DemoTarget;
+      created: boolean;
+      domainUpdated: boolean;
+      contentSeeded: boolean;
+    }[] = [];
+    for (const [index, target] of targets.entries()) {
+      const label = `${String(index + 1)}/${String(targets.length)} ${target.plan.name}`;
+      log(`${label}: tenant, dueno y agente...`);
+      const exists = await countOf(db, `SELECT count(*) AS n FROM "Tenant" WHERE "id" = $1`, [
+        target.tenantId,
+      ]);
+      await insertTenantRows(db, {
+        tenantId: target.tenantId,
+        slug: target.plan.slug,
+        domain: STAGING_SITE_DOMAINS[target.slug],
+        legalName: target.plan.legalName,
+        siteUrl: stagingSiteUrl(target.slug),
+        siteApiKey: randomBytes(24).toString("hex"),
+        revalidateSecret: randomBytes(24).toString("hex"),
+        cipherKey: config.encryptionKey,
+        users:
+          target.slug === "demo-smartprop"
+            ? [
+                {
+                  role: "owner",
+                  email: config.ownerEmail,
+                  passwordHash: await unusablePasswordHash(),
+                },
+                {
+                  role: "agent",
+                  email: userEmail(target.plan.slug, "agent"),
+                  passwordHash: await unusablePasswordHash(),
+                },
+              ]
+            : await derivedUsers(target.plan.slug),
+        planSlug: target.plan.plan,
+        withSubscription: true,
+        providerSubscriptionId: null,
+        periodDays: PERIOD_DAYS,
+        siteConfig: target.siteConfig,
+      });
+      const domainUpdated = exists > 0 && (await convergeSite(db, target));
+      if (domainUpdated) log(`${label}: dominio actualizado al de las constantes.`);
+      await waiveSetupFor(db, [target.tenantId]);
+      // D45.6: marca de bonificada con motivo fijo, SOLO la demo SmartProp. Idempotente y sin pisar una marca puesta a mano.
+      if (target.complimentary)
+        await markComplimentary(db, { id: target.tenantId, slug: target.plan.slug });
+      target.progress.steps.tenant = true;
+      persist();
 
-    // 3) Contenido por la API (propiedades con fotos, consultas) con el dueno y una contrasena temporal en memoria.
-    let contentSeeded = false;
-    if (!state.steps.content) {
-      const existing = await countOf(
-        db,
-        `SELECT count(*) AS n FROM "Listing" WHERE "tenantId" = $1`,
-        [state.tenant.id],
-      );
-      if (existing > 0) {
-        throw new DemoError(
-          "SmartProp ya tiene publicaciones pero el paso de contenido no termino: revisar a mano antes de repetir.",
-        );
-      }
-      log("3/4 Contenido: 10 publicaciones con fotos, consultas y logo (tarda un rato)...");
-      const temporary = randomBytes(24).toString("base64url");
-      // La bandera se guarda ANTES de que la contrasena temporal exista en la base: si el proceso muere, la proxima
-      // corrida la ve y restablece el hash (paso 0b). Solo se baja despues de restablecerlo.
-      state.ownerTempPending = true;
-      persist();
-      try {
-        await setOwnerHash(
+      let contentSeeded = false;
+      if (!target.progress.steps.content) {
+        const existing = await countOf(
           db,
-          state.tenant.id,
-          config.ownerEmail,
-          await bcrypt.hash(temporary, BCRYPT_COST),
+          `SELECT count(*) AS n FROM "Listing" WHERE "tenantId" = $1`,
+          [target.tenantId],
         );
-        const listingIds = await seedSmartpropContent({
-          apiUrl: config.apiUrl,
-          fakesUrl: "",
-          password: temporary,
-          accounts: config.accounts,
-          tenantId: state.tenant.id,
-          ownerEmail: config.ownerEmail,
-          ...(options.photosDir ? { photosDir: options.photosDir } : {}),
-        });
-        await seedSmartpropLeads({
-          apiUrl: config.apiUrl,
-          ownerEmail: config.ownerEmail,
-          password: temporary,
-          listingIds,
-        });
-      } finally {
-        // Pase lo que pase, la contrasena temporal deja de servir: queda un hash aleatorio nuevo que nadie conoce.
-        // Si esto falla, la bandera sigue en `true` y la proxima corrida lo reintenta antes que nada.
-        await setOwnerHash(db, state.tenant.id, config.ownerEmail, await unusablePasswordHash());
-        delete state.ownerTempPending;
+        if (existing > 0) {
+          throw new DemoError(
+            `${target.plan.name} ya tiene publicaciones pero el paso de contenido no termino: revisar a mano antes de repetir.`,
+          );
+        }
+        log(`${label}: contenido (10 publicaciones con fotos, logo; tarda un rato)...`);
+        await withTemporaryOwnerPassword(db, target, persist, target.seedContent);
+        target.progress.steps.content = true;
         persist();
+        contentSeeded = true;
       }
-      state.steps.content = true;
-      persist();
-      contentSeeded = true;
+
+      // Resumen diario de metricas de los ultimos 14 dias (idempotente: no repite si ya hay filas).
+      await seedMetrics(
+        db,
+        target.tenantId,
+        await listingIdsOf(db, target.tenantId),
+        target.metricsScale,
+      );
+      outcomes.push({ target, created: exists === 0, domainUpdated, contentSeeded });
     }
 
-    // 4) Resumen diario de metricas de los ultimos 14 dias (idempotente: no repite si ya hay filas).
-    log("4/4 Metricas de ejemplo...");
-    await seedMetrics(db, state.tenant.id, await listingIdsOf(db, state.tenant.id), 0.7);
-
+    const countFor = (table: string, tenantId: string): Promise<number> =>
+      countOf(db, `SELECT count(*) AS n FROM "${table}" WHERE "tenantId" = $1`, [tenantId]);
+    const [first, ...rest] = outcomes;
+    if (!first) throw new DemoError("No hay inmobiliarias para sembrar.");
+    const demoResults: StagingDemoResult[] = [];
+    for (const outcome of rest) {
+      demoResults.push({
+        slug: outcome.target.slug as StagingExtraSlug,
+        tenant: outcome.created ? "creada" : "ya existia",
+        domain: outcome.domainUpdated ? "actualizado" : "sin cambios",
+        contentSeeded: outcome.contentSeeded,
+        listings: await countFor("Listing", outcome.target.tenantId),
+        metricRows: await countFor("MetricSummary", outcome.target.tenantId),
+      });
+    }
     return {
       superadmin: inserted.rowCount === 1 ? "creado" : "ya existia",
-      tenant: tenantExists === 0 ? "creada" : "ya existia",
-      contentSeeded,
-      listings: await countOf(db, `SELECT count(*) AS n FROM "Listing" WHERE "tenantId" = $1`, [
-        state.tenant.id,
-      ]),
-      leads: await countOf(db, `SELECT count(*) AS n FROM "Lead" WHERE "tenantId" = $1`, [
-        state.tenant.id,
-      ]),
-      metricRows: await countOf(
-        db,
-        `SELECT count(*) AS n FROM "MetricSummary" WHERE "tenantId" = $1`,
-        [state.tenant.id],
-      ),
+      tenant: first.created ? "creada" : "ya existia",
+      contentSeeded: first.contentSeeded,
+      listings: await countFor("Listing", first.target.tenantId),
+      leads: await countFor("Lead", first.target.tenantId),
+      metricRows: await countFor("MetricSummary", first.target.tenantId),
+      demos: demoResults,
     };
   } finally {
     await db.end();

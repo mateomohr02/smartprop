@@ -81,43 +81,37 @@ despues elijas; para volver a las cuentas de ejemplo, `pnpm demo:reset`. Sin las
 
 ## Demos publicas en staging
 
-Objetivo (D44.3): las tres demos publicas en el staging de SmartProp, en `<slug>.demo.smartbusiness.ar` con `noindex`, con
-su propio Cloudinary y su propia API. **Hoy el seed solo funciona contra la demo local**; no hay comando para staging todavia.
-Que se reutiliza tal cual y que falta:
+`pnpm demo staging-seed` (con `DEMO_TARGET=staging`, ver `docs/desarrollo/staging.md`) siembra en la base de staging al
+superadmin y las **tres demos publicas** (D44), sin depender del estado local de la demo (`state.json`, puertos, Compose):
 
-Se reutiliza sin cambios:
+| Inmobiliaria            | Slug              | Plantilla   | Escala de metricas | Dueno                                         |
+| ----------------------- | ----------------- | ----------- | ------------------ | --------------------------------------------- |
+| SmartProp               | `demo-smartprop`  | `classic`   | 0.7                | direccion real (`DEMO_SMARTPROP_OWNER_EMAIL`) |
+| Costa Norte Propiedades | `costa-norte`     | `editorial` | 0.8                | derivado: `dueno@costa-norte.example.com`     |
+| Altos del Valle         | `altos-del-valle` | `essential` | 0.6                | derivado: `dueno@altos-del-valle.example.com` |
 
-- Los datos (`public-demos-data.ts`, `smartprop-data.ts`), las fotos y creditos (`public-demos-photos.ts`,
-  `smartprop-photos.ts`), los logos y los temas (`public-demos-brand.ts`, `sitecfg.ts`).
-- La siembra de contenido **por la API** (`seedPublicDemoContent`, `seedSmartpropContent` en `seed-api.ts`): recibe `apiUrl`, el
-  `tenantId` y el Cloudinary real (`accounts.cloudinary`, de `apps/api/.env.local`), asi que apunta a una API remota con su
-  propia cuenta de Cloudinary.
+- **Dominios en un solo lugar.** `STAGING_SITE_DOMAINS` (`src/staging.ts`) fija el host de cada sitio; `Tenant.domain` es ese
+  host y `Tenant.siteUrl` es `https://<host>`. Mientras no haya DNS propio son `*.vercel.app`. Cuando lo haya
+  (`<slug>.demo.smartbusiness.ar`, D44.3) se cambian las constantes y se vuelve a correr el comando: el paso **converge**
+  (actualiza `domain` y `siteUrl` de los tenants que ya existen; esas columnas las protege `tenant_protect_columns`, asi que el
+  UPDATE va en una transaccion con `SET LOCAL app.role = 'superadmin'`). El formato lo admite la base (sin `CHECK`; solo el
+  indice unico). Ojo: el formulario del backoffice (`TenantDomainSchema`) rechaza `*.vercel.app` a proposito, asi que esos
+  dominios solo se pueden fijar con este seed.
+- **Mismo alta para las tres.** Plan Premium, suscripcion `active` SIN id de Mercado Pago, configuracion `waived` (D43), claves
+  del sitio aleatorias y cifradas (nunca en `staging.json`). Solo `demo-smartprop` lleva la marca de bonificada (D45.6).
+- **Contenido por la API**, igual que la demo local (`seedSmartpropContent` y `seedPublicDemoContent`): logo, 10 publicaciones con
+  fotos y, en Costa Norte y Altos, el blog; en SmartProp, ademas, consultas. En staging no hay servidor de fakes (`fakesUrl: ""`)
+  y las fotos van al Cloudinary real.
+- **Contrasena temporal por inmobiliaria.** Nadie elige contrasenas: cada dueno nace con un hash aleatorio; para sembrar por la API
+  recibe una temporal que vive solo en memoria y se descarta en un `finally`. La bandera (`ownerTempPending`) se guarda antes de
+  ponerla y, si el proceso muere, la proxima corrida restablece ese hash antes de todo lo demas.
+- **Estado (`.state/staging.json`)**: el TOTP del superadmin, los ids de Costa Norte y Altos (`demos`) y las banderas de avance
+  por tenant. Un archivo de antes (solo SmartProp) se lee y se completa. Si un tenant tiene publicaciones pero su paso de
+  contenido no termino, el comando se niega (revisar a mano).
+- `pnpm demo staging-status` sigue dando solo conteos agregados (sin slugs ni direcciones).
 
-Falta (no implementado):
-
-1. **Un comando para staging** (por ejemplo `pnpm demo seed-staging`) que no dependa del estado local (`state.json`, puertos
-   base, Compose): hoy los secretos, los ids de tenant y las URLs salen de ese estado.
-2. **Crear los tenants en la base remota.** `seedTenantRows` (`seed-db.ts`) inserta por SQL con el rol de migraciones, cifra las
-   claves del sitio con la `DATA_ENCRYPTION_KEY` de la demo y pone dominio y `siteUrl` ficticios (`*.demo.example.com`,
-   `https://<slug>.localhost`). En staging hay que usar la clave de cifrado real de `web` y los dominios
-   `<slug>.demo.smartbusiness.ar`; lo natural es el script `onboard`, y falta confirmar que fije `template`, el dominio de
-   demo (D44.3) y `noindex`.
-3. **Plan, suscripcion y configuracion.** La demo local escribe `providerSubscriptionId = mpdemo-sub-*` (simulador de Mercado
-   Pago) y `makePlansSellable` pone precios de prueba: ninguna de las dos cosas debe correr en staging (la conciliacion diaria
-   consultaria a Mercado Pago un id que no existe). Hace falta decidir como queda la suscripcion de una demo (D43: configuracion
-   `waived` por backoffice; suscripcion `active` sin cobro real) y quien la crea.
-4. **Dueno real y contrasena.** La siembra por API inicia sesion con la contrasena de la demo, que en staging no existe: los
-   duenos reales de D44.4 se invitan y definen su contrasena con «recuperar contrasena». Falta una via para sembrar contenido
-   sin esa contrasena (sesion del superadmin con 2FA, o una contrasena temporal que se rota).
-5. **Metricas de ejemplo.** `seedMetrics` escribe por SQL en la base: en staging requiere el mismo acceso con el rol de
-   migraciones (TCP proxy temporal, `docs/desarrollo/staging.md`) o se omite.
-6. **Un sitio de Vercel por tenant** con `TENANT_ID`, `SITE_API_KEY` y `REVALIDATE_SECRET` propios, y las variables
-   `NEXT_PUBLIC_DEMO_SITE_URL_*` de la landing de staging apuntando a esos dominios.
-
-Pasos propuestos cuando se implemente: (1) tener Cloudinary de staging y la API de staging; (2) crear los tres tenants con
-`onboard` (plantilla `classic`, `editorial`, `essential`; dominios de demo); (3) cargar las claves de sitio en Vercel; (4)
-correr la siembra de contenido contra la API de staging; (5) fijar la configuracion `waived` desde el backoffice; (6)
-cargar las URLs en la landing y verificar que los tres sitios cargan.
+Falta fuera de este comando: un sitio de Vercel por tenant con `TENANT_ID`, `SITE_API_KEY` y `REVALIDATE_SECRET` propios (las
+claves salen de la base cifradas) y las variables `NEXT_PUBLIC_DEMO_SITE_URL_*` de la landing de staging apuntando a los dominios.
 
 ## Cobros con Mercado Pago (D43)
 

@@ -102,7 +102,7 @@ const USAGE = `Uso: pnpm demo [up|stop|reset|status|requeue|totp|pay] [--no-buil
   pnpm demo requeue  reencola las revalidaciones fallidas de la demo local (el worker las reintenta)
   pnpm demo totp     codigo 2FA vigente del superadmin de la demo
   pnpm demo totp --staging [--setup]  codigo 2FA del superadmin de STAGING (--setup: clave para la app de autenticacion)
-  pnpm demo staging-seed    siembra staging (superadmin y SmartProp classic); exige DEMO_TARGET=staging (docs/desarrollo/staging.md)
+  pnpm demo staging-seed    siembra staging (superadmin y las 3 demos publicas); exige DEMO_TARGET=staging (docs/desarrollo/staging.md)
   pnpm demo staging-set-password  el superadmin de staging define SU contrasena (se escribe en tu terminal, sin eco)
   pnpm demo staging-status  solo conteos agregados de staging (solo lectura; sin datos personales)
   pnpm demo pay sur  simula el pago aprobado del checkout pendiente de esa inmobiliaria (--rejected: rechazado)
@@ -698,8 +698,12 @@ async function main(): Promise<number> {
     else if (command === "staging-seed") {
       const result = await seedStaging(resolveStagingConfig(process.env), { log });
       log(
-        `Listo: superadmin ${result.superadmin}, inmobiliaria ${result.tenant}, ${String(result.listings)} publicaciones, ${String(result.leads)} consultas, ${String(result.metricRows)} filas de metricas.`,
+        `Listo: superadmin ${result.superadmin}, SmartProp ${result.tenant}, ${String(result.listings)} publicaciones, ${String(result.leads)} consultas, ${String(result.metricRows)} filas de metricas.`,
       );
+      for (const demo of result.demos)
+        log(
+          `      ${demo.slug}: ${demo.tenant}, dominio ${demo.domain}, ${String(demo.listings)} publicaciones, ${String(demo.metricRows)} filas de metricas.`,
+        );
     } else if (command === "staging-set-password") {
       const config = resolveStagingConfig(process.env);
       const first = await promptHidden("Nueva contrasena del superadmin de staging: ");
