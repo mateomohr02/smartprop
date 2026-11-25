@@ -142,7 +142,7 @@ alta del sitio).
 - **Google Cloud (lo hace el humano).** En el cliente OAuth de ese `GOOGLE_CLIENT_ID`: URI de redirección autorizada
   `https://api-staging.smartbusiness.ar/api/v1/auth/google/callback`; si la app está en modo de prueba, sumar la cuenta del dueño de la demo
   como usuario de prueba. El superadmin no entra por Google (D28.1, D44.4).
-- **Sitios servidos (2026-11-25).** Las tres demos tienen sitio en Vercel con dirección `.vercel.app` (ver "Sitios de demo en Vercel"); el
+- **Sitios servidos (2026-11-25).** Las tres demos tienen sitio en Vercel en `<slug>.demo.smartbusiness.ar` (ver "Sitios de demo en Vercel"); el
   seed converge `domain` y `siteUrl` a las constantes `STAGING_SITE_DOMAINS` de `scripts/demo/src/staging.ts`.
 
 ## Cómo se despliega el código (sin remoto Git)
@@ -238,7 +238,7 @@ alternativa es crear `smartprop-app-staging` como proyecto nuevo. Nota a futuro:
   entornos personalizados. Consecuencia: cada redeploy son dos pasos, `vercel deploy` y luego reasignar el alias.
 - Alias `staging.smartbusiness.ar` asignado al deployment `smartprop-app-staging-3zjxmufjx-mateomohr02s-projects.vercel.app`
   (`vercel alias set`; el DNS usa el comodín ya existente de la zona; no se creó ningún registro nuevo para este nombre).
-- Protegido por **Vercel Authentication** (los deploys Preview la traen): sin sesión de Vercel del equipo, `curl` responde 302 al SSO.
+- (Hasta 2026-11-25; hoy es público, ver "smartbusiness.ar apunta a la app nueva".) Protegido por **Vercel Authentication** (los deploys Preview la traen): sin sesión de Vercel del equipo, `curl` responde 302 al SSO.
   Ojo: el retorno de Mercado Pago y cualquier prueba externa también exigirán esa sesión (o desactivar la protección o usar un
   bypass de automatización, decisión del humano).
 - Evidencia (2026-11-24, navegador con sesión de Vercel): `/smartprop` carga con título "SmartProp, el sitio y el panel para tu
@@ -263,29 +263,45 @@ alternativa es crear `smartprop-app-staging` como proyecto nuevo. Nota a futuro:
 
 ## Sitios de demo en Vercel (2026-11-25)
 
-| Inmobiliaria (slug)           | Plantilla | Proyecto de Vercel             | Dirección                                    |
-| ----------------------------- | --------- | ------------------------------ | -------------------------------------------- |
-| SmartProp (`demo-smartprop`)  | classic   | `site-staging-smartprop`       | `https://smartprop-demo-inmobiliaria.vercel.app` |
-| Costa Norte (`costa-norte`)   | editorial | `site-staging-costa-norte`     | `https://costa-norte-demo.vercel.app`        |
-| Altos del Valle (`altos-del-valle`) | essential | `site-staging-altos-del-valle` | `https://altos-del-valle-demo.vercel.app` |
+| Inmobiliaria (slug)                 | Plantilla | Proyecto de Vercel             | Dirección                                      |
+| ----------------------------------- | --------- | ------------------------------ | ---------------------------------------------- |
+| SmartProp (`demo-smartprop`)        | classic   | `site-staging-smartprop`       | `https://smartprop.demo.smartbusiness.ar`       |
+| Costa Norte (`costa-norte`)         | editorial | `site-staging-costa-norte`     | `https://costa-norte.demo.smartbusiness.ar`     |
+| Altos del Valle (`altos-del-valle`) | essential | `site-staging-altos-del-valle` | `https://altos-del-valle.demo.smartbusiness.ar` |
 
+- **DNS.** La zona `smartbusiness.ar` la sirve Vercel DNS (`ns1/ns2.vercel-dns.com`; DonWeb es solo el registrador). Los tres dominios
+  (D44.3) se agregaron a sus proyectos con `vercel domains add` y Vercel los verificó solo (`configured_correctly`), sin registros a mano.
+  Aprobado por el humano el 2026-11-25. Las direcciones `*-demo.vercel.app` (`smartprop-demo-inmobiliaria`, `costa-norte-demo`,
+  `altos-del-valle-demo`) siguen apuntando al mismo deploy.
 - **Seed:** `pnpm demo staging-seed` (vía `staging-run.mjs` y el TCP proxy temporal) siembra las tres: Costa Norte y Altos del Valle con plan
   premium, suscripción activa sin id de MP, 10 publicaciones con fotos, blog y métricas; dueño y agente con emails derivados y sin contraseña
-  conocida. Solo `demo-smartprop` queda bonificada (D45.6). La primera corrida cortó con `fetch failed` en el contenido de Altos antes de crear
-  publicaciones; la segunda terminó (10 publicaciones por inmobiliaria).
+  conocida. Solo `demo-smartprop` queda bonificada (D45.6). Los dominios salen de `STAGING_SITE_DOMAINS` y el seed los converge.
 - **Proyectos:** Root Directory `apps/site`, Next.js, Node 22, archivos fuera del root, install `pnpm install --frozen-lockfile`, build
   `pnpm --filter @smartprop/shared run build && pnpm --filter @smartprop/site run build`. Variables (preview y production): `API_URL`,
-  `NEXT_PUBLIC_SITE_URL` (la dirección `.vercel.app`), `MAP_TILES_ORIGIN`, `CLOUDINARY_CLOUD_NAME`, `TURNSTILE_SITE_KEY` (clave de prueba
+  `NEXT_PUBLIC_SITE_URL` (el dominio de la tabla), `MAP_TILES_ORIGIN`, `CLOUDINARY_CLOUD_NAME`, `TURNSTILE_SITE_KEY` (clave de prueba
   pública), `TENANT_ID` y, como sensibles, `SITE_API_KEY` y `REVALIDATE_SECRET` (descifradas de `Tenant` y cargadas sin imprimirse).
 - **Públicos por decisión del humano (2026-11-25):** sin Vercel Authentication (`ssoProtection: null`), para verlos sin sesión y para que el
   worker pueda revalidarlos. Se despliegan como **Preview** (`VERCEL_ENV=preview`): noindex y sin redirección canónica. Datos ficticios.
-- **Deploy:** desde un `git archive HEAD` con `.vercel/project.json` del proyecto: `vercel deploy --yes --scope mateomohr02s-projects` y
-  `vercel alias set <url> <dirección>.vercel.app --scope mateomohr02s-projects`.
-- **La landing de staging** (`smartprop-app-staging`) tiene `NEXT_PUBLIC_DEMO_SITE_URL_CLASSIC`, `_EDITORIAL` y `_ESSENTIAL` con esas
-  direcciones (se leen al compilar: cambiarlas exige redeploy).
-- **Limitaciones conocidas:** `TenantDomainSchema` rechaza `*.vercel.app` a propósito (D1.5), así que editar el dominio de estas demos desde el
-  backoffice falla y el checklist de onboarding puede marcarlas incompletas. Con el DNS (D44.3, `<slug>.demo.smartbusiness.ar`) se cambian
-  las constantes, se vuelve a correr el seed y se asignan los dominios propios.
+- **Deploy:** desde un `git archive HEAD` con `.vercel/project.json` del proyecto: `vercel deploy --yes --target preview --scope
+  mateomohr02s-projects` (sin `--target preview` el primer deploy de un proyecto sale como producción) y `vercel alias set <url> <dominio>`
+  para el dominio de la tabla y su `*-demo.vercel.app`. Quedaron 3 deploys de producción del primer intento (redirigen al canónico); la CLI
+  pide aprobación humana para borrarlos.
+- **La landing de staging** (`smartprop-app-staging`) tiene `NEXT_PUBLIC_DEMO_SITE_URL_CLASSIC`, `_EDITORIAL` y `_ESSENTIAL` con esos
+  dominios (se leen al compilar: cambiarlas exige redeploy).
+
+## smartbusiness.ar apunta a la app nueva (2026-11-25)
+
+Pedido del humano: que el sitio viejo deje de verse y solo se acceda al nuevo, que hoy es staging.
+
+- `smartbusiness.ar` y `www.smartbusiness.ar` se **movieron** de `smart-client` al proyecto nuevo `smartbusiness-root`
+  (`prj_V1ltFC6666fNHSnY2Adh6q3iz5uw`): un deploy estático con `vercel.json` que responde **307** a `https://staging.smartbusiness.ar/smartprop`
+  (y `/smartprop/<ruta>` a la misma ruta en staging). Temporal (307) porque el lanzamiento real irá en ese dominio.
+- Por qué redirección y no la app servida en el dominio: `apps/smartprop` tiene `basePath: /smartprop` y `NEXT_PUBLIC_APP_URL`, CORS de la API,
+  Google y el retorno de Mercado Pago están configurados para `staging.smartbusiness.ar`; servirla en otro host los rompería.
+- `smartprop-app-staging` quedó **público** (`ssoProtection: null`), por decisión del humano. Sigue siendo Preview (noindex).
+- `smart-client` **no se borró**: conserva `smart-client.vercel.app` (sigue respondiendo). Pausarlo (`vercel project pause smart-client`)
+  exige confirmación interactiva del humano. Para revertir: mover los dos dominios de vuelta a `smart-client`
+  (`POST /v1/projects/smartbusiness-root/domains/<dominio>/move` con su `projectId`) y poner `smartbusiness.ar` → redirect a `www`.
 
 ## Pasos pendientes para el humano (en orden)
 
