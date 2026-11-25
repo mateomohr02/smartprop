@@ -12,6 +12,7 @@ import {
   SiteMock,
 } from "@/modules/commercial/components/mocks";
 import { pill } from "@/modules/commercial/components/pill";
+import { UseCasesSection } from "@/modules/commercial/components/use-cases-section";
 import { HOME } from "@/modules/commercial/content/home";
 import { BRAND, COMMERCIAL_PATHS, DEMO_CTA, LOGIN_LINK } from "@/modules/commercial/content/site";
 import { commercialMetadata } from "@/modules/commercial/lib/seo";
@@ -101,6 +102,9 @@ export default function CommercialHomePage() {
           </div>
         </Container>
       </section>
+
+      {/* Casos de uso: situaciones reales y lo que el producto muestra para resolverlas. */}
+      <UseCasesSection />
 
       {/* Demos: un sitio de demostracion por plantilla (D44). */}
       <DemosSection />

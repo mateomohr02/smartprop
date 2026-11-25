@@ -2,11 +2,14 @@
  * Puesta en marcha y casos de uso. Fuente: L09 (onboarding) y D14; redactado para el cliente. El orden real no cambia
  * (la contratacion va antes de armar el sitio), pero se presenta desde lo que la inmobiliaria ve y decide en cada
  * etapa: primero conoce el producto entero, despues lo arma con nosotros y recien publica cuando lo aprueba.
- * Los casos de uso salen solo de funciones que ya incluye el plan Base (`plans.ts`, `home.ts`): sin cifras ni claims.
+ * Los casos de uso viven en `use-cases.ts` (se muestran tambien en la home).
  */
 export const HOW_IT_WORKS = {
   title: "Cómo funciona",
-  lead: "Primero lo conocés entero. Después lo armamos con tus datos. Y se publica recién cuando vos lo aprobás.",
+  lead: "Qué resolvés con SmartProp en el día a día, y cómo empezás a usarlo.",
+  stepsTitle: "Cómo empezás",
+  stepsLead:
+    "Antes de contratar, ves cómo funciona. Después lo armamos con tus datos, y tu sitio sale recién cuando lo aprobás.",
   phases: [
     {
       label: "Antes de decidir",
@@ -59,40 +62,4 @@ export const HOW_IT_WORKS = {
       ],
     },
   ],
-  useCases: {
-    title: "Para qué te sirve en el día a día",
-    lead: "Situaciones de todos los días en una inmobiliaria, y lo que SmartProp te muestra para resolverlas.",
-    items: [
-      {
-        situation: "Una propiedad tiene muchas visitas y casi ninguna consulta",
-        answer:
-          "Ves visitas y consultas de cada propiedad lado a lado. Sabés cuál revisar: el precio, las fotos o la descripción.",
-      },
-      {
-        situation: "Pagaste una campaña en redes y no sabés si sirvió",
-        answer:
-          "Armás un link con UTM para cada campaña y ves cuántas visitas y consultas trajo cada una.",
-      },
-      {
-        situation: "Te piden algo que no tenés en cartera",
-        answer:
-          "Las búsquedas sin resultados te muestran qué zonas y tipos de propiedad busca la gente en tu sitio. Sabés qué salir a captar.",
-      },
-      {
-        situation: "Un propietario te pregunta cómo va su propiedad",
-        answer:
-          "Le mostrás cuántas visitas y consultas tuvo su publicación, en lugar de un «se está moviendo».",
-      },
-      {
-        situation: "Varias personas atienden las consultas",
-        answer:
-          "Cada consulta queda en el CRM con su estado y sus visitas agendadas. El equipo las sigue desde el mismo panel y ninguna se pierde.",
-      },
-      {
-        situation: "No querés depender solo de los portales",
-        answer:
-          "Compartís el link de tu propio sitio, con tu marca, y las consultas te llegan directo a vos.",
-      },
-    ],
-  },
 } as const;

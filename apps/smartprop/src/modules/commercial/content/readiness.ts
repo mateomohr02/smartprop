@@ -7,6 +7,7 @@ import { PENDING } from "./pending";
 import { PRIVACY } from "./privacy";
 import { PLAN_CARDS } from "./plans";
 import { PRICING_COPY, PRICING_IS_PLACEHOLDER } from "./pricing";
+import { USE_CASES } from "./use-cases";
 
 function collectStrings(value: unknown, out: string[] = []): string[] {
   if (typeof value === "string") out.push(value);
@@ -26,6 +27,7 @@ export function pendingBeforePublishing(): string[] {
   const texts = collectStrings([
     HOME,
     HOW_IT_WORKS,
+    USE_CASES,
     PLAN_CARDS,
     PRICING_COPY,
     PRIVACY,
