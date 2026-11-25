@@ -34,6 +34,7 @@ import {
   DEMO_TENANTS,
   applyRealIdentities,
   seedAltosTenant,
+  markComplimentary,
   seedCostaTenant,
   seedSmartpropTenant,
   seedTenants,
@@ -427,8 +428,20 @@ describe("D44.4: cuentas reales (DEMO_SUPERADMIN_EMAIL y DEMO_SMARTPROP_OWNER_EM
     await seedSmartpropTenant(fakeDb(queries), state);
     const marks = queries.filter((q) => q.sql.includes(`"complimentaryReason"`));
     expect(marks).toHaveLength(1);
-    expect(marks[0]?.params).toEqual([[state.tenants.smartprop!.id], "Demo de SmartBusiness"]);
+    expect(marks[0]?.params).toEqual([
+      state.tenants.smartprop!.id,
+      "Demo de SmartBusiness",
+      "demo-smartprop",
+    ]);
     expect(marks[0]?.sql).toMatch(/"complimentaryReason" IS NULL/);
+    // La guarda: con cualquier otro slug falla y no toca la base.
+    const refused: { sql: string; params: unknown[] }[] = [];
+    for (const slug of ["demo-costa", "demo-norte", "", "DEMO-SMARTPROP", "demo-smartprop-2"]) {
+      await expect(
+        markComplimentary(fakeDb(refused), { id: state.tenants.smartprop!.id, slug }),
+      ).rejects.toThrow(/solo marca a demo-smartprop/);
+    }
+    expect(refused).toEqual([]);
     // Las demas demos no se marcan.
     const others: { sql: string; params: unknown[] }[] = [];
     await seedCostaTenant(fakeDb(others), state);

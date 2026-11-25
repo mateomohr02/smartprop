@@ -178,7 +178,9 @@ export const SetTenantComplimentaryRequestSchema = z.strictObject({
     .trim()
     .min(3, "El motivo debe tener al menos 3 caracteres")
     .max(200, "El motivo no puede superar los 200 caracteres")
-    .refine((v) => !CONTROL_CHARS.test(v), "El motivo contiene caracteres no permitidos"),
+    .refine((v) => !CONTROL_CHARS.test(v), "El motivo contiene caracteres no permitidos")
+    // `\p{Cf}` (formato: U+200B, U+200E/F, U+202A-E, U+2066-9, U+FEFF...): invisibles que ocultan o invierten texto en B2.
+    .refine((v) => !/\p{Cf}/u.test(v), "El motivo contiene caracteres no permitidos"),
 });
 export type SetTenantComplimentaryRequest = z.infer<typeof SetTenantComplimentaryRequestSchema>;
 
