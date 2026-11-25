@@ -9,6 +9,7 @@ import {
 import { expect, test } from "../fixtures";
 import { hasHorizontalOverflow, seriousViolations } from "../support/axe";
 import { envelope } from "../support/api";
+import { loginBackoffice, openBackofficeForm } from "../support/backoffice";
 import { expectFail, loginAs } from "../support/catalog";
 import type { TestDb } from "../support/db";
 import { submitLogin } from "../support/ui";
@@ -99,6 +100,21 @@ async function billingFingerprint(db: TestDb, tenantId: string): Promise<string>
 async function signIn(page: Page, smartpropUrl: string, world: World, email: string) {
   await submitLogin(page, smartpropUrl, email, world.password);
   await expect(page).toHaveURL(`${smartpropUrl}/panel`);
+}
+
+/** D45: pone la marca de bonificada como lo haria el backoffice (rol superadmin); el tenant no puede escribirla. */
+async function setComplimentary(db: TestDb, tenantId: string) {
+  await db.execAsSuperadmin(
+    `UPDATE "Tenant" SET "complimentaryReason" = 'Piloto E2E sin cargo', "complimentarySince" = now() WHERE "id" = $1`,
+    [tenantId],
+  );
+}
+
+async function clearComplimentary(db: TestDb, tenantId: string) {
+  await db.execAsSuperadmin(
+    `UPDATE "Tenant" SET "complimentaryReason" = NULL, "complimentarySince" = NULL WHERE "id" = $1`,
+    [tenantId],
+  );
 }
 
 test.describe("E2E-06 · panel de suscripcion (P8)", () => {
@@ -209,6 +225,174 @@ test.describe("E2E-06 · panel de suscripcion (P8)", () => {
     }
     // B no cambio.
     expect(await billingFingerprint(db, B.id)).toBe(bBefore);
+  });
+
+  test("E2E-06 · D45 · inmobiliaria bonificada · «Sin cargo» con y sin plan, sin contratar ni cambiar de plan; la API no abre el cobro; B no cambia", async ({
+    page,
+    smartpropUrl,
+    world,
+    db,
+  }) => {
+    const { A, B } = world.tenants;
+    await db.execAsSuperadmin(`UPDATE "Tenant" SET "status" = 'active' WHERE "id" = $1`, [A.id]);
+    await db.exec(`DELETE FROM "Payment" WHERE "tenantId" = $1`, [A.id]);
+    await db.exec(`DELETE FROM "Subscription" WHERE "tenantId" = $1`, [A.id]);
+    try {
+      await setComplimentary(db, A.id);
+      const bBefore = await billingFingerprint(db, B.id);
+      await signIn(page, smartpropUrl, world, A.owner.email);
+
+      // 1) Con la marca, activa y sin Subscription: «Plan bonificado».
+      await page.goto(`${smartpropUrl}/panel/suscripcion`);
+      await expect(page.getByRole("heading", { name: "Suscripción", level: 1 })).toBeVisible();
+      await expect(page.getByText("Sin cargo", { exact: true })).toBeVisible();
+      await expect(page.getByText("Plan bonificado", { exact: true })).toBeVisible();
+      await expect(page.getByText(/la gestiona SmartBusiness/)).toBeVisible();
+      await expect(page.getByText("Todavía no tenés una suscripción activa")).toHaveCount(0);
+      await expect(page.getByRole("radio")).toHaveCount(0);
+      await expect(
+        page.getByRole("button", { name: /Mercado Pago|Contratar|Cambiar/ }),
+      ).toHaveCount(0);
+      expect(await seriousViolations(page)).toEqual([]);
+      expect(await hasHorizontalOverflow(page)).toBe(false);
+
+      // 2) Con Subscription sin id de Mercado Pago (la demo): «Plan Premium · sin cargo».
+      const snapshot = buildFeaturesSnapshot("premium", PLAN_FEATURES.premium);
+      await db.exec(
+        `INSERT INTO "Subscription" ("tenantId","planId","status","featuresSnapshot","priceSnapshot","currentPeriodEnd",
+         "providerSubscriptionId")
+       SELECT $1, p."id", 'active', $2::jsonb, p."priceAmount", (now() AT TIME ZONE 'UTC')::date + 30, NULL
+         FROM "Plan" p WHERE p."slug" = 'premium'`,
+        [A.id, JSON.stringify(snapshot)],
+      );
+      await page.goto(`${smartpropUrl}/panel/suscripcion`);
+      await expect(page.getByText("Plan Premium · sin cargo", { exact: true })).toBeVisible();
+      await expect(page.getByRole("radio")).toHaveCount(0);
+      await expect(
+        page.getByRole("button", { name: /Mercado Pago|Contratar|Cambiar/ }),
+      ).toHaveCount(0);
+
+      expect(await billingFingerprint(db, B.id)).toBe(bBefore);
+    } finally {
+      await clearComplimentary(db, A.id);
+      await db.exec(`DELETE FROM "Payment" WHERE "tenantId" = $1`, [A.id]);
+      await db.exec(`DELETE FROM "Subscription" WHERE "tenantId" = $1`, [A.id]);
+    }
+  });
+
+  test("E2E-06 · D45 · tenant active con checkout en curso NO se ve bonificado", async ({
+    page,
+    smartpropUrl,
+    world,
+    db,
+  }) => {
+    const { A } = world.tenants;
+    await db.execAsSuperadmin(`UPDATE "Tenant" SET "status" = 'active' WHERE "id" = $1`, [A.id]);
+    await db.exec(`DELETE FROM "Payment" WHERE "tenantId" = $1`, [A.id]);
+    await db.exec(`DELETE FROM "Subscription" WHERE "tenantId" = $1`, [A.id]);
+    try {
+      await setComplimentary(db, A.id);
+      // Alta pendiente: hay un cobro de Mercado Pago iniciado (`pendingProviderSubscriptionId`) y ninguno confirmado.
+      const snapshot = buildFeaturesSnapshot("premium", PLAN_FEATURES.premium);
+      await db.exec(
+        `INSERT INTO "Subscription" ("tenantId","planId","status","featuresSnapshot","priceSnapshot","currentPeriodEnd",
+           "providerSubscriptionId","pendingProviderSubscriptionId","pendingPlanId","pendingPriceSnapshot")
+         SELECT $1, p."id", 'active', $2::jsonb, p."priceAmount", (now() AT TIME ZONE 'UTC')::date + 30, NULL,
+                'mp-sub-e2e-pendiente', p."id", p."priceAmount"
+           FROM "Plan" p WHERE p."slug" = 'premium'`,
+        [A.id, JSON.stringify(snapshot)],
+      );
+      await signIn(page, smartpropUrl, world, A.owner.email);
+      await page.goto(`${smartpropUrl}/panel/suscripcion`);
+      await expect(page.getByRole("heading", { name: "Suscripción", level: 1 })).toBeVisible();
+      await expect(page.getByText(/sin cargo/i)).toHaveCount(0);
+    } finally {
+      await clearComplimentary(db, A.id);
+      await db.exec(`DELETE FROM "Subscription" WHERE "tenantId" = $1`, [A.id]);
+    }
+  });
+
+  test("E2E-06 · D45 · tenant active SIN marca y sin suscripcion NO se ve bonificado (ve el alta)", async ({
+    page,
+    smartpropUrl,
+    world,
+    db,
+  }) => {
+    const { A } = world.tenants;
+    await clearComplimentary(db, A.id);
+    await db.exec(`DELETE FROM "Payment" WHERE "tenantId" = $1`, [A.id]);
+    await db.exec(`DELETE FROM "Subscription" WHERE "tenantId" = $1`, [A.id]);
+    await signIn(page, smartpropUrl, world, A.owner.email);
+    await page.goto(`${smartpropUrl}/panel/suscripcion`);
+    await expect(page.getByText("Todavía no tenés una suscripción activa")).toBeVisible();
+    await expect(page.getByText(/sin cargo/i)).toHaveCount(0);
+  });
+
+  test("E2E-06 · D45 · backoffice · el superadmin bonifica, el dueño ve «Sin cargo»; lo quita y el dueño ve el flujo normal; B no cambia", async ({
+    page,
+    browser,
+    smartpropUrl,
+    world,
+    db,
+  }) => {
+    const { A, B } = world.tenants;
+    await clearComplimentary(db, A.id);
+    await db.exec(`DELETE FROM "Payment" WHERE "tenantId" = $1`, [A.id]);
+    await db.exec(`DELETE FROM "Subscription" WHERE "tenantId" = $1`, [A.id]);
+    const owner = await browser.newContext();
+    try {
+      const bBefore = await billingFingerprint(db, B.id);
+      const bGlobal = await db.fingerprint(B.id);
+      const ownerPage = await owner.newPage();
+      await signIn(ownerPage, smartpropUrl, world, A.owner.email);
+      await ownerPage.goto(`${smartpropUrl}/panel/suscripcion`);
+      await expect(ownerPage.getByText("Todavía no tenés una suscripción activa")).toBeVisible();
+
+      // 1) El superadmin bonifica con motivo y confirmacion.
+      await loginBackoffice(page, smartpropUrl, world, "bonificacion");
+      await openBackofficeForm(
+        page,
+        `${smartpropUrl}/admin/inmobiliarias/${A.id}`,
+        "Bonificar suscripción",
+      );
+      const section = page.getByRole("region", { name: "Bonificación de la suscripción" });
+      await expect(section.getByText("Esta inmobiliaria no está bonificada.")).toBeVisible();
+      await section.getByLabel("Motivo").fill("Piloto E2E por acuerdo comercial");
+      await section.getByRole("button", { name: "Bonificar suscripción" }).click();
+      await page.getByRole("dialog").getByRole("button", { name: "Sí, bonificar" }).click();
+      await expect(section.getByText("Suscripción bonificada.")).toBeVisible();
+      await expect(section.getByText("Esta inmobiliaria está bonificada.")).toBeVisible();
+      await expect(section.getByText("Piloto E2E por acuerdo comercial")).toBeVisible();
+      const marked = await db.one<{ reason: string | null }>(
+        `SELECT "complimentaryReason" AS reason FROM "Tenant" WHERE "id" = $1`,
+        [A.id],
+      );
+      expect(marked.reason).toBe("Piloto E2E por acuerdo comercial");
+
+      // 2) El dueño ve «Sin cargo» y ninguna accion de cobro.
+      await ownerPage.goto(`${smartpropUrl}/panel/suscripcion`);
+      await expect(ownerPage.getByText("Sin cargo", { exact: true })).toBeVisible();
+      await expect(ownerPage.getByText("Plan bonificado", { exact: true })).toBeVisible();
+      await expect(ownerPage.getByRole("radio")).toHaveCount(0);
+      await expect(
+        ownerPage.getByRole("button", { name: /Mercado Pago|Contratar|Cambiar/ }),
+      ).toHaveCount(0);
+
+      // 3) El superadmin quita la marca: el dueño vuelve al flujo normal.
+      await section.getByRole("button", { name: "Quitar bonificación" }).click();
+      await page.getByRole("dialog").getByRole("button", { name: "Sí, quitar" }).click();
+      await expect(section.getByText("Bonificación quitada.")).toBeVisible();
+      await expect(section.getByText("Esta inmobiliaria no está bonificada.")).toBeVisible();
+      await ownerPage.goto(`${smartpropUrl}/panel/suscripcion`);
+      await expect(ownerPage.getByText("Todavía no tenés una suscripción activa")).toBeVisible();
+      await expect(ownerPage.getByText(/sin cargo/i)).toHaveCount(0);
+
+      expect(await billingFingerprint(db, B.id)).toBe(bBefore);
+      expect(await db.fingerprint(B.id)).toBe(bGlobal);
+    } finally {
+      await owner.close();
+      await clearComplimentary(db, A.id);
+    }
   });
 
   test("E2E-06 · API · POST /billing/checkout rechaza un precio o un tenantId en el cuerpo, y un plan que no se vende (Pro, 422 PLAN_NOT_SELLABLE)", async ({

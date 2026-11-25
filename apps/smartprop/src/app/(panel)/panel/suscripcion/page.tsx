@@ -13,6 +13,7 @@ import {
 } from "@/modules/billing/components/subscription-screen";
 import {
   loadCharges,
+  loadOverview,
   loadPayments,
   loadPlans,
   loadSubscription,
@@ -65,7 +66,7 @@ export default async function SubscriptionPage({
 
   if (!canManageBilling(profile.role)) return <ReadOnlyStatus status={profileStatus} />;
 
-  const [subscription, payments, plans, charges] = await Promise.all([
+  const [subscription, payments, plans, charges, overview] = await Promise.all([
     loadSubscription(returnTo),
     loadPayments(
       `?page=${String(page)}&pageSize=${String(PAGE_SIZE)}${tableQs === "" ? "" : `&${tableQs}`}`,
@@ -73,6 +74,7 @@ export default async function SubscriptionPage({
     ),
     loadPlans(returnTo),
     loadCharges(returnTo),
+    loadOverview(returnTo),
   ]);
 
   // La cookie de pantalla (`sp_profile`) se fija al renovar la sesion: si el estado real cambio (se pago, o vencio), se
@@ -95,6 +97,7 @@ export default async function SubscriptionPage({
       tableQs={tableQs}
       plans={plans}
       charges={charges}
+      overview={overview}
       nowIso={new Date(currentTimeMs()).toISOString()}
       paymentRejected={isRejectedReturn(search)}
       timeZone={resolveTimezone(subscription.ok ? subscription.data.timezone : undefined)}

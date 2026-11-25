@@ -1,4 +1,5 @@
 import type {
+  BillingOverviewDto,
   BillingSubscriptionDto,
   ChargeListDto,
   PaymentListDto,
@@ -38,6 +39,8 @@ export interface SubscriptionScreenProps {
   plans: BillingLoaded<PlanDto[]>;
   /** Cobros propios (`GET /billing/charges`): de ahi sale el estado de la configuracion mientras no hay suscripcion. */
   charges?: BillingLoaded<ChargeListDto>;
+  /** D45: `GET /billing/overview`. Si es `complimentary`, P8 muestra «Sin cargo»; si falla o no esta, todo sigue igual. */
+  overview?: BillingLoaded<BillingOverviewDto>;
   timeZone: string;
   /** Reloj de la pantalla (instante UTC): decide que links siguen vigentes. Lo pone el servidor; en pruebas se fija. */
   nowIso: string;
@@ -97,6 +100,29 @@ export function ReadOnlyStatus({ status }: { status: TenantStatus | null }) {
   );
 }
 
+/** D45: inmobiliaria bonificada. Solo informa: sin contratar, cambiar de plan ni periodo, ni link de configuracion. */
+export function ComplimentaryStatus({ plan }: { plan: BillingOverviewDto["plan"] }) {
+  const t = MESSAGES.complimentary;
+  return (
+    <section aria-labelledby="titulo-suscripcion" className="max-w-2xl space-y-4">
+      <h1 id="titulo-suscripcion" className="text-2xl font-bold md:text-3xl">
+        {MESSAGES.title}
+      </h1>
+      <div data-state="complimentary">
+        <StateCard icon={<NavIcon name="card" className="size-7" />} title={t.title}>
+          <p className="font-medium text-foreground">
+            {plan === null ? t.planUnnamed : t.planWithName(plan.name)}
+          </p>
+          <p>{t.text}</p>
+          <p>
+            {t.contactHint} <ContactLink />.
+          </p>
+        </StateCard>
+      </div>
+    </section>
+  );
+}
+
 /**
  * P8 · Suscripcion. Estados: sin suscripcion confirmada (vacio), plan al dia, pago vencido (gracia), panel bloqueado,
  * sitio suspendido, dada de baja, error y solo lectura para el agente. Los montos son enteros en la unidad minima
@@ -109,6 +135,7 @@ export function SubscriptionScreen({
   payments,
   plans,
   charges,
+  overview,
   timeZone,
   nowIso,
   paymentRejected = false,
@@ -117,6 +144,11 @@ export function SubscriptionScreen({
   if (!canManageBilling(role)) return <ReadOnlyStatus status={profileStatus} />;
   if (!subscription.ok && subscription.reason === "forbidden") {
     return <ReadOnlyStatus status={profileStatus} />;
+  }
+  // `overview` y `subscription` se leen en transacciones distintas: «Sin cargo» solo si ademas la suscripcion sigue sin
+  // confirmarse (404). Si el webhook la confirmo entre las dos lecturas, se cae al flujo normal.
+  if (!subscription.ok && overview?.ok === true && overview.data.complimentary) {
+    return <ComplimentaryStatus plan={overview.data.plan} />;
   }
 
   if (!subscription.ok && subscription.reason === "error") {
