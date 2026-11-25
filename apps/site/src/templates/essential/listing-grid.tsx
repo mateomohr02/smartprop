@@ -2,13 +2,29 @@ import type { Locale, PublicListingCardDto } from "@smartprop/shared/site";
 import { mediaBaseUrl } from "@/lib/images/media-url";
 import { EssentialListingCard } from "./listing-card";
 
-/** Columnas por contexto: la home usa todo el ancho; el listado comparte el ancho con el panel de filtros. */
-const GRID = {
-  home: "grid gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3 xl:grid-cols-4",
-  results: "grid gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-3",
-} as const;
+/**
+ * Columnas segun el lugar y la cantidad. El listado es un indice: una columna de filas anchas en escritorio y de a dos
+ * en tabletas. La home reparte las destacadas para que nunca quede media fila vacia: con 1 o 2 la ficha es una fila
+ * ancha; con 3 son tres columnas; con 4, cuatro (dos en pantallas medianas); con 5 o 6, tres; mas, cuatro.
+ */
+function columns(context: "home" | "results", count: number): string {
+  if (context === "results") {
+    return "grid gap-x-6 sm:grid-cols-2 sm:gap-y-9 md:grid-cols-1 md:gap-y-0 [&>li:first-child>article]:border-t-0";
+  }
+  if (count <= 1) return "grid max-w-4xl";
+  if (count === 2) return "grid gap-x-10 lg:grid-cols-2";
+  const wide =
+    count === 3
+      ? "lg:grid-cols-3"
+      : count === 4
+        ? "xl:grid-cols-4"
+        : count <= 6
+          ? "lg:grid-cols-3"
+          : "lg:grid-cols-3 xl:grid-cols-4";
+  return `grid gap-x-6 sm:grid-cols-2 sm:gap-y-9 ${wide}`;
+}
 
-/** Grilla densa de tarjetas: una columna (filas) en pantallas chicas, hasta 4 en escritorio. */
+/** Indice de tarjetas: filas en pantallas chicas, fichas en grilla, filas anchas en el listado de escritorio. */
 export function EssentialListingGrid({
   items,
   locale,
@@ -22,12 +38,12 @@ export function EssentialListingGrid({
   defaultLocale: Locale;
   heading: "h2" | "h3";
   preloadFirst?: boolean;
-  context: keyof typeof GRID;
+  context: "home" | "results";
 }) {
   return (
-    <ul className={GRID[context]}>
+    <ul className={columns(context, items.length)}>
       {items.map((item, index) => (
-        <li key={item.id} className="flex">
+        <li key={item.id} className="@container flex">
           <EssentialListingCard
             item={item}
             imageSrc={item.cover ? mediaBaseUrl(item.cover.cloudinaryId) : null}
@@ -42,27 +58,26 @@ export function EssentialListingGrid({
   );
 }
 
-/** Esqueleto con la forma final de la grilla (misma altura minima de fila: sin salto de layout). */
+/** Esqueleto con la forma final del indice (filas de la misma altura minima: sin salto de layout). */
 export function EssentialGridSkeleton({
   count = 6,
   context,
 }: {
   count?: number;
-  context: keyof typeof GRID;
+  context: "home" | "results";
 }) {
   return (
-    <ul aria-hidden="true" className={GRID[context]}>
+    <ul aria-hidden="true" className={columns(context, count)}>
       {Array.from({ length: count }, (_, i) => (
-        <li
-          key={i}
-          className="border-line flex flex-row overflow-hidden rounded-md border sm:flex-col"
-        >
-          <div className="sp-skeleton min-h-[7.5rem] w-[7.5rem] shrink-0 rounded-none sm:aspect-[4/3] sm:min-h-0 sm:w-full" />
-          <div className="flex flex-1 flex-col gap-2 p-3">
-            <div className="sp-skeleton h-3 w-1/4" />
-            <div className="sp-skeleton h-5 w-1/2" />
-            <div className="sp-skeleton h-4 w-4/5" />
-            <div className="sp-skeleton h-3 w-1/3" />
+        <li key={i} className="@container flex">
+          <div className="border-line flex w-full flex-row gap-3 border-t py-3 sm:flex-col sm:gap-0 sm:border-t-0 sm:py-0 @xl:flex-row @xl:gap-6 @xl:border-foreground @xl:border-t @xl:py-5">
+            <div className="sp-skeleton min-h-[6.5rem] w-[7.5rem] shrink-0 sm:aspect-[4/3] sm:min-h-0 sm:w-full @xl:w-[17rem]" />
+            <div className="flex flex-1 flex-col gap-2 sm:pt-3">
+              <div className="sp-skeleton h-4 w-1/5" />
+              <div className="sp-skeleton h-6 w-2/5" />
+              <div className="sp-skeleton h-4 w-4/5" />
+              <div className="sp-skeleton h-3 w-1/3" />
+            </div>
           </div>
         </li>
       ))}

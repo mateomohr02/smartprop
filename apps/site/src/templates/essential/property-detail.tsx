@@ -4,9 +4,7 @@ import { splitParagraphs } from "@/modules/legal/components/legal-page";
 import { ArrowLeftIcon } from "@/modules/ui/icons";
 import { ContactBar, ContactPanel, formatExpenses, LazyMap, PropertyGallery } from "../behavior";
 import type { PropertyDetailViewProps } from "../types";
-import { H1, WRAP } from "./parts";
-
-const SECTION_TITLE = "border-foreground border-b pb-1.5 text-lg font-semibold tracking-[-0.01em]";
+import { BlockTitle, Dim, TAG, WRAP } from "./parts";
 
 type FactKey = "coveredM2" | "totalM2" | "bedrooms" | "rooms" | "bathrooms";
 const FACTS: ReadonlyArray<{ key: FactKey; unit: "m2" | "count" }> = [
@@ -17,11 +15,25 @@ const FACTS: ReadonlyArray<{ key: FactKey; unit: "m2" | "count" }> = [
   { key: "bathrooms", unit: "count" },
 ];
 
+/** Separador de miles de las superficies (1.200 m²), segun el idioma de la pagina. */
+const NUMBER_LOCALE = { es: "es-AR", pt: "pt-BR", en: "en-US" } as const;
+
+/** Panel de contacto (comportamiento compartido): marco de tinta de 2 px, sin sombra. */
+const CONTACT_SKIN = "[&>section]:border-2 [&>section]:border-foreground [&>section]:shadow-none";
+
+/** Un titular largo baja un escalon para que quepa en pocas lineas. */
+const titleSize = (length: number): string =>
+  length <= 60
+    ? "text-[clamp(2rem,1.2rem+3.4vw,3.75rem)] leading-[0.98]"
+    : length <= 110
+      ? "text-[clamp(1.75rem,1.2rem+2.4vw,3rem)] leading-[1.02]"
+      : "text-[clamp(1.5rem,1.1rem+1.6vw,2.25rem)] leading-[1.08]";
+
 /**
- * Detalle de una publicacion (S3): galeria compacta, encabezado con el precio en cifras, ficha tecnica como tabla
- * (etiqueta a la izquierda, valor a la derecha), descripcion, comodidades, ambientes, mapa y otros idiomas; a un
- * costado el panel de contacto (WhatsApp, telefono y formulario). Sin datos del agente: el contacto es el de la
- * inmobiliaria.
+ * Detalle de una publicacion (S3): galeria, encabezado con el precio en cifras enormes, ficha tecnica como tablero de
+ * cifras (cada dato, grande, con su rotulo debajo), descripcion, comodidades como etiquetas, ambientes, mapa y otros
+ * idiomas; a un costado el panel de contacto (WhatsApp, telefono y formulario). Sin datos del agente: el contacto es el
+ * de la inmobiliaria.
  */
 export function EssentialPropertyDetail({
   site,
@@ -48,7 +60,10 @@ export function EssentialPropertyDetail({
     if (value === null || value === 0) continue;
     rows.push({
       label: t(key),
-      value: unit === "m2" ? `${String(value)} m²` : String(value),
+      value:
+        unit === "m2"
+          ? `${new Intl.NumberFormat(NUMBER_LOCALE[locale]).format(value)} m²`
+          : String(value),
       figure: true,
     });
   }
@@ -75,30 +90,35 @@ export function EssentialPropertyDetail({
         {t("back")}
       </Link>
 
-      <div className="mt-1 grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_21rem] lg:gap-10">
-        <div className="min-w-0 space-y-8">
-          <PropertyGallery images={images} labels={ui.gallery} />
+      <div className="mt-1 grid items-start gap-10 lg:grid-cols-[minmax(0,1fr)_23rem] lg:gap-12">
+        <div className="min-w-0 space-y-12">
+          <div>
+            <PropertyGallery images={images} labels={ui.gallery} />
+            <Dim className="text-foreground mt-2 w-full" />
+          </div>
 
           <header>
-            <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
-              <span className="border-foreground rounded-sm border px-2 py-0.5">
-                {to(listing.operation)}
-              </span>
+            <p className="flex flex-wrap items-center gap-2 text-sm">
+              <span className={TAG}>{to(listing.operation)}</span>
               {listing.isFeatured ? (
-                <span className="bg-primary text-on-primary rounded-sm px-2 py-0.5 font-semibold">
+                <span className="bg-secondary text-on-secondary px-2 py-1 text-xs leading-none font-bold">
                   {tp("featured")}
                 </span>
               ) : null}
             </p>
-            <h1 className={`${H1} mt-3 text-balance`}>{listing.title}</h1>
+            <h1
+              className={`mt-4 font-bold tracking-[-0.04em] text-balance ${titleSize(listing.title.length)}`}
+            >
+              {listing.title}
+            </h1>
             {where || address ? (
-              <p className="text-muted mt-2">
+              <p className="text-muted mt-3 text-lg">
                 <span className="sr-only">{t("locationLabel")}: </span>
                 {[address, where].filter(Boolean).join(" · ")}
               </p>
             ) : null}
-            <div className="border-foreground mt-5 flex flex-wrap items-baseline gap-x-8 gap-y-1 border-y py-4">
-              <p className="ess-num text-3xl leading-none font-semibold sm:text-4xl">
+            <div className="border-foreground mt-6 flex flex-wrap items-baseline gap-x-10 gap-y-2 border-y-2 py-5">
+              <p className="ess-num text-[clamp(2.25rem,1.1rem+4.6vw,4.5rem)] leading-none font-bold tracking-[-0.04em]">
                 {priceText ?? t("consultPrice")}
               </p>
               {listing.expensesAmountArs !== null ? (
@@ -110,9 +130,9 @@ export function EssentialPropertyDetail({
             {listing.financingAvailable ? (
               <section
                 aria-labelledby="financing-title"
-                className="border-line mt-4 rounded-md border p-4"
+                className="border-foreground mt-5 border p-4"
               >
-                <h2 id="financing-title" className="text-base font-semibold">
+                <h2 id="financing-title" className="text-base font-bold">
                   {t("financing")}
                 </h2>
                 {listing.financingDetail ? (
@@ -126,17 +146,18 @@ export function EssentialPropertyDetail({
 
           {rows.length > 0 ? (
             <section aria-labelledby="facts-title">
-              <h2 id="facts-title" className={SECTION_TITLE}>
-                {t("facts")}
-              </h2>
-              <dl className="grid gap-x-10 sm:grid-cols-2">
+              <BlockTitle id="facts-title">{t("facts")}</BlockTitle>
+              <dl className="mt-5 grid grid-cols-2 gap-x-6 gap-y-6 sm:grid-cols-3 xl:grid-cols-4">
                 {rows.map((row) => (
-                  <div
-                    key={row.label}
-                    className="border-line flex items-baseline justify-between gap-4 border-b py-2.5"
-                  >
-                    <dt className="text-muted text-sm">{row.label}</dt>
-                    <dd className={`text-right font-medium ${row.figure ? "ess-num" : ""}`}>
+                  <div key={row.label} className="border-line flex flex-col-reverse border-t pt-3">
+                    <dt className="text-muted mt-1 text-sm">{row.label}</dt>
+                    <dd
+                      className={
+                        row.figure
+                          ? "ess-num text-[1.75rem] leading-none font-bold tracking-[-0.03em] sm:text-3xl"
+                          : "text-xl leading-tight font-bold tracking-[-0.02em] sm:text-2xl"
+                      }
+                    >
                       {row.value}
                     </dd>
                   </div>
@@ -146,10 +167,8 @@ export function EssentialPropertyDetail({
           ) : null}
 
           <section aria-labelledby="description-title">
-            <h2 id="description-title" className={SECTION_TITLE}>
-              {t("description")}
-            </h2>
-            <div className="mt-3 max-w-prose space-y-3 leading-relaxed">
+            <BlockTitle id="description-title">{t("description")}</BlockTitle>
+            <div className="mt-4 max-w-[68ch] space-y-4 text-[1.0625rem] leading-relaxed">
               {splitParagraphs(listing.description).map((paragraph, index) => (
                 <p key={index} className="whitespace-pre-line">
                   {paragraph}
@@ -160,16 +179,13 @@ export function EssentialPropertyDetail({
 
           {listing.amenities.length > 0 ? (
             <section aria-labelledby="amenities-title">
-              <h2 id="amenities-title" className={SECTION_TITLE}>
-                {t("amenities")}
-              </h2>
-              <ul className="grid gap-x-10 sm:grid-cols-2 lg:grid-cols-3">
+              <BlockTitle id="amenities-title">{t("amenities")}</BlockTitle>
+              <ul className="mt-4 flex flex-wrap gap-2">
                 {listing.amenities.map((amenity) => (
                   <li
                     key={amenity.slug}
-                    className="border-line flex items-center gap-2.5 border-b py-2 text-sm"
+                    className="border-foreground border px-3 py-1.5 text-sm font-medium"
                   >
-                    <span aria-hidden="true" className="bg-foreground size-1.5 shrink-0" />
                     {amenity.name}
                   </li>
                 ))}
@@ -179,17 +195,15 @@ export function EssentialPropertyDetail({
 
           {listing.roomDetails.length > 0 ? (
             <section aria-labelledby="rooms-title">
-              <h2 id="rooms-title" className={SECTION_TITLE}>
-                {t("roomDetails")}
-              </h2>
-              <dl className="grid gap-x-10 sm:grid-cols-2 lg:grid-cols-3">
+              <BlockTitle id="rooms-title">{t("roomDetails")}</BlockTitle>
+              <dl className="mt-3 grid gap-x-10 sm:grid-cols-2 lg:grid-cols-3">
                 {listing.roomDetails.map((room) => (
                   <div
                     key={room.slug}
-                    className="border-line flex items-baseline justify-between gap-4 border-b py-2 text-sm"
+                    className="border-line flex items-baseline justify-between gap-4 border-b py-2.5 text-sm"
                   >
                     <dt>{room.name}</dt>
-                    <dd className="ess-num font-medium">{room.quantity}</dd>
+                    <dd className="ess-num font-bold">{room.quantity}</dd>
                   </div>
                 ))}
               </dl>
@@ -198,16 +212,14 @@ export function EssentialPropertyDetail({
 
           {map ? (
             <section aria-labelledby="map-title">
-              <h2 id="map-title" className={SECTION_TITLE}>
-                {t("mapTitle")}
-              </h2>
+              <BlockTitle id="map-title">{t("mapTitle")}</BlockTitle>
               {map.point.precision === "approximate" ? (
-                <p className="text-muted mt-2 text-sm">{t("mapApproximate")}</p>
+                <p className="text-muted mt-3 text-sm">{t("mapApproximate")}</p>
               ) : null}
               <LazyMap
                 single
                 labels={ui.map}
-                className="border-line mt-3 h-72 w-full overflow-hidden rounded-md border sm:h-80"
+                className="border-foreground mt-4 h-72 w-full overflow-hidden border-2 sm:h-96"
                 tileUrl={map.tileUrl}
                 attribution={map.attribution}
                 points={[map.point]}
@@ -236,7 +248,7 @@ export function EssentialPropertyDetail({
           ) : null}
         </div>
 
-        <div className="lg:sticky lg:top-[4.5rem] lg:self-start">
+        <div className={`lg:sticky lg:top-[4.5rem] lg:self-start ${CONTACT_SKIN}`}>
           <ContactPanel
             contact={site.contact}
             listingTitle={listing.title}

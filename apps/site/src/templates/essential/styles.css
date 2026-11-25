@@ -1,56 +1,63 @@
 /*
- * Estilos propios de la variante `essential` (D44). TODO selector va acotado por `[data-template="essential"]`
- * (el layout lo pone en <html>): nada de esto afecta a `classic` ni a `editorial`.
- *
- * Reglas:
- *  - Colores solo con las variables del tema del tenant (D36). Nada de colores fijos por cliente.
- *  - Estas reglas no estan en una capa (`@layer`): ganan a las utilidades de Tailwind. Se usan solo donde hace falta
- *    (fuentes, radio, cifras, estados de hover); el resto del diseno va en utilidades.
- *  - Sin @import de fuentes ni URLs externas: las fuentes se autoalojan con `next/font/local` (`fonts.ts`).
+ * Variante `essential` (D44). Todo acotado por `[data-template="essential"]`; presupuesto: 8 KB entre editorial y
+ * essential. Solo variables del tema. El diseno va en utilidades de Tailwind; aca lo que no expresan. Ver README.md.
  */
-
-/* Tipografia propia y esquinas contenidas: la variante manda sobre las fuentes y el radio del tema. */
 html[data-template="essential"] {
-  --template: "essential";
-  --radius: 0.25rem;
+  --radius: 0;
   --site-font-heading: var(--font-ess-sans), ui-sans-serif, system-ui, sans-serif;
   --site-font-body: var(--font-ess-sans), ui-sans-serif, system-ui, sans-serif;
+  accent-color: var(--color-primary);
+  scrollbar-color: color-mix(in srgb, var(--color-foreground) 55%, transparent) transparent;
 }
 
-/* Cifras (precios, superficies, ambientes, conteos): grotesca mono, tabular. */
+/* Cifras: mono tabular (precios, superficies, ambientes, fechas, conteos). */
 [data-template="essential"] .ess-num {
   font-family: var(--font-ess-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.02em;
 }
 
-/* Tarjeta: el filete se afirma y la foto hace un zoom minimo (solo punteros finos y sin reduced-motion). */
-[data-template="essential"] .ess-card {
-  transition: border-color 160ms ease;
-}
-@media (hover: hover) {
-  [data-template="essential"] .ess-card:hover {
-    border-color: var(--color-foreground);
-  }
-}
-@media (hover: hover) and (prefers-reduced-motion: no-preference) {
-  [data-template="essential"] .ess-photo img {
-    transition: transform 400ms cubic-bezier(0.16, 1, 0.3, 1);
-  }
-  [data-template="essential"] .ess-card:hover .ess-photo img {
-    transform: scale(1.02);
-  }
+/* La cota: linea de medida con una marca en cada extremo (los extremos los pone `border-x`, `border-l` o `border-r`). */
+[data-template="essential"] .ess-dim {
+  display: block;
+  height: 0.625rem;
+  background: linear-gradient(currentColor, currentColor) 0 50% / 100% 1px no-repeat;
 }
 
-/* Botones y controles: esquinas del radio contenido, sin elevacion al pasar el puntero (se usa el filete). */
+/* Tinta sobre papel: la seleccion invierte los colores del tema y el foco se dibuja con la tinta. */
+[data-template="essential"] ::selection {
+  background: var(--color-foreground);
+  color: var(--color-background);
+}
+[data-template="essential"] footer ::selection {
+  background: var(--color-on-contrast);
+  color: var(--color-contrast);
+}
+[data-template="essential"] :focus-visible {
+  outline-color: var(--color-foreground);
+}
+[data-template="essential"] footer :focus-visible {
+  outline-color: var(--color-on-contrast);
+}
+
+/* Botones planos: sin sombra al pasar el puntero (se usa el cambio de tono). */
 [data-template="essential"] .sp-btn:hover {
   box-shadow: none;
 }
-[data-template="essential"] .sp-control {
-  font-size: 0.9375rem;
+
+/* Al pasar el puntero por una ficha, su cota se vuelve a dibujar desde el rotulo hacia los extremos. */
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  [data-template="essential"] [data-listing-card]:hover .ess-dim {
+    animation: ess-draw 700ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+}
+@keyframes ess-draw {
+  from {
+    transform: scaleX(0);
+  }
 }
 
-/* Error de carga (componente de cliente compartido): mismo lenguaje de filetes y tipografia. */
+/* Error de carga (componente de cliente compartido): regla de tinta y texto a la izquierda. */
 [data-template="essential"] [data-slot="error-state"] {
   border-top: 2px solid var(--color-foreground);
   text-align: left;

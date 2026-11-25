@@ -2,7 +2,7 @@ import type { FeaturedListingsViewProps } from "../../types";
 import { EssentialListingGrid } from "../listing-grid";
 import { SectionHead, WRAP } from "../parts";
 
-/** "Destacadas": titulo con filete, «Ver todas» y la grilla densa de tarjetas. */
+/** "Destacadas": titulo con su linea de medida, «Ver todas» y el indice de fichas. */
 export function EssentialFeaturedListings({
   title,
   items,
@@ -14,11 +14,11 @@ export function EssentialFeaturedListings({
   return (
     <section
       data-section="featured_listings"
-      className="bg-background text-foreground pt-10 sm:pt-14"
+      className="bg-background text-foreground pt-12 sm:pt-16"
     >
       <div className={WRAP}>
         <SectionHead title={title} href={viewAllHref} label={viewAllLabel} />
-        <div className="mt-4 sm:mt-5">
+        <div className="mt-4 sm:mt-8">
           <EssentialListingGrid
             items={items}
             locale={locale}

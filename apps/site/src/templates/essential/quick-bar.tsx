@@ -11,8 +11,8 @@ export function EssentialQuickBar({
   filters,
 }: QuickBarViewProps) {
   return (
-    <nav aria-label={label} className="bg-background border-line border-b py-2 md:hidden">
-      <div className="sp-wrap flex gap-2">
+    <nav aria-label={label} className="bg-background border-foreground border-b py-2 md:hidden">
+      <div className="sp-wrap flex gap-2 [&_.sp-btn]:border-foreground">
         <div className="flex-1">
           <PendingLink
             href={mapHref}
