@@ -1,24 +1,123 @@
 # Variante `essential` (D44)
 
-## Estado: implementada
+## Estado: implementada y rediseñada (segunda pasada de diseño)
 
-Todas las vistas del contrato son propias de este directorio (no queda ninguna de `classic`). Dirección de diseño:
-**minimalista, directa y funcional, tipo herramienta de búsqueda.**
+Todas las vistas del contrato son propias de este directorio (nada reutiliza `classic`); fuentes autoalojadas en `fonts/`
+(OFL, ver `fonts/README.md`). Hoy el tema del tenant aporta colores y no tipografía ni radio: esta variante fija sus
+propias fuentes (Schibsted Grotesk + Geist Mono) y esquinas rectas (`--radius: 0`).
 
-- **Layout:** hero compacto con el buscador como pieza dominante (borde fuerte, sin foto gigante: la imagen del tenant
-  va como cuadro chico solo desde 1024 px y no se precarga, así en mobile el LCP es el titular); grillas densas (en
-  mobile la tarjeta es una fila foto + datos; desde 640 px es vertical, hasta 4 columnas); filetes de 1 px, jerarquía por
-  tipografía y espacio; servicios como tabla; blog como filas; ficha con datos tabulares y panel de contacto pegajoso;
-  pie sobre `--color-contrast`.
-- **Color:** solo variables del tema (`bg-primary`, `bg-surface`, `bg-contrast`, `border-line`, `text-muted`...). El
-  primario marca la acción y «Destacada»; el resto es tinta (`foreground`) sobre fondo. Ningún estado depende solo del
-  color (el idioma actual va subrayado, la vista activa invertida).
-- **Tipografía** (autoalojada con `next/font/local`, `fonts.ts`; licencias en `fonts/`): Schibsted Grotesk (OFL 1.1,
-  variable 400-800, latin, 47 KB) para títulos y texto, y Geist Mono (OFL 1.1, variable, latin, 23 KB) solo para cifras
-  (clase `.ess-num`: precios, superficies, ambientes, conteos, fechas). `styles.css` pisa `--site-font-*` y `--radius`
-  (4 px) solo bajo `html[data-template="essential"]`.
-- **Pruebas:** `essential.test.tsx` (vistas, estados, escape de texto, sin colores fijos, CSS acotado y ≤ 8 KB) y la
-  firma común de `../variants.test.tsx`. `next/font/local` se simula en Vitest (`src/test-utils/next-font-local-stub.ts`).
+## Dirección de diseño: la ficha técnica acotada
+
+Idea: el sitio se lee como una **ficha técnica con cotas**, no como un catálogo con tarjetas. Tinta sobre papel (el
+primer plano sobre el fondo del tema), todo recto, la cifra manda (precios y superficies en mono grande) y **una sola
+firma gráfica: la cota**, la línea de medida de los planos (un filete con una marca en cada extremo y un rótulo con una
+cifra real). Distinta de `classic` (profesional y moderna, tarjetas y sombras) y de `editorial` (publicación impresa en
+serif, filete doble).
+
+Dónde aparece la cota:
+
+- **Bajo la foto de cada propiedad**, rotulada con su superficie («95 m² cub.»): es el dato que más se compara y no se
+  repite en la lista de datos. Sin superficie no hay cota. Al pasar el puntero se vuelve a dibujar desde el rótulo hacia
+  los extremos (CSS, apagado con `prefers-reduced-motion`).
+- **En la cabecera de cada sección** (título, la línea de medida que se estira y «Ver todas» al final), en el título de
+  las páginas interiores y como remate de la foto de portada, de «Quiénes somos», de la galería de la ficha, de la
+  portada de una nota y del pie. En las pantallas chicas se omite en los títulos para no apretar.
+- **404:** la cifra «404» enorme (decorativa, `aria-hidden`) y su línea de medida. Los estados vacíos del listado y del
+  blog usan el mismo recurso con un «0» enorme.
+
+Decisiones (y qué se descartó de la primera versión):
+
+- **Portada tipográfica.** Titular de hasta 6 rem, negrita apretada (−0.04 em), y el buscador a todo el ancho debajo en
+  un marco de tinta de 2 px. Cuando el marco mide 64 rem o más (container query) el selector de operación, el tipo, la
+  ubicación y el botón quedan en **una sola línea**; si no (con foto de portada, por ejemplo) se apilan en dos. El
+  titular baja de escalón según su largo (hasta 120 caracteres entran en pocas líneas). Se descartó el fondo gris con
+  la foto como cuadro chico: la foto de portada es opcional y, cuando está, es una columna a la derecha desde 1024 px y
+  **después del buscador** en pantallas chicas (perezosa: el LCP de mobile sigue siendo el titular).
+- **Fichas sin caja.** Se quitaron los bordes, el fondo y el radio de las tarjetas: foto, cota, precio y datos sobre el
+  papel. La tarjeta se adapta a su lugar con **container queries**: fila compacta en pantallas chicas, ficha vertical en
+  grilla y **fila ancha** (foto, datos y precio a la derecha) en el listado de escritorio, que pasa a ser un índice de una
+  columna. Las destacadas reparten las columnas según la cantidad (1 y 2: fila ancha; 3: tres columnas; 4: cuatro; 5 y 6:
+  tres; más: cuatro), para que nunca quede media fila vacía como con 2 destacadas en una grilla fija de 4.
+- **«Destacada» con el secundario.** Un único color con relleno sobre la foto (`secondary` con su `on-secondary`); el resto
+  es tinta. La operación («Venta», «Alquiler») es una etiqueta con filete de tinta. Ningún estado depende solo del color
+  (el idioma actual va subrayado, la vista activa invertida, el selector de operación marcado con relleno).
+- **Servicios como columnas de especificación** (regla de tinta de 2 px, nombre en negrita, descripción), en 2, 3 o 4
+  columnas según la cantidad. **«Quiénes somos»** es una franja de `surface` entre dos filetes: el primer párrafo va grande
+  (la frase que resume) y el resto como texto corrido; con foto, una columna a la derecha con su cota. **Blog** como índice
+  de filas (fecha y lectura en mono, título grande, extracto y miniatura).
+- **Ficha como tablero de cifras.** Precio en mono de hasta 4,5 rem entre dos reglas gruesas; los datos (superficies,
+  dormitorios, ambientes, baños, antigüedad, estado) como celdas con la cifra grande y el rótulo debajo; comodidades
+  como etiquetas con filete; ambientes con línea fina; mapa con marco de tinta. El panel de contacto (comportamiento
+  compartido) sigue pegajoso, con marco de 2 px y sin sombra.
+- **Pie con el contacto adelante:** el teléfono en cifras grandes, WhatsApp, dirección y horario; al lado la navegación y
+  la marca con su razón social y matrícula. Sigue habiendo un solo enlace `tel:` y uno de WhatsApp (la firma de
+  `../variants.test.tsx`).
+- **Marca y tema oscuro.** Con un fondo oscuro la marca usa la variante oscura del logo si el panel la cargó; si no,
+  apoya el logo claro en una placa clara. Se probó con el tema blanco y negro con naranja de Altos del Valle, con un
+  tema oscuro (fondo `#14110F`, primario amarillo) y con uno claro con el pie en un tono claro. Los bloques de contraste
+  (pie) usan `contrast` / `on-contrast`; la selección de texto invierte tinta y papel; el foco se dibuja con la tinta
+  (`on-contrast` sobre el pie).
+- **Descartado:** numeración de secciones, rótulos sobre los titulares, sombras, degradados, bordes de color y un
+  carrusel de destacadas. El mono se reserva para cifras (precios, superficies, fechas, conteos, matrícula), nunca para
+  texto corrido ni títulos.
+- **Movimiento:** la entrada única de la portada es la del sitio (`data-enter`, solo `transform`), el subrayado que se
+  dibuja en los enlaces y en el título de una ficha al pasar el puntero, el zoom de 2 % de las fotos, la flecha de
+  «Ver todas» que avanza y la cota que se redibuja. Todo con CSS y apagado con `prefers-reduced-motion`.
+
+Todo lo configurable en el panel se probó con valores reales y extremos (ver «Verificación»): sin foto de portada y con
+ella, titular de 120 caracteres y bajada de 240, nombre de marca de 93 caracteres sin logo, 8 servicios de 400
+caracteres, «Quiénes somos» de 12 párrafos, 12 destacadas con títulos largos, 1, 2, 3 y 5 destacadas, sin publicaciones
+ni notas, secciones en otro orden, tres idiomas, colores claros y oscuros.
+
+Presupuesto de CSS propio: `styles.css` (~2,4 KB) más el de `editorial` (~4 KB) quedan bajo 8 KB; lo verifica
+`essential.test.tsx` (y `editorial.test.tsx`). Todo lo demás son utilidades de Tailwind.
+
+**Fuentes** (`fonts.ts`; licencias en `fonts/`): Schibsted Grotesk (OFL 1.1, variable `wght` 400-700, latin-1, 34 KB) para
+títulos y texto, y Geist Mono (OFL 1.1, variable `wght` 400-700, latin-1, 14 KB) solo para cifras (clase `.ess-num`).
+`styles.css` pisa `--site-font-*` y `--radius` solo bajo `html[data-template="essential"]`.
+
+**Pruebas:** `essential.test.tsx` (vistas, estados, escape de texto, sin colores fijos, CSS acotado y ≤ 8 KB, fuentes, la
+cota, columnas por cantidad, titular largo y logo oscuro) y la firma común de `../variants.test.tsx`.
+`next/font/local` se simula en Vitest (`src/test-utils/next-font-local-stub.ts`).
+
+### Verificación del rediseño (demo local `DEMO_PORT_BASE=7500`, build de producción)
+
+Arnés (el mismo antes y después): Lighthouse 12.8.2 de `tests/e2e/tools/lighthouse` en mobile (red 4G y CPU 4x
+simuladas), contra el sitio de Altos del Valle con su API de la demo; fotos servidas por el navegador de la prueba con el
+ancho de Cloudinary (`w_N`, WebP calidad 70) y teselas reales de OpenStreetMap; una corrida de calentamiento y la mediana
+de 5 corridas (antes) y de 7 (después). Los escenarios con valores extremos del panel se probaron poniendo un proxy
+delante de la API de la demo que pisa `GET /public/site` y los listados (cada escenario valida contra el contrato).
+
+| Página  | Antes: perf / LCP / CLS | Después: perf / LCP / CLS | Accesibilidad / buenas prácticas / TBT |
+| ------- | ----------------------- | ------------------------- | -------------------------------------- |
+| Home    | 97 / 2,50 s / 0         | 96 / 2,65 s / 0,032       | 100 / 100 / 22 ms                      |
+| Ficha   | 91 / 3,26 s / 0         | 93 / 3,11 s / 0,005       | 100 / 100 / 21 ms                      |
+| Listado | 93 / 3,19 s / 0         | 91 / 3,34 s / 0           | 100 / 100 / 23 ms                      |
+
+SEO 61 (home y listado) y 69 (ficha) por el `noindex` de los entornos no productivos, igual que antes.
+
+- **LCP.** Con este arnés el LCP simulado de la ficha y del listado ya estaba por encima de 2,5 s antes del cambio (la foto
+  de la galería y de la primera tarjeta, más unos 170 KB de JavaScript y un CSS que bloquea el render, comunes a las tres
+  variantes); el de la home pasa de 2,50 a 2,65 s (2,28 a 2,95 s entre corridas). En la home de mobile el LCP es el titular.
+  La diferencia con la versión anterior es que ahora **sí se carga la fuente propia**: en las corridas de la base no se
+  pidió el archivo de Schibsted Grotesk (la versión anterior se veía en Arial) y cargar 48 KB de fuentes cuesta unos 150 a
+  300 ms de FCP simulado. El LCP observado (sin simulación) es de unos 160 ms en la home y la ficha y de 470 ms en el listado.
+  No se pudo bajar de 2,5 s sin sacrificar la tipografía propia: se reporta.
+- **`font-display`: swap, medido contra optional** (home, 7 corridas): swap LCP 2,50 s, FCP 1,51 s, CLS 0,032 (bueno);
+  optional LCP 2,95 s, FCP 1,81 s, CLS 0. En un servidor local las fuentes llegan antes del primer pintado, entran en la
+  cadena crítica y `optional` la alarga, así que se eligió `swap`: el titular se pinta enseguida con el respaldo de métricas
+  ajustadas (Arial) y el desplazamiento al llegar la fuente es de 0,032. (Con `optional` la primera visita usaría la fuente de
+  respaldo; no es el caso.) Se descartó precargar las fuentes: agregaría `<link rel=preload>` a los sitios de las otras
+  variantes.
+- **Fuentes:** 48 KB en total (antes 70 KB), latin-1 y solo los pesos 400-700.
+- **axe-core** (wcag2a, wcag2aa, wcag21a, wcag21aa y best-practice) a 1440 y a 335 px sobre home, listado, listado vacío,
+  mapa, ficha, blog, nota, términos y 404, con los datos de la demo y con 10 escenarios del panel (todas las secciones con
+  foto de portada y de «Quiénes somos», tema oscuro, tema claro con el pie en un tono claro, textos y marca en el máximo
+  permitido con 12 destacadas, sin publicaciones ni notas, 1, 3 y 5 destacadas, otro orden de secciones y tres idiomas):
+  0 violaciones y 0 px de desborde horizontal en todos.
+- **Capturas** (`screenshots/`, 1440 y 375 px, datos de la demo Altos del Valle, fotos de Unsplash de la demo y teselas
+  reales de OpenStreetMap con su atribución): home, home completa (todas las secciones y foto de portada), ficha, listado,
+  mapa, listado vacío, blog, nota, 404 y home con tema oscuro. En las capturas se fuerzan las fuentes propias con `swap`.
 
 ## Qué es esto (contexto del brief original)
 

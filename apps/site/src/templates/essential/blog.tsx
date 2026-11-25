@@ -5,12 +5,12 @@ import { mediaBaseUrl } from "@/lib/images/media-url";
 import { ArrowLeftIcon } from "@/modules/ui/icons";
 import { formatPostDate, ShareButtons, TiptapContent } from "../behavior";
 import type { BlogIndexViewProps, BlogPostViewProps } from "../types";
-import { H1, WRAP } from "./parts";
+import { Dim, H1, H2, WRAP } from "./parts";
 import { EssentialPostList } from "./post-card";
 
-const PAGER_LINK = "sp-btn sp-btn-outline sp-btn-sm";
+const PAGER_LINK = "sp-btn sp-btn-outline sp-btn-sm border-2 border-foreground";
 
-/** Lista del blog (S5): titulo, notas como filas (o el aviso de que no hay) y paginacion con enlaces reales. */
+/** Lista del blog (S5): titulo con su linea de medida, notas como un indice (o el aviso de que no hay) y paginacion. */
 export function EssentialBlogIndex({
   posts,
   locale,
@@ -22,17 +22,23 @@ export function EssentialBlogIndex({
 }: BlogIndexViewProps) {
   const t = useTranslations("blog");
   return (
-    <div className={`${WRAP} pt-6 pb-4 sm:pt-8`}>
-      <h1 className={`${H1} border-foreground border-b pb-3`}>{t("title")}</h1>
+    <div className={`${WRAP} pt-8 pb-4 sm:pt-12`}>
+      <div className="flex items-center gap-6">
+        <h1 className={H1}>{t("title")}</h1>
+        <Dim className="text-foreground hidden min-w-8 flex-1 sm:block" />
+      </div>
       {posts.length === 0 ? (
-        <p
-          role="status"
-          className="text-muted border-line mt-6 rounded-md border border-dashed p-8"
-        >
-          {t("empty")}
-        </p>
+        <div role="status" className="border-foreground mt-8 border-t-2 pt-8 pb-10">
+          <p
+            aria-hidden="true"
+            className="ess-num text-[clamp(5rem,2rem+12vw,10rem)] leading-[0.85] font-bold tracking-[-0.04em]"
+          >
+            0
+          </p>
+          <p className={`${H2} mt-6 max-w-[22ch]`}>{t("empty")}</p>
+        </div>
       ) : (
-        <div className="mt-4">
+        <div className="mt-6 sm:mt-10">
           <EssentialPostList
             posts={posts}
             locale={locale}
@@ -65,10 +71,11 @@ export function EssentialBlogIndex({
   );
 }
 
+/** Cuerpo de una nota (Tiptap con lista blanca de nodos): lectura de 17 px; las citas abren con una regla gruesa. */
 const BODY_CLASS =
-  "mt-6 text-[1.0625rem] leading-relaxed [&_a]:text-primary [&_a]:underline [&_blockquote]:border-foreground [&_blockquote]:my-6 [&_blockquote]:border-l [&_blockquote]:pl-4 [&_h2]:mt-9 [&_h2]:text-2xl [&_h2]:font-semibold [&_h3]:mt-7 [&_h3]:text-xl [&_h3]:font-semibold [&_hr]:my-8 [&_li]:my-1 [&_ol]:my-4 [&_ol]:list-decimal [&_ol]:pl-6 [&_p]:my-4 [&_ul]:my-4 [&_ul]:list-disc [&_ul]:pl-6";
+  "mt-10 max-w-[46rem] text-[1.0625rem] leading-relaxed [&_a]:underline [&_a]:underline-offset-4 [&_blockquote]:border-foreground [&_blockquote]:my-8 [&_blockquote]:border-t-2 [&_blockquote]:pt-4 [&_blockquote]:text-2xl [&_blockquote]:leading-snug [&_blockquote]:font-semibold [&_h2]:mt-12 [&_h2]:text-[1.75rem] [&_h2]:leading-tight [&_h2]:font-bold [&_h2]:tracking-[-0.03em] [&_h3]:mt-8 [&_h3]:text-xl [&_h3]:font-bold [&_hr]:border-foreground [&_hr]:my-10 [&_li]:my-1 [&_ol]:my-4 [&_ol]:list-decimal [&_ol]:pl-6 [&_p]:my-4 [&_ul]:my-4 [&_ul]:list-disc [&_ul]:pl-6";
 
-/** Nota del blog (S5): portada, titulo, fecha, cuerpo (`TiptapContent`, lista blanca), compartir y otros idiomas. */
+/** Nota del blog (S5): titulo enorme, fecha en cifras, portada con su linea de medida, cuerpo, compartir y otros idiomas. */
 export function EssentialBlogPost({
   post,
   locale,
@@ -84,7 +91,7 @@ export function EssentialBlogPost({
   const tp = useTranslations("property");
   const tc = useTranslations("listings");
   return (
-    <article className="mx-auto w-full max-w-[46rem] px-4 pt-2 pb-8 sm:px-6">
+    <article className={`${WRAP} pt-2 pb-8`}>
       <Link
         href={backHref}
         className="text-muted hover:text-foreground inline-flex min-h-11 items-center gap-1.5 text-sm font-medium transition-colors"
@@ -93,25 +100,36 @@ export function EssentialBlogPost({
         {t("back")}
       </Link>
 
-      <header className="mt-1">
-        <h1 className={`${H1} text-balance`}>{post.title}</h1>
-        <p className="text-muted ess-num border-foreground mt-3 border-b pb-3 text-sm">
+      <header className="mt-2 max-w-[60rem]">
+        <p className="text-muted ess-num text-sm">
           <time dateTime={post.publishedAt}>{formatPostDate(post.publishedAt, locale)}</time>
           {" / "}
           {t("readingMinutes", { minutes: post.readingMinutes })}
         </p>
+        <h1
+          className={`mt-3 font-bold tracking-[-0.04em] text-balance ${
+            post.title.length <= 70
+              ? "text-[clamp(2.25rem,1.2rem+4.2vw,4.5rem)] leading-[0.98]"
+              : "text-[clamp(1.875rem,1.1rem+2.6vw,3.25rem)] leading-[1.02]"
+          }`}
+        >
+          {post.title}
+        </h1>
       </header>
 
       {coverSrc ? (
-        <div className="bg-surface border-line relative mt-5 aspect-[16/9] overflow-hidden rounded-md border">
-          <Image
-            src={coverSrc}
-            alt={post.cover?.alt ?? ""}
-            fill
-            preload
-            sizes="(min-width: 768px) 46rem, 100vw"
-            className="object-cover"
-          />
+        <div className="mt-8">
+          <div className="bg-surface relative aspect-[16/9] overflow-hidden sm:aspect-[21/9]">
+            <Image
+              src={coverSrc}
+              alt={post.cover?.alt ?? ""}
+              fill
+              preload
+              sizes="(min-width: 1344px) 1344px, 100vw"
+              className="object-cover"
+            />
+          </div>
+          <Dim className="text-foreground mt-2 w-full" />
         </div>
       ) : null}
 
@@ -124,7 +142,7 @@ export function EssentialBlogPost({
         />
       </div>
 
-      <div className="border-line mt-10 flex flex-col gap-4 border-t pt-5">
+      <div className="border-foreground mt-12 flex max-w-[46rem] flex-col gap-4 border-t-2 pt-5">
         <ShareButtons
           url={pageUrl}
           title={post.title}
@@ -140,7 +158,7 @@ export function EssentialBlogPost({
           <Link
             href={listingsHref}
             data-track="post_interaction"
-            className="text-foreground inline-flex min-h-11 items-center gap-1.5 font-semibold underline underline-offset-4"
+            className="sp-link text-foreground inline-flex min-h-11 items-center gap-1.5 font-semibold"
           >
             {tc("viewAll")}
           </Link>

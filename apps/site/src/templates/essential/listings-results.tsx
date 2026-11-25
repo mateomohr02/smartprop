@@ -16,7 +16,11 @@ import {
 import type { ListingsResultsViewProps } from "../types";
 import { EssentialBrand } from "./brand";
 import { EssentialListingGrid } from "./listing-grid";
-import { WRAP } from "./parts";
+import { H2, WRAP } from "./parts";
+
+/** Panel de filtros (comportamiento compartido): sin esquinas, marco de tinta de 2 px y controles con filete de tinta. */
+const FILTERS_SKIN =
+  "md:[&>div:last-child]:rounded-none md:[&>div:last-child]:border-2 md:[&>div:last-child]:border-foreground [&_.sp-control]:border-foreground";
 
 const viewClass = (active: boolean) =>
   `inline-flex min-h-11 items-center px-4 text-sm font-semibold transition-colors ${
@@ -25,8 +29,8 @@ const viewClass = (active: boolean) =>
 
 /**
  * Resultados del listado (S2): panel de filtros a la izquierda (pegajoso en escritorio); a la derecha una barra con el
- * conteo, el orden y el selector lista/mapa, y debajo la grilla densa (o el mapa, o el estado vacio) con su
- * paginacion. Filtros, orden, paginas y vista salen de los componentes de `behavior.ts`.
+ * conteo en cifras, el orden y el selector lista/mapa, y debajo el indice de filas (o el mapa, o el estado vacio) con
+ * su paginacion. Filtros, orden, paginas y vista salen de los componentes de `behavior.ts`.
  */
 export function EssentialListingsResults({
   site,
@@ -49,9 +53,9 @@ export function EssentialListingsResults({
     listingsHref(filters, locale, defaultLocale, target === "map" ? { [VIEW_PARAM]: "mapa" } : {});
   return (
     <div
-      className={`${WRAP} grid items-start gap-4 pt-5 pb-4 md:grid-cols-[19rem_minmax(0,1fr)] md:gap-8 md:pt-6`}
+      className={`${WRAP} grid items-start gap-4 pt-2 pb-4 md:grid-cols-[19rem_minmax(0,1fr)] md:gap-10`}
     >
-      <aside aria-label={t("title")} className="md:sticky md:top-[4.5rem]">
+      <aside aria-label={t("title")} className={`md:sticky md:top-[4.5rem] ${FILTERS_SKIN}`}>
         <FiltersDisclosure
           label={ui.search.filters}
           closeLabel={ui.search.closeFilters}
@@ -72,11 +76,11 @@ export function EssentialListingsResults({
       </aside>
 
       <div className="min-w-0">
-        <div className="border-foreground flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b pb-2">
-          <p aria-live="polite" className="ess-num text-sm font-medium">
+        <div className="border-foreground flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b-2 pb-2.5">
+          <p aria-live="polite" className="ess-num text-lg font-bold">
             {t("count", { count: results.total })}
           </p>
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3 [&_.sp-control]:border-foreground">
             <SortSelect
               action={sort.action}
               label={ui.search.sort}
@@ -87,7 +91,7 @@ export function EssentialListingsResults({
               hidden={sort.keptParams}
             />
             {mapConfig ? (
-              <nav aria-label={t("viewLabel")} className="border-foreground flex border">
+              <nav aria-label={t("viewLabel")} className="border-foreground flex border-2">
                 <PendingLink
                   href={viewLink("list")}
                   pendingLabel={t("navigating")}
@@ -109,34 +113,40 @@ export function EssentialListingsResults({
           </div>
         </div>
 
-        <div className="mt-4">
+        <div className="mt-3 md:mt-0">
           {showMap && map && mapConfig ? (
-            <>
+            <div className="md:mt-6">
               {map.truncated ? (
                 <p className="text-muted mb-2 text-sm">
                   {t("mapTruncated", { count: map.points.length })}
                 </p>
               ) : null}
               {map.points.length === 0 ? (
-                <p role="status" className="border-line rounded-md border p-6 text-center">
+                <p role="status" className="border-foreground border-2 p-6 text-center">
                   {t("mapEmpty")}
                 </p>
               ) : (
                 <LazyMap
                   eager
                   labels={ui.map}
-                  className="border-line h-[28rem] w-full overflow-hidden rounded-md border md:h-[calc(100vh-14rem)] md:min-h-[28rem]"
+                  className="border-foreground h-[28rem] w-full overflow-hidden border-2 md:h-[calc(100vh-14rem)] md:min-h-[28rem]"
                   tileUrl={mapConfig.tileUrl}
                   attribution={mapConfig.attribution}
                   points={map.points}
                 />
               )}
-            </>
+            </div>
           ) : results.items.length === 0 ? (
-            <div role="status" className="border-line rounded-md border border-dashed px-4 py-12">
-              <h2 className="text-lg font-semibold">{te("title")}</h2>
-              <p className="text-muted mt-1">{te("hint")}</p>
-              <div className="mt-5 flex flex-wrap gap-3">
+            <div role="status" className="pt-8 pb-10 sm:pt-12">
+              <p
+                aria-hidden="true"
+                className="ess-num text-[clamp(5rem,2rem+12vw,10rem)] leading-[0.85] font-bold tracking-[-0.04em]"
+              >
+                0
+              </p>
+              <h2 className={`${H2} mt-6 max-w-[22ch]`}>{te("title")}</h2>
+              <p className="text-muted mt-2">{te("hint")}</p>
+              <div className="mt-6 flex flex-wrap gap-3">
                 <Link
                   href={listingsPath(locale, defaultLocale)}
                   className="sp-btn sp-btn-outline sp-btn-sm"
@@ -167,14 +177,16 @@ export function EssentialListingsResults({
         </div>
 
         {showMap ? null : (
-          <Pagination
-            filters={filters}
-            page={results.page}
-            totalPages={results.totalPages}
-            locale={locale}
-            defaultLocale={defaultLocale}
-            view={view}
-          />
+          <div className="[&_a]:border-foreground [&_a]:hover:bg-foreground [&_a]:hover:text-background [&_a]:rounded-none [&_a]:border-2">
+            <Pagination
+              filters={filters}
+              page={results.page}
+              totalPages={results.totalPages}
+              locale={locale}
+              defaultLocale={defaultLocale}
+              view={view}
+            />
+          </div>
         )}
       </div>
     </div>

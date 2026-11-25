@@ -4,8 +4,9 @@ import type { HeaderViewProps } from "../types";
 import { EssentialBrand } from "./brand";
 
 /**
- * Cabecera simple y pegajosa: marca, navegacion en linea (desde 768 px), idiomas como texto (el actual va subrayado,
- * no solo en otro color), el boton de contacto en el color primario y, en pantallas chicas, el menu (hoja de Radix).
+ * Cabecera: marca, navegacion en linea (desde 768 px) con subrayado que se dibuja, idiomas como texto mono (el actual
+ * va subrayado, no solo en otro color), el boton de contacto en el color primario y, en pantallas chicas, el menu (hoja
+ * de Radix). Fondo del tema y un filete de tinta debajo.
  */
 export function EssentialHeader({
   site,
@@ -18,16 +19,16 @@ export function EssentialHeader({
   labels,
 }: HeaderViewProps) {
   return (
-    <header className="bg-background border-line sticky top-0 z-40 border-b">
-      <div className="sp-wrap flex h-14 max-w-[84rem] items-center gap-4 md:gap-6">
+    <header className="bg-background border-foreground sticky top-0 z-40 border-b">
+      <div className="sp-wrap flex h-14 max-w-[84rem] items-center gap-4 md:gap-8">
         <EssentialBrand site={site} locale={locale} />
-        <nav aria-label={labels.mainNavigation} className="ml-2 hidden md:block">
-          <ul className="flex items-center">
+        <nav aria-label={labels.mainNavigation} className="hidden md:block">
+          <ul className="flex items-center gap-1">
             {nav.map((item) => (
               <li key={item.href}>
                 <Link
                   href={item.href}
-                  className="text-foreground hover:bg-surface inline-flex min-h-11 items-center rounded-sm px-3 text-sm font-medium transition-colors"
+                  className="sp-link text-foreground inline-flex min-h-11 items-center px-3 text-sm font-semibold"
                 >
                   {item.label}
                 </Link>
@@ -47,7 +48,7 @@ export function EssentialHeader({
                       hrefLang={language.lang}
                       title={language.label}
                       aria-current={language.current ? "true" : undefined}
-                      className="ess-num text-muted hover:text-foreground aria-[current=true]:text-foreground inline-flex min-h-11 min-w-9 items-center justify-center px-1.5 text-xs font-medium uppercase transition-colors aria-[current=true]:font-semibold aria-[current=true]:underline aria-[current=true]:decoration-2 aria-[current=true]:underline-offset-[6px]"
+                      className="ess-num text-muted hover:text-foreground aria-[current=true]:text-foreground inline-flex min-h-11 min-w-9 items-center justify-center px-1.5 text-xs font-medium uppercase transition-colors aria-[current=true]:font-bold aria-[current=true]:underline aria-[current=true]:decoration-2 aria-[current=true]:underline-offset-[6px]"
                     >
                       <span aria-hidden="true">{(language.lang ?? "").slice(0, 2)}</span>
                       <span className="sr-only">{language.label}</span>
