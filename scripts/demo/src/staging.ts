@@ -14,6 +14,7 @@ import {
   seedMetrics,
   unusablePasswordHash,
   userEmail,
+  markComplimentary,
   waiveSetupFor,
 } from "./seed-db.js";
 import { SMARTPROP_SITE, demoSiteConfig, logoPublicId } from "./sitecfg.js";
@@ -485,6 +486,11 @@ export async function seedStaging(
       ),
     });
     await waiveSetupFor(db, [state.tenant.id]);
+    // D45.6: marca de bonificada con motivo fijo. Idempotente y sin pisar una marca puesta a mano desde el backoffice.
+    await markComplimentary(db, {
+      id: state.tenant.id,
+      slug: DEMO_SMARTPROP_TENANT.slug,
+    });
     state.steps.tenant = true;
     persist();
 

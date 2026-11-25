@@ -25,6 +25,8 @@ export const ADMIN_AUDIT_ACTIONS = {
   outboxRetry: "admin.outbox.retry",
   setupChargeCreate: "admin.charge.create",
   setupWaive: "admin.charge.waive",
+  tenantComplimentarySet: "admin.tenant.complimentary_set",
+  tenantComplimentaryCleared: "admin.tenant.complimentary_cleared",
 } as const;
 export type AdminAuditAction = (typeof ADMIN_AUDIT_ACTIONS)[keyof typeof ADMIN_AUDIT_ACTIONS];
 

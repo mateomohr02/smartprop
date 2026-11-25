@@ -234,7 +234,9 @@ describe("compatibilidad hacia atrás (expand/contract, D4)", () => {
     expect(ERROR_CODES).toContain("SETUP_REQUIRED");
     // D43.5: un cambio por vez (expand) suma PENDING_CHANGE_EXISTS.
     expect(ERROR_CODES).toContain("PENDING_CHANGE_EXISTS");
-    expect(ERROR_CODES.length).toBe(previous.length + 13);
+    // D45: no se bonifica una suscripcion confirmada (expand) suma SUBSCRIPTION_ACTIVE.
+    expect(ERROR_CODES).toContain("SUBSCRIPTION_ACTIVE");
+    expect(ERROR_CODES.length).toBe(previous.length + 14);
   });
 
   it("el código nuevo viaja en el sobre de error", () => {

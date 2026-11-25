@@ -266,6 +266,10 @@ Google en `/smartprop/ingresar`).
 2. (`MAP_TILES_ORIGIN` ya cargada, ver "Mapa".) Decidir la protección de acceso de staging (Mercado Pago debe poder volver a `BILLING_BACK_URL`).
 3. Subir `web` a 2 réplicas si el plan lo permite (hoy 1).
 4. Opcional: rotar los secretos de Railway (pasaron por la sesión del agente).
+5. **Marcar `demo-smartprop` como bonificada (D45)** para que P8 muestre «Sin cargo». Staging ya está sembrado, así que alcanza con **una** de estas dos vías (las dos son idempotentes y no pisan nada más):
+   - Desde el backoffice (B2) o por la API del superadmin: `PUT /api/v1/admin/tenants/<id de demo-smartprop>/complimentary` con `{"reason": "Demo de SmartBusiness"}` (la migración `062-tenant-complimentary` tiene que estar aplicada: se aplica sola en el arranque de `web`).
+   - Volver a correr el paso de la inmobiliaria de `staging-seed`: ahora termina con `markComplimentary` (marca solo si todavía no tiene marca; una marca puesta a mano con otro motivo no se toca). El resto del paso es `ON CONFLICT DO NOTHING`.
+   Hasta que se marque, P8 sigue mostrando «Contratar un plan» (sin la marca nunca se muestra «sin cargo»).
 
 ## Cómo correr un seed o comando de base en staging
 

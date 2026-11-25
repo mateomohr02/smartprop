@@ -116,6 +116,8 @@ erDiagram
         text emailFromName "nombre visible"
         text emailReplyTo "direccion de respuesta"
         text emailDomainStatus "unverified|verified; verified habilita enviar desde el dominio (L03)"
+        text complimentaryReason "D45: marca de bonificada (3-200 caracteres); solo el superadmin"
+        timestamptz complimentarySince "D45: cuando se puso la marca; nula si no hay marca"
     }
     TENANT_SITE {
         uuid tenantId PK
@@ -485,6 +487,7 @@ Columnas: **Sensib.** = 🔴 dato personal (PII) · 🟠 secreto/credencial · �
 | `Tenant.timezone` | text | zona IANA válida, obligatoria, definida en el onboarding. Corta los días de métricas, programa el cron y formatea fechas del panel | ⚪ | Mientras exista el tenant |
 | `Tenant.status` | text | ciclo de L11; lo cambia solo el job de suscripciones o el superadmin | ⚪ | — |
 | `Tenant.statusReason` | text | por qué el panel está bloqueado: `payment_overdue`, `subscription_canceled` o `admin_action` (cambio manual del superadmin, B1). Nulo en `active`. El job de suscripciones la escribe junto con `status`; un pago registrado **no** desbloquea un tenant con `admin_action` (M9-02) | ⚪ | — |
+| `Tenant.complimentaryReason` / `Tenant.complimentarySince` | text / timestamptz | D45: marca explícita de inmobiliaria bonificada. Las dos nulas o las dos cargadas (`CHECK`), el motivo de 3 a 200 caracteres. Solo el superadmin la pone o la quita (`PUT`/`DELETE /admin/tenants/:id/complimentary`, con `AuditLog` sin el texto del motivo); el trigger `tenant_protect_columns` la protege del tenant y de `system`. Sin la marca, una inmobiliaria nunca es bonificada | ⚪ | — |
 | `Tenant.wave` | text | tanda de liberación: `0` piloto (rama `main`) o `1` resto (rama `release`); nulo = `1`. Lo valida el contrato (`WaveSchema`), no la base | ⚪ | — |
 | `Tenant.domain` | text | dominio propio del cliente (D1.5), único sin distinguir mayúsculas ni `www.` inicial (índice `Tenant_domain_key`); sin `*.vercel.app`, `smartbusiness.ar` ni TLD reservados | ⚪ | Mientras exista el tenant |
 | `Tenant.legalName`, `cuit`, `brokerLicense` | text | CUIT con dígito verificador; matrícula obligatoria para publicar | 🟡 | Mientras exista el tenant |

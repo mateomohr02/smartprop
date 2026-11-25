@@ -164,6 +164,63 @@ export const BillingSubscriptionDtoSchema = z.object({
   pendingCharges: z.array(ChargeDtoSchema).optional(),
 });
 export type BillingSubscriptionDto = z.infer<typeof BillingSubscriptionDtoSchema>;
+/**
+ * Inmobiliaria BONIFICADA (D45.2). Exige la MARCA explicita que pone el superadmin (`Tenant.complimentaryReason`); sin ella
+ * nunca lo es, aunque el tenant este `active` sin suscripcion (L11: un cliente nuevo queda `active` al terminar el onboarding y
+ * ANTES de contratar). Con la marca, ademas: `Tenant.status = 'active'`, sin suscripcion confirmada con Mercado Pago (sin fila
+ * `Subscription`, o con `providerSubscriptionId` nulo), sin contratacion en curso (`pendingProviderSubscriptionId` y
+ * `pendingPlanId` nulos) y sin un `Charge` en estado `pending` (p. ej. el link de la configuracion). Con algo pendiente NO es
+ * bonificada: P8 sigue el flujo normal de pago y nunca muestra «sin cargo». Una en `provisioning`, `past_due`, `blocked`, etc.
+ * tampoco lo es.
+ */
+export function isComplimentaryTenant(input: {
+  tenantStatus: TenantStatus;
+  /** El tenant tiene la marca de bonificada (`complimentaryReason` cargado). */
+  marked: boolean;
+  /** Hay un `Charge` del tenant en estado `pending` (cobro por pagar). */
+  hasPendingCharge: boolean;
+  /** `null` = no hay fila `Subscription`; si la hay, su `providerSubscriptionId` (nulo = sin confirmar) y lo pendiente. */
+  subscription: {
+    providerSubscriptionId: string | null;
+    pendingProviderSubscriptionId: string | null;
+    pendingPlanId: string | null;
+  } | null;
+}): boolean {
+  if (!input.marked) return false;
+  if (input.tenantStatus !== "active" || input.hasPendingCharge) return false;
+  const sub = input.subscription;
+  if (sub === null) return true;
+  return (
+    sub.providerSubscriptionId === null &&
+    sub.pendingProviderSubscriptionId === null &&
+    sub.pendingPlanId === null
+  );
+}
+
+/**
+ * `GET /billing/overview` (D45): estado de cobro de la inmobiliaria para P8, SIEMPRE 200 (no tiene el 404 de
+ * `GET /billing/subscription`). Expand/contract: es una lectura nueva, ninguna respuesta existente cambia.
+ *  - `complimentary: true` (bonificada): P8 muestra «Sin cargo» y no ofrece contratar ni cambiar de plan. `plan` es el de
+ *    la `Subscription` solo si esta habilita features (`featuresSnapshot.features` no vacio: un plan elegido y nunca pagado
+ *    no se muestra); `null` si no ("Plan bonificado"). Nunca montos, precios ni ids del
+ *    proveedor.
+ *  - `complimentary: false`: todo sigue como hoy (P8 usa `GET /billing/subscription`, `/billing/plans`, `/billing/charges`);
+ *    `plan` es siempre `null`.
+ */
+export const BillingOverviewDtoSchema = z
+  .object({
+    complimentary: z.boolean(),
+    plan: z.object({ slug: PlanSlugSchema, name: z.string().min(1).max(40) }).nullable(),
+  })
+  .refine((dto) => dto.complimentary || dto.plan === null, {
+    message: "Solo una inmobiliaria bonificada informa el plan",
+    path: ["plan"],
+  });
+export type BillingOverviewDto = z.infer<typeof BillingOverviewDtoSchema>;
+
+export const BillingOverviewResponseSchema = apiSuccessSchema(BillingOverviewDtoSchema);
+export type BillingOverviewResponse = z.infer<typeof BillingOverviewResponseSchema>;
+
 export const BillingSubscriptionResponseSchema = apiSuccessSchema(BillingSubscriptionDtoSchema);
 export type BillingSubscriptionResponse = z.infer<typeof BillingSubscriptionResponseSchema>;
 

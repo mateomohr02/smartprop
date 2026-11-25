@@ -41,6 +41,9 @@ import { z } from "zod";
  * Cambio pendiente (D43.5, expand, 409): `PENDING_CHANGE_EXISTS` ya hay un prorrateo o un cambio programado
  * pendiente; el panel pide cancelarlo antes de pedir otro («Hay un cambio pendiente; cancelalo primero»).
  *
+ * Bonificación (D45, expand, 409): `SUBSCRIPTION_ACTIVE` el superadmin intentó marcar como bonificada a una inmobiliaria que
+ * ya paga una suscripción (con `providerSubscriptionId`).
+ *
  * Regla de aislamiento: un recurso de otro tenant responde 404 `NOT_FOUND`, nunca 403 (D15 punto 3).
  * Por eso no existe un código "recurso de otro tenant".
  */
@@ -69,6 +72,7 @@ export const ERROR_CODES = [
   "INVITATION_EXPIRED",
   "SETUP_REQUIRED",
   "PENDING_CHANGE_EXISTS",
+  "SUBSCRIPTION_ACTIVE",
   "SUBSCRIPTION_BLOCKED",
   "FEATURE_NOT_AVAILABLE",
   "ACCOUNT_DISABLED",
