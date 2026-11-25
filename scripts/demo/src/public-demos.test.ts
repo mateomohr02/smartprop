@@ -421,6 +421,20 @@ describe("D44.4: cuentas reales (DEMO_SUPERADMIN_EMAIL y DEMO_SMARTPROP_OWNER_EM
     expect(lines[0]).toContain("SmartProp%20Demo:superadmin?");
   });
 
+  it("D45: la demo local SmartProp lleva la marca de bonificada (motivo fijo, solo si no tenia)", async () => {
+    const state = newState(7100);
+    const queries: { sql: string; params: unknown[] }[] = [];
+    await seedSmartpropTenant(fakeDb(queries), state);
+    const marks = queries.filter((q) => q.sql.includes(`"complimentaryReason"`));
+    expect(marks).toHaveLength(1);
+    expect(marks[0]?.params).toEqual([[state.tenants.smartprop!.id], "Demo de SmartBusiness"]);
+    expect(marks[0]?.sql).toMatch(/"complimentaryReason" IS NULL/);
+    // Las demas demos no se marcan.
+    const others: { sql: string; params: unknown[] }[] = [];
+    await seedCostaTenant(fakeDb(others), state);
+    expect(others.some((q) => q.sql.includes(`"complimentaryReason"`))).toBe(false);
+  });
+
   it("el superadmin y el dueno de SmartProp se crean con la direccion real y una contrasena que nadie conoce", async () => {
     const state = newState(7100);
     const queries: { sql: string; params: unknown[] }[] = [];

@@ -215,6 +215,13 @@ describe("variante editorial: estilos propios", () => {
     }
   });
 
+  it("las fuentes propias no compiten con la foto de portada: optional y sin precarga (BUG-M4-05-1)", () => {
+    const fonts = readFileSync(join(here, "fonts.ts"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    expect(fonts.match(/display: "optional"/g)).toHaveLength(2);
+    expect(fonts.match(/preload: false/g)).toHaveLength(2);
+    expect(fonts).not.toMatch(/display: "swap"|preload: true/);
+  });
+
   it("el movimiento propio respeta prefers-reduced-motion", () => {
     expect(css).toMatch(
       /prefers-reduced-motion: no-preference\)\s*\{\s*\[data-template="editorial"\] \.ed-settle/,

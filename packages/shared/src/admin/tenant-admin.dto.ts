@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { paginationShape, searchTextSchema } from "../common/pagination.schema.js";
+import { CONTROL_CHARS } from "../common/text.schema.js";
 import { BillingAccessDtoSchema, BillingNoticeDtoSchema } from "../billing/billing.dto.js";
 import {
   featuresFromSnapshot,
@@ -159,6 +160,28 @@ export const LastDeploymentDtoSchema = z.object({
 });
 export type LastDeploymentDto = z.infer<typeof LastDeploymentDtoSchema>;
 
+/**
+ * D45: marca de inmobiliaria bonificada, que solo pone o quita el superadmin. El motivo es texto libre del superadmin (3 a 200
+ * caracteres) y vive solo aca (no en el `AuditLog`). `null` = sin marca.
+ */
+export const AdminComplimentaryDtoSchema = z.object({
+  reason: z.string().min(3).max(200),
+  /** Cuando se puso la marca (UTC). */
+  since: UtcInstantSchema,
+});
+export type AdminComplimentaryDto = z.infer<typeof AdminComplimentaryDtoSchema>;
+
+/** `PUT /admin/tenants/:id/complimentary`: pone la marca (o cambia el motivo si ya estaba). Estricto: sin `tenantId`. */
+export const SetTenantComplimentaryRequestSchema = z.strictObject({
+  reason: z
+    .string("El motivo debe ser un texto")
+    .trim()
+    .min(3, "El motivo debe tener al menos 3 caracteres")
+    .max(200, "El motivo no puede superar los 200 caracteres")
+    .refine((v) => !CONTROL_CHARS.test(v), "El motivo contiene caracteres no permitidos"),
+});
+export type SetTenantComplimentaryRequest = z.infer<typeof SetTenantComplimentaryRequestSchema>;
+
 export const AdminTenantDetailDtoSchema = z.object({
   id: z.uuid(),
   slug: TenantSlugSchema,
@@ -182,6 +205,8 @@ export const AdminTenantDetailDtoSchema = z.object({
   emailSender: TenantEmailSenderDtoSchema,
   /** `null` = piloto exento: no tiene `Subscription` (D24). */
   subscription: AdminSubscriptionSummaryDtoSchema.nullable(),
+  /** D45 (expand): marca de bonificada; `null` = sin marca. Ausente en una API anterior. */
+  complimentary: AdminComplimentaryDtoSchema.nullable().optional(),
   notices: z.array(BillingNoticeDtoSchema),
   features: AdminTenantFeaturesDtoSchema,
   site: z.object({
