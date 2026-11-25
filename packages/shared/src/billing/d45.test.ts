@@ -198,6 +198,11 @@ describe("marca de bonificada en el backoffice (D45.1)", () => {
       { reason: "ab" },
       { reason: "x".repeat(201) },
       { reason: "con\u0007control" },
+      { reason: "oculto​cero" },
+      { reason: "invertido‮adc" },
+      { reason: "marca‎direccion" },
+      { reason: "bom﻿interno" },
+      { reason: "aislado⁦x⁩" },
       {},
       { reason: "Demo", tenantId: "00000000-0000-4000-8000-000000000001" },
     ]) {

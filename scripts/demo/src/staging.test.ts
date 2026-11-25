@@ -330,8 +330,9 @@ describe("seedStaging", () => {
     expect(mark?.params[1]).toBe("Demo de SmartBusiness");
     // Idempotente y sin pisar una marca puesta a mano desde el backoffice.
     expect(mark?.sql).toMatch(/"complimentaryReason" IS NULL/);
-    // Solo toca al tenant de staging, y el rol del superadmin esta fijado antes (trigger tenant_protect_columns).
-    expect((mark?.params[0] as string[]).length).toBe(1);
+    // Solo toca al tenant de staging (y solo si es `demo-smartprop`), y el rol del superadmin esta fijado antes (trigger tenant_protect_columns).
+    expect(mark?.params).toEqual([expect.any(String), "Demo de SmartBusiness", "demo-smartprop"]);
+    expect(mark?.sql).toMatch(/"slug" = \$3/);
     const index = calls.indexOf(mark!);
     expect(
       calls.slice(0, index).some((c) => c.sql.includes("app.role") && c.sql.includes("superadmin")),

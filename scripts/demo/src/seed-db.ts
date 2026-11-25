@@ -434,7 +434,7 @@ export async function seedSmartpropTenant(
     accounts,
   );
   // D45.6: la demo SmartProp lleva la marca de bonificada.
-  await markComplimentary(db, [t.id]);
+  await markComplimentary(db, { id: t.id, slug: DEMO_SMARTPROP_TENANT.slug });
 }
 
 /** D44: demos publicas nuevas: owner y agente de ejemplo con la contrasena de la demo, plan Premium y suscripcion activa. Idempotente. */
@@ -519,21 +519,27 @@ export async function waiveDemoSetup(db: pg.Client, state: DemoState): Promise<n
 export const DEMO_COMPLIMENTARY_REASON = "Demo de SmartBusiness";
 
 /**
- * D45.1: marca de bonificada de una lista de tenants (`complimentaryReason` + `complimentarySince`). Solo el superadmin la escribe
- * (trigger `tenant_protect_columns`), asi que va con su rol, como el resto de la siembra. IDEMPOTENTE y sin pisar nada: solo
- * marca a quien todavia no tiene marca (una marca puesta a mano desde el backoffice, con otro motivo, no se toca). Devuelve a
- * cuantos marco.
+ * D45.1: marca de bonificada de la demo SmartProp (`complimentaryReason` + `complimentarySince`). Solo el superadmin la escribe
+ * (trigger `tenant_protect_columns`), asi que va con su rol, como el resto de la siembra. GUARDA: marca UNICAMENTE al tenant con
+ * slug `demo-smartprop`; con cualquier otro falla (y el SQL tambien filtra por slug, por si alguien salta el chequeo). IDEMPOTENTE y
+ * sin pisar nada: solo marca si todavia no tiene marca (una puesta a mano desde el backoffice, con otro motivo, no se toca).
+ * Devuelve cuantos marco (0 o 1).
  */
 export async function markComplimentary(
   db: pg.Client,
-  ids: readonly string[],
+  tenant: { id: string; slug: string },
   reason: string = DEMO_COMPLIMENTARY_REASON,
 ): Promise<number> {
+  if (tenant.slug !== DEMO_SMARTPROP_TENANT.slug) {
+    throw new Error(
+      `markComplimentary solo marca a ${DEMO_SMARTPROP_TENANT.slug}: se pidio marcar a ${tenant.slug}`,
+    );
+  }
   return withSuperadminRole(db, async () => {
     const result = await db.query(
       `UPDATE "Tenant" SET "complimentaryReason" = $2, "complimentarySince" = now(), "updatedAt" = now()
-        WHERE "id" = ANY($1::uuid[]) AND "complimentaryReason" IS NULL`,
-      [ids, reason],
+        WHERE "id" = $1 AND "slug" = $3 AND "complimentaryReason" IS NULL`,
+      [tenant.id, reason, DEMO_SMARTPROP_TENANT.slug],
     );
     return result.rowCount ?? 0;
   });
