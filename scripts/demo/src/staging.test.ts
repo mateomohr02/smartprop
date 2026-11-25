@@ -387,13 +387,13 @@ describe("seedStaging", () => {
   });
 
   describe("dominios de los sitios (constantes en un solo lugar)", () => {
-    it("son los de *.vercel.app acordados y siteUrl es https://<host>", () => {
+    it("son los de D44.3 (<slug>.demo.smartbusiness.ar) y siteUrl es https://<host>", () => {
       expect(STAGING_SITE_DOMAINS).toEqual({
-        "demo-smartprop": "smartprop-demo-inmobiliaria.vercel.app",
-        "costa-norte": "costa-norte-demo.vercel.app",
-        "altos-del-valle": "altos-del-valle-demo.vercel.app",
+        "demo-smartprop": "smartprop.demo.smartbusiness.ar",
+        "costa-norte": "costa-norte.demo.smartbusiness.ar",
+        "altos-del-valle": "altos-del-valle.demo.smartbusiness.ar",
       });
-      expect(stagingSiteUrl("costa-norte")).toBe("https://costa-norte-demo.vercel.app");
+      expect(stagingSiteUrl("costa-norte")).toBe("https://costa-norte.demo.smartbusiness.ar");
     });
 
     it("cada tenant nuevo se crea con domain = host y siteUrl = https://host de su constante", async () => {
@@ -447,7 +447,7 @@ describe("seedStaging", () => {
       await run();
       const altosId = tenantBySlug("altos-del-valle")?.params[0] as string;
       fakeDb.tenants.set(altosId, {
-        domain: "altos-del-valle.demo.smartbusiness.ar",
+        domain: "altos-del-valle-demo.vercel.app",
         siteUrl: "https://altos-del-valle.demo.smartbusiness.ar",
       });
       fakeDb.superadminInserted = 0;

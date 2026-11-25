@@ -91,8 +91,8 @@ superadmin y las **tres demos publicas** (D44), sin depender del estado local de
 | Altos del Valle         | `altos-del-valle` | `essential` | 0.6                | derivado: `dueno@altos-del-valle.example.com` |
 
 - **Dominios en un solo lugar.** `STAGING_SITE_DOMAINS` (`src/staging.ts`) fija el host de cada sitio; `Tenant.domain` es ese
-  host y `Tenant.siteUrl` es `https://<host>`. Mientras no haya DNS propio son `*.vercel.app`. Cuando lo haya
-  (`<slug>.demo.smartbusiness.ar`, D44.3) se cambian las constantes y se vuelve a correr el comando: el paso **converge**
+  host y `Tenant.siteUrl` es `https://<host>`: `<slug>.demo.smartbusiness.ar` (D44.3; antes fueron `*.vercel.app`). Si cambian,
+  se cambian las constantes y se vuelve a correr el comando: el paso **converge**
   (actualiza `domain` y `siteUrl` de los tenants que ya existen; esas columnas las protege `tenant_protect_columns`, asi que el
   UPDATE va en una transaccion con `SET LOCAL app.role = 'superadmin'`). El formato lo admite la base (sin `CHECK`; solo el
   indice unico). Ojo: el formulario del backoffice (`TenantDomainSchema`) rechaza `*.vercel.app` a proposito, asi que esos

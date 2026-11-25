@@ -55,8 +55,8 @@ import {
  *    inmobiliaria recibe unos minutos una contrasena aleatoria que vive solo en memoria; al terminar (o fallar) vuelve a
  *    un hash aleatorio nuevo. Los duenos de Costa Norte y Altos usan direcciones derivadas (`@<slug>.example.com`, sin
  *    buzon real); solo el de SmartProp es una direccion real (`DEMO_SMARTPROP_OWNER_EMAIL`).
- *  - Los sitios viven en direcciones `*.vercel.app` mientras no haya DNS propio (`STAGING_SITE_DOMAINS`, un solo lugar).
- *    Cuando haya DNS (D44.3) se cambian esas constantes y se vuelve a correr: el paso CONVERGE (actualiza `domain` y
+ *  - Los sitios viven en `<slug>.demo.smartbusiness.ar` (D44.3; `STAGING_SITE_DOMAINS`, un solo lugar). Si cambian,
+ *    se cambian esas constantes y se vuelve a correr: el paso CONVERGE (actualiza `domain` y
  *    `siteUrl` de los tenants que ya existen, con el rol de superadmin que exige `tenant_protect_columns`).
  *  - El secreto TOTP del superadmin se genera aca, se guarda cifrado en la base (como lo exige la API) y en
  *    `scripts/demo/.state/staging.json` (ignorado por git, permisos 0600; cifrado con `DEMO_STATE_KEY` si esta definida).
@@ -67,14 +67,14 @@ import {
 export const STAGING_TARGET_VALUE = "staging";
 export const STAGING_API_ORIGIN = "https://api-staging.smartbusiness.ar";
 /**
- * Host del sitio de cada demo en staging, en UN solo lugar. Mientras no haya DNS propio (D44.3) van en `*.vercel.app`; cuando
- * lo haya (`<slug>.demo.smartbusiness.ar`) se cambian estas constantes y se vuelve a correr `staging-seed`, que converge.
+ * Host del sitio de cada demo en staging, en UN solo lugar (D44.3, `<slug>.demo.smartbusiness.ar`; hasta 2026-11-25 fueron
+ * `*.vercel.app`). Si cambian, se edita esto y se vuelve a correr `staging-seed`, que converge.
  * `Tenant.domain` es el host y `Tenant.siteUrl` es `https://<host>`.
  */
 export const STAGING_SITE_DOMAINS = {
-  "demo-smartprop": "smartprop-demo-inmobiliaria.vercel.app",
-  "costa-norte": "costa-norte-demo.vercel.app",
-  "altos-del-valle": "altos-del-valle-demo.vercel.app",
+  "demo-smartprop": "smartprop.demo.smartbusiness.ar",
+  "costa-norte": "costa-norte.demo.smartbusiness.ar",
+  "altos-del-valle": "altos-del-valle.demo.smartbusiness.ar",
 } as const;
 export type StagingDemoSlug = keyof typeof STAGING_SITE_DOMAINS;
 export const stagingSiteUrl = (slug: StagingDemoSlug): string =>
