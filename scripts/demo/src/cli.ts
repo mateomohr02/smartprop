@@ -10,7 +10,14 @@ import {
 import { readAccounts, type DemoAccounts } from "./accounts.js";
 import { CLOUDINARY_REAL_API_ORIGIN, deleteDemoFolders } from "./cloudinary.js";
 import { totp } from "./crypto.js";
-import { apiEnv, inheritedToUnset, siteEnv, smartpropEnv, workerEnv } from "./env.js";
+import {
+  apiEnv,
+  inheritedToUnset,
+  revalidateMap,
+  siteEnv,
+  smartpropEnv,
+  workerEnv,
+} from "./env.js";
 import { offerDemoGoogleAccounts, readRealGoogle } from "./google.js";
 import {
   bootstrapRoles,
@@ -52,6 +59,8 @@ import {
   seedTenants,
   waiveDemoSetup,
 } from "./seed-db.js";
+import { requeueFailedRevalidations } from "./requeue.js";
+import { mapFingerprint, workerNeedsRestart } from "./worker-restart.js";
 import { httpOk, isOurs, startDetached, stopProc, waitFor } from "./sh.js";
 import { promptHidden } from "./prompt.js";
 import {
@@ -85,11 +94,12 @@ const log = (line = ""): void => {
   console.warn(line);
 };
 
-const USAGE = `Uso: pnpm demo [up|stop|reset|status|totp|pay] [--no-build]
+const USAGE = `Uso: pnpm demo [up|stop|reset|status|requeue|totp|pay] [--no-build]
   pnpm demo          levanta todo (Docker Compose, API, worker, 2 sitios, smartprop) y muestra URLs y credenciales
   pnpm demo:stop     detiene los procesos y los contenedores (conserva los datos)
   pnpm demo:reset    borra TODO (contenedores, volumen y estado) y vuelve a levantar desde cero (--no-up: solo borra)
   pnpm demo status   que esta arriba y que pantallas responden
+  pnpm demo requeue  reencola las revalidaciones fallidas de la demo local (el worker las reintenta)
   pnpm demo totp     codigo 2FA vigente del superadmin de la demo
   pnpm demo totp --staging [--setup]  codigo 2FA del superadmin de STAGING (--setup: clave para la app de autenticacion)
   pnpm demo staging-seed    siembra staging (superadmin y SmartProp classic); exige DEMO_TARGET=staging (docs/desarrollo/staging.md)
@@ -140,6 +150,15 @@ function startAll(state: DemoState, accounts: DemoAccounts): void {
       match: "dist/server.js",
     });
   }
+  // El worker lee `DEMO_REVALIDATE_MAP` al arrancar: si los tenants cambiaron desde que se lanzo, se reinicia.
+  const workerMap = revalidateMap(state);
+  const workerFingerprint = mapFingerprint(workerMap);
+  if (workerNeedsRestart(state.procs["worker"], up("worker"), workerFingerprint)) {
+    log("worker: el mapa de dominios cambio desde que arranco; se reinicia.");
+    const stale = state.procs["worker"];
+    if (stale) stopProc(stale);
+    delete state.procs["worker"];
+  }
   if (!up("worker")) {
     state.procs["worker"] = startDetached(
       "worker",
@@ -150,6 +169,7 @@ function startAll(state: DemoState, accounts: DemoAccounts): void {
         env: workerEnv(state, accounts),
         unset: inheritedToUnset(accounts, "worker"),
         match: "dist/worker/worker.js",
+        fingerprint: workerFingerprint,
       },
     );
   }
@@ -497,9 +517,19 @@ async function up(flags: Set<string>): Promise<void> {
     saveState(state);
   }
 
+  // Revalidaciones que fallaron con un worker de mapa viejo (u otra causa pasada): se reintentan con el worker vigente.
+  await requeueDemoRevalidations(state);
+
   log(`6/6 Listo${fresh ? "" : " (ya estaba sembrada)"}.`);
   printSummary(state, accounts);
   await printReadiness(state);
+}
+
+/** Reencola las revalidaciones `failed` de la base LOCAL de la demo (nunca staging: `withDb` usa el Postgres de la demo). */
+async function requeueDemoRevalidations(state: DemoState): Promise<void> {
+  const ids = Object.values(state.tenants).map((t) => t.id);
+  const count = await withDb(state, (db) => requeueFailedRevalidations(db, ids));
+  if (count > 0) log(`Revalidaciones fallidas reencoladas: ${String(count)}.`);
 }
 
 function printSummary(state: DemoState, accounts: DemoAccounts): void {
@@ -660,7 +690,11 @@ async function main(): Promise<number> {
     else if (command === "stop") await stop();
     else if (command === "reset") await reset(flags);
     else if (command === "status") await status();
-    else if (command === "totp") showTotp(flags);
+    else if (command === "requeue") {
+      const state = loadState();
+      if (!state) throw new DemoError("No hay una demo instalada: pnpm demo");
+      await requeueDemoRevalidations(state);
+    } else if (command === "totp") showTotp(flags);
     else if (command === "staging-seed") {
       const result = await seedStaging(resolveStagingConfig(process.env), { log });
       log(

@@ -14,6 +14,8 @@ export interface DemoProc {
   pid: number;
   /** Texto que debe aparecer en la linea de comandos del proceso (para no matar un pid reciclado). */
   match: string;
+  /** Huella de la configuracion con la que se lanzo (hoy, el mapa de revalidacion del worker): `worker-restart.ts`. */
+  fingerprint?: string;
 }
 
 /**

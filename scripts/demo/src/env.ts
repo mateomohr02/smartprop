@@ -168,6 +168,25 @@ export function apiEnv(
   };
 }
 
+/**
+ * Mapa dominio (ficticio) de cada inmobiliaria -> su sitio local, que lee `worker-preload.mjs`. Depende de los tenants
+ * que existen en el estado: si aparece uno nuevo, el worker vivo queda con un mapa viejo (ver `worker-restart.ts`).
+ */
+export function revalidateMap(state: DemoState): string {
+  const p = portsFor(state.portBase);
+  return JSON.stringify(
+    Object.fromEntries(
+      [
+        ...DEMO_TENANTS,
+        ...(state.tenants.real ? [DEMO_REAL_TENANT] : []),
+        ...(state.tenants.smartprop ? [DEMO_SMARTPROP_TENANT] : []),
+        ...(state.tenants.costa ? [DEMO_COSTA_TENANT] : []),
+        ...(state.tenants.altos ? [DEMO_ALTOS_TENANT] : []),
+      ].map((t) => [t.domain, `http://${HOST}:${String(sitePortOf(t.key, p))}`]),
+    ),
+  );
+}
+
 /** Worker: mismo codigo, rol `app`; los emails salen por el fake de Resend, que los reenvia a Mailpit. */
 export function workerEnv(
   state: DemoState,
@@ -191,17 +210,7 @@ export function workerEnv(
     APP_BASE_URL: u.smartpropOrigin,
     WORKER_POLL_INTERVAL_MS: "2000",
     // Dominio (ficticio) de cada inmobiliaria -> su sitio local: ver `worker-preload.mjs`.
-    DEMO_REVALIDATE_MAP: JSON.stringify(
-      Object.fromEntries(
-        [
-          ...DEMO_TENANTS,
-          ...(state.tenants.real ? [DEMO_REAL_TENANT] : []),
-          ...(state.tenants.smartprop ? [DEMO_SMARTPROP_TENANT] : []),
-          ...(state.tenants.costa ? [DEMO_COSTA_TENANT] : []),
-          ...(state.tenants.altos ? [DEMO_ALTOS_TENANT] : []),
-        ].map((t) => [t.domain, `http://${HOST}:${String(sitePortOf(t.key, p))}`]),
-      ),
-    ),
+    DEMO_REVALIDATE_MAP: revalidateMap(state),
   };
 }
 
