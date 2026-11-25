@@ -165,16 +165,18 @@ export const BillingSubscriptionDtoSchema = z.object({
 });
 export type BillingSubscriptionDto = z.infer<typeof BillingSubscriptionDtoSchema>;
 /**
- * Inmobiliaria BONIFICADA (D45.1): `Tenant.status = 'active'` y sin suscripcion confirmada con Mercado Pago (sin fila
- * `Subscription`, o con `providerSubscriptionId` nulo) Y SIN contratacion en curso: ni `pendingProviderSubscriptionId`
- * (alta o cambio con preaprobacion) ni `pendingPlanId` (plan elegido sin pagar), ni un `Charge` en estado `pending` (p. ej.
- * el link de la configuracion que genero el superadmin). Con algo pendiente NO es bonificada: P8
- * sigue el flujo normal de pago y nunca muestra «sin cargo» (ni un plan elegido sin pagar). Se deriva de los datos: no hay
- * columna ni accion nueva. Una en `provisioning` sin suscripcion NO lo es (todavia tiene que contratar); tampoco
- * `past_due`, `blocked`, etc.
+ * Inmobiliaria BONIFICADA (D45.2). Exige la MARCA explicita que pone el superadmin (`Tenant.complimentaryReason`); sin ella
+ * nunca lo es, aunque el tenant este `active` sin suscripcion (L11: un cliente nuevo queda `active` al terminar el onboarding y
+ * ANTES de contratar). Con la marca, ademas: `Tenant.status = 'active'`, sin suscripcion confirmada con Mercado Pago (sin fila
+ * `Subscription`, o con `providerSubscriptionId` nulo), sin contratacion en curso (`pendingProviderSubscriptionId` y
+ * `pendingPlanId` nulos) y sin un `Charge` en estado `pending` (p. ej. el link de la configuracion). Con algo pendiente NO es
+ * bonificada: P8 sigue el flujo normal de pago y nunca muestra «sin cargo». Una en `provisioning`, `past_due`, `blocked`, etc.
+ * tampoco lo es.
  */
 export function isComplimentaryTenant(input: {
   tenantStatus: TenantStatus;
+  /** El tenant tiene la marca de bonificada (`complimentaryReason` cargado). */
+  marked: boolean;
   /** Hay un `Charge` del tenant en estado `pending` (cobro por pagar). */
   hasPendingCharge: boolean;
   /** `null` = no hay fila `Subscription`; si la hay, su `providerSubscriptionId` (nulo = sin confirmar) y lo pendiente. */
@@ -184,6 +186,7 @@ export function isComplimentaryTenant(input: {
     pendingPlanId: string | null;
   } | null;
 }): boolean {
+  if (!input.marked) return false;
   if (input.tenantStatus !== "active" || input.hasPendingCharge) return false;
   const sub = input.subscription;
   if (sub === null) return true;

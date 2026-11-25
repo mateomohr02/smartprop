@@ -433,6 +433,8 @@ export async function seedSmartpropTenant(
     true,
     accounts,
   );
+  // D45.6: la demo SmartProp lleva la marca de bonificada.
+  await markComplimentary(db, [t.id]);
 }
 
 /** D44: demos publicas nuevas: owner y agente de ejemplo con la contrasena de la demo, plan Premium y suscripcion activa. Idempotente. */
@@ -511,6 +513,30 @@ export async function waiveDemoSetup(db: pg.Client, state: DemoState): Promise<n
       .filter((t): t is DemoTenantState => t !== undefined)
       .map((t) => t.id),
   );
+}
+
+/** D45.6: motivo fijo de la marca de bonificada de la demo SmartProp (local y staging). */
+export const DEMO_COMPLIMENTARY_REASON = "Demo de SmartBusiness";
+
+/**
+ * D45.1: marca de bonificada de una lista de tenants (`complimentaryReason` + `complimentarySince`). Solo el superadmin la escribe
+ * (trigger `tenant_protect_columns`), asi que va con su rol, como el resto de la siembra. IDEMPOTENTE y sin pisar nada: solo
+ * marca a quien todavia no tiene marca (una marca puesta a mano desde el backoffice, con otro motivo, no se toca). Devuelve a
+ * cuantos marco.
+ */
+export async function markComplimentary(
+  db: pg.Client,
+  ids: readonly string[],
+  reason: string = DEMO_COMPLIMENTARY_REASON,
+): Promise<number> {
+  return withSuperadminRole(db, async () => {
+    const result = await db.query(
+      `UPDATE "Tenant" SET "complimentaryReason" = $2, "complimentarySince" = now(), "updatedAt" = now()
+        WHERE "id" = ANY($1::uuid[]) AND "complimentaryReason" IS NULL`,
+      [ids, reason],
+    );
+    return result.rowCount ?? 0;
+  });
 }
 
 /** La regla de `waiveDemoSetup` para una lista de tenants (la usa tambien el seed de staging). */
