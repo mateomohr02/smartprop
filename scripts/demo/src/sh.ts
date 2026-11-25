@@ -47,7 +47,13 @@ export function startDetached(
   name: string,
   command: string,
   args: string[],
-  options: { cwd: string; env: Record<string, string>; match: string; unset?: readonly string[] },
+  options: {
+    cwd: string;
+    env: Record<string, string>;
+    match: string;
+    unset?: readonly string[];
+    fingerprint?: string;
+  },
 ): DemoProc {
   mkdirSync(logDir(), { recursive: true });
   const fd = openSync(join(logDir(), `${name}.log`), "a");
@@ -66,7 +72,11 @@ export function startDetached(
   child.unref();
   closeSync(fd);
   if (!child.pid) throw new DemoError(`No se pudo iniciar ${name}`);
-  return { pid: child.pid, match: options.match };
+  return {
+    pid: child.pid,
+    match: options.match,
+    ...(options.fingerprint ? { fingerprint: options.fingerprint } : {}),
+  };
 }
 
 function commandLine(pid: number): string | null {

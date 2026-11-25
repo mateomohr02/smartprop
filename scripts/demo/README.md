@@ -10,12 +10,26 @@ Pago, Cloudinary, Resend y Vercel son simuladores locales. El guion de la demo e
 | `pnpm demo:stop`      | Detiene procesos y contenedores (conserva los datos)              |
 | `pnpm demo:reset`     | Borra todo y vuelve a levantar desde cero (`--no-up`: solo borra) |
 | `pnpm demo status`    | Que esta arriba y que pantallas responden                         |
+| `pnpm demo requeue`   | Reencola las revalidaciones fallidas de la demo local             |
 | `pnpm demo totp`      | Codigo 2FA vigente del superadmin                                 |
 | `pnpm demo pay <...>` | Simula el pago de Mercado Pago (ver abajo)                        |
 
 Puertos: base `7100` (`DEMO_PORT_BASE`). La API es `7100`, el simulador de Mercado Pago `7105`, los sitios de SmartProp, Costa
 Norte y Altos del Valle `7107`, `7108` y `7109`. Una segunda demo aislada, sin pisar la que corre:
 `DEMO_PORT_BASE=7300 DEMO_COMPOSE_PROJECT=smartprop-demo-d44 pnpm demo`.
+
+## Worker y mapa de dominios
+
+El worker revalida el sitio de cada inmobiliaria; para eso recibe, SOLO al arrancar, `DEMO_REVALIDATE_MAP` (dominio ficticio
+-> sitio local), que depende de los tenants que existen. Si el worker quedo vivo de una corrida anterior a que existiera un
+tenant nuevo, seguia con el mapa viejo: revalidaba a `https://<dominio ficticio>`, fallaba 5 veces (`RevalidateError
+[unavailable]`) y la home quedaba sin «Destacadas».
+
+- `pnpm demo` guarda en `.state/state.json` una huella (hash) del mapa con el que lanzo el worker. Si al volver a correr la
+  huella actual difiere (o el proceso es de una version anterior, sin huella), detiene el worker (solo si `isOurs`: se
+  verifica su linea de comandos) y lo relanza con el mapa correcto. Si coincide, no lo toca.
+- Al terminar la siembra, `pnpm demo` reencola los jobs `revalidate` en `failed` de los tenants de la demo (solo la base
+  local; staging no pasa por aca). Tambien se puede a mano: `pnpm demo requeue`. No reenvia emails fallidos.
 
 ## Demos publicas y tenants de prueba (D44)
 
