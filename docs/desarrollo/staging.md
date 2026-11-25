@@ -142,9 +142,8 @@ alta del sitio).
 - **Google Cloud (lo hace el humano).** En el cliente OAuth de ese `GOOGLE_CLIENT_ID`: URI de redirección autorizada
   `https://api-staging.smartbusiness.ar/api/v1/auth/google/callback`; si la app está en modo de prueba, sumar la cuenta del dueño de la demo
   como usuario de prueba. El superadmin no entra por Google (D28.1, D44.4).
-- **Sin sitio servido.** `demo-smartprop.siteUrl` apunta a `https://smartprop.demo.smartbusiness.ar`, que todavía no existe: las
-  revalidaciones del outbox reintentan, fallan a los 5 intentos y mandan alertas al `ADMIN_ALERT_EMAIL`. Se cortan con el sitio (un proyecto de
-  Vercel con `TENANT_ID`, `SITE_API_KEY` y `REVALIDATE_SECRET` de esa inmobiliaria) o con un `siteUrl` nulo.
+- **Sitios servidos (2026-11-25).** Las tres demos tienen sitio en Vercel con dirección `.vercel.app` (ver "Sitios de demo en Vercel"); el
+  seed converge `domain` y `siteUrl` a las constantes `STAGING_SITE_DOMAINS` de `scripts/demo/src/staging.ts`.
 
 ## Cómo se despliega el código (sin remoto Git)
 
@@ -256,11 +255,37 @@ alternativa es crear `smartprop-app-staging` como proyecto nuevo. Nota a futuro:
   (`apps/smartprop/next.config.ts`): cambiarla exige un deploy nuevo. Deployment `smartprop-app-staging-ngdocp11j-mateomohr02s-projects.vercel.app`,
   alias `staging.smartbusiness.ar` reasignado. Evidencia: `img-src 'self' data: blob: https://res.cloudinary.com https://tile.openstreetmap.org`
   en la cabecera de `/smartprop/ingresar` (leída con `vercel curl`, que saltea la protección del deployment).
-- **Sitios de las inmobiliarias (`apps/site`):** en staging todavía no hay ninguno. Cada proyecto de Vercel de sitio que se cree para staging
-  necesitará la misma variable `MAP_TILES_ORIGIN=https://tile.openstreetmap.org` (y un build nuevo tras cargarla).
+- **Sitios de las inmobiliarias (`apps/site`):** cada proyecto de sitio lleva `MAP_TILES_ORIGIN=https://tile.openstreetmap.org` (ver
+  "Sitios de demo en Vercel").
 - **Política de uso de OpenStreetMap.** Las teselas de `tile.openstreetmap.org` se usan **solo en demo y staging**: bajo volumen, con la atribución
   visible en el mapa (© OpenStreetMap contributors) y sin uso intensivo (nada de pruebas de carga, precarga masiva ni scraping de teselas).
 - **Producción** necesita el proveedor comercial de teselas que pide CLAUDE.md (URL configurable por `MAP_TILES_ORIGIN`); no debe salir con OSM.
+
+## Sitios de demo en Vercel (2026-11-25)
+
+| Inmobiliaria (slug)           | Plantilla | Proyecto de Vercel             | Dirección                                    |
+| ----------------------------- | --------- | ------------------------------ | -------------------------------------------- |
+| SmartProp (`demo-smartprop`)  | classic   | `site-staging-smartprop`       | `https://smartprop-demo-inmobiliaria.vercel.app` |
+| Costa Norte (`costa-norte`)   | editorial | `site-staging-costa-norte`     | `https://costa-norte-demo.vercel.app`        |
+| Altos del Valle (`altos-del-valle`) | essential | `site-staging-altos-del-valle` | `https://altos-del-valle-demo.vercel.app` |
+
+- **Seed:** `pnpm demo staging-seed` (vía `staging-run.mjs` y el TCP proxy temporal) siembra las tres: Costa Norte y Altos del Valle con plan
+  premium, suscripción activa sin id de MP, 10 publicaciones con fotos, blog y métricas; dueño y agente con emails derivados y sin contraseña
+  conocida. Solo `demo-smartprop` queda bonificada (D45.6). La primera corrida cortó con `fetch failed` en el contenido de Altos antes de crear
+  publicaciones; la segunda terminó (10 publicaciones por inmobiliaria).
+- **Proyectos:** Root Directory `apps/site`, Next.js, Node 22, archivos fuera del root, install `pnpm install --frozen-lockfile`, build
+  `pnpm --filter @smartprop/shared run build && pnpm --filter @smartprop/site run build`. Variables (preview y production): `API_URL`,
+  `NEXT_PUBLIC_SITE_URL` (la dirección `.vercel.app`), `MAP_TILES_ORIGIN`, `CLOUDINARY_CLOUD_NAME`, `TURNSTILE_SITE_KEY` (clave de prueba
+  pública), `TENANT_ID` y, como sensibles, `SITE_API_KEY` y `REVALIDATE_SECRET` (descifradas de `Tenant` y cargadas sin imprimirse).
+- **Públicos por decisión del humano (2026-11-25):** sin Vercel Authentication (`ssoProtection: null`), para verlos sin sesión y para que el
+  worker pueda revalidarlos. Se despliegan como **Preview** (`VERCEL_ENV=preview`): noindex y sin redirección canónica. Datos ficticios.
+- **Deploy:** desde un `git archive HEAD` con `.vercel/project.json` del proyecto: `vercel deploy --yes --scope mateomohr02s-projects` y
+  `vercel alias set <url> <dirección>.vercel.app --scope mateomohr02s-projects`.
+- **La landing de staging** (`smartprop-app-staging`) tiene `NEXT_PUBLIC_DEMO_SITE_URL_CLASSIC`, `_EDITORIAL` y `_ESSENTIAL` con esas
+  direcciones (se leen al compilar: cambiarlas exige redeploy).
+- **Limitaciones conocidas:** `TenantDomainSchema` rechaza `*.vercel.app` a propósito (D1.5), así que editar el dominio de estas demos desde el
+  backoffice falla y el checklist de onboarding puede marcarlas incompletas. Con el DNS (D44.3, `<slug>.demo.smartbusiness.ar`) se cambian
+  las constantes, se vuelve a correr el seed y se asignan los dominios propios.
 
 ## Pasos pendientes para el humano (en orden)
 
