@@ -21,6 +21,12 @@ Fecha de armado: 2026-11-24. Guía de origen: `despliegue.md` y `mercadopago-ent
 | Ingreso del superadmin | **Verificado** (2026-11-24): el humano definió su contraseña con `staging-set-password` (queda en `AuditLog`), cargó el 2FA en su app de autenticación y entró al backoffice; el TCP proxy temporal se borró |
 | Mercado Pago, Cloudinary, Resend | Cargadas en `web` y `worker`; webhook de prueba configurado y `MP_WEBHOOK_SECRET` real en `web` |
 
+## Despliegue de D45 (2026-11-24, main `d187d49`)
+
+Migración `062-tenant-complimentary` aplicada (`release`, «Migraciones aplicadas: 1»); `web` y `worker` desplegados (`GET /api/v1/billing/overview`
+sin sesión = 401, `/health` = 200); panel Preview `smartprop-app-staging-qqcaia5ne` con el alias `staging.smartbusiness.ar`. Falta marcar
+`demo-smartprop` como bonificada (paso pendiente 5) desde el backoffice.
+
 ## Redeploy del panel (2026-11-24, main `a474585`)
 
 Solo `apps/smartprop` (la API no cambió desde `05a091c`): deployment Preview `dpl_FYnNXCVdGgoSyWRX7cinW1CbGv5r` con el alias
