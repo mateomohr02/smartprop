@@ -24,8 +24,8 @@ Fecha de armado: 2026-11-24. Guía de origen: `despliegue.md` y `mercadopago-ent
 ## Despliegue de D45 (2026-11-24, main `d187d49`)
 
 Migración `062-tenant-complimentary` aplicada (`release`, «Migraciones aplicadas: 1»); `web` y `worker` desplegados (`GET /api/v1/billing/overview`
-sin sesión = 401, `/health` = 200); panel Preview `smartprop-app-staging-qqcaia5ne` con el alias `staging.smartbusiness.ar`. Falta marcar
-`demo-smartprop` como bonificada (paso pendiente 5) desde el backoffice.
+sin sesión = 401, `/health` = 200); panel Preview `smartprop-app-staging-qqcaia5ne` con el alias `staging.smartbusiness.ar`. Marcada por el humano
+`demo-smartprop` como bonificada desde el backoffice: P8 del dueño muestra «Plan Premium · sin cargo» (verificado 2026-11-24).
 
 ## Redeploy del panel (2026-11-24, main `a474585`)
 
