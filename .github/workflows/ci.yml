@@ -117,6 +117,14 @@ jobs:
       # El runner no trae el navegador de Playwright: se instala la version que fija el lockfile, con sus dependencias.
       - run: pnpm --filter @smartprop/e2e exec playwright install --with-deps chromium
       - run: pnpm test:e2e
+      # Si algo falla, trazas y capturas de Playwright para diagnosticar sin reproducir el runner.
+      - if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: e2e-test-results
+          path: tests/e2e/test-results*/
+          retention-days: 7
+          if-no-files-found: ignore
 
   build:
     name: Build (${{ matrix.app }})

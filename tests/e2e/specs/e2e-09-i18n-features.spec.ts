@@ -170,6 +170,8 @@ test.describe("RF-19 / E2E-09 · el plan decide el idioma y las secciones", () =
     request,
     page,
   }) => {
+    // Tres esperas por condicion (pt, detalle aprobado y el 410, que puede tardar 65 s): mas que los 60 s por defecto.
+    test.setTimeout(180_000);
     setFeatures(world.tenants.F.id, ["i18n"]);
     await invalidateSite(request, world, "F");
     await stubExternalImages(page);
@@ -183,11 +185,12 @@ test.describe("RF-19 / E2E-09 · el plan decide el idioma y las secciones", () =
         timeout: 30_000,
       })
       .toBe(200);
-    // El 410 lo da la compuerta del proxy, que recuerda "no cerrada" 5 s (pt acababa de ser 404): converge por condicion.
-    // Hasta que converge, el sitio responde 200 con el AVISO de propiedad no disponible (ver observacion OBS-M4-05-1).
+    // El 410 lo da la compuerta del proxy, que recuerda los idiomas del sitio `LOCALES_TTL_MS` (60 s) y "no cerrada"
+    // `LIVE_TTL_MS` (5 s): si el proxy leyo los idiomas con pt apagado, tarda hasta 65 s en ver pt otra vez. Hasta que
+    // converge, el sitio responde 200 con el AVISO de propiedad no disponible (ver observacion OBS-M4-05-1).
     await expect
       .poll(async () => (await request.get(omegaDetailUrl(closedApproved, "pt"))).status(), {
-        timeout: 20_000,
+        timeout: 75_000,
       })
       .toBe(410);
     const xml = await (await request.get(`${omegaUrl()}/sitemap.xml`)).text();
