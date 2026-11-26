@@ -145,10 +145,25 @@ alta del sitio).
 - **Sitios servidos (2026-11-25).** Las tres demos tienen sitio en Vercel en `<slug>.demo.smartbusiness.ar` (ver "Sitios de demo en Vercel"); el
   seed converge `domain` y `siteUrl` a las constantes `STAGING_SITE_DOMAINS` de `scripts/demo/src/staging.ts`.
 
-## Cómo se despliega el código (sin remoto Git)
+## Cómo se despliega el código (desde GitHub, 2026-11-26)
 
-La CLI de Railway (sesión de la cuenta "Smart") sube el directorio local con `railway up`; el proyecto está enlazado (`railway link`) desde el
-worktree. El MCP de Railway no sube código. `pnpm install` y `pnpm --filter @smartprop/shared run build` se hacen antes si se corre algo local.
+El monorepo está en `github.com/mateomohr02/smartprop` (privado, remoto `origin`). Staging se despliega **con push a `main`**:
+
+- **Railway** (`release`, `web`, `worker`): fuente `mateomohr02/smartprop`, rama `main`. Rutas vigiladas: `/apps/api/**`,
+  `/packages/shared/**`, `/packages/config/**`, `/pnpm-lock.yaml`; un push que no las toca queda `SKIPPED`. Los tres servicios despliegan a la
+  vez: si un cambio trae una migración que `web` necesita, desplegar `release` primero (`railway up --service release --ci` o redeploy desde
+  el panel) y después los otros dos.
+- **Vercel** (`smartprop-app-staging` y los tres `site-staging-*`): conectados al mismo repo. La **rama de producción es `production`**
+  (existe solo para eso) y el paso de ignorar build saltea todo deploy de producción, así un push nunca publica algo indexable. `main` genera
+  deploys **preview** (variables de staging, noindex). El paso de ignorar también saltea el build si desde el último deploy de la rama
+  (`VERCEL_GIT_PREVIOUS_SHA`) no cambió la app, `packages/shared`, `packages/config` ni el lockfile.
+- Los dominios de staging (`staging.smartbusiness.ar` y `<slug>.demo.smartbusiness.ar`) están asignados a la rama `main` del proyecto: siguen
+  solos al último preview de `main`. `smartbusiness-root` (redirección de smartbusiness.ar) no está conectado: se despliega a mano.
+- GitHub Actions corre el CI en cada push (y el nightly a las 06:00 UTC).
+
+Además existen copias separadas, solo de lectura, con el historial de cada carpeta: `smartprop-backend` (apps/api), `smartprop-frontend`
+(apps/smartprop), `smartprop-site` (apps/site), `smartprop-shared` (packages/shared) y `smartprop-docs-and-testing` (el resto, con Actions
+apagado). No compilan solas (dependen del workspace) y no se sincronizan con `smartprop`.
 
 ## Hallazgos del primer despliegue
 
@@ -330,7 +345,7 @@ compartida del entorno de Railway con ese nombre.
 
 ## Redeploy
 
-Desde la raíz del checkout a probar, sin push:
+Lo normal es `git push origin main` (ver «Cómo se despliega el código»). A mano, desde la raíz del checkout a probar, sin push:
 1. `railway up --service release --ci` (esperar exit 0; los logs dicen "Migraciones aplicadas: N").
 2. `railway up --service web --detach` y `railway up --service worker --detach`.
 3. App: `vercel deploy --yes --scope mateomohr02s-projects` (si el árbol de trabajo tiene worktrees de agentes en `.claude/worktrees/`, la subida
