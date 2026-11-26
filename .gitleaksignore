@@ -1,0 +1,25 @@
+# Huellas exactas (commit:archivo:regla:linea) de valores de prueba que gitleaks marca en el historial.
+# Revisadas una por una el 2026-11-26: todas son constantes inventadas de tests (secuencias, textos «de-prueba»,
+# el token falso del simulador de Mercado Pago, JWT y sk_live_ armados para probar el scrubber). Ninguna es real.
+# Agregar una huella nueva solo despues de verificar el valor; nunca ignorar archivos o reglas enteras desde aca.
+
+e2d44c2673b671e1ea8c66d527164a6f95f6260b:tests/e2e/environment.ts:generic-api-key:161
+e2d44c2673b671e1ea8c66d527164a6f95f6260b:tests/e2e/support/billing-d43.ts:generic-api-key:242
+fd7f5de52e812e96a5800d7a06f70dc590152cf1:apps/api/test-utils/isolation-world.ts:generic-api-key:33
+fd7f5de52e812e96a5800d7a06f70dc590152cf1:apps/api/test-utils/commercial-world.ts:generic-api-key:14
+1f87ea05d9b69ac45a27f7ad462895d9d27b53c6:apps/api/src/modules/commercial/commercial.unit.test.ts:generic-api-key:19
+ab8448e10e480649857a71324788d60750c69759:apps/api/test/integration/admin-ops.int.test.ts:generic-api-key:176
+d47e24997e792873eb5decda0ff387c2592f282d:apps/api/src/modules/site-editor/site-preview.token.test.ts:generic-api-key:52
+f0f0d1a3c9d0b39982a75740a0d705754c5e91e7:packages/shared/src/admin/admin-errors.test.ts:jwt:161
+f0f0d1a3c9d0b39982a75740a0d705754c5e91e7:packages/shared/src/admin/admin-errors.test.ts:generic-api-key:164
+19dedb1968ce78cd275beefde0e1cbe0fe7276d9:apps/api/src/integrations/email/email.test.ts:generic-api-key:12
+a9353d4b7ad49abe63a6e43c96dc7f18ac0161fe:apps/api/src/modules/public-site/location-privacy.test.ts:generic-api-key:10
+a9353d4b7ad49abe63a6e43c96dc7f18ac0161fe:apps/api/src/modules/public-site/public-site.mapper.test.ts:generic-api-key:21
+fd53fa5ddd630662a7213562adc6facdb32262d7:apps/api/test/integration/cloudinary-http.int.test.ts:generic-api-key:95
+7095c8e16d5728cb85bb7bcbac949706bc2deba2:apps/api/src/modules/auth/cookies.test.ts:generic-api-key:21
+7095c8e16d5728cb85bb7bcbac949706bc2deba2:apps/api/src/modules/auth/cookies.test.ts:generic-api-key:32
+cb5ac392d867abe47b2681f1d04c06b3fd34a2be:apps/api/src/shared/middlewares/validateSiteSignature.test.ts:generic-api-key:135
+cb5ac392d867abe47b2681f1d04c06b3fd34a2be:apps/api/src/shared/middlewares/validateSiteSignature.test.ts:generic-api-key:176
+cb5ac392d867abe47b2681f1d04c06b3fd34a2be:apps/api/src/shared/middlewares/validateSiteSignature.test.ts:generic-api-key:270
+cb5ac392d867abe47b2681f1d04c06b3fd34a2be:apps/api/test/integration/middlewares.int.test.ts:generic-api-key:530
+89c611e122f3b92497a2e74bce57ce0fb7ad92eb:apps/api/src/shared/outbox/outbox.unit.test.ts:stripe-access-token:118
