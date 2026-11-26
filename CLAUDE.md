@@ -88,6 +88,7 @@ Gestión inmobiliaria y ledger · toda IA (incluida la traducción automática) 
 - Casos y criterios de aceptación en `docs/seguridad-validacion.md` §6; los bloqueantes condicionan el lanzamiento. Trazabilidad requisito → prueba en `docs/desarrollo/matriz-trazabilidad.md`.
 - Sitios: Core Web Vitals "bueno" en mobile y Lighthouse ≥ 90 en home y detalle.
 - No se debilita ni se saltea una prueba para que pase. Una prueba que falla se arregla o se reporta.
+- **Todo cambio entra a `main` por pull request** en `github.com/mateomohr02/smartprop`, con el CI completo en verde (integración, contrato, aislamiento, build y E2E solo corren en PR). Nunca push directo a `main`: un push a `main` despliega staging (Vercel y Railway). Railway además espera al CI del commit (Wait for CI).
 - Commits convencionales (`feat:`, `fix:`, `refactor:`, `chore:`, `test:`). `strict: true`, sin `any` nuevos.
 - Código en inglés; contenido y textos de interfaz en español.
 

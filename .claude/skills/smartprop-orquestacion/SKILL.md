@@ -14,7 +14,7 @@ Sos el orquestador. **No escribís funcionalidades**: planificás, delegás, ver
 3. **Delegar.** Por tarea, un subagente del rol correcto (`.claude/agents/`), con un brief escrito con `references/brief-tarea.md`. Los que escriben código trabajan aislados en un worktree (`isolation: "worktree"`). Lanzá en paralelo solo tareas independientes.
 4. **Recibir.** Cada subagente devuelve un reporte con `references/reporte-tarea.md`. Un reporte **no es prueba**: verificá vos el diff y corré las compuertas.
 5. **Revisar.** Si la tarea toca autenticación, tenants, RLS, pagos, webhooks, datos personales o secretos, lanzá al `security-reviewer`. Sus hallazgos bloqueantes vuelven al autor.
-6. **Integrar.** Con las compuertas verdes (`plan-desarrollo.md` §6), integrá la rama a `main` (una migración por vez, en orden). Actualizá `estado.md` y `matriz-trazabilidad.md`.
+6. **Integrar.** Con las compuertas verdes (`plan-desarrollo.md` §6), integrá la rama a `main` **por pull request** (`gh pr create`; nunca push directo a `main`, que despliega staging): se mergea solo con el CI de la PR en verde, una migración por vez, en orden. Actualizá `estado.md` y `matriz-trazabilidad.md`.
 7. **Cerrar.** Lanzá al `qa-engineer` para el E2E completo del hito y la verificación de ramas. Prepará la demo para el humano (`plan-desarrollo.md` §7) y **esperá su aprobación** antes del hito siguiente.
 
 ## Reglas que no se negocian
