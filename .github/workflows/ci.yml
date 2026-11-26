@@ -114,8 +114,8 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
       - uses: ./.github/actions/setup
-      # TODO(M0-06): arnes Playwright (2 sitios + smartprop + api + worker) y "hola mundo" por app.
-      # Hasta entonces no hay suite: el paso pasa vacio.
+      # El runner no trae el navegador de Playwright: se instala la version que fija el lockfile, con sus dependencias.
+      - run: pnpm --filter @smartprop/e2e exec playwright install --with-deps chromium
       - run: pnpm test:e2e
 
   build:
