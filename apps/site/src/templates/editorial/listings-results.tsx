@@ -54,7 +54,8 @@ export function EditorialListingsResults({
     <div
       className={`${ED_WRAP} grid items-start gap-6 pt-4 pb-24 md:grid-cols-[19rem_1fr] md:gap-x-12 lg:pb-32`}
     >
-      <aside aria-label={t("title")}>
+      {/* Se estira a toda la fila (la grilla es `items-start`) para que el panel de filtros pueda quedar fijo. */}
+      <aside aria-label={t("title")} className="md:self-stretch">
         <FiltersDisclosure
           label={ui.search.filters}
           closeLabel={ui.search.closeFilters}

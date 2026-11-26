@@ -65,7 +65,9 @@ export function FiltersDisclosure({
   }, [open]);
 
   return (
-    <div className={home ? "flex-1" : undefined}>
+    // Fuera de la portada ocupa todo el alto de su columna: el panel `sticky` necesita lugar dentro de su contenedor
+    // para quedar fijo mientras se baja la pagina (si el contenedor mide lo mismo que el panel, se va con la pagina).
+    <div className={home ? "flex-1" : "md:h-full"}>
       <button
         ref={trigger}
         type="button"
