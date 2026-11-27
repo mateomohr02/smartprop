@@ -13,3 +13,9 @@ export * from "./management-sequence.enum.js";
 export * from "./person.enums.js";
 export * from "./lease.enums.js";
 export * from "./document.enums.js";
+// GM3 (D47): cuotas, índices, ajustes, alertas y plantillas de email de gestión.
+export * from "./installment.enums.js";
+export * from "./index-value.enums.js";
+export * from "./adjustment.enums.js";
+export * from "./alert.enums.js";
+export * from "./management-email.enums.js";

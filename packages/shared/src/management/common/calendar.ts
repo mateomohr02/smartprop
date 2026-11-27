@@ -38,6 +38,26 @@ export function addMonthsToLocalDay(day: string, months: number): string {
   return format(newYear, newMonth, Math.min(dayOfMonth, daysInMonth(newYear, newMonth)));
 }
 
+/**
+ * Suma `days` días (puede ser negativo) a un día, con el calendario real (años bisiestos incluidos):
+ * `2028-03-01 − 1 día = 2028-02-29`. Lanza `RangeError` si el día no es válido o el resultado sale del
+ * calendario de la gestión (años 1900 a 2999).
+ */
+export function addDaysToLocalDay(day: string, days: number): string {
+  if (!Number.isInteger(days)) throw new RangeError("Los días deben ser un entero");
+  const { year, month, dayOfMonth } = partsOf(day);
+  const date = new Date(Date.UTC(year, month - 1, dayOfMonth + days));
+  const newYear = date.getUTCFullYear();
+  if (newYear < 1900 || newYear > 2999) throw new RangeError("La fecha sale del calendario");
+  return format(newYear, date.getUTCMonth() + 1, date.getUTCDate());
+}
+
+/** Último día del mes de un día de negocio: `2028-02-10 → 2028-02-29`. */
+export function lastDayOfMonth(day: string): string {
+  const { year, month } = partsOf(day);
+  return format(year, month, daysInMonth(year, month));
+}
+
 /** Primer día del mes de un día de negocio: `2026-06-17 → 2026-06-01` (el `periodMonth` de una cuota). */
 export function periodMonthOf(day: string): string {
   const { year, month } = partsOf(day);
