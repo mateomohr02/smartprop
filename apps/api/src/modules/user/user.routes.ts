@@ -1,6 +1,7 @@
 import { InviteUserSchema, TransferOwnershipSchema, UpdateUserSchema } from "@smartprop/shared";
 import type { InviteUserInput, TransferOwnershipInput, UpdateUserInput } from "@smartprop/shared";
 import type { Clock } from "../../shared/clock/index.js";
+import type { FeatureGate } from "../../shared/middlewares/validateSubscription.js";
 import type { RateLimiter } from "../../shared/ratelimit/index.js";
 import { requireSession } from "../../shared/http/locals.js";
 import type { RouteRegistry } from "../../shared/http/route-registry.js";
@@ -14,6 +15,7 @@ export interface UserModuleDeps {
   invitationTtlDays: number;
   limiter: RateLimiter;
   invitationLimits?: InvitationLimits;
+  featureGate: FeatureGate;
 }
 
 /** Lecturas de `GET /users/lookup`: por inmobiliaria y por usuario de la SESION (ventana de un minuto). */

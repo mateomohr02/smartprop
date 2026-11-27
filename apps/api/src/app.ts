@@ -262,6 +262,7 @@ export function registerModuleRoutes(
     ...(security.google ? { google: security.google } : {}),
   });
   registerUserRoutes(registry, {
+    featureGate: deps.features.gate,
     clock: deps.clock,
     invitationTtlDays: security.invitationTtlDays ?? auth.config.invitationTtlDays,
     limiter: rateLimiter,

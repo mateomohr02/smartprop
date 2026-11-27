@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { apiSuccessSchema } from "../http/api-response.schema.js";
 import { TenantTimezoneSchema } from "../tenants/tenant-timezone.schema.js";
+import { FeatureKeySchema } from "../enums/feature-key.enum.js";
 import { UserRoleSchema } from "../enums/user-role.enum.js";
 import { TenantDtoSchema } from "../tenants/tenant.dto.js";
 import { UserDtoSchema } from "../users/user.dto.js";
@@ -29,14 +30,21 @@ export type SessionDto = z.infer<typeof SessionDtoSchema>;
 /**
  * `GET /session` (panel): lo mínimo para operar la UI, sin PII extra (nada de email ni nombre). `userId` sirve
  * para "Asignármelo"; `tenant.timezone` para formatear fechas y cortes de día. `tenantId` y `tenant` faltan o
- * son `null` solo para `superadmin`. Distinto de `SessionDto` (perfil completo de `/auth/me`).
+ * son `null` solo para `superadmin`. `tenant.features` (opcional, expand/contract): features EFECTIVAS del tenant
+ * (plan + add-ons + a medida, las mismas que evalua `requireFeature`) para que el panel muestre u oculte secciones.
+ * Distinto de `SessionDto` (perfil completo de `/auth/me`).
  */
 export const PanelSessionDtoSchema = z
   .object({
     userId: z.uuid(),
     role: UserRoleSchema,
     tenantId: z.uuid().optional(),
-    tenant: z.object({ timezone: TenantTimezoneSchema }).nullable(),
+    tenant: z
+      .object({
+        timezone: TenantTimezoneSchema,
+        features: z.array(FeatureKeySchema).optional(),
+      })
+      .nullable(),
   })
   .refine((s) => (s.role === "superadmin") === (s.tenant === null), {
     message: "Solo el superadmin carece de inmobiliaria",

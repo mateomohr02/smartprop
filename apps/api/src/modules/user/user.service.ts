@@ -7,6 +7,7 @@ import type {
   UserDto,
   UserLookupDto,
 } from "@smartprop/shared";
+import { FEATURE_KEYS, type FeatureKey } from "@smartprop/shared";
 import { randomUUID } from "node:crypto";
 import { Op } from "sequelize";
 import { InvitationModel } from "../../db/models/invitation.model.js";
@@ -16,6 +17,7 @@ import type { Clock } from "../../shared/clock/index.js";
 import { generateOpaqueToken, hashToken, verifyPassword } from "../../shared/crypto/index.js";
 import { CodedError, notFound, validationError } from "../../shared/http/errors.js";
 import type { SessionLocals } from "../../shared/http/locals.js";
+import type { FeatureGate } from "../../shared/middlewares/validateSubscription.js";
 import { enqueue } from "../../shared/outbox/index.js";
 import { RateLimitedError, type RateLimiter } from "../../shared/ratelimit/index.js";
 import { requireTenantId } from "../../shared/tenancy/index.js";
@@ -58,6 +60,8 @@ export interface UserServiceDeps {
   /** Limita los intentos de contraseña de la transferencia (por usuario, no por IP: el servidor de SmartProp comparte IP). */
   limiter: RateLimiter;
   invitationLimits?: InvitationLimits;
+  /** Misma compuerta que `requireFeature`: `GET /session` devuelve las features que ella habilita. */
+  featureGate: FeatureGate;
 }
 
 /**
@@ -70,6 +74,7 @@ export function createUserService({
   invitationTtlDays,
   limiter,
   invitationLimits: limits = DEFAULT_INVITATION_LIMITS,
+  featureGate,
 }: UserServiceDeps) {
   async function findInTenant(id: string): Promise<UserModel> {
     const user = await UserModel.findOne({ where: { id, tenantId: requireTenantId() } });
@@ -99,11 +104,20 @@ export function createUserService({
         attributes: ["id", "timezone"],
       });
       if (!tenant) throw notFound();
+      // Features efectivas: se le pregunta a la MISMA compuerta que `requireFeature` (una sola lectura por transaccion).
+      const features: FeatureKey[] = [];
+      for (const feature of FEATURE_KEYS) {
+        if (
+          await featureGate.isEnabled({ tenantId, tenantStatus: session.tenantStatus, feature })
+        ) {
+          features.push(feature);
+        }
+      }
       return {
         userId: session.userId,
         role: session.role,
         tenantId,
-        tenant: { timezone: tenant.timezone },
+        tenant: { timezone: tenant.timezone, features },
       };
     },
 
