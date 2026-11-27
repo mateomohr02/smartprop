@@ -4,10 +4,10 @@ import { ApiError } from "@/lib/api/errors";
 const { authedRequest } = vi.hoisted(() => ({ authedRequest: vi.fn() }));
 vi.mock("@/lib/api/server/authed", () => ({ authedRequest }));
 // `cache` de React solo memoiza dentro de un render: en la prueba se usa la funcion tal cual.
-vi.mock("react", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("react")>()),
-  cache: <T>(fn: T) => fn,
-}));
+vi.mock("react", async (importOriginal) => {
+  const actual: Record<string, unknown> = await importOriginal();
+  return { ...actual, cache: <T>(fn: T) => fn };
+});
 
 import { loadManagementAvailability, loadPanelFeatures } from "./availability";
 
