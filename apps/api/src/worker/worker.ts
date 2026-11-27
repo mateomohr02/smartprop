@@ -1,5 +1,5 @@
 import { pino } from "pino";
-import { EnvError, loadWorkerEnv, type WorkerEnv } from "../config/env.js";
+import { EnvError, loadWorkerEnv, r2Settings, type WorkerEnv } from "../config/env.js";
 import { CloudinaryStorage } from "../integrations/cloudinary/index.js";
 import {
   AllowlistEmailSender,
@@ -9,6 +9,7 @@ import {
   ResendEmailSender,
   type EmailSender,
 } from "../integrations/email/index.js";
+import { createDocumentStorage } from "../integrations/document-storage/index.js";
 import { createExportStorage } from "../integrations/export-storage/index.js";
 import { createMercadoPagoClient } from "../integrations/mercadopago/index.js";
 import { HttpSiteRevalidator } from "../integrations/revalidate/index.js";
@@ -29,6 +30,7 @@ import { runBillingLifecycle } from "./jobs/billing-lifecycle.js";
 import { runBillingPendingPoll } from "./jobs/billing-pending-poll.js";
 import { reconcilePayments } from "./jobs/reconcile-payments.js";
 import { summarizeMetrics } from "./jobs/summarize-metrics.js";
+import { runManagementSweep } from "./jobs/management-sweep.js";
 import { sweepMediaOrphans } from "./jobs/sweep-media-orphans.js";
 import { sweepPreviewSessions } from "./jobs/sweep-preview-sessions.js";
 import { cronTask, createScheduler, type ScheduledTask } from "./scheduler.js";
@@ -397,6 +399,36 @@ async function main(): Promise<void> {
   } else {
     logger.warn({}, "Cloudinary no configurado: el barrido de huerfanos de medios no se programa");
   }
+  // --- GM2-06 management-sweep (bloque aislado) ---
+  // D47: barrido de la gestion (documentos: `pending` viejos y objetos de R2 de los borrados a los 7 dias). Idempotente; un tenant
+  // por transaccion y solo los que tienen la feature `management`. Con las credenciales de R2 usa el almacen real; sin ellas, el
+  // falso en `NODE_ENV=test` y el "no configurado" fuera de test (descarta los `pending` pero no purga objetos).
+  const documentStorage = createDocumentStorage(r2Settings(env), {
+    nodeEnv: env.NODE_ENV,
+    clock,
+  });
+  tasks.push(
+    cronTask(
+      "management-sweep",
+      env.WORKER_MANAGEMENT_SWEEP_INTERVAL_MS,
+      clock,
+      async (now) => {
+        const summary = await runManagementSweep(
+          { sequelize, storage: documentStorage, logger },
+          now,
+        );
+        if (
+          summary.documents.pendingDiscarded > 0 ||
+          summary.documents.purged > 0 ||
+          summary.documents.purgeFailed > 0 ||
+          summary.tenantErrors > 0
+        )
+          logger.info(summary, "management sweep pass");
+      },
+      { locker, logger },
+    ),
+  );
+  // --- fin GM2-06 ---
   const scheduler = createScheduler(tasks, logger);
   scheduler.start();
   logger.info({ tasks: tasks.map((task) => task.name) }, "worker started");

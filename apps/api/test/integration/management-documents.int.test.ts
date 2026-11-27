@@ -1,0 +1,900 @@
+import { createHash, randomUUID } from "node:crypto";
+import {
+  DocumentDtoSchema,
+  DocumentListDtoSchema,
+  DOCUMENT_DELETED_RETENTION_DAYS,
+  DOCUMENT_LINK_TTL_SECONDS,
+  DOCUMENT_PENDING_MAX_AGE_MINUTES,
+  MAX_DOCUMENT_BYTES,
+  SignedLinkDtoSchema,
+  documentStorageKey,
+} from "@smartprop/shared";
+import request from "supertest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import {
+  DocumentStorageError,
+  FakeDocumentStorage,
+  type DocumentStorage,
+} from "../../src/integrations/document-storage/index.js";
+import {
+  findUngatedManagementRoutes,
+  listManagementRoutes,
+  MANAGEMENT_BASE_PATH,
+} from "../../src/modules/management/index.js";
+import { DOCUMENT_LINKS_PER_USER_PER_HOUR } from "../../src/modules/documents/index.js";
+import { runManagementSweep } from "../../src/worker/jobs/management-sweep.js";
+import { startAuthHarness, type AuthHarness } from "../../test-utils/auth-harness.js";
+import { prepareInventoryWorld, type InventoryWorld } from "../../test-utils/inventory-fixtures.js";
+import { seedDraftContract, seedPerson } from "../../test-utils/management-fixtures.js";
+
+/**
+ * Documentos privados de la gestion (GM2-06, D47.3; L14-09..11; SEC-24, SEC-25, SEC-26, SEC-39). Postgres real con RLS y dos
+ * tenants, el almacen FALSO (`FakeDocumentStorage`, con el reloj del arnes) y el barrido `management-sweep`. Cubre: el tipo por los
+ * primeros bytes (no por extension ni `Content-Type`), el tope de 10 MB, la subida en tres pasos (`pending` -> objeto ->
+ * `available`) y su recuperacion ante la caida del almacen, el enlace firmado de 5 minutos (vencimiento a los 300 s, firma
+ * alterada, clave de otro tenant), el `AuditLog` sin datos personales, los roles, el aislamiento y el barrido (idempotente, un
+ * tenant por transaccion).
+ */
+
+const PDF = Buffer.concat([
+  Buffer.from("%PDF-1.7\n"),
+  Buffer.from("contenido de prueba del contrato\n"),
+]);
+const PNG = Buffer.concat([
+  Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+  Buffer.from("imagen de prueba"),
+]);
+const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.from("jpeg de prueba")]);
+// Ejecutable de Windows (`MZ`): lo que un atacante disfrazaria de PDF.
+const EXE = Buffer.concat([Buffer.from("MZ"), Buffer.alloc(64, 0x90)]);
+
+const sha256 = (data: Buffer): string => createHash("sha256").update(data).digest("hex");
+
+describe("gestion · documentos (GM2-06)", () => {
+  let h: AuthHarness;
+  let w: InventoryWorld;
+  let storage: FakeDocumentStorage;
+  let app: ReturnType<AuthHarness["build"]>["app"];
+  let registry: ReturnType<AuthHarness["build"]>["registry"];
+  let contractA: string;
+  let contractB: string;
+  let personA: string;
+
+  const DOCS = `${MANAGEMENT_BASE_PATH}/documents`;
+
+  beforeAll(async () => {
+    h = await startAuthHarness();
+  }, 240_000);
+  afterAll(async () => {
+    await h?.close();
+  });
+  beforeEach(async () => {
+    await h.reset();
+    h.clock.set("2026-11-11T12:00:00Z");
+    w = await prepareInventoryWorld(h);
+    for (const tenant of ["a", "b"] as const) {
+      await h.migrator.query(
+        `INSERT INTO "TenantFeature" ("tenantId","featureKey","enabled","source") VALUES ($1,'management',true,'addon')`,
+        [h.seed[tenant].id],
+      );
+    }
+    // La siembra comun deja un documento por tenant (fixtures de GM2-02): esta suite parte sin documentos.
+    await h.migrator.query(`DELETE FROM "Document"`);
+    contractA = await seedDraftContract(h.migrator, h.seed.a.id);
+    contractB = await seedDraftContract(h.migrator, h.seed.b.id);
+    personA = await seedPerson(h.migrator, h.seed.a.id);
+    storage = new FakeDocumentStorage(h.clock);
+    ({ app, registry } = h.build({}, undefined, { documents: { storage } }));
+  });
+
+  type UserKey = Parameters<InventoryWorld["as"]>[0];
+  interface FileSpec {
+    data: Buffer;
+    name: string;
+    type?: string;
+  }
+  const upload = (
+    user: UserKey,
+    fields: Record<string, string>,
+    file?: FileSpec,
+    target: ReturnType<AuthHarness["build"]>["app"] = app,
+  ): request.Test => {
+    let call = request(target).post(DOCS).set(w.as(user));
+    for (const [name, value] of Object.entries(fields)) call = call.field(name, value);
+    if (file)
+      call = call.attach("file", file.data, {
+        filename: file.name,
+        contentType: file.type ?? "application/octet-stream",
+      });
+    return call;
+  };
+  const contractFields = (ownerId: string = contractA, kind = "contract") => ({
+    kind,
+    ownerType: "lease_contract",
+    ownerId,
+  });
+  const documents = async (tenant: "a" | "b" = "a") =>
+    (
+      await h.migrator.query(
+        `SELECT * FROM "Document" WHERE "tenantId" = $1 ORDER BY "createdAt"`,
+        [h.seed[tenant].id],
+      )
+    ).rows as Array<Record<string, unknown>>;
+  const uploadOk = async (
+    file: FileSpec = { data: PDF, name: "contrato.pdf" },
+    user: UserKey = "ownerA",
+  ) => {
+    const res = await upload(user, contractFields(), file).expect(201);
+    return DocumentDtoSchema.parse(res.body.data);
+  };
+
+  /** Siembra un documento como `migrator` (los estados y fechas que la API no deja armar). */
+  async function seedDocument(
+    tenant: "a" | "b",
+    opts: {
+      status: "pending" | "available" | "deleted";
+      createdAt?: Date;
+      deletedAt?: Date;
+      purgedAt?: Date;
+      withObject?: boolean;
+    },
+  ): Promise<{ id: string; key: string }> {
+    const tenantId = h.seed[tenant].id;
+    const id = randomUUID();
+    const key = documentStorageKey(tenantId, id);
+    const ownerId = tenant === "a" ? contractA : contractB;
+    await h.migrator.query(
+      `INSERT INTO "Document" ("id","tenantId","kind","ownerType","ownerId","fileName","mimeType","sizeBytes","storageKey","sha256",
+                               "status","uploadedBy","deletedAt","purgedAt","createdAt","updatedAt")
+       VALUES ($1,$2,'contract','lease_contract',$3,'seed.pdf','application/pdf',$4,$5,$6,$7,$8,$9,$10,$11,$11)`,
+      [
+        id,
+        tenantId,
+        ownerId,
+        PDF.length,
+        key,
+        opts.status === "pending" ? null : sha256(PDF),
+        opts.status,
+        tenant === "a" ? w.userId.ownerA : w.userId.ownerB,
+        opts.deletedAt ?? null,
+        opts.purgedAt ?? null,
+        opts.createdAt ?? h.clock.now(),
+      ],
+    );
+    if (opts.withObject) {
+      await storage.put(tenantId, { key, body: PDF, contentType: "application/pdf" });
+    }
+    return { id, key };
+  }
+  const docRow = async (id: string) =>
+    (await h.migrator.query(`SELECT * FROM "Document" WHERE "id" = $1`, [id])).rows[0] as
+      Record<string, unknown> | undefined;
+
+  describe("registro de rutas", () => {
+    it("las cuatro rutas pasan por requireFeature('management') y la suscripcion, solo owner y admin", () => {
+      expect(findUngatedManagementRoutes(registry)).toEqual([]);
+      const mine = listManagementRoutes(registry)
+        .filter((r) => r.path.startsWith(DOCS))
+        .map((r) => `${r.method.toUpperCase()} ${r.path}`);
+      expect([...mine].sort()).toEqual(
+        [`GET ${DOCS}`, `DELETE ${DOCS}/:id`, `GET ${DOCS}/:id/link`, `POST ${DOCS}`].sort(),
+      );
+      for (const route of listManagementRoutes(registry).filter((r) => r.path.startsWith(DOCS))) {
+        expect(route.roles).toEqual(["owner", "admin"]);
+        expect(route.feature).toBe("management");
+        expect(route.subscription).toBe("required");
+      }
+    });
+  });
+
+  describe("sin sesion, sin feature y por rol", () => {
+    it("sin sesion 401; sin la feature 403 FEATURE_NOT_AVAILABLE y no guarda nada", async () => {
+      await request(app).post(DOCS).expect(401);
+      await h.migrator.query(`DELETE FROM "TenantFeature" WHERE "tenantId" = $1`, [h.seed.a.id]);
+      const res = await upload("ownerA", contractFields(), { data: PDF, name: "a.pdf" }).expect(
+        403,
+      );
+      expect(res.body.code).toBe("FEATURE_NOT_AVAILABLE");
+      expect(await documents()).toEqual([]);
+      expect(storage.files.size).toBe(0);
+    });
+
+    it("el agente recibe 403 FORBIDDEN en las cuatro rutas; owner y admin suben", async () => {
+      const doc = await uploadOk();
+      const denied = [
+        () => upload("agentA", contractFields(), { data: PDF, name: "a.pdf" }),
+        () =>
+          request(app)
+            .get(DOCS)
+            .query({ ownerType: "lease_contract", ownerId: contractA })
+            .set(w.as("agentA")),
+        () => request(app).get(`${DOCS}/${doc.id}/link`).set(w.as("agentA")),
+        () => request(app).delete(`${DOCS}/${doc.id}`).set(w.as("agentA")),
+      ];
+      for (const send of denied) {
+        const res = await send().expect(403);
+        expect(res.body.code).toBe("FORBIDDEN");
+      }
+      expect(await documents()).toHaveLength(1);
+      await uploadOk({ data: PNG, name: "dni.png" }, "adminA");
+      expect(await documents()).toHaveLength(2);
+    });
+  });
+
+  describe("subida (L14-11)", () => {
+    it("guarda el objeto, verifica y deja el documento `available`; la respuesta cumple el contrato y no filtra la clave", async () => {
+      const res = await upload("ownerA", contractFields(), {
+        data: PDF,
+        name: "Contrato López.pdf",
+        type: "application/pdf",
+      }).expect(201);
+      const dto = DocumentDtoSchema.parse(res.body.data);
+      expect(dto).toMatchObject({
+        kind: "contract",
+        ownerType: "lease_contract",
+        ownerId: contractA,
+        fileName: "Contrato López.pdf",
+        mimeType: "application/pdf",
+        sizeBytes: PDF.length,
+        status: "available",
+        uploadedBy: w.userId.ownerA,
+      });
+      const [row] = await documents();
+      expect(row).toMatchObject({
+        id: dto.id,
+        status: "available",
+        sha256: sha256(PDF),
+        storageKey: `tenants/${h.seed.a.id}/documents/${dto.id}`,
+        uploadedBy: w.userId.ownerA,
+      });
+      expect(
+        storage.files.get(`tenants/${h.seed.a.id}/documents/${dto.id}`)?.body.equals(PDF),
+      ).toBe(true);
+      // SEC-39: ninguna clave de objeto, ni el id del tenant, ni la URL base del almacen.
+      const text = JSON.stringify(res.body);
+      expect(text).not.toContain("tenants/");
+      expect(text).not.toContain("storageKey");
+      expect(text).not.toContain(h.seed.a.id);
+      expect(text).not.toContain("fake-r2");
+    });
+
+    it("sube documentos de una persona y de un inmueble", async () => {
+      const property = (
+        await h.migrator.query<{ id: string }>(
+          `SELECT "id" FROM "Property" WHERE "tenantId" = $1 LIMIT 1`,
+          [h.seed.a.id],
+        )
+      ).rows[0]!.id;
+      await upload(
+        "ownerA",
+        { kind: "identity", ownerType: "person", ownerId: personA },
+        { data: JPEG, name: "dni.jpg" },
+      ).expect(201);
+      await upload(
+        "ownerA",
+        { kind: "other", ownerType: "property", ownerId: property },
+        { data: PDF, name: "plano.pdf" },
+      ).expect(201);
+      expect((await documents()).map((d) => d.ownerType).sort()).toEqual(["person", "property"]);
+    });
+
+    it("sanea el nombre: sin barras, sin `..` ni marcas que reordenan el texto", async () => {
+      // U+202E (marca de derecha a izquierda) escrita por codigo: el archivo fuente no lleva caracteres ocultos.
+      const rtl = String.fromCharCode(0x202e);
+      const dto = await uploadOk({ data: PDF, name: `..\\..\\etc/pass..wd${rtl}.pdf` });
+      expect(dto.fileName).not.toMatch(/[\\/]/);
+      expect(dto.fileName).not.toContain(rtl);
+      expect(dto.fileName).not.toContain("..");
+      const [row] = await documents();
+      expect(row?.fileName).toBe(dto.fileName);
+    });
+
+    it("el tipo sale de los primeros bytes: un PDF disfrazado de PNG se guarda como PDF y un PNG llamado .pdf, como PNG", async () => {
+      const pdf = await uploadOk({ data: PDF, name: "foto.png", type: "image/png" });
+      expect(pdf.mimeType).toBe("application/pdf");
+      const png = await uploadOk({ data: PNG, name: "contrato.pdf", type: "application/pdf" });
+      expect(png.mimeType).toBe("image/png");
+      const jpeg = await uploadOk({ data: JPEG, name: "sin-extension" });
+      expect(jpeg.mimeType).toBe("image/jpeg");
+      expect(storage.files.get(documentStorageKey(h.seed.a.id, pdf.id))?.contentType).toBe(
+        "application/pdf",
+      );
+    });
+
+    it("rechaza lo que por sus bytes no es PDF, JPEG ni PNG (422), aunque diga serlo, y no deja fila ni objeto", async () => {
+      const bad: FileSpec[] = [
+        { data: EXE, name: "contrato.pdf", type: "application/pdf" },
+        {
+          data: Buffer.from("<html><script>alert(1)</script></html>"),
+          name: "foto.png",
+          type: "image/png",
+        },
+        { data: Buffer.from("GIF89a....."), name: "animado.jpg", type: "image/jpeg" },
+        { data: Buffer.from("%PD"), name: "corto.pdf", type: "application/pdf" },
+        { data: Buffer.alloc(0), name: "vacio.pdf", type: "application/pdf" },
+      ];
+      for (const file of bad) {
+        const res = await upload("ownerA", contractFields(), file).expect(422);
+        expect(res.body.code, file.name).toBe("DOCUMENT_TYPE_NOT_ALLOWED");
+      }
+      expect(await documents()).toEqual([]);
+      expect(storage.calls).toEqual([]);
+    });
+
+    it("acepta exactamente el maximo (10 MB) y rechaza un byte de mas con 413 sin guardar nada", async () => {
+      const exact = Buffer.concat([
+        Buffer.from("%PDF-"),
+        Buffer.alloc(MAX_DOCUMENT_BYTES - 5, 0x20),
+      ]);
+      const ok = await uploadOk({ data: exact, name: "justo.pdf" });
+      expect(ok.sizeBytes).toBe(MAX_DOCUMENT_BYTES);
+      await h.migrator.query(`DELETE FROM "Document"`);
+      storage.reset();
+
+      const over = Buffer.concat([
+        Buffer.from("%PDF-"),
+        Buffer.alloc(MAX_DOCUMENT_BYTES - 4, 0x20),
+      ]);
+      const res = await upload("ownerA", contractFields(), {
+        data: over,
+        name: "grande.pdf",
+      }).expect(413);
+      expect(res.body.code).toBe("DOCUMENT_TOO_LARGE");
+      expect(await documents()).toEqual([]);
+      expect(storage.calls).toEqual([]);
+    }, 60_000);
+
+    it("exige el archivo y los tres campos validos (422), y rechaza campos de mas como una `storageKey` del cliente", async () => {
+      const file = { data: PDF, name: "a.pdf" };
+      const cases: Array<[string, Record<string, string>, FileSpec | undefined]> = [
+        ["sin archivo", contractFields(), undefined],
+        ["kind invalido", { ...contractFields(), kind: "foto" }, file],
+        ["ownerType invalido", { ...contractFields(), ownerType: "tenant" }, file],
+        ["ownerId no uuid", { ...contractFields(), ownerId: "12345" }, file],
+        ["sin ownerId", { kind: "contract", ownerType: "lease_contract" }, file],
+        [
+          "storageKey del cliente",
+          { ...contractFields(), storageKey: `tenants/${h.seed.b.id}/documents/${randomUUID()}` },
+          file,
+        ],
+      ];
+      for (const [name, fields, spec] of cases) {
+        const res = await upload("ownerA", fields, spec).expect(422);
+        expect(res.body.code, name).toBe("VALIDATION_ERROR");
+      }
+      // Un cuerpo que no es multipart tampoco entra.
+      const json = await request(app)
+        .post(DOCS)
+        .set(w.as("ownerA"))
+        .send(contractFields())
+        .expect(422);
+      expect(json.body.code).toBe("VALIDATION_ERROR");
+      expect(await documents()).toEqual([]);
+      expect(storage.calls).toEqual([]);
+    });
+  });
+
+  describe("aislamiento de la subida y del listado (SEC-25)", () => {
+    it("un dueño de otro tenant, inexistente o de un tipo sin modulo todavia responde 404 y no deja nada", async () => {
+      const file = { data: PDF, name: "a.pdf" };
+      const ownerOfB = [
+        { kind: "contract", ownerType: "lease_contract", ownerId: contractB },
+        {
+          kind: "identity",
+          ownerType: "person",
+          ownerId: await seedPerson(h.migrator, h.seed.b.id),
+        },
+        { kind: "contract", ownerType: "lease_contract", ownerId: randomUUID() },
+        { kind: "invoice", ownerType: "expense", ownerId: randomUUID() },
+      ];
+      for (const fields of ownerOfB) {
+        const res = await upload("ownerA", fields, file).expect(404);
+        expect(res.body.code).toBe("NOT_FOUND");
+      }
+      expect(await documents("a")).toEqual([]);
+      expect(await documents("b")).toEqual([]);
+      expect(storage.calls).toEqual([]);
+    });
+
+    it("el listado devuelve solo los `available` del dueño pedido y 404 si el dueño es de otro tenant", async () => {
+      const mine = await uploadOk({ data: PDF, name: "mio.pdf" });
+      const other = await upload(
+        "ownerA",
+        { kind: "identity", ownerType: "person", ownerId: personA },
+        { data: PNG, name: "dni.png" },
+      ).expect(201);
+      await seedDocument("a", { status: "pending" });
+      const gone = await seedDocument("a", { status: "deleted", deletedAt: h.clock.now() });
+      await seedDocument("b", { status: "available" });
+
+      const res = await request(app)
+        .get(DOCS)
+        .query({ ownerType: "lease_contract", ownerId: contractA })
+        .set(w.as("adminA"))
+        .expect(200);
+      const list = DocumentListDtoSchema.parse(res.body.data);
+      expect(list.map((d) => d.id)).toEqual([mine.id]);
+      expect(list.map((d) => d.id)).not.toContain(gone.id);
+      expect(JSON.stringify(res.body)).not.toContain("tenants/");
+      const people = await request(app)
+        .get(DOCS)
+        .query({ ownerType: "person", ownerId: personA })
+        .set(w.as("ownerA"))
+        .expect(200);
+      expect(people.body.data.map((d: { id: string }) => d.id)).toEqual([other.body.data.id]);
+
+      const foreign = await request(app)
+        .get(DOCS)
+        .query({ ownerType: "lease_contract", ownerId: contractB })
+        .set(w.as("ownerA"))
+        .expect(404);
+      expect(foreign.body.code).toBe("NOT_FOUND");
+      await request(app).get(DOCS).set(w.as("ownerA")).expect(422);
+      await request(app)
+        .get(DOCS)
+        .query({ ownerType: "lease_contract" })
+        .set(w.as("ownerA"))
+        .expect(422);
+    });
+  });
+
+  describe("caida o ausencia del almacen", () => {
+    it("si el almacen cae, responde 503 SERVICE_UNAVAILABLE y el documento queda `pending` (no listado ni descargable)", async () => {
+      storage.unavailable = true;
+      const res = await upload("ownerA", contractFields(), { data: PDF, name: "a.pdf" }).expect(
+        503,
+      );
+      expect(res.body.message).toBe("Servicio no disponible");
+      const rows = await documents();
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({ status: "pending", sha256: sha256(PDF) });
+      expect(storage.files.size).toBe(0);
+      storage.unavailable = false;
+
+      const list = await request(app)
+        .get(DOCS)
+        .query({ ownerType: "lease_contract", ownerId: contractA })
+        .set(w.as("ownerA"))
+        .expect(200);
+      expect(list.body.data).toEqual([]);
+      const link = await request(app)
+        .get(`${DOCS}/${rows[0]!.id as string}/link`)
+        .set(w.as("ownerA"))
+        .expect(409);
+      expect(link.body.code).toBe("DOCUMENT_NOT_AVAILABLE");
+    });
+
+    it("sin almacen configurado: subir y pedir el enlace responden 503 STORAGE_NOT_CONFIGURED; borrar no necesita el almacen", async () => {
+      const bare = h.build().app;
+      const res = await upload(
+        "ownerA",
+        contractFields(),
+        { data: PDF, name: "a.pdf" },
+        bare,
+      ).expect(503);
+      expect(res.body.code).toBe("STORAGE_NOT_CONFIGURED");
+      const doc = await seedDocument("a", { status: "available" });
+      const link = await request(bare)
+        .get(`${DOCS}/${doc.id}/link`)
+        .set(w.as("ownerA"))
+        .expect(503);
+      expect(link.body.code).toBe("STORAGE_NOT_CONFIGURED");
+      await request(bare).delete(`${DOCS}/${doc.id}`).set(w.as("ownerA")).expect(204);
+      expect((await docRow(doc.id))?.status).toBe("deleted");
+    });
+  });
+
+  describe("enlace firmado (SEC-24, SEC-25)", () => {
+    it("emite una URL de 5 minutos que fuerza la descarga; vence a los 300 s y una firma alterada no sirve", async () => {
+      const doc = await uploadOk({ data: PDF, name: "Contrato López.pdf" });
+      const issuedAt = h.clock.now();
+      const res = await request(app).get(`${DOCS}/${doc.id}/link`).set(w.as("ownerA")).expect(200);
+      const link = SignedLinkDtoSchema.parse(res.body.data);
+      expect(new Date(link.expiresAt).getTime()).toBe(
+        issuedAt.getTime() + DOCUMENT_LINK_TTL_SECONDS * 1000,
+      );
+
+      // Antes del vencimiento: descarga el contenido, siempre como adjunto y con el tipo guardado.
+      const download = storage.fetch(link.url);
+      expect(download?.body.equals(PDF)).toBe(true);
+      expect(download?.contentType).toBe("application/pdf");
+      expect(download?.contentDisposition).toMatch(/^attachment;/);
+      h.clock.advance((DOCUMENT_LINK_TTL_SECONDS - 1) * 1000);
+      expect(storage.fetch(link.url)).not.toBeNull();
+      // Vencida.
+      h.clock.advance(2 * 1000);
+      expect(storage.fetch(link.url)).toBeNull();
+      h.clock.set(issuedAt);
+
+      // Firma alterada, nombre alterado, tipo alterado, o la clave de otro documento con la firma de este.
+      const url = new URL(link.url);
+      const tamper = (mutate: (u: URL) => void): string => {
+        const copy = new URL(url);
+        mutate(copy);
+        return copy.toString();
+      };
+      const signature = url.searchParams.get("signature")!;
+      expect(
+        storage.fetch(
+          tamper((u) =>
+            u.searchParams.set(
+              "signature",
+              `${signature.slice(0, -1)}${signature.endsWith("0") ? "1" : "0"}`,
+            ),
+          ),
+        ),
+      ).toBeNull();
+      expect(storage.fetch(tamper((u) => u.searchParams.set("name", "otro.pdf")))).toBeNull();
+      expect(storage.fetch(tamper((u) => u.searchParams.set("type", "image/png")))).toBeNull();
+      expect(
+        storage.fetch(
+          tamper((u) =>
+            u.searchParams.set("expires", String(Number(u.searchParams.get("expires")) + 3600)),
+          ),
+        ),
+      ).toBeNull();
+      const otherKey = documentStorageKey(h.seed.b.id, randomUUID());
+      expect(
+        storage.fetch(
+          tamper((u) => {
+            u.pathname = `/${otherKey}`;
+          }),
+        ),
+      ).toBeNull();
+    });
+
+    it("deja un AuditLog `management.document.link_issued` con solo IDs (sin nombre, clave ni URL)", async () => {
+      const doc = await uploadOk({ data: PDF, name: "Contrato López.pdf" });
+      const res = await request(app).get(`${DOCS}/${doc.id}/link`).set(w.as("adminA")).expect(200);
+      const rows = (
+        await h.migrator.query(
+          `SELECT * FROM "AuditLog" WHERE "action" = 'management.document.link_issued'`,
+        )
+      ).rows as Array<Record<string, unknown>>;
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({
+        tenantId: h.seed.a.id,
+        userId: w.userId.adminA,
+        entity: "Document",
+        entityId: doc.id,
+        before: null,
+        after: null,
+      });
+      const text = JSON.stringify(rows[0]);
+      for (const secret of [
+        "López",
+        "Contrato",
+        "tenants/",
+        "fake-r2",
+        res.body.data.url as string,
+        "signature",
+      ]) {
+        expect(text).not.toContain(secret);
+      }
+    });
+
+    it("un documento de otro tenant, inexistente o con id malformado: 404 y sin AuditLog ni URL", async () => {
+      const foreign = await seedDocument("b", { status: "available", withObject: true });
+      for (const id of [foreign.id, randomUUID()]) {
+        const res = await request(app).get(`${DOCS}/${id}/link`).set(w.as("ownerA")).expect(404);
+        expect(res.body.code).toBe("NOT_FOUND");
+        expect(JSON.stringify(res.body)).not.toContain("http");
+      }
+      await request(app).get(`${DOCS}/no-es-un-uuid/link`).set(w.as("ownerA")).expect(404);
+      const audit = await h.migrator.query(
+        `SELECT 1 FROM "AuditLog" WHERE "action" = 'management.document.link_issued'`,
+      );
+      expect(audit.rowCount).toBe(0);
+      expect(storage.calls.filter((c) => c.method === "signedDownloadUrl")).toEqual([]);
+    });
+
+    it("el almacen se niega a firmar o leer una clave de otro tenant (rechaza antes de tocar el objeto)", async () => {
+      const foreign = await seedDocument("b", { status: "available", withObject: true });
+      const expiresAt = new Date(h.clock.now().getTime() + 60_000);
+      const opts = { fileName: "x.pdf", contentType: "application/pdf" };
+      await expect(
+        storage.signedDownloadUrl(h.seed.a.id, foreign.key, expiresAt, opts),
+      ).rejects.toMatchObject({ code: "rejected" });
+      await expect(storage.get(h.seed.a.id, foreign.key)).rejects.toBeInstanceOf(
+        DocumentStorageError,
+      );
+      await expect(storage.delete(h.seed.a.id, foreign.key)).rejects.toMatchObject({
+        code: "rejected",
+      });
+      expect(storage.files.has(foreign.key)).toBe(true);
+    });
+
+    it("el documento `pending` o `deleted` responde 409 DOCUMENT_NOT_AVAILABLE", async () => {
+      for (const status of ["pending", "deleted"] as const) {
+        const doc = await seedDocument("a", {
+          status,
+          ...(status === "deleted" ? { deletedAt: h.clock.now() } : {}),
+          withObject: true,
+        });
+        const res = await request(app)
+          .get(`${DOCS}/${doc.id}/link`)
+          .set(w.as("ownerA"))
+          .expect(409);
+        expect(res.body.code).toBe("DOCUMENT_NOT_AVAILABLE");
+      }
+    });
+
+    it("tope de enlaces por usuario y hora: el siguiente responde 429 y otro usuario no se ve afectado", async () => {
+      const doc = await uploadOk();
+      for (let i = 0; i < DOCUMENT_LINKS_PER_USER_PER_HOUR; i += 1) {
+        await request(app).get(`${DOCS}/${doc.id}/link`).set(w.as("ownerA")).expect(200);
+      }
+      const limited = await request(app)
+        .get(`${DOCS}/${doc.id}/link`)
+        .set(w.as("ownerA"))
+        .expect(429);
+      expect(limited.body.code).toBe("RATE_LIMITED");
+      await request(app).get(`${DOCS}/${doc.id}/link`).set(w.as("adminA")).expect(200);
+      // Pasada la hora, el mismo usuario vuelve a poder.
+      h.clock.advance(2 * 3_600_000);
+      await request(app).get(`${DOCS}/${doc.id}/link`).set(w.as("ownerA")).expect(200);
+    });
+  });
+
+  describe("borrado logico", () => {
+    it("pasa a `deleted` con la fecha del reloj, deja de listarse y de descargarse, y el objeto sigue hasta el barrido", async () => {
+      const doc = await uploadOk();
+      await request(app).delete(`${DOCS}/${doc.id}`).set(w.as("adminA")).expect(204);
+      const row = await docRow(doc.id);
+      expect(row?.status).toBe("deleted");
+      expect((row?.deletedAt as Date).toISOString()).toBe(h.clock.now().toISOString());
+      expect(row?.purgedAt).toBeNull();
+      expect(storage.files.has(documentStorageKey(h.seed.a.id, doc.id))).toBe(true);
+      const list = await request(app)
+        .get(DOCS)
+        .query({ ownerType: "lease_contract", ownerId: contractA })
+        .set(w.as("ownerA"))
+        .expect(200);
+      expect(list.body.data).toEqual([]);
+      await request(app).get(`${DOCS}/${doc.id}/link`).set(w.as("ownerA")).expect(409);
+      // Repetirlo no cambia nada.
+      h.clock.advance(60_000);
+      await request(app).delete(`${DOCS}/${doc.id}`).set(w.as("ownerA")).expect(204);
+      // Un solo AuditLog (el repetido no cambia nada), con el usuario que borro y solo IDs.
+      const audit = (
+        await h.migrator.query(
+          `SELECT * FROM "AuditLog" WHERE "action" = 'management.document.deleted'`,
+        )
+      ).rows as Array<Record<string, unknown>>;
+      expect(audit).toHaveLength(1);
+      expect(audit[0]).toMatchObject({
+        tenantId: h.seed.a.id,
+        userId: w.userId.adminA,
+        entity: "Document",
+        entityId: doc.id,
+        before: null,
+        after: null,
+      });
+      expect(JSON.stringify(audit[0])).not.toContain("contrato.pdf");
+      expect(JSON.stringify(audit[0])).not.toContain("tenants/");
+      expect(((await docRow(doc.id))?.deletedAt as Date).toISOString()).toBe(
+        new Date(h.clock.now().getTime() - 60_000).toISOString(),
+      );
+    });
+
+    it("un documento de otro tenant, inexistente o `pending`: 404 / 404 / 409 y no cambia nada", async () => {
+      const foreign = await seedDocument("b", { status: "available" });
+      const res = await request(app)
+        .delete(`${DOCS}/${foreign.id}`)
+        .set(w.as("ownerA"))
+        .expect(404);
+      expect(res.body.code).toBe("NOT_FOUND");
+      await request(app).delete(`${DOCS}/${randomUUID()}`).set(w.as("ownerA")).expect(404);
+      expect((await docRow(foreign.id))?.status).toBe("available");
+      const pending = await seedDocument("a", { status: "pending" });
+      const conflict = await request(app)
+        .delete(`${DOCS}/${pending.id}`)
+        .set(w.as("ownerA"))
+        .expect(409);
+      expect(conflict.body.code).toBe("DOCUMENT_NOT_AVAILABLE");
+      expect((await docRow(pending.id))?.status).toBe("pending");
+      const audit = await h.migrator.query(
+        `SELECT 1 FROM "AuditLog" WHERE "action" = 'management.document.deleted'`,
+      );
+      expect(audit.rowCount).toBe(0);
+    });
+  });
+
+  describe("barrido `management-sweep` (documentos)", () => {
+    const run = (store: DocumentStorage = storage, tenantIds?: string[]) =>
+      runManagementSweep(
+        { sequelize: h.sequelize, storage: store },
+        h.clock,
+        tenantIds ? { tenantIds } : {},
+      );
+    const minutes = (n: number) => new Date(h.clock.now().getTime() - n * 60_000);
+    const days = (n: number) => new Date(h.clock.now().getTime() - n * 86_400_000);
+
+    it("descarta los `pending` de mas de 1 hora y deja los recientes", async () => {
+      const old = await seedDocument("a", {
+        status: "pending",
+        createdAt: minutes(DOCUMENT_PENDING_MAX_AGE_MINUTES + 1),
+      });
+      const fresh = await seedDocument("a", {
+        status: "pending",
+        createdAt: minutes(DOCUMENT_PENDING_MAX_AGE_MINUTES - 1),
+      });
+      const available = await seedDocument("a", {
+        status: "available",
+        createdAt: minutes(500),
+        withObject: true,
+      });
+      const summary = await run();
+      expect(summary.documents.pendingDiscarded).toBe(1);
+      const oldRow = await docRow(old.id);
+      expect(oldRow?.status).toBe("deleted");
+      expect((oldRow?.deletedAt as Date).toISOString()).toBe(h.clock.now().toISOString());
+      expect((await docRow(fresh.id))?.status).toBe("pending");
+      expect((await docRow(available.id))?.status).toBe("available");
+    });
+
+    it("la subida que fallo queda `pending` y el barrido la limpia una hora despues", async () => {
+      storage.unavailable = true;
+      await upload("ownerA", contractFields(), { data: PDF, name: "a.pdf" }).expect(503);
+      storage.unavailable = false;
+      await run();
+      expect((await documents())[0]?.status).toBe("pending");
+      h.clock.advance((DOCUMENT_PENDING_MAX_AGE_MINUTES + 1) * 60_000);
+      await run();
+      expect((await documents())[0]?.status).toBe("deleted");
+    });
+
+    it("borra el objeto de los `deleted` a los 7 dias (no antes), fija `purgedAt` y no toca el resto", async () => {
+      const due = await seedDocument("a", {
+        status: "deleted",
+        deletedAt: days(DOCUMENT_DELETED_RETENTION_DAYS),
+        withObject: true,
+      });
+      const early = await seedDocument("a", {
+        status: "deleted",
+        deletedAt: new Date(days(DOCUMENT_DELETED_RETENTION_DAYS).getTime() + 1000),
+        withObject: true,
+      });
+      const live = await seedDocument("a", { status: "available", withObject: true });
+      const summary = await run();
+      expect(summary.documents.purged).toBe(1);
+      expect(storage.files.has(due.key)).toBe(false);
+      expect(storage.files.has(early.key)).toBe(true);
+      expect(storage.files.has(live.key)).toBe(true);
+      expect(((await docRow(due.id))?.purgedAt as Date).toISOString()).toBe(
+        h.clock.now().toISOString(),
+      );
+      expect((await docRow(early.id))?.purgedAt).toBeNull();
+
+      // Un segundo dia: el que faltaba vence.
+      h.clock.advance(2000);
+      await run();
+      expect(storage.files.has(early.key)).toBe(false);
+      expect((await docRow(early.id))?.purgedAt).not.toBeNull();
+    });
+
+    it("es idempotente: la segunda pasada no hace nada ni vuelve a llamar al almacen", async () => {
+      await seedDocument("a", { status: "pending", createdAt: minutes(120) });
+      await seedDocument("a", { status: "deleted", deletedAt: days(10), withObject: true });
+      const first = await run();
+      expect(first.documents).toMatchObject({ pendingDiscarded: 1, purged: 1 });
+      // El `pending` descartado recien pasa a `deleted` hoy: su objeto se purga a los 7 dias.
+      const deletes = storage.calls.filter((c) => c.method === "delete").length;
+      const before = (await documents()).map((d) => [d.id, d.status, d.purgedAt]);
+      const second = await run();
+      expect(second.documents).toEqual({ pendingDiscarded: 0, purged: 0, purgeFailed: 0 });
+      expect(storage.calls.filter((c) => c.method === "delete").length).toBe(deletes);
+      expect((await documents()).map((d) => [d.id, d.status, d.purgedAt])).toEqual(before);
+    });
+
+    it("un fallo del almacen no marca `purgedAt` y se reintenta en la pasada siguiente", async () => {
+      const doc = await seedDocument("a", {
+        status: "deleted",
+        deletedAt: days(8),
+        withObject: true,
+      });
+      storage.unavailable = true;
+      const failed = await run();
+      expect(failed.documents).toMatchObject({ purged: 0, purgeFailed: 1 });
+      expect((await docRow(doc.id))?.purgedAt).toBeNull();
+      storage.unavailable = false;
+      const retried = await run();
+      expect(retried.documents).toMatchObject({ purged: 1, purgeFailed: 0 });
+      expect(storage.files.has(doc.key)).toBe(false);
+    });
+
+    it("un objeto que ya no existe en el almacen igual se marca como purgado", async () => {
+      const doc = await seedDocument("a", { status: "deleted", deletedAt: days(9) });
+      await run();
+      expect((await docRow(doc.id))?.purgedAt).not.toBeNull();
+    });
+
+    it("sin almacen configurado descarta los `pending` pero no purga y no cuenta error", async () => {
+      const store = new (
+        await import("../../src/integrations/document-storage/index.js")
+      ).NotConfiguredDocumentStorage();
+      const pending = await seedDocument("a", { status: "pending", createdAt: minutes(120) });
+      const due = await seedDocument("a", { status: "deleted", deletedAt: days(30) });
+      const summary = await run(store);
+      expect(summary).toMatchObject({ storageNotConfigured: true, tenantErrors: 0 });
+      expect(summary.documents.pendingDiscarded).toBe(1);
+      expect((await docRow(pending.id))?.status).toBe("deleted");
+      expect((await docRow(due.id))?.purgedAt).toBeNull();
+    });
+
+    it("trabaja un tenant por transaccion: procesa A y B, y con `tenantIds` no toca al otro (SEC-09/SEC-12)", async () => {
+      const a = await seedDocument("a", {
+        status: "deleted",
+        deletedAt: days(10),
+        withObject: true,
+      });
+      const b = await seedDocument("b", {
+        status: "deleted",
+        deletedAt: days(10),
+        withObject: true,
+      });
+      const bPending = await seedDocument("b", { status: "pending", createdAt: minutes(300) });
+
+      const onlyA = await run(storage, [h.seed.a.id]);
+      expect(onlyA.tenants).toBe(1);
+      expect(storage.files.has(a.key)).toBe(false);
+      expect(storage.files.has(b.key)).toBe(true);
+      expect((await docRow(b.id))?.purgedAt).toBeNull();
+      expect((await docRow(bPending.id))?.status).toBe("pending");
+
+      const both = await run();
+      expect(both.tenants).toBe(2);
+      expect(storage.files.has(b.key)).toBe(false);
+      expect((await docRow(b.id))?.purgedAt).not.toBeNull();
+      expect((await docRow(bPending.id))?.status).toBe("deleted");
+      // Cada borrado uso la clave del tenant que corria (nunca una ajena).
+      for (const call of storage.calls.filter((c) => c.method === "delete")) {
+        expect([a.key, b.key]).toContain(call.key);
+      }
+    });
+
+    it("barre igual a un tenant que perdio la feature `management` (privacidad: no quedan objetos borrados sin purgar)", async () => {
+      await h.migrator.query(`DELETE FROM "TenantFeature" WHERE "tenantId" = $1`, [h.seed.b.id]);
+      const b = await seedDocument("b", {
+        status: "deleted",
+        deletedAt: days(10),
+        withObject: true,
+      });
+      const bPending = await seedDocument("b", { status: "pending", createdAt: minutes(300) });
+      const summary = await run();
+      expect(summary.tenants).toBe(2);
+      expect(storage.files.has(b.key)).toBe(false);
+      expect((await docRow(b.id))?.purgedAt).not.toBeNull();
+      expect((await docRow(bPending.id))?.status).toBe("deleted");
+    });
+
+    it("el error de un tenant no frena a los demas", async () => {
+      const a = await seedDocument("a", {
+        status: "deleted",
+        deletedAt: days(10),
+        withObject: true,
+      });
+      const b = await seedDocument("b", {
+        status: "deleted",
+        deletedAt: days(10),
+        withObject: true,
+      });
+      let first = true;
+      const flaky: DocumentStorage = {
+        put: (t, i) => storage.put(t, i),
+        get: (t, k) => storage.get(t, k),
+        signedDownloadUrl: (t, k, e, o) => storage.signedDownloadUrl(t, k, e, o),
+        delete: (t, k) => {
+          if (first) {
+            first = false;
+            return Promise.reject(new DocumentStorageError("unavailable", "caido"));
+          }
+          return storage.delete(t, k);
+        },
+      };
+      const summary = await run(flaky);
+      expect(summary.documents).toMatchObject({ purged: 1, purgeFailed: 1 });
+      expect([a.key, b.key].filter((k) => storage.files.has(k))).toHaveLength(1);
+    });
+  });
+});

@@ -13,12 +13,24 @@ import { registerLeasesRoutes } from "../leases/leases.routes.js";
 import { createLeasesService } from "../leases/leases.service.js";
 import { registerManagementSettingsRoutes } from "../management-settings/management-settings.routes.js";
 import { createManagementRouteRegistry } from "./management.registry.js";
+// --- GM2-06 documents (bloque aislado) ---
+import { createDocumentsService } from "../documents/documents.service.js";
+import { registerDocumentsRoutes } from "../documents/documents.routes.js";
+import type { DocumentStorage } from "../../integrations/document-storage/index.js";
+import type { RateLimiter } from "../../shared/ratelimit/rate-limiter.js";
+// --- fin GM2-06 ---
 
 export interface ManagementRoutesDeps {
   /** Conexion del rol `app`: las consultas corren en la transaccion del contexto del request. */
   sequelize: Sequelize;
   /** Reloj inyectado: el libro calcula «hoy» con el `Tenant.timezone`. */
   clock: Clock;
+  // --- GM2-06 documents (bloque aislado) ---
+  /** Almacen privado de documentos (R2 real, falso en test o "no configurado": las rutas responden 503). */
+  documentStorage: DocumentStorage;
+  /** Limitador (tope de enlaces de descarga por usuario y hora). */
+  rateLimiter: RateLimiter;
+  // --- fin GM2-06 ---
 }
 
 /**
@@ -55,5 +67,14 @@ export function registerManagementRoutes(
       clock: deps.clock,
     }),
   });
-  // Un modulo por linea (GM2 leases, documents, ...): registerXxxRoutes(routes, { sequelize: deps.sequelize });
+  // --- GM2-06 documents (bloque aislado) ---
+  registerDocumentsRoutes(routes, {
+    documents: createDocumentsService({
+      sequelize: deps.sequelize,
+      storage: deps.documentStorage,
+      clock: deps.clock,
+    }),
+    limiter: deps.rateLimiter,
+  });
+  // --- fin GM2-06 ---
 }

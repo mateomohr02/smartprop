@@ -9,6 +9,7 @@ import { requireContext } from "../../shared/tenancy/index.js";
 export const MANAGEMENT_AUDIT_ACTIONS = {
   settingsUpdated: "management.settings.updated",
   documentLinkIssued: "management.document.link_issued",
+  documentDeleted: "management.document.deleted",
   ledgerExported: "management.ledger.exported",
   leaseActivated: "management.lease.activated",
   personCreated: "management.person.created",

@@ -6,6 +6,7 @@ import { pino } from "pino";
 import type { Sequelize } from "sequelize";
 import { createApp } from "../src/app.js";
 import { MODEL_REGISTRY, tenantColumnTables } from "../src/db/tenant-models.js";
+import { FakeDocumentStorage } from "../src/integrations/document-storage/index.js";
 import { FakeExportStorage } from "../src/integrations/export-storage/index.js";
 import { FakeGoogleOAuthProvider } from "../src/integrations/google-oauth/index.js";
 import { FakeMercadoPagoClient } from "../src/integrations/mercadopago/index.js";
@@ -92,6 +93,8 @@ export interface IsolationWorld {
   readonly billing: { provider: FakeMercadoPagoClient; webhookSecret: string };
   /** Almacen FALSO de las exportaciones a pedido (M8-04). */
   readonly exportStorage: FakeExportStorage;
+  /** Almacen FALSO de los documentos privados de la gestion (GM2-06). */
+  readonly documentStorage: FakeDocumentStorage;
   /** Inicio de sesion con Google (D28): proveedor FALSO en memoria y el servicio de tickets de la app. */
   readonly google: {
     provider: FakeGoogleOAuthProvider;
@@ -135,6 +138,7 @@ export async function startIsolationWorld(): Promise<IsolationWorld> {
     webhookSecret: randomBytes(24).toString("hex"),
   };
   const exportStorage = new FakeExportStorage();
+  const documentStorage = new FakeDocumentStorage(clock);
   const google = {
     provider: new FakeGoogleOAuthProvider(),
     tickets: createTicketService({
@@ -189,6 +193,8 @@ export async function startIsolationWorld(): Promise<IsolationWorld> {
         billing: { provider: billing.provider, webhookSecrets: [billing.webhookSecret] },
         // Exportacion a pedido (M8-04): rutas del backoffice con el almacen FALSO.
         exports: { storage: exportStorage },
+        // Documentos privados de la gestion (GM2-06): almacen FALSO (nunca se llama a R2).
+        documents: { storage: documentStorage },
         // Contacto comercial de SmartProp (M10-02): sin tenant; exige la IP del visitante firmada con la clave del servidor.
         smartpropServerSecrets: [ISO_SERVER_SECRET],
         commercial: { turnstile: new FakeTurnstileVerifier() },
@@ -260,6 +266,7 @@ export async function startIsolationWorld(): Promise<IsolationWorld> {
     siteKeys,
     billing,
     exportStorage,
+    documentStorage,
     get passwords() {
       return harness.passwords;
     },
@@ -313,6 +320,7 @@ export async function startIsolationWorld(): Promise<IsolationWorld> {
       await harness.reset();
       billing.provider.reset();
       exportStorage.reset();
+      documentStorage.reset();
       await prepare();
     },
     async createUser(tenant, role) {

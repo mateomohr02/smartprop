@@ -1,0 +1,16 @@
+// Modulo `documents` (D47, GM2-06): documentos privados de la gestion en R2, detras de `DocumentStorage`.
+export {
+  createDocumentsService,
+  type DocumentsService,
+  type DocumentsServiceDeps,
+} from "./documents.service.js";
+export {
+  DOCUMENT_LINKS_PER_USER_PER_HOUR,
+  registerDocumentsRoutes,
+  type DocumentsRoutesDeps,
+} from "./documents.routes.js";
+export {
+  documentNotAvailable,
+  documentTooLarge,
+  documentTypeNotAllowed,
+} from "./documents.errors.js";

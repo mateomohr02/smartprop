@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { EnvError, loadWorkerEnv } from "./env.js";
+import { EnvError, loadWorkerEnv, r2Settings } from "./env.js";
 
 const base = {
   NODE_ENV: "test",
@@ -36,7 +36,26 @@ describe("loadWorkerEnv", () => {
       BILLING_RECONCILE_LOOKBACK_DAYS: 40,
       WORKER_BILLING_LIFECYCLE_INTERVAL_MS: 900_000,
       WORKER_BILLING_PENDING_POLL_INTERVAL_MS: 600_000,
+      WORKER_MANAGEMENT_SWEEP_INTERVAL_MS: 3_600_000,
     });
+  });
+
+  it("R2 (GM2-06): las cuatro variables van juntas o ninguna, y r2Settings las lee del worker", () => {
+    const r2 = {
+      R2_ACCOUNT_ID: "abcdef0123456789",
+      R2_ACCESS_KEY_ID: "access-key-de-prueba",
+      R2_SECRET_ACCESS_KEY: "secret-de-prueba",
+      R2_DOCUMENTS_BUCKET: "smartprop-documentos",
+    };
+    expect(r2Settings(loadWorkerEnv(base))).toBeUndefined();
+    expect(r2Settings(loadWorkerEnv({ ...base, ...r2 }))).toEqual({
+      accountId: r2.R2_ACCOUNT_ID,
+      accessKeyId: r2.R2_ACCESS_KEY_ID,
+      secretAccessKey: r2.R2_SECRET_ACCESS_KEY,
+      bucket: r2.R2_DOCUMENTS_BUCKET,
+    });
+    expect(() => loadWorkerEnv({ ...base, R2_ACCOUNT_ID: r2.R2_ACCOUNT_ID })).toThrow(EnvError);
+    expect(() => loadWorkerEnv({ ...base, ...r2, R2_DOCUMENTS_BUCKET: "" })).toThrow(EnvError);
   });
 
   it("toma los valores del entorno", () => {

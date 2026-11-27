@@ -60,23 +60,44 @@ describe("gestion · router raiz y ajustes (GM1-04)", () => {
     it("todas las rutas de gestion pasan por requireFeature('management') y por la suscripcion", () => {
       expect(findUngatedManagementRoutes(registry)).toEqual([]);
       const routes = listManagementRoutes(registry);
-      expect(routes.map((r) => `${r.method.toUpperCase()} ${r.path}`)).toEqual([
-        "GET /api/v1/management/ledger/transactions",
-        "GET /api/v1/management/ledger/transactions/:id",
-        "GET /api/v1/management/ledger/trial-balance",
-        "GET /api/v1/management/people",
-        "POST /api/v1/management/people",
-        "GET /api/v1/management/people/:id",
-        "PUT /api/v1/management/people/:id",
-        "POST /api/v1/management/people/:id/archive",
-        "POST /api/v1/management/people/:id/unarchive",
-        "POST /api/v1/management/people/from-contact/:contactId",
-        "GET /api/v1/management/properties/:propertyId/owners",
-        "PUT /api/v1/management/properties/:propertyId/owners",
-        "GET /api/v1/management/properties/managed",
-        `GET ${SETTINGS}`,
-        `PUT ${SETTINGS}`,
-      ]);
+      // Lista exacta (el orden de registro no importa: se comparan ordenadas).
+      expect(routes.map((r) => `${r.method.toUpperCase()} ${r.path}`).sort()).toEqual(
+        [
+          // GM2-05 leases
+          "GET /api/v1/management/contracts",
+          "POST /api/v1/management/contracts",
+          "GET /api/v1/management/contracts/:id",
+          "PUT /api/v1/management/contracts/:id",
+          "DELETE /api/v1/management/contracts/:id",
+          "PUT /api/v1/management/contracts/:id/owners",
+          "PUT /api/v1/management/contracts/:id/guarantors",
+          "PUT /api/v1/management/contracts/:id/line-templates",
+          "POST /api/v1/management/contracts/:id/activate",
+          "POST /api/v1/management/contracts/:id/terminate",
+          "POST /api/v1/management/contracts/:id/deposit/receive",
+          "POST /api/v1/management/contracts/:id/deposit/return",
+          // GM2-06 documents
+          "GET /api/v1/management/documents",
+          "POST /api/v1/management/documents",
+          "DELETE /api/v1/management/documents/:id",
+          "GET /api/v1/management/documents/:id/link",
+          "GET /api/v1/management/ledger/transactions",
+          "GET /api/v1/management/ledger/transactions/:id",
+          "GET /api/v1/management/ledger/trial-balance",
+          "GET /api/v1/management/people",
+          "POST /api/v1/management/people",
+          "GET /api/v1/management/people/:id",
+          "PUT /api/v1/management/people/:id",
+          "POST /api/v1/management/people/:id/archive",
+          "POST /api/v1/management/people/:id/unarchive",
+          "POST /api/v1/management/people/from-contact/:contactId",
+          "GET /api/v1/management/properties/:propertyId/owners",
+          "PUT /api/v1/management/properties/:propertyId/owners",
+          "GET /api/v1/management/properties/managed",
+          `GET ${SETTINGS}`,
+          `PUT ${SETTINGS}`,
+        ].sort(),
+      );
       for (const route of routes) {
         expect(route.feature).toBe("management");
         expect(route.subscription).toBe("required");
