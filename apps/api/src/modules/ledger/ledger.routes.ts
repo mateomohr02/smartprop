@@ -6,27 +6,22 @@ import {
   type UserRole,
 } from "@smartprop/shared";
 import type { Request } from "express";
-import type { RouteRegistry } from "../../shared/http/route-registry.js";
 import { sendResponse } from "../../shared/http/sendResponse.js";
 import { requireContext } from "../../shared/tenancy/index.js";
 import { catchAsync } from "../../shared/utils/catchAsync.js";
 import { validateQuery } from "../catalog/catalog.http.js";
+import type { ManagementRouteRegistry } from "../management/management.registry.js";
 import type { LedgerService } from "./ledger.service.js";
 
 export interface LedgerRoutesDeps {
   ledger: LedgerService;
 }
 
-/** Prefijo de la API de gestion (arquitectura «Gestion»). */
-export const MANAGEMENT_API_PREFIX = "/api/v1/management";
-/** Clave de feature que exigen TODAS las rutas de gestion (D47.2). */
-export const MANAGEMENT_FEATURE = "management";
-
 const READ_ROLES: readonly UserRole[] = ["owner", "admin"];
 
 /**
- * Lectura del libro (arquitectura «Gestion», «Caja y bancos, y libro»). Declara las rutas en el registro con `feature:
- * 'management'`; NO las monta: el router raiz `modules/management` (GM1-04) y `app.ts` los conecta al integrar. Ninguna ruta
+ * Lectura del libro (arquitectura «Gestion», «Caja y bancos, y libro»). Declara las rutas (paths relativos a `/api/v1/management`) en el registro de gestion, que impone
+ * autenticacion, rol, suscripcion y `requireFeature('management')`; `registerManagementRoutes` la invoca. Ninguna ruta
  * crea ni modifica asientos (`POST /ledger/*` no existe): solo las operaciones de negocio escriben, via `postTransaction()`.
  *
  *  - `GET /ledger/transactions`       libro diario (O A)
@@ -38,17 +33,18 @@ const READ_ROLES: readonly UserRole[] = ["owner", "admin"];
  * ya expone `lesseeStatement` y `ownerStatement`) y `/cash-accounts/:id/movements` (GM5, modulo `cash`; el servicio expone
  * `accountMovements`).
  */
-export function registerLedgerRoutes(registry: RouteRegistry, deps: LedgerRoutesDeps): void {
+export function registerLedgerRoutes(
+  routes: ManagementRouteRegistry,
+  deps: LedgerRoutesDeps,
+): void {
   const { ledger } = deps;
   const id = (req: Request): string => String(req.params.id);
 
-  registry
+  routes
     .defineRoute({
       method: "get",
-      path: `${MANAGEMENT_API_PREFIX}/ledger/transactions`,
-      surface: "panel",
+      path: "/ledger/transactions",
       roles: READ_ROLES,
-      feature: MANAGEMENT_FEATURE,
       lists: "LedgerTransaction",
       middlewares: [validateQuery(LedgerTransactionListQuerySchema)],
       handler: catchAsync(async (_req, res) => {
@@ -64,10 +60,8 @@ export function registerLedgerRoutes(registry: RouteRegistry, deps: LedgerRoutes
     })
     .defineRoute({
       method: "get",
-      path: `${MANAGEMENT_API_PREFIX}/ledger/transactions/:id`,
-      surface: "panel",
+      path: "/ledger/transactions/:id",
       roles: READ_ROLES,
-      feature: MANAGEMENT_FEATURE,
       resource: { param: "id", model: "LedgerTransaction" },
       handler: catchAsync(async (req, res) => {
         sendResponse(res, 200, await ledger.getTransaction(requireContext(), id(req)));
@@ -75,10 +69,8 @@ export function registerLedgerRoutes(registry: RouteRegistry, deps: LedgerRoutes
     })
     .defineRoute({
       method: "get",
-      path: `${MANAGEMENT_API_PREFIX}/ledger/trial-balance`,
-      surface: "panel",
+      path: "/ledger/trial-balance",
       roles: READ_ROLES,
-      feature: MANAGEMENT_FEATURE,
       lists: "LedgerAccount",
       middlewares: [validateQuery(TrialBalanceQuerySchema)],
       handler: catchAsync(async (_req, res) => {

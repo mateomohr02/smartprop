@@ -20,12 +20,7 @@ export {
   LedgerUnbalancedError,
   reversalNotAllowed,
 } from "./ledger.errors.js";
-export {
-  MANAGEMENT_API_PREFIX,
-  MANAGEMENT_FEATURE,
-  registerLedgerRoutes,
-  type LedgerRoutesDeps,
-} from "./ledger.routes.js";
+export { registerLedgerRoutes, type LedgerRoutesDeps } from "./ledger.routes.js";
 export {
   createLedgerRepository,
   type LedgerRepository,

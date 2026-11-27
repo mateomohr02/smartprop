@@ -30,6 +30,10 @@ import {
   type ReverseTransactionInput,
 } from "../../src/modules/ledger/index.js";
 import { FakeClock } from "../../src/shared/clock/index.js";
+import {
+  createManagementRouteRegistry,
+  findUngatedManagementRoutes,
+} from "../../src/modules/management/management.registry.js";
 import { CodedError } from "../../src/shared/http/errors.js";
 import { createRouteRegistry } from "../../src/shared/http/route-registry.js";
 import { createErrorHandler, notFoundHandler } from "../../src/shared/middlewares/errorHandler.js";
@@ -1236,7 +1240,7 @@ describe("modulo ledger · servicio y lectura (Postgres real)", () => {
       const [bc, bi] = await Promise.all([cashAccount(b), incomeAccount(b)]);
       await post(b, pair(bc, bi, 7n));
 
-      registerLedgerRoutes(registry, { ledger });
+      registerLedgerRoutes(createManagementRouteRegistry(registry), { ledger });
       enabled = true;
       app = express();
       app.use(
@@ -1265,7 +1269,9 @@ describe("modulo ledger · servicio y lectura (Postgres real)", () => {
         expect(route.feature).toBe("management");
         expect(route.surface).toBe("panel");
         expect(route.roles).toEqual(["owner", "admin"]);
+        expect(route.subscription).toBe("required");
       }
+      expect(findUngatedManagementRoutes(registry)).toEqual([]);
     });
 
     it("GET /ledger/transactions: el libro diario del tenant, con el contrato de shared", async () => {
