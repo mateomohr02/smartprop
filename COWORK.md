@@ -508,3 +508,12 @@
 | **Verificación** | En main: `ci` 0, 0 `test.fail`, E2E 177, Lighthouse mobile OK. Ocho mutaciones detectadas por la suite. |
 | **Desvíos / ajustes** | QA halló LCP > 2,5 s (BUG-M4-05-1); se corrigió en M4-06 sin cambiar diseño. Seis intermitencias de pruebas corregidas sin relajar aserciones. |
 | **Pendiente** | Aprobación del hito; decisiones listadas en `docs/desarrollo/estado.md`. |
+
+### Entrada 13.1 — Gestión inmobiliaria v1: informe, D47 y diseño detallado (2026-11-27)
+
+| Campo | Registro |
+|---|---|
+| **Propuesta de IA** | Informe de mercado (competencia argentina, referentes internacionales, DNU 70/2023, fuentes de índices, facturación) con funcionalidades imprescindibles, útiles y opcionales, y un plan por fases (`docs/gestion-informe-plan.md`). Diseño detallado de la v1: modelo, diagramas L14–L22, endpoints, casos de seguridad, casos de oro y tareas GM0–GM7. |
+| **Decisión humana** | Avanzar con los 16 imprescindibles; Cloudflare R2 para documentos; no subir nada a staging hasta validarlo; sin funcionalidades a medias (D47). |
+| **Decisión del orquestador** | D48: adoptar la recomendación de las 18 decisiones abiertas del diseño (las más conservadoras para el dinero de terceros), provisionales y revisables. Integración en la rama `feat/gestion`, que entra a `main` en un solo PR en GM7. |
+| **Pendiente** | Cuenta de R2, contador, abogado y planilla de un piloto (GM0-01, GM0-02); revisión de D48 por el humano; entorno de validación (GM7-01). |

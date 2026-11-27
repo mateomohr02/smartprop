@@ -19,10 +19,30 @@
 | M9 | ✅ integrado en `main` (QA de cierre `90c1b26`) | pendiente de registrar |
 | M10 | ✅ integrado en `main` (QA de cierre `90c1b26`) | pendiente de registrar |
 | M11 | 🔄 en curso: Lighthouse medido, resto pendiente (k6, restauración de backup, revisión de seguridad completa) | — |
+| GM0 | 🔄 preparación de la gestión v1 (D47): diseño detallado integrado en `feat/gestion`; pendientes del humano (R2, contador, planilla de un piloto) | — |
+| GM1–GM6 | ⏳ pendientes (plan en `plan-gestion.md`); se integran en `feat/gestion`, **no en `main`** | — |
+| GM7 | ⏳ validación y PR único `feat/gestion` → `main` (D47.8) | — |
 
 Fuera del plan de hitos y ya integrado: decisiones D28 a D37 (login con Google, token de emails, cuentas reales en la demo, emails HTML, filtros y financiación, visitas, métricas por publicación, Inicio, tema de once colores y demo de SmartProp). El detalle está en «Estado actual (2026-11-23)».
 
-## Estado actual (2026-11-24): D43 cobros y D44 plantillas y demos
+## Estado actual (2026-11-27): gestión inmobiliaria v1 (D47, D48)
+
+**Rama de integración:** `feat/gestion` (no entra a `main` ni a staging hasta GM7; D47.2). El CI completo corre en los PR contra esa rama. Staging sigue con `main` (PR #2 y #3 del 2026-11-27) y se usa para captar clientes.
+
+**Hecho:**
+- D47 (alcance I1–I16, R2, ampliación de D20, supuestos contables) y D48 (O-1 a O-18 adoptadas por recomendación, provisionales).
+- Informe de mercado: [`../gestion-informe-plan.md`](../gestion-informe-plan.md).
+- Diseño detallado (Fase 1): `modelo-datos.md` §8 (31 tablas, INV-01 a INV-14, migraciones 063 a 068), `diagramas.md` L14 a L22, `arquitectura.md` «Gestión», `seguridad-validacion.md` SEC-19 a SEC-41 y FUN-16 a FUN-33, `gestion-casos-de-oro.md` (CO-01 a CO-06), `matriz-trazabilidad.md` §7 y el plan de tareas `plan-gestion.md`.
+
+**Siguiente:** GM0-03 (extensión `btree_gist` y variables) y GM1 (núcleo del libro).
+
+**Pendiente del humano (no bloquea GM1):**
+1. GM0-01: cuenta de Cloudflare R2 con un bucket privado y un token limitado a ese bucket (hasta entonces se usa el almacenamiento falso).
+2. GM0-02: contador para D47.6 y los casos de oro; abogado para las ventanas de índices y los regímenes (O-1, O-17); planilla anonimizada de un piloto.
+3. Revisar D48 (O-1 a O-18) y vetar las que no comparta.
+4. GM7-01: aprobar el entorno de validación separado de staging (puede tener costo).
+
+## Estado anterior (2026-11-24): D43 cobros y D44 plantillas y demos
 
 Integrado en `main` `480fc4b` (fast-forward desde `8a217cb`, sin push). Compuertas corridas por el orquestador sobre ese commit: `TURBO_FORCE=true pnpm run ci` (con gitleaks, sin hallazgos) ✅ · `test:isolation` 568 ✅ · `test:integration` 2036 (api) + 11 (onboard) ✅ · `build` ✅ · `test:e2e` 433/433 ✅.
 
