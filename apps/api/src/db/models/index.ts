@@ -35,6 +35,11 @@ import { CashAccountModel } from "./cash-account.model.js";
 import { ChargeModel } from "./charge.model.js";
 import { ContractLineTemplateModel } from "./contract-line-template.model.js";
 import { DocumentModel } from "./document.model.js";
+import { AlertModel } from "./alert.model.js";
+import { IndexValueModel } from "./index-value.model.js";
+import { InstallmentLineModel } from "./installment-line.model.js";
+import { InstallmentModel } from "./installment.model.js";
+import { RentAdjustmentModel } from "./rent-adjustment.model.js";
 import { LeaseContractGuarantorModel } from "./lease-contract-guarantor.model.js";
 import { LeaseContractModel } from "./lease-contract.model.js";
 import { LeaseContractOwnerModel } from "./lease-contract-owner.model.js";
@@ -73,7 +78,12 @@ export {
   AmenityModel,
   CashAccountModel,
   ContractLineTemplateModel,
+  AlertModel,
   DocumentModel,
+  IndexValueModel,
+  InstallmentLineModel,
+  InstallmentModel,
+  RentAdjustmentModel,
   LeaseContractGuarantorModel,
   LeaseContractModel,
   LeaseContractOwnerModel,
@@ -213,6 +223,13 @@ export function initModels(sequelize: Sequelize) {
     LeaseContractGuarantorModel,
     ContractLineTemplateModel,
     DocumentModel,
+    // Gestion inmobiliaria (D47, GM3, migracion 065): ajustes, cuotas, lineas y alertas son de tenant con guard y RLS; `IndexValue` es
+    // GLOBAL (sin tenantId, receta RLS `index`): el guard no aplica.
+    RentAdjustmentModel,
+    InstallmentModel,
+    InstallmentLineModel,
+    AlertModel,
+    IndexValueModel,
     // Consultas comerciales a SmartProp (M10-02): GLOBAL, sin tenant ni RLS (migracion 040); el guard no aplica.
     CommercialInquiryModel,
     // Sal diaria del visitante (global, sin RLS): ver tenant-models.ts.
