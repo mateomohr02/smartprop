@@ -36,5 +36,7 @@ export const ledgerIdempotencyKey = {
   settlementPay: (settlementId: string) => keyOf(`settlement:${settlementId}:pay`, settlementId),
   cashTransfer: (transferId: string) => keyOf(`cash_transfer:${transferId}`, transferId),
   depositReceived: (contractId: string) => keyOf(`deposit:${contractId}:received`, contractId),
+  /** Devolución del depósito en garantía (asiento F inverso, CO-05): `deposit:<contrato>:returned`. */
+  depositReturned: (contractId: string) => keyOf(`deposit:${contractId}:returned`, contractId),
   importOpening: (jobId: string) => keyOf(`import:${jobId}:opening`, jobId),
 } as const;

@@ -52,7 +52,15 @@ import { z } from "zod";
  * asiento desbalanceado (`LEDGER_UNBALANCED`) nunca llega al cliente: es un 500 genérico, por eso no está acá.
  * Revisión de seguridad de GM1 (expand, 422): `ACCOUNT_INACTIVE` la cuenta o la caja está inactiva (solo una reversa puede
  * moverla); `AMOUNT_LIMIT_EXCEEDED` el asiento haría pasar el acumulado de la moneda del tope de la gestión.
- * Los demás códigos de la gestión los agrega cada hito de contratos (GM2 a GM6).
+ * Personas, contratos y documentos de la gestión (D47, GM2-01, expand): `OWNERS_REQUIRED` (422) el inmueble no
+ * tiene propietarios cargados; `OWNER_SHARES_INVALID` (422) los porcentajes no suman 10000 bp; `PERSON_DUPLICATE` (409)
+ * ya existe una persona con ese documento (el sobre lleva `existingId`, ver `PersonDuplicateFailSchema`);
+ * `LEASE_REGIME_MISMATCH` (422) el régimen no admite ese índice o esa periodicidad; `CONTRACT_OVERLAP` (409) otro
+ * contrato activo ocupa el inmueble en esas fechas; `CASH_ACCOUNT_CUSTODY_INVALID` (422) la caja tiene una custodia
+ * que no corresponde a la operación (el depósito en garantía entra a una caja de terceros); `DOCUMENT_TYPE_NOT_ALLOWED`
+ * (422), `DOCUMENT_TOO_LARGE` (413) y `DOCUMENT_NOT_AVAILABLE` (409) los documentos; `STORAGE_NOT_CONFIGURED` (503) no
+ * hay credenciales de R2 (solo fuera de test).
+ * Los demás códigos de la gestión los agrega cada hito de contratos (GM3 a GM6).
  *
  * Regla de aislamiento: un recurso de otro tenant responde 404 `NOT_FOUND`, nunca 403 (D15 punto 3).
  * Por eso no existe un código "recurso de otro tenant".
@@ -97,6 +105,16 @@ export const ERROR_CODES = [
   "INSUFFICIENT_THIRD_PARTY_FUNDS",
   "ACCOUNT_INACTIVE",
   "AMOUNT_LIMIT_EXCEEDED",
+  "OWNERS_REQUIRED",
+  "OWNER_SHARES_INVALID",
+  "PERSON_DUPLICATE",
+  "LEASE_REGIME_MISMATCH",
+  "CONTRACT_OVERLAP",
+  "CASH_ACCOUNT_CUSTODY_INVALID",
+  "DOCUMENT_TYPE_NOT_ALLOWED",
+  "DOCUMENT_TOO_LARGE",
+  "DOCUMENT_NOT_AVAILABLE",
+  "STORAGE_NOT_CONFIGURED",
   "INTERNAL_ERROR",
 ] as const;
 export const ErrorCodeSchema = z.enum(ERROR_CODES, "El código de error no es válido");
