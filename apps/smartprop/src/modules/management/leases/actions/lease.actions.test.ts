@@ -20,7 +20,7 @@ const uuid = (n: number) => `00000000-0000-4000-8000-0000000000${String(n).padSt
 afterEach(() => callAction.mockReset());
 
 describe("acciones de contratos · la accion vuelve a validar", () => {
-  it("el alta pasa el cuerpo ya validado (sin tenantId ni numero) a /management/contracts", async () => {
+  it("el alta valida y manda el cuerpo tal cual llego (sin tenantId ni numero) a /management/contracts", async () => {
     callAction.mockResolvedValue({ ok: true, data: {} });
     await createLeaseAction({
       propertyId: uuid(1),
@@ -36,11 +36,11 @@ describe("acciones de contratos · la accion vuelve a validar", () => {
     const [endpoint, options] = callAction.mock.calls[0]!;
     expect(endpoint).toBe("/management/contracts");
     expect(options.method).toBe("POST");
-    expect(options.body).toMatchObject({
-      regime: "dnu70_2023",
-      adjustEveryMonths: null,
-      lateFeeDestination: "owner",
-    });
+    // Regresion: el schema resuelve `indexLagMonths: 0`, y la API (mismo schema) lo rechaza sin indice IPC. Lo que
+    // viaja es el cuerpo original, sin los valores resueltos.
+    expect(options.body).toMatchObject({ regime: "dnu70_2023", indexType: "none" });
+    expect(options.body).not.toHaveProperty("indexLagMonths");
+    expect(options.body).not.toHaveProperty("indexLagDays");
     expect(options.body).not.toHaveProperty("tenantId");
   });
 

@@ -400,7 +400,10 @@ export function step3Body(v: LeaseFormValues) {
     regime: v.regime,
     indexType: v.indexType,
     adjustEveryMonths: v.indexType === "none" ? null : wholeNumber(v.adjustEveryMonths),
-    ...lag,
+    // Solo el desfase que aplica al indice: la API rechaza (422) `indexLagMonths` sin IPC e `indexLagDays` sin ICL, aunque
+    // valgan 0, y ella resuelve el otro valor.
+    ...(v.indexType === "ipc" ? { indexLagMonths: lag.indexLagMonths } : {}),
+    ...(v.indexType === "icl" ? { indexLagDays: lag.indexLagDays } : {}),
     notifyLesseeOfAdjustments: v.notifyLessee,
   };
 }
