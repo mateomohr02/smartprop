@@ -1,4 +1,5 @@
 import {
+  BrandAssetSignRequestSchema,
   CreateSitePreviewRequestSchema,
   ExchangeSitePreviewRequestSchema,
   PREVIEW_CACHE_CONTROL,
@@ -8,19 +9,22 @@ import {
   SaveSiteDraftSchema,
   SiteVersionListQuerySchema,
   SiteVersionParamSchema,
+  type BrandAssetSignRequest,
   type ExchangeSitePreviewRequest,
   type PublishSiteRequest,
   type RollbackSiteRequest,
   type SaveSiteDraft,
   type SiteVersionListQuery,
 } from "@smartprop/shared";
-import type { RequestHandler } from "express";
+import type { Request, RequestHandler } from "express";
 import type { Sequelize } from "sequelize";
 import { z } from "zod";
 import {
   createSqlAdminBillingSource,
   type AdminBillingSource,
 } from "../../db/repositories/admin-billing.repository.js";
+import type { MediaStorage } from "../../integrations/cloudinary/index.js";
+import { rateLimit, type RateLimiter } from "../../shared/ratelimit/index.js";
 import type { Clock } from "../../shared/clock/index.js";
 import { notFound } from "../../shared/http/errors.js";
 import { requireSession } from "../../shared/http/locals.js";
@@ -52,6 +56,14 @@ export interface SiteEditorModuleDeps {
   /** Features del tenant para el canje (las mismas que usa el sitio publico). Por defecto, cerrado. */
   features?: SiteFeatureSource | undefined;
   config?: Partial<AdminConfig> | undefined;
+  /**
+   * Firma de logos y favicon (D46.3): almacen de Cloudinary (real o falso) y limitador. La ruta `/site/brand/sign` solo se
+   * registra con los dos (sin almacen no hay a quien pedirle la firma; sin limitador no hay tope por usuario).
+   */
+  storage?: MediaStorage | undefined;
+  limiter?: RateLimiter | undefined;
+  /** Tope de firmas de marca por hora y por superadmin. */
+  brandSignPerUserPerHour?: number;
   /** Tope por minuto del canje, por IP (antes de la firma) y por tenant (despues). */
   exchangePerMinute?: number;
   /** Lecturas de sesion por minuto (por IP antes de la firma y por tenant despues). */
@@ -59,6 +71,9 @@ export interface SiteEditorModuleDeps {
 }
 
 const DEFAULT_EXCHANGE_PER_MINUTE = 600;
+const DEFAULT_BRAND_SIGN_PER_USER_PER_HOUR = 120;
+const HOUR_MS = 3_600_000;
+export const BRAND_SIGN_USER_SCOPE = "admin:site-brand-sign:user";
 const DEFAULT_SESSION_READ_PER_MINUTE = 1_200;
 
 const versionParam: RequestHandler = (req, res, next) => {
@@ -90,6 +105,7 @@ export function registerSiteEditorRoutes(
     billing: deps.billing ?? createSqlAdminBillingSource(deps.sequelize),
     clock: deps.clock,
     previewKey: deps.previewKey,
+    storage: deps.storage,
   });
   const sessions = createPreviewSessions({ clock: deps.clock });
   const exchange = createSitePreviewExchange({
@@ -283,4 +299,32 @@ export function registerSiteEditorRoutes(
         res.status(204).end();
       }),
     });
+
+  const { limiter, storage } = deps;
+  if (limiter && storage) {
+    // Tope por superadmin (de la SESION, ya autenticada con 2FA; nunca del body). El tenant va en la ruta.
+    const perUser = rateLimit({
+      limiter,
+      limit: deps.brandSignPerUserPerHour ?? DEFAULT_BRAND_SIGN_PER_USER_PER_HOUR,
+      windowMs: HOUR_MS,
+      failOpen: false,
+      keys: (req: Request) => [
+        { scope: BRAND_SIGN_USER_SCOPE, value: req.res?.locals.session?.userId },
+      ],
+    });
+    registry.defineRoute({
+      method: "post",
+      path: "/api/v1/admin/tenants/:id/site/brand/sign",
+      surface: "admin",
+      rateLimit: write,
+      middlewares: [idParam, perUser, validateBody(BrandAssetSignRequestSchema)],
+      handler: catchAsync(async (req, res) => {
+        sendResponse(
+          res,
+          200,
+          await service.signBrandAsset(String(req.params.id), req.body as BrandAssetSignRequest),
+        );
+      }),
+    });
+  }
 }

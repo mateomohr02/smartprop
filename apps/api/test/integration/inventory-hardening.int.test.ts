@@ -181,21 +181,26 @@ describe("inventario: integridad al publicar y al editar (hardening de M3-03)", 
     const GOOD_DESCRIPTION =
       "Descripcion suficientemente larga para publicar la casa en el sitio web de la inmobiliaria.";
 
+    // D46.1: la descripcion es opcional para publicar; vacia o corta ya no bloquea la edicion de una publicada.
     it.each([
-      [
-        "published",
-        "descripcion vacia",
-        "Titulo suficientemente largo",
-        "",
-        "DESCRIPTION_REQUIRED",
-      ],
-      [
-        "published",
-        "descripcion corta",
-        "Titulo suficientemente largo",
-        "corta",
-        "DESCRIPTION_TOO_SHORT",
-      ],
+      ["descripcion vacia", ""],
+      ["descripcion corta", "corta"],
+    ] as const)(
+      "published con %s: 200 (la descripcion es opcional, D46.1)",
+      async (_label, description) => {
+        const { listingId } = await published();
+        const res = await edit(listingId, "Titulo suficientemente largo", description);
+        expect(res.status, res.text).toBe(200);
+        const rows = await w.q<{ description: string }>(
+          `SELECT "description" FROM "ListingTranslation" WHERE "listingId" = $1 AND "locale" = 'es'`,
+          [listingId],
+        );
+        expect(rows[0]?.description).toBe(description);
+      },
+    );
+
+    it.each([
+      ["published", "titulo corto", "Casa", GOOD_DESCRIPTION, "TITLE_TOO_SHORT"],
       ["paused", "titulo corto", "Casa", GOOD_DESCRIPTION, "TITLE_TOO_SHORT"],
     ] as const)(
       "%s con %s: 422 y la publicacion queda intacta",

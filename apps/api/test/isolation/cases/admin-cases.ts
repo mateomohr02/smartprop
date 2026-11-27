@@ -265,6 +265,14 @@ export const ADMIN_CASES: Record<string, AdminCase> = {
     mayChange: ["TenantSite"],
     expectMarkers: () => ["Borrador del caso de aislamiento"],
   },
+  // D46.3: firma de logos y favicon. No cambia datos; la carpeta firmada es la de A y nunca la de B.
+  "POST /api/v1/admin/tenants/:id/site/brand/sign": {
+    kind: "admin",
+    params: idOfA,
+    body: { kind: "logoLight", mimeType: "image/png", bytes: 1000 },
+    expectMarkers: (world) => [`smartprop/${world.seed.a.id}/brand`],
+    forbidMarkers: (world) => [world.seed.b.id],
+  },
   "POST /api/v1/admin/tenants/:id/site/publish": {
     kind: "admin",
     params: async (world) => {

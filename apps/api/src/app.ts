@@ -287,6 +287,8 @@ export function registerModuleRoutes(
     billing: adminBilling,
     features: security.publicSite?.features,
     config: security.admin?.config,
+    storage: security.media?.storage,
+    limiter: rateLimiter,
   });
   if (security.media) {
     registerMediaRoutes(registry, {
