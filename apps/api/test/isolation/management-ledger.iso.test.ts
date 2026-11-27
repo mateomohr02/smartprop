@@ -1410,18 +1410,23 @@ describe("SEC-35 · toda ruta de gestion exige `requireFeature('management')`", 
     it("habilitada solo en B: B pasa (200 en las lecturas), A sigue en 403, y apagarla en B vuelve a cerrarla", async () => {
       await setFeature("a", null);
       await setFeature("b", true);
+      // GM2-06: el listado de documentos exige `ownerType` y `ownerId` (sin ellos, 422): cada tenant pide los de SU contrato.
+      const readUrl = (path: string, tenant: "a" | "b"): string =>
+        path === `${MGMT}/documents`
+          ? `${path}?ownerType=lease_contract&ownerId=${seed[tenant].contractId}`
+          : path;
       for (const route of realRoutes.filter((r) => r.method === "get" && !r.path.includes(":"))) {
         const ownerB = await send(
           real.app,
           "get",
-          route.path,
+          readUrl(route.path, "b"),
           bearer(world.panelToken("b", "owner")),
         );
         expect(ownerB.status, `B ${routeKey(route)}`).toBe(200);
         const ownerA = await send(
           real.app,
           "get",
-          route.path,
+          readUrl(route.path, "a"),
           bearer(world.panelToken("a", "owner")),
         );
         expect(ownerA.status, `A ${routeKey(route)}`).toBe(403);

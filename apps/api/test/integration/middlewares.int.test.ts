@@ -651,7 +651,8 @@ describe("middlewares de L01 con Postgres real, rol app y RLS", () => {
       expect(find("get", "/api/v1/management/ledger/trial-balance")).toMatchObject({
         surface: "panel",
       });
-      expect(routes).toHaveLength(91);
+      // --- GM2-06 documents: + 4 (`POST` y `GET /management/documents`, `GET .../:id/link` y `DELETE .../:id`) ---
+      expect(routes).toHaveLength(95);
       // Cada ruta de panel con :param tiene su recurso declarado.
       for (const route of routes.filter((r) => r.surface === "panel" && r.path.includes(":"))) {
         expect(route.resources.length).toBeGreaterThan(0);

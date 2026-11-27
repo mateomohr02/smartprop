@@ -61,6 +61,11 @@ describe("gestion · router raiz y ajustes (GM1-04)", () => {
       expect(findUngatedManagementRoutes(registry)).toEqual([]);
       const routes = listManagementRoutes(registry);
       expect(routes.map((r) => `${r.method.toUpperCase()} ${r.path}`)).toEqual([
+        // GM2-06 documents
+        "GET /api/v1/management/documents",
+        "POST /api/v1/management/documents",
+        "DELETE /api/v1/management/documents/:id",
+        "GET /api/v1/management/documents/:id/link",
         "GET /api/v1/management/ledger/transactions",
         "GET /api/v1/management/ledger/transactions/:id",
         "GET /api/v1/management/ledger/trial-balance",
