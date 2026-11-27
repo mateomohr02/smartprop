@@ -1,5 +1,7 @@
 import {
   ApiErrorResponseSchema,
+  BrandAssetSignResponseSchema,
+  brandCloudinaryFolder,
   PREVIEW_CACHE_CONTROL,
   PREVIEW_ROBOTS_TAG,
   PREVIEW_TOKEN_TTL_SECONDS,
@@ -20,6 +22,7 @@ import {
 import { createHash } from "node:crypto";
 import request from "supertest";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { loginBody, parseSetCookies } from "../../test-utils/auth-harness.js";
 import { startAdminWorld, type AdminWorld } from "../../test-utils/admin-world.js";
 
 const DetailEnvelope = apiSuccessSchema(TenantSiteVersionDetailDtoSchema);
@@ -519,6 +522,198 @@ describe("modulo site-editor · borrador, publicacion, rollback y vista previa (
       } finally {
         await client.end();
       }
+    });
+  });
+
+  describe("marca: firma de logos y favicon + ids en el borrador (D46.3)", () => {
+    const sign = (id: string, body: unknown, token: string = w.root) =>
+      request(w.app)
+        .post(site(id, "/brand/sign"))
+        .set(w.as(token))
+        .send(body as object);
+    const BrandEnvelope = apiSuccessSchema(BrandAssetSignResponseSchema);
+    const brandId = (tenantId: string, name = "logo-claro") =>
+      `${brandCloudinaryFolder(tenantId)}/${name}`;
+
+    /** Guarda un borrador de `tenantId` con la marca dada (con `expectedUpdatedAt` vigente). */
+    async function saveBrand(tenantId: string, brand: Partial<TenantSite["brand"]>) {
+      const current = await draftOf(tenantId);
+      const config = structuredClone(current.config);
+      config.brand = { ...config.brand, ...brand };
+      return send("patch", site(tenantId, "/draft"), {
+        config,
+        expectedUpdatedAt: current.updatedAt,
+      });
+    }
+
+    it.each([
+      ["logoLight", "image/svg+xml", 100_000, "svg"],
+      ["logoDark", "image/png", 2 * 1024 * 1024, "png"],
+      ["logoLight", "image/webp", 5_000, "webp"],
+      ["logoLight", "image/jpeg", 5_000, "jpg"],
+      ["favicon", "image/x-icon", 512 * 1024, "ico"],
+      ["favicon", "image/vnd.microsoft.icon", 1_000, "ico"],
+      ["favicon", "image/svg+xml", 1_000, "svg"],
+    ] as const)(
+      "%s %s: firma restringida a la carpeta de marca de A y a su formato",
+      async (kind, mimeType, bytes, format) => {
+        const res = await sign(a, { kind, mimeType, bytes });
+        expect(res.status, JSON.stringify(res.body)).toBe(200);
+        const data = BrandEnvelope.parse(res.body).data;
+        expect(data).toMatchObject({
+          kind,
+          folder: brandCloudinaryFolder(a),
+          resourceType: "image",
+          allowedFormats: format,
+          cloudName: w.h.mediaStorage.cloudName,
+          apiKey: w.h.mediaStorage.apiKey,
+          timestamp: Math.floor(w.h.clock.now().getTime() / 1000),
+        });
+        expect(data.signature).toBe(
+          w.h.mediaStorage.expectedSignature({
+            folder: data.folder,
+            timestamp: data.timestamp,
+            allowed_formats: format,
+          }),
+        );
+        // Ni el secreto ni datos de otro tenant salen en la respuesta; no cambia nada ni se audita.
+        expect(JSON.stringify(res.body)).not.toContain(b);
+        expect(await w.q(`SELECT 1 FROM "AuditLog" WHERE "entity" = 'TenantSite'`)).toHaveLength(0);
+        await expectBUntouched();
+      },
+    );
+
+    it("la carpeta la arma la API: un `folder` en el body se rechaza (422) y no se firma", async () => {
+      w.h.mediaStorage.reset();
+      const res = await sign(a, {
+        kind: "logoLight",
+        mimeType: "image/png",
+        bytes: 1000,
+        folder: brandCloudinaryFolder(b),
+      });
+      expect(res.status).toBe(422);
+      expect(w.h.mediaStorage.signed).toHaveLength(0);
+    });
+
+    it.each([
+      ["formato de logo no admitido", { kind: "logoLight", mimeType: "image/x-icon", bytes: 10 }],
+      ["favicon en jpeg", { kind: "favicon", mimeType: "image/jpeg", bytes: 10 }],
+      [
+        "logo de mas de 2 MB",
+        { kind: "logoDark", mimeType: "image/png", bytes: 2 * 1024 * 1024 + 1 },
+      ],
+      [
+        "favicon de mas de 512 KB",
+        { kind: "favicon", mimeType: "image/png", bytes: 512 * 1024 + 1 },
+      ],
+      ["tipo de recurso desconocido", { kind: "banner", mimeType: "image/png", bytes: 10 }],
+      ["archivo vacio", { kind: "logoLight", mimeType: "image/png", bytes: 0 }],
+    ])("%s: 422 y no se firma nada", async (_label, body) => {
+      w.h.mediaStorage.reset();
+      const res = await sign(a, body);
+      expect(res.status).toBe(422);
+      expect(w.h.mediaStorage.signed).toHaveLength(0);
+    });
+
+    it("tenant inexistente 404; id que no es uuid 404 (nunca 403)", async () => {
+      const body = { kind: "logoLight", mimeType: "image/png", bytes: 1000 };
+      expect((await sign(NO_TENANT, body)).status).toBe(404);
+      expect((await sign("no-es-un-uuid", body)).status).toBe(404);
+    });
+
+    it("sin token 401; con el token de un tenant 403", async () => {
+      const body = { kind: "logoLight", mimeType: "image/png", bytes: 1000 };
+      expect((await request(w.app).post(site(a, "/brand/sign")).send(body)).status).toBe(401);
+      const owner = await request(w.app)
+        .post("/api/v1/auth/login")
+        .send(loginBody(w.h.passwords.ownerA));
+      const token = parseSetCookies(owner).sp_access!.value;
+      expect((await sign(a, body, token)).status).toBe(403);
+      expect((await sign(b, body, token)).status).toBe(403);
+    });
+
+    it("guardar el borrador con logo claro, oscuro y favicon del tenant; quitarlos tambien se puede", async () => {
+      const saved = await saveBrand(a, {
+        logo: {
+          light: { cloudinaryId: brandId(a, "claro") },
+          dark: { cloudinaryId: brandId(a, "oscuro") },
+        },
+        favicon: { cloudinaryId: brandId(a, "favicon") },
+      });
+      expect(saved.status, JSON.stringify(saved.body)).toBe(200);
+      expect(SiteDraftResponseSchema.parse(saved.body).data.config.brand).toMatchObject({
+        logo: {
+          light: { cloudinaryId: brandId(a, "claro") },
+          dark: { cloudinaryId: brandId(a, "oscuro") },
+        },
+        favicon: { cloudinaryId: brandId(a, "favicon") },
+      });
+      expect(await w.q(`SELECT "action" FROM "AuditLog" WHERE "entityId" = $1`, [a])).toEqual([
+        { action: "admin.site.draft_save" },
+      ]);
+
+      const removed = await saveBrand(a, { logo: undefined, favicon: undefined });
+      expect(removed.status, JSON.stringify(removed.body)).toBe(200);
+      const brand = SiteDraftResponseSchema.parse(removed.body).data.config.brand;
+      expect(brand.logo).toBeUndefined();
+      expect(brand.favicon).toBeUndefined();
+      await expectBUntouched();
+    });
+
+    it("un cloudinaryId de la marca de OTRO tenant se rechaza (422 por campo) y el borrador no cambia", async () => {
+      const before = await row("TenantSite", a);
+      for (const [field, brand] of [
+        ["logo.light", { logo: { light: { cloudinaryId: brandId(b) } } }],
+        [
+          "logo.dark",
+          {
+            logo: {
+              light: { cloudinaryId: brandId(a) },
+              dark: { cloudinaryId: brandId(b, "oscuro") },
+            },
+          },
+        ],
+        ["favicon", { favicon: { cloudinaryId: brandId(b, "favicon") } }],
+      ] as const) {
+        const res = await saveBrand(a, brand);
+        expect(res.status, JSON.stringify(res.body)).toBe(422);
+        const error = errorOf(res);
+        expect(error.errors?.map((e) => e.field)).toEqual([
+          expect.stringContaining(`brand.${field}`),
+        ]);
+      }
+      expect((await row("TenantSite", a)).draftConfig).toEqual(before.draftConfig);
+    });
+
+    it.each([
+      [
+        "una foto de un inmueble del propio tenant",
+        (id: string) => `smartprop/${id}/properties/x/foto`,
+      ],
+      ["otra carpeta del tenant", (id: string) => `smartprop/${id}/blog/foto`],
+      ["escape con ..", (id: string) => `smartprop/${id}/brand/../properties/x`],
+    ])("%s no es un recurso de marca: 422", async (_label, make) => {
+      const res = await saveBrand(a, { favicon: { cloudinaryId: make(a) } });
+      expect(res.status, JSON.stringify(res.body)).toBe(422);
+    });
+
+    it("un id anterior a D46 que ya estaba guardado se conserva al guardar sin tocarlo", async () => {
+      const legacy = "tenants/legacy/logo-claro";
+      await w.q(
+        `UPDATE "TenantSite" SET "draftConfig" = jsonb_set("draftConfig", '{brand,logo}', $2::jsonb) WHERE "tenantId" = $1`,
+        [a, JSON.stringify({ light: { cloudinaryId: legacy } })],
+      );
+      const current = await draftOf(a);
+      const config = structuredClone(current.config);
+      config.brand.name = "Marca renombrada";
+      const res = await send("patch", site(a, "/draft"), {
+        config,
+        expectedUpdatedAt: current.updatedAt,
+      });
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      expect(
+        SiteDraftResponseSchema.parse(res.body).data.config.brand.logo?.light.cloudinaryId,
+      ).toBe(legacy);
     });
   });
 

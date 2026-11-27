@@ -159,7 +159,7 @@ describe("L02: transiciones de una publicacion", () => {
 
   describe("draft -> published: validacion de publicacion (FUN-05 API, E2E-02b)", () => {
     it("con datos faltantes responde 422 PUBLISH_VALIDATION_FAILED con el error por campo y NO cambia nada", async () => {
-      // Sin matricula, sin localidad, sin foto, sin precio, titulo corto y descripcion vacia.
+      // Sin matricula, sin localidad, sin foto, sin precio y titulo corto (la descripcion vacia ya no bloquea: D46.1).
       const propertyId = await w.createProperty("ownerA", { localityId: null });
       const id = await w.createListing("ownerA", propertyId, {
         priceAmount: null,
@@ -176,7 +176,6 @@ describe("L02: transiciones de una publicacion", () => {
         LOCALITY_REQUIRED: "property.localityId",
         PRICE_REQUIRED: "listing.priceAmount",
         TITLE_TOO_SHORT: "listing.translations.es.title",
-        DESCRIPTION_REQUIRED: "listing.translations.es.description",
         IMAGE_REQUIRED: "media",
       });
       expect(errors.every((e) => e.message.length > 0)).toBe(true);
@@ -216,9 +215,26 @@ describe("L02: transiciones de una publicacion", () => {
       expect(ListingEnvelope.parse(done.body).data.status).toBe("published");
     });
 
-    it("una traduccion APROBADA incompleta bloquea; precio invalido no llega a la base", async () => {
+    it("publicar sin descripcion ahora es 200 (D46.1: la descripcion es opcional)", async () => {
       const { listingId } = await w.publishableListing("ownerA");
-      await w.put("ownerA", `/api/v1/listings/${listingId}`, {
+      const saved = await w.put("ownerA", `/api/v1/listings/${listingId}`, {
+        priceAmount: 14_500_000,
+        priceCurrency: "USD",
+        priceVisible: true,
+        isFeatured: false,
+        translations: [{ locale: "es", title: "Casa luminosa con jardin", description: "" }],
+      });
+      expect(saved.status, saved.text).toBe(200);
+      const res = await go("ownerA", listingId, "published");
+      expect(res.status, res.text).toBe(200);
+      expect(ListingEnvelope.parse(res.body).data.status).toBe("published");
+    });
+
+    it("una traduccion APROBADA sin descripcion no bloquea la publicacion (D46.1)", async () => {
+      // `TRANSLATION_INCOMPLETE` solo queda para un titulo vacio, que la API y el CHECK de la base ya impiden
+      // (la rama la cubre la prueba unitaria de `validatePublishable`).
+      const { listingId } = await w.publishableListing("ownerA");
+      const saved = await w.put("ownerA", `/api/v1/listings/${listingId}`, {
         priceAmount: 14_500_000,
         priceCurrency: "USD",
         priceVisible: true,
@@ -227,14 +243,9 @@ describe("L02: transiciones de una publicacion", () => {
           { locale: "pt", title: "Casa em portugues", description: "", status: "approved" },
         ],
       });
+      expect(saved.status, saved.text).toBe(200);
       const res = await go("ownerA", listingId, "published");
-      expect(res.status).toBe(422);
-      expect((res.body as { errors: { code: string; field: string }[] }).errors).toEqual([
-        expect.objectContaining({
-          code: "TRANSLATION_INCOMPLETE",
-          field: "listing.translations.pt",
-        }),
-      ]);
+      expect(res.status, res.text).toBe(200);
     });
 
     it("al publicar fija publishedAt con el reloj, escribe historial y auditoria y encola UNA revalidacion con solo IDs", async () => {
