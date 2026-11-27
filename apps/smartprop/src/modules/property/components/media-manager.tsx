@@ -6,6 +6,7 @@ import {
   LISTING_LOCALES,
   MAX_MEDIA_PER_PROPERTY,
   MEDIA_MAX_BYTES,
+  MEDIA_MIME_TYPES,
   MediaSignRequestSchema,
   UpdateMediaSchema,
   type MediaType,
@@ -30,7 +31,27 @@ import {
   signMediaAction,
   updateMediaAltAction,
 } from "../actions/media.actions";
+import { normalizeImage } from "../lib/normalize-image";
 import { LOCALE_LABELS, failureText } from "../messages";
+
+/** Camara (sacar foto). Decorativa: el texto del boton la nombra. */
+function CameraIcon({ className }: { className?: string }) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+    >
+      <path d="M4 8h3l1.5-2.5h7L17 8h3v11H4z" />
+      <circle cx="12" cy="13" r="3.5" />
+    </svg>
+  );
+}
 
 const KIND_LABELS: Record<UploadableMediaType, string> = {
   image: "Foto",
@@ -74,6 +95,7 @@ export function MediaManager({
   const [busy, setBusy] = useState(false);
   const counter = useRef(0);
   const input = useRef<HTMLInputElement>(null);
+  const cameraInput = useRef<HTMLInputElement>(null);
   // Siempre la lista mas nueva: las subidas son asincronas y no deben pisar cambios hechos mientras tanto.
   const current = useRef(media);
   useEffect(() => {
@@ -83,13 +105,24 @@ export function MediaManager({
   const patch = (key: number, changes: Partial<Upload>) =>
     setUploads((list) => list.map((u) => (u.key === key ? { ...u, ...changes } : u)));
 
-  async function uploadOne(file: File) {
+  async function uploadOne(original: File, fromCamera: boolean) {
     const key = ++counter.current;
     setUploads((list) => [...list, { key, name: file.name, progress: 0, phase: "signing" }]);
     const fail = (error: string) => patch(key, { phase: "error", error });
 
     if (current.current.length >= MAX_MEDIA_PER_PROPERTY) {
       return fail(`Ya llegaste al máximo de ${MAX_MEDIA_PER_PROPERTY} archivos.`);
+    }
+    let file = original;
+    if (kind !== "video") {
+      // Fotos de camara (8-15 MB, a veces HEIC) o por encima del maximo: se recomprimen antes de firmar.
+      const normalized = await normalizeImage(original, { kind, fromCamera });
+      // Sin poder decodificarla: un formato valido pero grande sigue al contrato (error de tamano);
+      // cualquier otro (p. ej. HEIC) es formato no admitido.
+      if (normalized) file = normalized;
+      else if (!(MEDIA_MIME_TYPES[kind] as readonly string[]).includes(original.type)) {
+        return fail("Solo se admiten fotos jpg, png o webp.");
+      }
     }
     const request = MediaSignRequestSchema.safeParse({
       type: kind,
@@ -136,12 +169,13 @@ export function MediaManager({
     setUploads((list) => list.filter((u) => u.key !== key));
   }
 
-  async function onFiles(files: FileList | null) {
+  async function onFiles(files: FileList | null, fromCamera = false) {
     if (!files || files.length === 0) return;
     setFeedback(null);
     // De a uno: el orden de carga es el orden de las fotos y evita saturar el limite de registros.
-    for (const file of Array.from(files)) await uploadOne(file);
+    for (const file of Array.from(files)) await uploadOne(file, fromCamera);
     if (input.current) input.current.value = "";
+    if (cameraInput.current) cameraInput.current.value = "";
   }
 
   async function applyOrder(ids: string[]) {
@@ -229,6 +263,31 @@ export function MediaManager({
               onChange={(event) => void onFiles(event.target.files)}
               className="mt-1 block w-full text-sm"
             />
+            {kind !== "video" ? (
+              <>
+                {/* Solo en pantallas tactiles: en escritorio la camara no aporta. */}
+                <input
+                  ref={cameraInput}
+                  id="m-camera"
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  tabIndex={-1}
+                  aria-hidden="true"
+                  onChange={(event) => void onFiles(event.target.files, true)}
+                  className="hidden"
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="mt-2 hidden [@media(pointer:coarse)]:inline-flex"
+                  onClick={() => cameraInput.current?.click()}
+                >
+                  <CameraIcon className="size-5" />
+                  Sacar foto
+                </Button>
+              </>
+            ) : null}
             <p className="mt-1 text-xs text-muted-foreground">
               Hasta {maxMb} MB por archivo. La primera foto es la portada.
             </p>
