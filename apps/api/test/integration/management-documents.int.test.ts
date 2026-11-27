@@ -814,8 +814,10 @@ describe("gestion · documentos (GM2-06)", () => {
       expect(extra.body.code).toBe("RATE_LIMITED");
       expect(Number(extra.headers["retry-after"])).toBeGreaterThanOrEqual(1);
       expect(puts()).toBe(DEFAULT_UPLOADS_PER_USER);
-      // Otro usuario del tenant tiene su propio cupo.
-      const other = upload("adminA", contractFields(), tinyPdf).then((res) => res);
+      // Otro usuario del MISMO tenant tampoco tiene cupo (tope por tenant); un usuario de otro tenant tiene el suyo.
+      const sameTenant = await upload("adminA", contractFields(), tinyPdf).expect(429);
+      expect(sameTenant.body.code).toBe("RATE_LIMITED");
+      const other = upload("ownerB", contractFields(contractB), tinyPdf).then((res) => res);
       await expect.poll(puts, { timeout: 20_000 }).toBe(DEFAULT_UPLOADS_PER_USER + 1);
       release();
       const results = await Promise.all([...inFlight, other]);
@@ -941,9 +943,11 @@ describe("gestion · documentos (GM2-06)", () => {
       expect(three.filter((slow) => slow.status() === undefined)).toHaveLength(
         DEFAULT_UPLOADS_PER_USER,
       );
-      // Otro usuario no se ve afectado.
-      await upload("adminA", contractFields(), tinyPdf()).expect(201);
-      expect(await documents()).toHaveLength(1);
+      // Un usuario de otro tenant no se ve afectado (el del mismo tenant tampoco tiene cupo: tope por tenant).
+      await upload("adminA", contractFields(), tinyPdf()).expect(429);
+      await upload("ownerB", contractFields(contractB), tinyPdf()).expect(201);
+      expect(await documents("a")).toHaveLength(0);
+      expect(await documents("b")).toHaveLength(1);
     });
 
     it("el cupo se libera cuando el cliente aborta la subida", async () => {

@@ -14,6 +14,7 @@ import {
   createUploadSlotGate,
   DEFAULT_UPLOAD_BODY_TIMEOUT_MS,
   DEFAULT_UPLOAD_CONCURRENCY,
+  DEFAULT_UPLOADS_PER_TENANT,
   DEFAULT_UPLOADS_PER_USER,
   type DocumentUploadLimits,
 } from "./documents.upload-gate.js";
@@ -22,7 +23,7 @@ export interface DocumentsRoutesDeps {
   documents: DocumentsService;
   /** Limitador de enlaces (`arquitectura.md`: 30/h por usuario) y de subidas (20/h por usuario). */
   limiter: RateLimiter;
-  /** Cupo de subidas simultaneas y plazo del cuerpo (N1). Por defecto: 4 por proceso, 2 por usuario, 30 s. */
+  /** Cupo de subidas simultaneas y plazo del cuerpo (N1). Por defecto: 4 por proceso, 2 por usuario, 2 por tenant, 30 s. */
   uploadLimits?: DocumentUploadLimits;
 }
 
@@ -77,6 +78,7 @@ export function registerDocumentsRoutes(
   const uploadSlot = createUploadSlotGate({
     concurrency: deps.uploadLimits?.concurrency ?? DEFAULT_UPLOAD_CONCURRENCY,
     perUser: deps.uploadLimits?.perUser ?? DEFAULT_UPLOADS_PER_USER,
+    perTenant: deps.uploadLimits?.perTenant ?? DEFAULT_UPLOADS_PER_TENANT,
   });
   const receiveFile = createReceiveDocumentFile({
     bodyTimeoutMs: deps.uploadLimits?.bodyTimeoutMs ?? DEFAULT_UPLOAD_BODY_TIMEOUT_MS,

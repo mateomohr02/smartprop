@@ -49,9 +49,15 @@ export interface DocumentsRepository {
   /**
    * `true` si el objeto `(ownerType, ownerId)` existe en el tenant del contexto. El dueño es polimorfico (sin FK): el servicio
    * lo verifica bajo RLS antes de insertar. Los tipos cuyo modulo todavia no existe (`expense`, `owner_settlement`, `receipt`)
-   * responden `false`: cuando su hito agregue la tabla, suma aca su verificacion.
+   * responden `false`: cuando su hito agregue la tabla, suma aca su verificacion. Con `lockShared` toma `FOR SHARE` sobre la fila del
+   * dueño: un borrado concurrente (borrador) espera a que esta transaccion termine, asi que quien confirma el documento no ve un
+   * dueño que desaparece justo despues (N2).
    */
-  ownerExists(ownerType: DocumentOwnerType, ownerId: string): Promise<boolean>;
+  ownerExists(
+    ownerType: DocumentOwnerType,
+    ownerId: string,
+    options?: { lockShared?: boolean },
+  ): Promise<boolean>;
   insertPending(input: InsertPendingInput): Promise<void>;
   /** `pending -> available`. Devuelve la fila, o `null` si ya no estaba `pending` (el barrido la descarto). */
   markAvailable(id: string): Promise<DocumentRow | null>;
@@ -87,10 +93,16 @@ export function createDocumentsRepository(): DocumentsRepository {
   const tx = () => requireContext().transaction;
 
   return {
-    async ownerExists(ownerType, ownerId) {
+    async ownerExists(ownerType, ownerId, lockOptions) {
       const tenantId = requireTenantId();
       const where = { id: ownerId, tenantId };
-      const options = { where, attributes: ["id"], transaction: tx() };
+      const transaction = tx();
+      const options = {
+        where,
+        attributes: ["id"],
+        transaction,
+        ...(lockOptions?.lockShared ? { lock: transaction.LOCK.SHARE } : {}),
+      };
       switch (ownerType) {
         case "lease_contract":
           return (await LeaseContractModel.findOne(options)) !== null;

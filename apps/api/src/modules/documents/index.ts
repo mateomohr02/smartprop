@@ -8,6 +8,7 @@ export {
 export {
   DEFAULT_UPLOAD_BODY_TIMEOUT_MS,
   DEFAULT_UPLOAD_CONCURRENCY,
+  DEFAULT_UPLOADS_PER_TENANT,
   DEFAULT_UPLOADS_PER_USER,
   defaultUploadConcurrency,
   type DocumentUploadLimits,

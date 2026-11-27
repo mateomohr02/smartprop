@@ -143,7 +143,7 @@ export function createDocumentsService(deps: DocumentsServiceDeps): DocumentsSer
       // que confirma el documento; si ya no existe, el documento queda `deleted` y el objeto se borra.
       const outcome = await runOutsideContext(() =>
         withTenantContext(sequelize, tenantId, async () => {
-          if (!(await repository.ownerExists(ownerType, ownerId))) {
+          if (!(await repository.ownerExists(ownerType, ownerId, { lockShared: true }))) {
             await repository.markDeleted(id, clock.now());
             return { orphaned: true as const };
           }
