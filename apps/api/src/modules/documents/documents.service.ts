@@ -8,6 +8,7 @@ import {
   type DocumentDto,
   type DocumentListQuery,
   type SignedLinkDto,
+  type UserRole,
 } from "@smartprop/shared";
 import type { Sequelize } from "sequelize";
 import {
@@ -16,7 +17,7 @@ import {
 } from "../../db/repositories/management/documents.repository.js";
 import type { DocumentStorage } from "../../integrations/document-storage/index.js";
 import type { Clock } from "../../shared/clock/index.js";
-import { notFound, validationError } from "../../shared/http/errors.js";
+import { forbidden, notFound, validationError } from "../../shared/http/errors.js";
 import {
   requireTenantId,
   runOutsideContext,
@@ -39,6 +40,12 @@ export interface DocumentsServiceDeps {
   repository?: DocumentsRepository;
 }
 
+/** Quien pide: el `agent` solo ve y sube documentos de un contrato que no son de identidad (arquitectura «Documentos»). */
+export interface DocumentsActor {
+  userId: string;
+  role: UserRole;
+}
+
 export interface DocumentsService {
   /**
    * Sube un documento (L14-09..11). `fields` es lo que llego en el `multipart` (sin validar). Orden: campos -> tamano y tipo por
@@ -46,23 +53,30 @@ export interface DocumentsService {
    * -> `available`. Si el almacen falla, la fila queda `pending` y el barrido la descarta; nunca queda un objeto sin fila.
    */
   upload(
-    userId: string,
+    actor: DocumentsActor,
     fields: unknown,
     file: { buffer: Buffer; originalName: string },
   ): Promise<DocumentDto>;
-  list(query: DocumentListQuery): Promise<DocumentDto[]>;
+  list(actor: DocumentsActor, query: DocumentListQuery): Promise<DocumentDto[]>;
   /** URL firmada de 5 minutos que fuerza la descarga, con su `AuditLog` (solo IDs). */
-  link(userId: string, documentId: string): Promise<SignedLinkDto>;
+  link(actor: DocumentsActor, documentId: string): Promise<SignedLinkDto>;
   /** Borrado logico; el objeto se borra a los 7 dias (barrido). Idempotente sobre un documento ya borrado. */
-  remove(userId: string, documentId: string): Promise<void>;
+  remove(actor: DocumentsActor, documentId: string): Promise<void>;
 }
+
+/**
+ * Regla del agente (arquitectura «Documentos» y «Permisos por rol»): solo documentos de un CONTRATO. Subir: unicamente
+ * `kind = contract`; ver y pedir el enlace: cualquiera que no sea `identity`. Owner y admin no tienen restriccion.
+ */
+const isAgent = (actor: DocumentsActor): boolean => actor.role === "agent";
 
 export function createDocumentsService(deps: DocumentsServiceDeps): DocumentsService {
   const { sequelize, storage, clock } = deps;
   const repository = deps.repository ?? createDocumentsRepository();
 
   return {
-    async upload(userId, fields, file) {
+    async upload(actor, fields, file) {
+      const userId = actor.userId;
       const parsed = DocumentUploadFieldsSchema.safeParse({ ...(fields as object) });
       if (!parsed.success) {
         throw validationError(
@@ -73,6 +87,8 @@ export function createDocumentsService(deps: DocumentsServiceDeps): DocumentsSer
         );
       }
       const { kind, ownerType, ownerId } = parsed.data;
+      if (isAgent(actor) && (ownerType !== "lease_contract" || kind !== "contract"))
+        throw forbidden();
       const checked = checkDocumentFile(file.buffer);
       if (!checked.ok) {
         throw checked.code === "DOCUMENT_TOO_LARGE" ? documentTooLarge() : documentTypeNotAllowed();
@@ -120,14 +136,23 @@ export function createDocumentsService(deps: DocumentsServiceDeps): DocumentsSer
       return toDocumentDto(available);
     },
 
-    async list(query) {
+    async list(actor, query) {
+      if (isAgent(actor) && query.ownerType !== "lease_contract") throw forbidden();
       if (!(await repository.ownerExists(query.ownerType, query.ownerId))) throw notFound();
-      return (await repository.listAvailable(query.ownerType, query.ownerId)).map(toDocumentDto);
+      const rows = await repository.listAvailable(query.ownerType, query.ownerId);
+      return rows.filter((row) => !isAgent(actor) || row.kind !== "identity").map(toDocumentDto);
     },
 
-    async link(userId, documentId) {
+    async link(actor, documentId) {
+      const userId = actor.userId;
       const document = await repository.findById(documentId);
       if (!document) throw notFound();
+      if (
+        isAgent(actor) &&
+        (document.ownerType !== "lease_contract" || document.kind === "identity")
+      ) {
+        throw forbidden();
+      }
       if (document.status !== "available") throw documentNotAvailable();
       const expiresAt = new Date(clock.now().getTime() + DOCUMENT_LINK_TTL_SECONDS * 1000);
       let url: string;
@@ -149,7 +174,8 @@ export function createDocumentsService(deps: DocumentsServiceDeps): DocumentsSer
       return { url, expiresAt: expiresAt.toISOString() };
     },
 
-    async remove(userId, documentId) {
+    async remove(actor, documentId) {
+      const userId = actor.userId;
       const document = await repository.findById(documentId);
       if (!document) throw notFound();
       if (document.status === "deleted") return;

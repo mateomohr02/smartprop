@@ -1157,24 +1157,11 @@ const DESIGN_ROLES: Record<string, readonly Role[]> = {
   [`POST ${MGMT}/contracts/:id/terminate`]: [O, A],
   [`POST ${MGMT}/contracts/:id/deposit/receive`]: [O, A],
   [`POST ${MGMT}/contracts/:id/deposit/return`]: [O, A],
-  // Documentos (GM2-06): arquitectura «Documentos»: ver y subir los del contrato tambien el agente (sin `identity`); borrar, O y A
+  // Documentos (GM2-06): arquitectura «Documentos»: ver y subir los del contrato tambien el agente (sin `identity`; el servicio decide); borrar, O y A
   [`POST ${MGMT}/documents`]: [O, A, G],
   [`GET ${MGMT}/documents`]: [O, A, G],
   [`GET ${MGMT}/documents/:id/link`]: [O, A, G],
   [`DELETE ${MGMT}/documents/:id`]: [O, A],
-};
-
-/**
- * DESVIOS CONOCIDOS entre el diseño y lo construido (hallazgos del reporte de GM2-09, a decidir por el humano; no se relajan: cada
- * fila fija el comportamiento ACTUAL y la prueba falla si el desvio desaparece o crece, para que se retire de aca al corregirlo).
- * `HALLAZGO-1`: el agente no puede ver ni subir documentos de un contrato; el diseño (arquitectura «Documentos» y «Permisos por rol»:
- * «Documentos de un contrato: Ver y subir» para el agente) lo permite. `documents.routes.ts` lo deja a O y A a proposito porque la
- * regla de SEC-35 exige que `MANAGEMENT_AGENT_ROUTES` los liste, y nadie los listo.
- */
-const KNOWN_DEVIATIONS: Record<string, { role: Role; actual: 403; finding: string }[]> = {
-  [`POST ${MGMT}/documents`]: [{ role: "agent", actual: 403, finding: "HALLAZGO-1" }],
-  [`GET ${MGMT}/documents`]: [{ role: "agent", actual: 403, finding: "HALLAZGO-1" }],
-  [`GET ${MGMT}/documents/:id/link`]: [{ role: "agent", actual: 403, finding: "HALLAZGO-1" }],
 };
 
 describe("SEC-29 · matriz de permisos por rol GENERADA del registro de rutas de gestion (cada ruta × owner, admin, agent)", () => {
@@ -1194,16 +1181,14 @@ describe("SEC-29 · matriz de permisos por rol GENERADA del registro de rutas de
     }
   });
 
-  it("los roles que el CODIGO admite coinciden con el diseño, salvo los desvios registrados (y esos siguen siendo exactamente los mismos)", () => {
+  it("los roles que el CODIGO admite coinciden con el diseño, ruta por ruta", () => {
     const diffs: string[] = [];
     for (const route of routes) {
       const key = routeKey(route);
       const design = new Set<Role>(DESIGN_ROLES[key]);
       const actual = new Set<Role>(route.roles as readonly Role[]);
-      const deviations = new Set((KNOWN_DEVIATIONS[key] ?? []).map((d) => d.role));
       for (const role of ROLES) {
-        const expected = design.has(role) && !deviations.has(role);
-        if (expected !== actual.has(role)) {
+        if (design.has(role) !== actual.has(role)) {
           diffs.push(
             `${key} · ${role}: el diseño ${design.has(role) ? "lo admite" : "no lo admite"}, el codigo ${actual.has(role) ? "lo admite" : "no lo admite"}`,
           );
@@ -1211,14 +1196,6 @@ describe("SEC-29 · matriz de permisos por rol GENERADA del registro de rutas de
       }
     }
     expect(diffs).toEqual([]);
-    for (const [key, list] of Object.entries(KNOWN_DEVIATIONS)) {
-      for (const d of list) {
-        expect(
-          DESIGN_ROLES[key],
-          `${key}: el desvio debe ser un rol que el diseño admite`,
-        ).toContain(d.role);
-      }
-    }
   });
 
   it("sin token o con un token invalido: 401 en TODA ruta; con el del superadmin: 401/403", async () => {
@@ -1245,7 +1222,6 @@ describe("SEC-29 · matriz de permisos por rol GENERADA del registro de rutas de
         const key = routeKey(route);
         const token = bearer(world.panelToken("a", role));
         const allowedByDesign = (DESIGN_ROLES[key] ?? []).includes(role);
-        const deviation = (KNOWN_DEVIATIONS[key] ?? []).find((d) => d.role === role);
         const hasParam = route.path.includes(":");
         // Una sonda que no modifica nada: con `:id`, el recurso del OTRO tenant (404); sin `:id`, una consulta o un cuerpo invalido.
         const url = hasParam ? urlFor(route, "b") : urlFor(route, "a");
@@ -1255,7 +1231,7 @@ describe("SEC-29 · matriz de permisos por rol GENERADA del registro de rutas de
           key === `POST ${MGMT}/documents`
             ? await send(world.app, "post", url, token).field("kind", "contract")
             : await send(world.app, route.method, url, token, body);
-        if (!allowedByDesign || deviation) {
+        if (!allowedByDesign) {
           expect(res.status, `${key} · ${role}: ${res.text}`).toBe(403);
           expect(res.body.code, `${key} · ${role}`).toBe("FORBIDDEN");
           checked.denied += 1;
@@ -1269,21 +1245,6 @@ describe("SEC-29 · matriz de permisos por rol GENERADA del registro de rutas de
       await expectUnchanged(world, before, `matriz · ${role}`);
     });
   }
-
-  it("el desvio HALLAZGO-1 se confirma en ejecucion: el agente recibe 403 en documentos que el diseño le permite (ver y subir los de un contrato)", async () => {
-    for (const [key, list] of Object.entries(KNOWN_DEVIATIONS)) {
-      for (const d of list) {
-        const route = routes.find((r) => routeKey(r) === key)!;
-        const res = await send(
-          world.app,
-          route.method,
-          urlFor(route, "a"),
-          bearer(world.panelToken("a", d.role)),
-        );
-        expect(res.status, `${key} · ${d.role} (${d.finding})`).toBe(d.actual);
-      }
-    }
-  });
 
   it("un agente no activa, rescinde ni borra un contrato, ni toca un contrato ACTIVO, ni mueve dinero: 403 y nada cambia", async () => {
     const before = await bothSnapshots(world);
@@ -1354,10 +1315,10 @@ describe("SEC-29 · matriz de permisos por rol GENERADA del registro de rutas de
     ];
     for (const [name, method, url, body] of attempts) {
       const res = await send(world.app, method, url, token, body);
-      // Los propietarios al firmar de un contrato activo son inmutables para TODOS: el diseño responde 409 (`INVALID_TRANSITION`) y el
-      // comentario del registro de rutas dice 403 para el agente; cualquiera de los dos cierra el paso y no cambia nada.
-      const accepted = name === "propietarios de un contrato activo" ? [403, 409] : [403];
-      expect(accepted, `${name}: ${String(res.status)} ${res.text}`).toContain(res.status);
+      // Los propietarios de un contrato activo son inmutables para TODOS los roles: la regla es de estado, no de rol, asi que el
+      // agente recibe lo mismo que owner y admin, 409 `INVALID_TRANSITION`. El resto es de rol: 403.
+      const expected = name === "propietarios de un contrato activo" ? 409 : 403;
+      expect(res.status, `${name}: ${String(res.status)} ${res.text}`).toBe(expected);
     }
     await expectUnchanged(world, before, "agente sin permiso");
   });
