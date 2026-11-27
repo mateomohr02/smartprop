@@ -5,6 +5,7 @@ import * as React from "react";
 import type { NavItem } from "../nav";
 import { NavIcon } from "./nav-icons";
 import { ShellNav } from "./shell-nav";
+import { useScrollLock } from "./use-scroll-lock";
 
 export interface MobileMenuProps {
   navLabel: string;
@@ -29,6 +30,9 @@ export function MobileMenu({ navLabel, items, onlyHref, brand, account }: Mobile
   const setOpen = (value: boolean) => setOpenedAt(value ? pathname : null);
   const ref = React.useRef<HTMLDialogElement>(null);
   const titleId = React.useId();
+
+  // El fondo no scrollea con el cajon abierto; al cerrar vuelve a la misma posicion.
+  useScrollLock(open);
 
   React.useEffect(() => {
     const dialog = ref.current;
@@ -62,10 +66,10 @@ export function MobileMenu({ navLabel, items, onlyHref, brand, account }: Mobile
           // Clic en el fondo (fuera del panel): cierra.
           if (event.target === event.currentTarget) setOpen(false);
         }}
-        className="on-dark shell-metal m-0 h-dvh max-h-none w-[min(19rem,88vw)] max-w-none overflow-y-auto p-0 text-sidebar-foreground shadow-raised backdrop:bg-brand-950/60"
+        className="on-dark shell-metal m-0 h-dvh max-h-dvh w-[min(19rem,88vw)] max-w-none overflow-x-hidden overflow-y-auto overscroll-contain p-0 text-sidebar-foreground shadow-raised backdrop:bg-brand-950/60"
       >
         {open ? (
-          <div className="flex min-h-full flex-col gap-6 p-4">
+          <div className="flex min-h-full flex-col gap-6 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))]">
             <div className="flex items-center justify-between gap-2">
               <h2 id={titleId} className="min-w-0 text-base font-semibold">
                 {brand}
