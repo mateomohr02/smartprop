@@ -37,6 +37,7 @@
 | D19 | Hallazgos de la revisión adversarial (Día 9) | Cerrada |
 | D20 | Acceso fuera de un tenant (superadmin, jobs y consultas previas al tenant) | Cerrada (ampliada el 2026-11-10) |
 | D21 | Políticas de autenticación, de límites y de pruebas | Cerrada (2026-11-12) |
+| D47 | Gestión inmobiliaria, versión 1 (alquileres) | Aprobada (2026-11-27; supuestos contables a validar) |
 
 ---
 
@@ -1209,3 +1210,24 @@ Además: el rol `owner` en `Invitation` solo lo crea `migrator` (script de onboa
 3. **Logos desde el backoffice.** El editor del sitio del superadmin (B2) permite subir, reemplazar y quitar el logo claro, el logo oscuro y el favicon del tenant, sobre el borrador de `TenantSite` (se publican con el flujo de L07). La subida es directa a Cloudinary con una firma de la API que pide el superadmin para ese tenant, en la carpeta del tenant (`smartprop/<tenantId>/brand/`), con los mismos controles de tipo y tamaño que las fotos (D16; el logo además admite SVG; el favicon solo png o ico). No se agregan variantes nuevas al schema.
 
 **Motivo.** Cargar propiedades desde el celular sin trabas que no aportan a la publicación, y que el superadmin pueda completar la marca de cada inmobiliaria sin repetir el onboarding.
+
+## D47 — Gestión inmobiliaria, versión 1 (alquileres) · Aprobada por el humano el 2026-11-27 (supuestos contables a validar)
+
+**Contexto.** El humano aprobó avanzar con las funcionalidades imprescindibles del módulo de gestión (informe [`gestion-informe-plan.md`](gestion-informe-plan.md), §4.1) y con Cloudflare R2 para los documentos privados. Pidió además que **no llegue a staging hasta estar validado** (staging se usa para captar clientes) y que **no haya funcionalidades a medias**. Modifica D5 (la gestión deja de ser solo "etapa posterior") y amplía D20.
+
+**Decisión.**
+1. **Alcance de la versión 1 = I1–I16** del informe: libro de partida doble, personas, propietarios del inmueble, contratos de locación, cuotas, ajustes por índice, cobranzas con recibo no fiscal, cuentas corrientes, liquidaciones con PDF y email, caja y bancos con separación de fondos, gastos del inmueble, alertas, documentos privados, reportes con exportación del libro en CSV, importación desde planilla, permisos y auditoría. Sigue el diseño de [`gestion-inmobiliaria.md`](gestion-inmobiliaria.md). Todo lo "útil" y "opcional" del informe (ARCA, portal, link de Mercado Pago, WhatsApp, conciliación, ventas, comisiones, reclamos, autorizaciones, cierre de período, adelantos) sigue **fuera** hasta una decisión nueva.
+2. **Integración sin pasar por staging.** El desarrollo se integra en la rama `feat/gestion` (PRs de cada tarea contra esa rama, con el CI completo). `feat/gestion` entra a `main` en **un solo PR**, recién cuando la versión 1 está completa, con todas las pruebas en verde y **aprobada por el humano** después de su validación. Además, todo queda detrás de la feature `management` (planes Pro y Full; D5), apagada para todos los tenants hasta que el superadmin la habilite.
+3. **Documentos privados en Cloudflare R2**, detrás de la interfaz `DocumentStorage` (implementación real con la API S3 de R2 y una falsa para las pruebas). Bucket sin acceso público; descarga solo por URL firmada de 5 minutos emitida por la API después de verificar tenant y permiso. Claves `tenants/<tenantId>/documents/<id>`. La cuenta y las claves las crea el humano.
+4. **Índices.** Interfaz `IndexProvider` (real: archivos del BCRA para el ICL e INDEC para el IPC; falsa en las pruebas). Los valores de índices son **datos globales** (no de un tenant), los carga un job `system` y el superadmin puede cargarlos o corregirlos a mano. Si falta el índice de un ajuste, el ajuste queda pendiente y se avisa; nunca se inventa un valor.
+5. **Ampliación de D20.** El superadmin **no lee** personas, propietarios, contratos, cuotas, cobros, liquidaciones, libro, gastos ni documentos de un tenant; solo conteos agregados para el backoffice. Las tablas nuevas tienen RLS con `FORCE` y entran en la suite de aislamiento (bloqueante). El outbox, los logs y `AuditLog` guardan solo IDs.
+6. **Supuestos contables provisionales** (a validar por un contador antes de liberar; el sistema los deja como configuración o en un único lugar del código):
+   - los honorarios de administración se reconocen como ingreso cuando la inmobiliaria los **retira** de la cuenta de terceros (asientos B y E del diseño);
+   - los **punitorios** se asignan por contrato al propietario o a la inmobiliaria;
+   - el **depósito en garantía** se guarda en su moneda y no se actualiza;
+   - la imputación de un cobro va a las cuotas más viejas primero;
+   - la mora se calcula sobre el saldo vencido de cada cuota, con tasa diaria del contrato.
+7. **Regímenes de ajuste.** El contrato guarda su régimen (`law27551`, `law27737`, `dnu70_2023`) además del índice y la periodicidad; el cálculo encadena los índices, nunca los suma.
+8. **Validación antes de `main`.** La versión 1 se considera validada cuando: (a) todos los hitos GM1–GM6 cierran con sus compuertas; (b) los casos de oro (liquidaciones calculadas a mano) coinciden al centavo; (c) la suite de aislamiento y la revisión de seguridad con el circuito estricto de pagos están en verde; (d) el humano la prueba en un entorno de validación separado de staging y la aprueba.
+
+**Motivo.** Entregar el ciclo completo de administración de alquileres sin exponer a los clientes de staging a algo incompleto, con dinero de terceros tratado con el mismo rigor que los pagos.
