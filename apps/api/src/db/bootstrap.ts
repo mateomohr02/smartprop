@@ -3,7 +3,7 @@ import { EnvError, loadBootstrapEnv } from "../config/env.js";
 import { bootstrapRoles, installRequiredExtensions } from "./roles.js";
 
 /**
- * CLI de bootstrap de roles y extensiones (`unaccent`, `pg_trgm`). Uso: `tsx src/db/bootstrap.ts`.
+ * CLI de bootstrap de roles y extensiones (`unaccent`, `pg_trgm`, `btree_gist`). Uso: `tsx src/db/bootstrap.ts`.
  * Corre con un SUPERUSUARIO (BOOTSTRAP_DATABASE_URL) una vez por base, antes de `db:migrate`.
  * Las claves de los roles vienen del entorno; nunca del repo.
  */
@@ -26,7 +26,7 @@ async function main(): Promise<void> {
     );
     await installRequiredExtensions(client);
     console.warn(
-      "Roles migrator, app y readonly listos; extensiones unaccent y pg_trgm instaladas.",
+      "Roles migrator, app y readonly listos; extensiones unaccent, pg_trgm y btree_gist instaladas.",
     );
   } finally {
     await client.end();

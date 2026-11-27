@@ -273,7 +273,7 @@ describe("bootstrap de roles · SCRAM, timeouts y base endurecida (Postgres real
       );
     });
 
-    it("installRequiredExtensions instala unaccent y pg_trgm, es idempotente y deja pasar la 013", async () => {
+    it("installRequiredExtensions instala unaccent, pg_trgm y btree_gist, es idempotente y deja pasar la 013", async () => {
       await withFreshDatabase(
         "l3_extensiones_bootstrap",
         async (db) => {
@@ -281,9 +281,9 @@ describe("bootstrap de roles · SCRAM, timeouts y base endurecida (Postgres real
           await installRequiredExtensions(db);
           await installRequiredExtensions(db);
           const { rows } = await db.query<{ extname: string }>(
-            `SELECT extname FROM pg_extension WHERE extname IN ('unaccent', 'pg_trgm') ORDER BY 1`,
+            `SELECT extname FROM pg_extension WHERE extname IN ('unaccent', 'pg_trgm', 'btree_gist') ORDER BY 1`,
           );
-          expect(rows.map((row) => row.extname)).toEqual(["pg_trgm", "unaccent"]);
+          expect(rows.map((row) => row.extname)).toEqual(["btree_gist", "pg_trgm", "unaccent"]);
         },
         async (uri) => {
           await expect(migrateAs(uri)).resolves.toBeUndefined();

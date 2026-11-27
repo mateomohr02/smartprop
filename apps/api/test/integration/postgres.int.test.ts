@@ -36,9 +36,9 @@ describe("arnes de integracion · Postgres real (Testcontainers)", () => {
     const client = await pg.connect();
     try {
       const { rows } = await client.query<{ extname: string }>(
-        "SELECT extname FROM pg_extension WHERE extname IN ('unaccent','pg_trgm') ORDER BY extname",
+        "SELECT extname FROM pg_extension WHERE extname IN ('unaccent','pg_trgm','btree_gist') ORDER BY extname",
       );
-      expect(rows.map((r) => r.extname)).toEqual(["pg_trgm", "unaccent"]);
+      expect(rows.map((r) => r.extname)).toEqual(["btree_gist", "pg_trgm", "unaccent"]);
       const sim = await client.query<{ s: number }>("SELECT similarity('crespo', 'crespo') AS s");
       expect(sim.rows[0]?.s).toBe(1);
     } finally {
