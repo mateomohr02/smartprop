@@ -371,9 +371,11 @@ export function createLedgerService({ repository, clock, subjectLabels }: Ledger
       //    espeja exactamente a UNA original (INV-03, la base lo exige), asi que sumar las reversas duplica el volumen como
       //    mucho: todo saldo, total o balance de comprobacion queda <= `MAX_MANAGEMENT_AMOUNT` < `Number.MAX_SAFE_INTEGER`, y
       //    las lecturas nunca dan un 500 permanente. Las reversas NO cuentan contra el tope: corregir nunca se bloquea. El
-      //    bloqueo por moneda serializa los asientos concurrentes (el chequeo y la escritura ven el mismo volumen).
+      //    bloqueo por moneda serializa los asientos concurrentes (el chequeo y la escritura ven el mismo volumen). Las monedas
+      //    se bloquean siempre en el mismo orden (alfabetico): dos asientos con ARS y USD en orden opuesto no se interbloquean.
       if (post.kind !== "reversal") {
-        for (const currency of new Set(post.entries.map((entry) => entry.currency))) {
+        const currencies = [...new Set(post.entries.map((entry) => entry.currency))].sort();
+        for (const currency of currencies) {
           const incoming = post.entries
             .filter((entry) => entry.currency === currency && entry.direction === "debit")
             .reduce((sum, entry) => sum + entry.amount, 0n);

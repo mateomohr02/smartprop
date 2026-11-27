@@ -1190,6 +1190,30 @@ describe("modulo ledger · servicio y lectura (Postgres real)", () => {
       expect(results.sort()).toEqual(["AMOUNT_LIMIT_EXCEEDED", "OK"]);
     });
 
+    it("asientos en ARS y USD con los movimientos en orden opuesto, EN PARALELO, no se interbloquean", async () => {
+      const w = await newWorld("cap-order");
+      const [cash, income, cashUsd, incomeUsd] = await Promise.all([
+        cashAccount(w),
+        incomeAccount(w),
+        cashAccount(w, "USD"),
+        incomeAccount(w, "USD"),
+      ]);
+      const arsFirst = (): Entry[] => [
+        ...pair(cash, income, 100n),
+        ...pair(cashUsd, incomeUsd, 7n, "USD"),
+      ];
+      const usdFirst = (): Entry[] => [
+        ...pair(cashUsd, incomeUsd, 7n, "USD"),
+        ...pair(cash, income, 100n),
+      ];
+      const results = await Promise.all(
+        Array.from({ length: 10 }, (_, i) =>
+          codeOf(post(w, i % 2 === 0 ? arsFirst() : usdFirst())),
+        ),
+      );
+      expect(results).toEqual(Array.from({ length: 10 }, () => "OK"));
+    });
+
     describe("cuentas y cajas inactivas", () => {
       let w: World;
       let cash: string;
