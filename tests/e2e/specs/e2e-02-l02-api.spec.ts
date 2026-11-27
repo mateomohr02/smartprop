@@ -136,7 +136,7 @@ test.describe("E2E-02 · L02 · estados de una publicación (API)", () => {
     const beforeB = await inventoryFingerprint(db, B.id, [b.draft.propertyId]);
     const token = await tokenA(api, world, "owner");
 
-    // Un borrador casi vacio: sin localidad, sin precio, titulo y descripcion cortos, sin fotos.
+    // Un borrador casi vacio: sin localidad, sin precio, titulo corto, sin fotos. La descripcion corta no bloquea (D46).
     const draft = await createDraft(api, token, {
       title: "Casa",
       description: "Corta.",
@@ -156,7 +156,6 @@ test.describe("E2E-02 · L02 · estados de una publicación (API)", () => {
       "property.localityId": "LOCALITY_REQUIRED",
       "listing.priceAmount": "PRICE_REQUIRED",
       "listing.translations.es.title": "TITLE_TOO_SHORT",
-      "listing.translations.es.description": "DESCRIPTION_TOO_SHORT",
       media: "IMAGE_REQUIRED",
     });
     // Nada cambio: sigue borrador, sin historial de publicacion, sin trabajos de revalidacion.
@@ -223,25 +222,14 @@ test.describe("E2E-02 · L02 · estados de una publicación (API)", () => {
     });
     expect(alt.status, JSON.stringify(alt.body)).toBe(200);
 
-    // Una traduccion APROBADA a medias en otro idioma tambien bloquea (D1.4)...
+    // D46: una traduccion APROBADA en otro idioma solo necesita titulo; sin descripcion ya no bloquea
+    // (el sitio usa el titulo). Un titulo vacio lo impiden la API y el CHECK de la base.
     expect(
       (
         await update({
           priceAmount: 9_900_000,
           translations: [
             { locale: "pt", title: "Casa com piscina", description: "", status: "approved" },
-          ],
-        })
-      ).status,
-    ).toBe(200);
-    expect(await fields()).toEqual({ "listing.translations.pt": "TRANSLATION_INCOMPLETE" });
-    // ... y pasa si queda como borrador.
-    expect(
-      (
-        await update({
-          priceAmount: 9_900_000,
-          translations: [
-            { locale: "pt", title: "Casa com piscina", description: "", status: "draft" },
           ],
         })
       ).status,
