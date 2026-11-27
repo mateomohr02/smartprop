@@ -739,9 +739,9 @@ Cada fila agrupa las ramas de [`diagramas.md`](../diagramas.md). **Todas** las r
 
 | Diagrama | Ramas | Prueba | Estado |
 |---|---|---|---|
-| L14 · Alta de un contrato | L14-01 a L14-08 (inmueble, propietarios, inquilino, régimen, datos, borrador) | Integración `management-leases.int`; E2E-14b (`e2e-14-gestion-contratos`) | ⬜ |
-| L14 · Alta de un contrato | L14-09 a L14-11 (documentos) | Integración `management-documents.int`; E2E-14b | ⬜ |
-| L14 · Alta de un contrato | L14-12 a L14-18 (activar, depósito, contrato en el pasado, otro tenant) | Integración; golden CO-05 (depósito); E2E-14b | ⬜ |
+| L14 · Alta de un contrato | L14-01 a L14-08 (inmueble, propietarios, inquilino, régimen, datos, borrador) | Integración `management-leases.int`; E2E-14b (`e2e-14-gestion-contratos`) | 🔄 E2E-14b ✅ (GM2-10, `e2e-14-gestion-contratos`, P1–P3, P9): L14-01 (UI + API), L14-03, L14-04, L14-05, L14-06 (API), L14-07 (UI + API), L14-08. **L14-02 a nivel contrato no es alcanzable por E2E** (la base no deja guardar titulares que no suman 100 %): se prueba en el alta de titulares (UI + 422 `OWNER_SHARES_INVALID`). Falta integración (GM2-04/05) |
+| L14 · Alta de un contrato | L14-09 a L14-11 (documentos) | Integración `management-documents.int`; E2E-14b | 🔄 E2E-14b ✅ (P3, P5, P8): L14-09 y L14-10 (API 422/413 + aviso de la UI antes de enviar), L14-11 (sha256, tamaño y clave en la base). **Gap:** la descarga de los bytes no se puede probar por E2E (almacén falso en memoria de la API, sin R2 de pruebas por HTTP); se prueba la URL firmada de 5 min con nombre genérico |
+| L14 · Alta de un contrato | L14-12 a L14-18 (activar, depósito, contrato en el pasado, otro tenant) | Integración; golden CO-05 (depósito); E2E-14b | 🔄 E2E-14b ✅ (P4, P6–P9): L14-12 a L14-18; el depósito por API con `Idempotency-Key` (recibir, repetir, conflicto, devolver) con saldos al centavo; falta golden CO-05 e integración |
 | L15 · Generación mensual | L15-01 a L15-05, L15-10, L15-11 (candado, tenant, idempotencia, zona horaria, caída, mes corto) | Integración con `FakeClock` y dos tenants; aislamiento `management-installments.iso`; E2E-14c | ⬜ |
 | L15 · Generación mensual | L15-06 a L15-09, L15-14, L15-15 (borradores, ajuste que bloquea, descuentos, reintegros) | Integración `management-installments.int`; golden CO-01; E2E-14c | ⬜ |
 | L15 · Generación mensual | L15-12, L15-13, L15-16 (fin de contrato, fallos, rescisión) | Integración | ⬜ |
