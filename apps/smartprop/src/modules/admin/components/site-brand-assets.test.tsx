@@ -70,7 +70,7 @@ describe("Marca · estado vacio", () => {
     }
     expect(screen.getAllByText("Sin archivo cargado")).toHaveLength(3);
     expect(screen.getAllByText("Formatos: SVG, PNG, WebP o JPG, hasta 2 MB.")).toHaveLength(1);
-    expect(screen.getByText("Formatos: PNG, SVG o ICO, hasta 512 KB.")).toBeTruthy();
+    expect(screen.getByText("Formatos: PNG o ICO, hasta 512 KB.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Quitar/ })).toBeNull();
     expect(await seriousViolations(container)).toEqual([]);
   });

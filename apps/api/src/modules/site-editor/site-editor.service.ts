@@ -35,7 +35,7 @@ import type { SessionLocals } from "../../shared/http/locals.js";
 import { requireContext } from "../../shared/tenancy/index.js";
 import { auditAdmin } from "../admin/admin.audit.js";
 import type { MediaStorage } from "../../integrations/cloudinary/index.js";
-import { brandImageIssues, signBrandUpload } from "./site-editor.brand.js";
+import { brandImageIssues, signBrandUpload, verifyBrandUploads } from "./site-editor.brand.js";
 import { enqueueSiteRevalidation } from "./site-editor.revalidation.js";
 import { issuePreviewToken } from "./site-preview.token.js";
 
@@ -240,6 +240,8 @@ export function createSiteEditorService({
       if (brandIssues.length > 0) {
         throw new CodedError("Datos invalidos", 422, "VALIDATION_ERROR", brandIssues);
       }
+      // Y el archivo debe existir en Cloudinary con formato y tamano validos para ese recurso (422 + borrado si no).
+      await verifyBrandUploads(storage, input.config, site?.draftConfig ?? site?.publishedConfig);
       // Con un borrador ya guardado, `expectedUpdatedAt` es OBLIGATORIO: sin el, dos superadmins se pisarian a ciegas.
       if (site?.draftConfig && input.expectedUpdatedAt === undefined) {
         throw new CodedError("Datos invalidos", 422, "VALIDATION_ERROR", [

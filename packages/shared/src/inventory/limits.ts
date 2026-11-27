@@ -72,11 +72,11 @@ export const BRAND_ASSET_MAX_BYTES = {
 
 /**
  * D46: tipos MIME aceptados por recurso de marca. Logos: SVG (vectorial, habitual en marcas), PNG, WebP y JPEG.
- * Favicon: PNG, SVG e ICO (los dos tipos MIME que los navegadores usan para `.ico`); sin WebP/JPEG porque no
+ * Favicon: PNG e ICO (los dos tipos MIME que los navegadores usan para `.ico`); sin WebP/JPEG porque no
  * son formatos de favicon universales.
  */
 export const BRAND_ASSET_MIME_TYPES = {
   logoLight: ["image/svg+xml", "image/png", "image/webp", "image/jpeg"],
   logoDark: ["image/svg+xml", "image/png", "image/webp", "image/jpeg"],
-  favicon: ["image/png", "image/svg+xml", "image/x-icon", "image/vnd.microsoft.icon"],
+  favicon: ["image/png", "image/x-icon", "image/vnd.microsoft.icon"],
 } as const;
