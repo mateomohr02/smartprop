@@ -9,15 +9,10 @@ import {
   DocumentStorageError,
   type DocumentStorage,
 } from "../../integrations/document-storage/index.js";
-import { createEffectiveFeatureReader } from "../../modules/billing/billing.features.js";
 import type { Clock } from "../../shared/clock/index.js";
 import type { RunnerLogger } from "../../shared/outbox/index.js";
 import { sanitizeError } from "../../shared/outbox/index.js";
-import {
-  requireTenantId,
-  withSystemContext,
-  withTenantContext,
-} from "../../shared/tenancy/index.js";
+import { withSystemContext, withTenantContext } from "../../shared/tenancy/index.js";
 
 export interface ManagementSweepDeps {
   sequelize: Sequelize;
@@ -28,7 +23,7 @@ export interface ManagementSweepDeps {
 }
 
 export interface ManagementSweepSummary {
-  /** Tenants con la feature `management` que se procesaron. */
+  /** Tenants recorridos. */
   tenants: number;
   documents: {
     /** `pending` de mas de `DOCUMENT_PENDING_MAX_AGE_MINUTES` que pasaron a `deleted`. */
@@ -50,7 +45,7 @@ const MS_PER_DAY = 86_400_000;
 /**
  * BARRIDO DE LA GESTION (cron `management-sweep`, D47; arquitectura «Jobs»). Hoy trabaja los documentos (GM2-06); las demas partes
  * (importaciones, GM6) se suman aca. Recorre los tenants con `app.role = 'system'` SOLO para listarlos y trabaja cada uno en su
- * propia transaccion con su `app.tenant_id` (SEC-12); un tenant sin la feature `management` no se toca. Por tenant:
+ * propia transaccion con su `app.tenant_id` (SEC-12). Recorre TODO tenant, tenga o no la feature `management`: uno que la pierde no puede quedar con objetos borrados sin purgar en R2 (privacidad). `system` no lee `Document`, asi que no hay forma de listar solo los tenants con pendientes sin una funcion nueva. Por tenant:
  *  1. `pending` de mas de 1 hora (la subida no termino) -> `deleted`;
  *  2. `deleted` desde hace 7 dias o mas, con el objeto sin borrar (`purgedAt` nulo): se borra el objeto del almacen FUERA de toda
  *     transaccion (es red) y despues se fija `purgedAt`.
@@ -77,7 +72,6 @@ export async function sweepManagementDocuments(
   });
   const only = options.tenantIds ? new Set(options.tenantIds) : undefined;
   const tenantIds = only ? all.filter((id) => only.has(id)) : all;
-  const features = createEffectiveFeatureReader();
   const repository = createDocumentsRepository();
 
   for (const tenantId of tenantIds) {
@@ -88,17 +82,14 @@ export async function sweepManagementDocuments(
       );
       const deletedCutoff = new Date(now.getTime() - DOCUMENT_DELETED_RETENTION_DAYS * MS_PER_DAY);
 
-      // Transaccion 1: feature, descarte de `pending` viejos y claves a purgar.
+      // Transaccion 1: descarte de `pending` viejos y claves a purgar.
       const plan = await withTenantContext(sequelize, tenantId, async () => {
-        const enabled = await features.effectiveFeatures(requireTenantId());
-        if (!enabled.includes("management")) return null;
         const discarded = await repository.discardStalePending(pendingCutoff, now);
         const candidates = summary.storageNotConfigured
           ? []
           : await repository.purgeCandidates(deletedCutoff, batch);
         return { discarded, candidates };
       });
-      if (!plan) continue;
       summary.tenants += 1;
       summary.documents.pendingDiscarded += plan.discarded;
 

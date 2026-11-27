@@ -54,7 +54,7 @@ export interface DocumentsService {
   /** URL firmada de 5 minutos que fuerza la descarga, con su `AuditLog` (solo IDs). */
   link(userId: string, documentId: string): Promise<SignedLinkDto>;
   /** Borrado logico; el objeto se borra a los 7 dias (barrido). Idempotente sobre un documento ya borrado. */
-  remove(documentId: string): Promise<void>;
+  remove(userId: string, documentId: string): Promise<void>;
 }
 
 export function createDocumentsService(deps: DocumentsServiceDeps): DocumentsService {
@@ -149,12 +149,19 @@ export function createDocumentsService(deps: DocumentsServiceDeps): DocumentsSer
       return { url, expiresAt: expiresAt.toISOString() };
     },
 
-    async remove(documentId) {
+    async remove(userId, documentId) {
       const document = await repository.findById(documentId);
       if (!document) throw notFound();
       if (document.status === "deleted") return;
       if (document.status === "pending") throw documentNotAvailable();
-      await repository.markDeleted(document.id, clock.now());
+      if (!(await repository.markDeleted(document.id, clock.now()))) return;
+      // Solo IDs: ni el nombre del archivo ni la clave del objeto.
+      await writeManagementAudit({
+        action: MANAGEMENT_AUDIT_ACTIONS.documentDeleted,
+        userId,
+        entity: "Document",
+        entityId: document.id,
+      });
     },
   };
 }

@@ -655,6 +655,23 @@ describe("gestion · documentos (GM2-06)", () => {
       // Repetirlo no cambia nada.
       h.clock.advance(60_000);
       await request(app).delete(`${DOCS}/${doc.id}`).set(w.as("ownerA")).expect(204);
+      // Un solo AuditLog (el repetido no cambia nada), con el usuario que borro y solo IDs.
+      const audit = (
+        await h.migrator.query(
+          `SELECT * FROM "AuditLog" WHERE "action" = 'management.document.deleted'`,
+        )
+      ).rows as Array<Record<string, unknown>>;
+      expect(audit).toHaveLength(1);
+      expect(audit[0]).toMatchObject({
+        tenantId: h.seed.a.id,
+        userId: w.userId.adminA,
+        entity: "Document",
+        entityId: doc.id,
+        before: null,
+        after: null,
+      });
+      expect(JSON.stringify(audit[0])).not.toContain("contrato.pdf");
+      expect(JSON.stringify(audit[0])).not.toContain("tenants/");
       expect(((await docRow(doc.id))?.deletedAt as Date).toISOString()).toBe(
         new Date(h.clock.now().getTime() - 60_000).toISOString(),
       );
@@ -676,6 +693,10 @@ describe("gestion · documentos (GM2-06)", () => {
         .expect(409);
       expect(conflict.body.code).toBe("DOCUMENT_NOT_AVAILABLE");
       expect((await docRow(pending.id))?.status).toBe("pending");
+      const audit = await h.migrator.query(
+        `SELECT 1 FROM "AuditLog" WHERE "action" = 'management.document.deleted'`,
+      );
+      expect(audit.rowCount).toBe(0);
     });
   });
 
@@ -832,7 +853,7 @@ describe("gestion · documentos (GM2-06)", () => {
       }
     });
 
-    it("no toca a un tenant sin la feature `management`", async () => {
+    it("barre igual a un tenant que perdio la feature `management` (privacidad: no quedan objetos borrados sin purgar)", async () => {
       await h.migrator.query(`DELETE FROM "TenantFeature" WHERE "tenantId" = $1`, [h.seed.b.id]);
       const b = await seedDocument("b", {
         status: "deleted",
@@ -841,9 +862,10 @@ describe("gestion · documentos (GM2-06)", () => {
       });
       const bPending = await seedDocument("b", { status: "pending", createdAt: minutes(300) });
       const summary = await run();
-      expect(summary.tenants).toBe(1);
-      expect(storage.files.has(b.key)).toBe(true);
-      expect((await docRow(bPending.id))?.status).toBe("pending");
+      expect(summary.tenants).toBe(2);
+      expect(storage.files.has(b.key)).toBe(false);
+      expect((await docRow(b.id))?.purgedAt).not.toBeNull();
+      expect((await docRow(bPending.id))?.status).toBe("deleted");
     });
 
     it("el error de un tenant no frena a los demas", async () => {

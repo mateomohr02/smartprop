@@ -109,7 +109,7 @@ export function registerDocumentsRoutes(
       roles: ROLES,
       resource: { param: "id", model: "Document" },
       handler: catchAsync(async (req, res) => {
-        await documents.remove(id(req));
+        await documents.remove(requireSession(res).userId, id(req));
         res.status(204).end();
       }),
     });
