@@ -1,4 +1,5 @@
 import type { LeadDetailDto } from "@smartprop/shared";
+import Link from "next/link";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { formatDate } from "../lib/datetime";
@@ -15,7 +16,14 @@ import {
 const link = cn(buttonVariants({ variant: "outline", size: "sm" }));
 
 /** Contacto del lead (P5): datos y enlaces a WhatsApp, telefono y email. Un contacto anonimizado no tiene datos. */
-export function ContactCard({ contact }: { contact: LeadDetailDto["contact"] }) {
+export function ContactCard({
+  contact,
+  convertHref,
+}: {
+  contact: LeadDetailDto["contact"];
+  /** Enlace a «convertir en persona» de la gestion inmobiliaria (solo con la feature y el rol que corresponden). */
+  convertHref?: string | undefined;
+}) {
   const t = MESSAGES.detail;
   const wa = whatsappHref(contact.phone);
   const tel = telHref(contact.phone);
@@ -50,6 +58,11 @@ export function ContactCard({ contact }: { contact: LeadDetailDto["contact"] }) 
               <a href={mail} className={link}>
                 {t.sendEmail}
               </a>
+            ) : null}
+            {convertHref ? (
+              <Link href={convertHref} className={link}>
+                {t.convertToPerson}
+              </Link>
             ) : null}
           </p>
         </>

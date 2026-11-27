@@ -3,21 +3,26 @@ import { render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { detail, uuid } from "@/test/leads";
 
-const { loadLead, loadUserLookup, loadPanelSession, getSessionView, notFound } = vi.hoisted(() => ({
-  loadLead: vi.fn(),
-  loadUserLookup: vi.fn(),
-  loadPanelSession: vi.fn(),
-  getSessionView: vi.fn(),
-  notFound: vi.fn(() => {
-    throw new Error("NEXT_NOT_FOUND");
-  }),
-}));
+const { loadLead, loadUserLookup, loadPanelSession, getSessionView, notFound, availability } =
+  vi.hoisted(() => ({
+    availability: vi.fn().mockResolvedValue("off"),
+    loadLead: vi.fn(),
+    loadUserLookup: vi.fn(),
+    loadPanelSession: vi.fn(),
+    getSessionView: vi.fn(),
+    notFound: vi.fn(() => {
+      throw new Error("NEXT_NOT_FOUND");
+    }),
+  }));
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
   notFound,
 }));
 vi.mock("@/lib/auth/session", () => ({ getSessionView }));
+vi.mock("@/modules/management/shared/server/availability", () => ({
+  loadManagementAvailability: availability,
+}));
 vi.mock("@/modules/lead/server/loaders", () => ({ loadLead, loadUserLookup }));
 vi.mock("@/modules/shell/server/loaders", () => ({
   loadPanelSession,
@@ -34,7 +39,10 @@ vi.mock("@/modules/lead/actions/lead.actions", () => ({
 
 import LeadPage from "./page";
 
-afterEach(() => vi.clearAllMocks());
+afterEach(() => {
+  vi.clearAllMocks();
+  availability.mockResolvedValue("off");
+});
 
 async function renderPage(id: string, role = "owner", userId: string | null = uuid(99)) {
   getSessionView.mockResolvedValue({ profile: { role, name: "Ana Pérez" } });
@@ -55,6 +63,28 @@ describe("P5 · estados de la pantalla", () => {
     expect(loadLead).toHaveBeenCalledWith(uuid(1), `/panel/leads/${uuid(1)}`);
     expect(screen.getByRole("heading", { level: 1, name: "Contacto 1" })).toBeTruthy();
     expect(screen.getByText("Hola, ¿acepta permuta?")).toBeTruthy();
+  });
+
+  it("«Convertir en persona»: solo con la feature de gestion y para dueño o administrador", async () => {
+    loadLead.mockResolvedValue({ ok: true, data: detail() });
+    loadUserLookup.mockResolvedValue([]);
+    availability.mockResolvedValue("on");
+    const view = await renderPage(uuid(1), "admin");
+    expect(screen.getByRole("link", { name: "Convertir en persona" }).getAttribute("href")).toBe(
+      `/panel/gestion/personas/nueva?contacto=${detail().contact.id}`,
+    );
+    view.unmount();
+
+    await renderPage(uuid(1), "agent");
+    expect(screen.queryByRole("link", { name: "Convertir en persona" })).toBeNull();
+  });
+
+  it("sin la feature de gestion no se ofrece convertir el contacto", async () => {
+    loadLead.mockResolvedValue({ ok: true, data: detail() });
+    loadUserLookup.mockResolvedValue([]);
+    availability.mockResolvedValue("off");
+    await renderPage(uuid(1), "owner");
+    expect(screen.queryByRole("link", { name: "Convertir en persona" })).toBeNull();
   });
 
   it("404 de la API (inexistente o de OTRA inmobiliaria): pagina 'no encontrado', sin distinguir", async () => {
