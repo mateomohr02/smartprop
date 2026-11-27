@@ -642,12 +642,16 @@ describe("middlewares de L01 con Postgres real, rol app y RLS", () => {
       // sesion) + 4 de auth de Google (D28: `providers`, `google/start`, `google/callback` y `google/exchange`)
       // + 1 de usuarios (D29: `POST /users/invitations/:id/resend`) + 2 del backoffice de la marca de bonificada (D45:
       // `PUT` y `DELETE /admin/tenants/:id/complimentary`) + 2 de los ajustes de la gestion (D47, GM1-04:
-      // `GET` y `PUT /management/settings`).
+      // `GET` y `PUT /management/settings`) + 3 de lectura del libro (GM1-03: `GET /management/ledger/transactions`,
+      // `GET /management/ledger/transactions/:id` y `GET /management/ledger/trial-balance`).
       expect(find("put", "/api/v1/management/settings")).toMatchObject({
         surface: "panel",
         roles: ["owner"],
       });
-      expect(routes).toHaveLength(88);
+      expect(find("get", "/api/v1/management/ledger/trial-balance")).toMatchObject({
+        surface: "panel",
+      });
+      expect(routes).toHaveLength(91);
       // Cada ruta de panel con :param tiene su recurso declarado.
       for (const route of routes.filter((r) => r.surface === "panel" && r.path.includes(":"))) {
         expect(route.resources.length).toBeGreaterThan(0);
