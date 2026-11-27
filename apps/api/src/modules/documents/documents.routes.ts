@@ -1,0 +1,116 @@
+import { DocumentListQuerySchema, type DocumentListQuery, type UserRole } from "@smartprop/shared";
+import type { NextFunction, Request, RequestHandler, Response } from "express";
+import { CodedError, validationError } from "../../shared/http/errors.js";
+import { requireSession } from "../../shared/http/locals.js";
+import { sendResponse } from "../../shared/http/sendResponse.js";
+import type { RateLimiter } from "../../shared/ratelimit/rate-limiter.js";
+import { rateLimit } from "../../shared/ratelimit/rateLimit.middleware.js";
+import { catchAsync } from "../../shared/utils/catchAsync.js";
+import { validateQuery } from "../catalog/catalog.http.js";
+import type { ManagementRouteRegistry } from "../management/management.registry.js";
+import type { DocumentsService } from "./documents.service.js";
+import { receiveDocumentFile } from "./documents.upload.js";
+
+export interface DocumentsRoutesDeps {
+  documents: DocumentsService;
+  /** Tope de enlaces por usuario y hora (`arquitectura.md`: 30/h). */
+  limiter: RateLimiter;
+}
+
+/** Enlaces de descarga que un usuario puede pedir por hora (arquitectura «Limites», D47). */
+export const DOCUMENT_LINKS_PER_USER_PER_HOUR = 30;
+
+const ROLES: readonly UserRole[] = ["owner", "admin"];
+
+type AsyncHandler = (req: Request, res: Response, next: NextFunction) => unknown;
+
+/**
+ * Las rutas que usan el almacen responden `503 STORAGE_NOT_CONFIGURED` CON su codigo cuando no hay credenciales de R2 (arquitectura
+ * «Gestion»). El `errorHandler` general quita el `code` de todo 5xx, asi que este caso se responde aca, sin pasar por el: es un
+ * estado de configuracion, no un fallo (no va al `ErrorLog`). La respuesta 503 revierte la transaccion del request como cualquier otra.
+ */
+function withStorageErrors(fn: AsyncHandler): RequestHandler {
+  return catchAsync(async (req, res, next) => {
+    try {
+      await fn(req, res, next);
+    } catch (error) {
+      if (error instanceof CodedError && error.code === "STORAGE_NOT_CONFIGURED") {
+        res.status(503).json({ status: "error", message: error.message, code: error.code });
+        return;
+      }
+      throw error;
+    }
+  });
+}
+
+/**
+ * Documentos privados (arquitectura «Gestion», «Documentos»; paths relativos a `/api/v1/management`):
+ *
+ *  - `POST   /documents`            `multipart/form-data` (`file`, `kind`, `ownerType`, `ownerId`) -> 201 `DocumentDto`
+ *  - `GET    /documents`            `?ownerType&ownerId` -> `DocumentDto[]` (solo `available`)
+ *  - `GET    /documents/:id/link`   -> `SignedLinkDto` (URL firmada de 5 minutos, descarga forzada; `AuditLog`)
+ *  - `DELETE /documents/:id`        -> 204 (borrado logico; el objeto se borra a los 7 dias)
+ *
+ * Solo `owner` y `admin`: el diseño tambien menciona al `agent` (solo documentos de contrato, sin `identity`), pero una ruta de
+ * gestion no admite `agent` sin figurar en `MANAGEMENT_AGENT_ROUTES` (decision de diseño abierta; ver el reporte de GM2-06).
+ * Ninguna ruta acepta una clave de objeto ni devuelve una (SEC-25, SEC-39). Un dueño o documento de otro tenant: 404.
+ */
+export function registerDocumentsRoutes(
+  routes: ManagementRouteRegistry,
+  deps: DocumentsRoutesDeps,
+): void {
+  const { documents, limiter } = deps;
+  const id = (req: Request): string => String(req.params.id);
+
+  routes
+    .defineRoute({
+      method: "post",
+      path: "/documents",
+      roles: ROLES,
+      middlewares: [receiveDocumentFile],
+      handler: withStorageErrors(async (req, res) => {
+        const file = res.locals.documentFile;
+        if (!file) throw validationError([{ field: "file", message: "Falta el archivo" }]);
+        sendResponse(res, 201, await documents.upload(requireSession(res).userId, req.body, file));
+      }),
+    })
+    .defineRoute({
+      method: "get",
+      path: "/documents",
+      roles: ROLES,
+      lists: "Document",
+      middlewares: [validateQuery(DocumentListQuerySchema)],
+      handler: catchAsync(async (_req, res) => {
+        sendResponse(res, 200, await documents.list(res.locals.query as DocumentListQuery));
+      }),
+    })
+    .defineRoute({
+      method: "get",
+      path: "/documents/:id/link",
+      roles: ROLES,
+      resource: { param: "id", model: "Document" },
+      middlewares: [
+        rateLimit({
+          limiter,
+          limit: DOCUMENT_LINKS_PER_USER_PER_HOUR,
+          windowMs: 3_600_000,
+          keys: (req) => [
+            { scope: "management:document-link:user", value: req.res?.locals.session?.userId },
+          ],
+        }),
+      ],
+      handler: withStorageErrors(async (req, res) => {
+        sendResponse(res, 200, await documents.link(requireSession(res).userId, id(req)));
+      }),
+    })
+    .defineRoute({
+      method: "delete",
+      path: "/documents/:id",
+      roles: ROLES,
+      resource: { param: "id", model: "Document" },
+      handler: catchAsync(async (req, res) => {
+        await documents.remove(id(req));
+        res.status(204).end();
+      }),
+    });
+}

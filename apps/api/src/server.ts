@@ -1,7 +1,14 @@
 import { randomBytes } from "node:crypto";
 import { pino } from "pino";
 import { createApp } from "./app.js";
-import { EnvError, loadEnv, requireSecurityEnv, type Env, type SecurityEnv } from "./config/env.js";
+import {
+  EnvError,
+  loadEnv,
+  r2Settings,
+  requireSecurityEnv,
+  type Env,
+  type SecurityEnv,
+} from "./config/env.js";
 import { initModels } from "./db/models/index.js";
 import { createSequelize } from "./db/sequelize.js";
 import { SystemClock } from "./shared/clock/index.js";
@@ -11,6 +18,7 @@ import {
   warmUpPasswordHashing,
 } from "./shared/crypto/index.js";
 import { createMediaStorage } from "./integrations/cloudinary/index.js";
+import { createDocumentStorage } from "./integrations/document-storage/index.js";
 import { createExportStorage } from "./integrations/export-storage/index.js";
 import { createMercadoPagoClient } from "./integrations/mercadopago/index.js";
 import { derivePreviewKey } from "./modules/site-editor/site-preview.token.js";
@@ -224,6 +232,11 @@ function main(): void {
       },
       // Exportacion a pedido (M8-04): archivos privados en la cuenta de Cloudinary (falso en memoria sin credenciales).
       exports: { storage: createExportStorage(secrets.cloudinary) },
+      // Documentos privados de la gestion (GM2-06, D47.3): R2 con sus cuatro variables; sin ellas, "no configurado" (503 en las rutas
+      // de documentos, el resto de la API arranca igual).
+      documents: {
+        storage: createDocumentStorage(r2Settings(env), { nodeEnv: env.NODE_ENV, clock }),
+      },
       billing: {
         // Sin credenciales solo con NODE_ENV=test o MERCADOPAGO=fake y base local (`requireSecurityEnv`): cliente falso.
         provider: createMercadoPagoClient(secrets.mercadoPago.credentials, {
