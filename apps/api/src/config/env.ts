@@ -217,6 +217,22 @@ const EnvSchema = z.object({
   /** `upload_preset` firmado de la cuenta (maximo de tamano y formatos del lado de Cloudinary). Opcional. */
   CLOUDINARY_UPLOAD_PRESET: z.string().min(1).optional(),
   /**
+   * Cloudflare R2, bucket PRIVADO de documentos de gestion (GM2-03, D47.3). Las cuatro van juntas: o estan las
+   * cuatro o ninguna (con una sola, la API no arranca). Sin ellas el almacen queda "no configurado": las rutas de
+   * documentos responden 503 `STORAGE_NOT_CONFIGURED` y el resto de la API arranca igual (en `NODE_ENV=test` se usa el
+   * falso en memoria). La clave secreta solo firma pedidos del servidor: nunca sale en respuestas, logs ni errores.
+   */
+  R2_ACCOUNT_ID: z
+    .string()
+    .regex(/^[0-9a-zA-Z]{8,64}$/, "debe ser el id de cuenta de Cloudflare (letras y numeros)")
+    .optional(),
+  R2_ACCESS_KEY_ID: z.string().min(1).optional(),
+  R2_SECRET_ACCESS_KEY: z.string().min(1).optional(),
+  R2_DOCUMENTS_BUCKET: z
+    .string()
+    .regex(/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/, "debe ser un nombre de bucket valido de R2")
+    .optional(),
+  /**
    * `fake`: almacen de medios en memoria, sin Cloudinary. Solo con una base de datos de loopback y NUNCA en
    * produccion. Es la unica forma (junto con `NODE_ENV=test`) de arrancar sin las claves de Cloudinary.
    */
@@ -309,6 +325,7 @@ function assertDistinctSecrets(env: Env): void {
     ["PUBLIC_LOCATION_SECRET", env.PUBLIC_LOCATION_SECRET],
     ["SITE_PREVIEW_SECRET", env.SITE_PREVIEW_SECRET],
     ["CLOUDINARY_API_SECRET", env.CLOUDINARY_API_SECRET],
+    ["R2_SECRET_ACCESS_KEY", env.R2_SECRET_ACCESS_KEY],
     ["TURNSTILE_SECRET_KEY", env.TURNSTILE_SECRET_KEY],
     ["MP_ACCESS_TOKEN", env.MP_ACCESS_TOKEN],
     ["MP_WEBHOOK_SECRET", env.MP_WEBHOOK_SECRET],
@@ -368,6 +385,7 @@ export function loadEnv(source: Record<string, string | undefined> = process.env
       "Configuracion de entorno invalida: CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY y CLOUDINARY_API_SECRET deben definirse juntas",
     );
   }
+  assertR2Env(env);
   if (env.NODE_ENV === "production" && !env.RATE_LIMIT_HASH_SALT) {
     throw new EnvError(
       "Configuracion de entorno invalida: RATE_LIMIT_HASH_SALT: es obligatoria en produccion",
@@ -439,6 +457,47 @@ export function loadEnv(source: Record<string, string | undefined> = process.env
  * final). En produccion: redirect URI y origen del panel por https y sin proveedor OIDC falso. Los errores nombran
  * variables, nunca valores.
  */
+/** R2 (GM2-03): las cuatro variables van juntas o ninguna. El error nombra variables, nunca valores. */
+function assertR2Env(env: Env): void {
+  const r2 = [
+    env.R2_ACCOUNT_ID,
+    env.R2_ACCESS_KEY_ID,
+    env.R2_SECRET_ACCESS_KEY,
+    env.R2_DOCUMENTS_BUCKET,
+  ];
+  if (r2.some(Boolean) && !r2.every(Boolean)) {
+    throw new EnvError(
+      "Configuracion de entorno invalida: R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY y R2_DOCUMENTS_BUCKET deben definirse juntas",
+    );
+  }
+}
+
+export interface R2Settings {
+  accountId: string;
+  accessKeyId: string;
+  /** Nunca se registra ni viaja en un error. */
+  secretAccessKey: string;
+  bucket: string;
+}
+
+/** Credenciales de R2 para `createDocumentStorage`; `undefined` si no estan configuradas (almacen "no configurado"). */
+export function r2Settings(env: Env): R2Settings | undefined {
+  if (
+    !env.R2_ACCOUNT_ID ||
+    !env.R2_ACCESS_KEY_ID ||
+    !env.R2_SECRET_ACCESS_KEY ||
+    !env.R2_DOCUMENTS_BUCKET
+  ) {
+    return undefined;
+  }
+  return {
+    accountId: env.R2_ACCOUNT_ID,
+    accessKeyId: env.R2_ACCESS_KEY_ID,
+    secretAccessKey: env.R2_SECRET_ACCESS_KEY,
+    bucket: env.R2_DOCUMENTS_BUCKET,
+  };
+}
+
 function assertGoogleEnv(env: Env): void {
   const trio = [env.GOOGLE_CLIENT_ID, env.GOOGLE_CLIENT_SECRET, env.GOOGLE_REDIRECT_URI];
   const fail = (detail: string): never => {
