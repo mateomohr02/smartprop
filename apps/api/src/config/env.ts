@@ -39,6 +39,20 @@ const R2EnvFields = {
     .optional(),
 };
 
+// --- GM3-03 ---
+/** URL de una fuente de indices: https, sin credenciales ni fragmento. */
+const IndexSourceUrl = z.url().refine((value) => {
+  try {
+    const url = new URL(value);
+    return (
+      url.protocol === "https:" && url.username === "" && url.password === "" && url.hash === ""
+    );
+  } catch {
+    return false;
+  }
+}, "debe ser una URL https sin credenciales ni fragmento");
+// --- fin GM3-03 ---
+
 const EnvSchema = z.object({
   NODE_ENV: z.enum(["development", "production", "test"]),
   PORT: z.coerce.number().int().min(1).max(65535),
@@ -892,6 +906,17 @@ const WorkerEnvSchema = z
     ...R2EnvFields,
     /** Barrido de la gestion (D47, `management-sweep`): cada cuanto corre (ms). Por defecto, cada hora. */
     WORKER_MANAGEMENT_SWEEP_INTERVAL_MS: PositiveInt(3_600_000),
+    // --- GM3-03 ---
+    /**
+     * Fuentes de los indices de ajuste (D47.4, `index-sync`): ICL del BCRA e IPC del INDEC. https obligatorio, sin credenciales ni
+     * fragmento; el host queda fijo (sin redirecciones). Sin ellas la serie no se sincroniza (se carga a mano desde el backoffice)
+     * y el worker no programa el job. Cada una es la URL de UNA serie: el proveedor le agrega el rango pedido.
+     */
+    INDEX_ICL_SOURCE_URL: IndexSourceUrl.optional(),
+    INDEX_IPC_SOURCE_URL: IndexSourceUrl.optional(),
+    /** `index-sync`: cada cuanto corre (ms). Por defecto, cada 6 horas. */
+    WORKER_INDEX_SYNC_INTERVAL_MS: PositiveInt(21_600_000),
+    // --- fin GM3-03 ---
     /**
      * Emails (M5-03). `RESEND_API_KEY` y `RESEND_API_BASE_URL` (el servidor de fakes en E2E) eligen el proveedor real;
      * sin clave, fuera de produccion, el worker usa el envio FALSO en memoria (o con `EMAIL_SENDER=fake`). En
