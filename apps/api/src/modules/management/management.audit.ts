@@ -11,6 +11,12 @@ export const MANAGEMENT_AUDIT_ACTIONS = {
   documentLinkIssued: "management.document.link_issued",
   ledgerExported: "management.ledger.exported",
   leaseActivated: "management.lease.activated",
+  personCreated: "management.person.created",
+  personUpdated: "management.person.updated",
+  personFromContact: "management.person.from_contact",
+  personArchived: "management.person.archived",
+  personUnarchived: "management.person.unarchived",
+  propertyOwnersReplaced: "management.property_owners.replaced",
 } as const;
 export type ManagementAuditAction =
   (typeof MANAGEMENT_AUDIT_ACTIONS)[keyof typeof MANAGEMENT_AUDIT_ACTIONS];

@@ -50,9 +50,17 @@ export interface ManagementRouteRegistry {
 /**
  * Rutas de gestion (`"METHOD /api/v1/management/..."`, metodo en mayusculas) en las que el rol `agent` esta permitido. Hoy
  * ninguna: la gestion es de `owner` y `admin` (D47; el cobro del `agent` depende de `agentsCanCollect` y lo decide GM3 con una
- * decision nueva). Sumar una ruta aca es una decision de diseño: SEC-35 marca cualquier otra que incluya a `agent`.
+ * decision nueva). Sumar una ruta aca es una decision de diseño: SEC-35 marca cualquier otra que incluya a `agent`. Un bloque por modulo.
  */
-export const MANAGEMENT_AGENT_ROUTES: ReadonlySet<string> = new Set<string>();
+export const MANAGEMENT_AGENT_ROUTES: ReadonlySet<string> = new Set<string>([
+  // people (GM2-04): el agente ve y carga personas (sin CBU) y ve inmuebles administrados y sus titulares.
+  `GET ${MANAGEMENT_BASE_PATH}/people`,
+  `POST ${MANAGEMENT_BASE_PATH}/people`,
+  `GET ${MANAGEMENT_BASE_PATH}/people/:id`,
+  `PUT ${MANAGEMENT_BASE_PATH}/people/:id`,
+  `GET ${MANAGEMENT_BASE_PATH}/properties/managed`,
+  `GET ${MANAGEMENT_BASE_PATH}/properties/:propertyId/owners`,
+]);
 
 export class ManagementRouteError extends Error {
   constructor(message: string) {

@@ -1306,12 +1306,15 @@ describe("SEC-35 · toda ruta de gestion exige `requireFeature('management')`", 
     expect(outside.map(routeKey)).toEqual([]);
   });
 
-  it("ninguna ruta de gestion admite al rol agent (lista de excepciones vacia) y todas declaran sus roles", () => {
-    expect(MANAGEMENT_AGENT_ROUTES.size).toBe(0);
+  it("solo admiten al rol agent las rutas de la lista de excepciones (y la lista no tiene rutas que ya no existen); todas declaran sus roles", () => {
+    const withAgent = new Set<string>();
     for (const route of managementRoutes) {
       expect(route.roles.length, routeKey(route)).toBeGreaterThan(0);
-      expect(route.roles, routeKey(route)).not.toContain("agent");
+      if (route.roles.includes("agent")) withAgent.add(routeKey(route));
     }
+    expect([...withAgent].sort()).toEqual([...MANAGEMENT_AGENT_ROUTES].sort());
+    // El libro, los ajustes y los contratos activos nunca son del agente (SEC-29): ninguna ruta de `/ledger` ni de `/settings`.
+    for (const key of withAgent) expect(key).not.toMatch(/\/(ledger|settings)(\/|$)/);
   });
 
   it("cada ruta de gestion tiene su caso en el motor de aislamiento (ninguna queda fuera de SEC-01)", () => {

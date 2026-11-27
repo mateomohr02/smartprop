@@ -4,6 +4,9 @@ import type { Clock } from "../../shared/clock/index.js";
 import type { RouteRegistry } from "../../shared/http/route-registry.js";
 import { createLedgerService } from "../ledger/ledger.service.js";
 import { registerLedgerRoutes } from "../ledger/ledger.routes.js";
+import { createPeopleRepository } from "../../db/repositories/management/people.repository.js";
+import { registerPeopleRoutes } from "../people/people.routes.js";
+import { createPeopleService } from "../people/people.service.js";
 import { registerManagementSettingsRoutes } from "../management-settings/management-settings.routes.js";
 import { createManagementRouteRegistry } from "./management.registry.js";
 
@@ -33,5 +36,11 @@ export function registerManagementRoutes(
     clock: deps.clock,
   });
   registerLedgerRoutes(routes, { ledger });
-  // Un modulo por linea (GM2 people/leases, ...): registerXxxRoutes(routes, { sequelize: deps.sequelize });
+  registerPeopleRoutes(routes, {
+    people: createPeopleService({
+      repository: createPeopleRepository(deps.sequelize),
+      clock: deps.clock,
+    }),
+  });
+  // Un modulo por linea (GM2 leases, documents, ...): registerXxxRoutes(routes, { sequelize: deps.sequelize });
 }
