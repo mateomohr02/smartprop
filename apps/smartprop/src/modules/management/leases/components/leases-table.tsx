@@ -1,7 +1,8 @@
 import type { LeaseContractSummaryDto } from "@smartprop/shared";
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
-import { formatAmount, formatDay } from "../lib/format";
+import { formatLocalDay } from "@/modules/management/shared/lib/dates";
+import { formatMoney } from "@/modules/management/shared/lib/money";
 import { leasePath } from "../lib/paths";
 import { INDEX_LABELS, MESSAGES, STATUS_LABELS, STATUS_TONES } from "../messages";
 
@@ -51,12 +52,12 @@ export function LeasesTable({ items }: LeasesTableProps) {
                 {item.lessee.name}
               </td>
               <td className="px-3 py-3 whitespace-nowrap" data-label={columns.term}>
-                {formatDay(item.startDate)} {MESSAGES.list.until}{" "}
-                {formatDay(item.terminatedOn ?? item.endDate)}
+                {formatLocalDay(item.startDate)} {MESSAGES.list.until}{" "}
+                {formatLocalDay(item.terminatedOn ?? item.endDate)}
               </td>
               <td className="px-3 py-3" data-label={columns.rent}>
                 <span className="whitespace-nowrap">
-                  {formatAmount(item.currentRentAmount, item.currency)}
+                  {formatMoney(item.currentRentAmount, item.currency)}
                 </span>
                 <p className="text-xs text-muted-foreground">{INDEX_LABELS[item.indexType]}</p>
               </td>

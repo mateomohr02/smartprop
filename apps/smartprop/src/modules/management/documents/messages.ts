@@ -3,6 +3,8 @@ export const DOCUMENT_MESSAGES = {
   title: "Documentos del contrato",
   intro:
     "PDF, JPEG o PNG de hasta 10 MB. Solo los ve tu equipo; se descargan con un enlace que dura 5 minutos.",
+  introAgent:
+    "Podés subir y descargar el contrato y sus anexos (PDF, JPEG o PNG de hasta 10 MB). Eliminar un documento lo hace el dueño o un administrador.",
   chooseFile: "Elegir archivo",
   takePhoto: "Sacar foto",
   empty:
@@ -22,7 +24,6 @@ export const DOCUMENT_MESSAGES = {
   removeText: (name: string) => `Se elimina “${name}”. Se borra definitivamente a los 7 días.`,
   removeConfirm: "Eliminar",
   removed: "Eliminamos el documento.",
-  agentNote: "Los documentos los gestiona el dueño o un administrador de la inmobiliaria.",
   tooLarge: "El archivo pesa más de 10 MB. Probá con uno más liviano.",
   badType: "El archivo tiene que ser un PDF, una foto JPEG o una imagen PNG.",
 } as const;

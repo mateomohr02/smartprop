@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { formFieldOf } from "./field-errors";
-import { formatAmount, formatBp, formatBytes, formatDay, formatPeriod, todayIn } from "./format";
 import { createAttemptKeys } from "./idempotency";
 import { apiLeaseQuery, hasLeaseFilters, leaseListHref, parseLeaseSearch } from "./list-query";
 import { ownersIssue, ownersSummary, type PropertyInfo } from "./property-info";
@@ -31,47 +30,37 @@ describe("Idempotency-Key por intento de envio", () => {
   });
 });
 
-describe("formato de importes y fechas (sin pasar por float)", () => {
-  it("importes, porcentajes y dias", () => {
-    expect(formatAmount(45_000_000, "ARS")).toBe("ARS 450.000");
-    expect(formatAmount(120_050, "USD")).toBe("USD 1.200,50");
-    expect(formatAmount(0, "ARS")).toBe("ARS 0");
-    expect(formatBp(1000)).toBe("10 %");
-    expect(formatBp(10)).toBe("0,10 %");
-    expect(formatBp(0)).toBe("0 %");
-    expect(formatDay("2026-11-27")).toBe("27/11/2026");
-    expect(formatPeriod("2026-12-01")).toBe("dic 2026");
-    expect(formatBytes(250_000)).toBe("244 KB");
-    expect(formatBytes(2_621_440)).toBe("2,5 MB");
-  });
-
-  it("el dia de hoy depende de la zona horaria de la inmobiliaria", () => {
-    const now = new Date("2026-11-27T01:30:00.000Z");
-    expect(todayIn("America/Argentina/Cordoba", now)).toBe("2026-11-26");
-    expect(todayIn("UTC", now)).toBe("2026-11-27");
-  });
-});
-
 describe("filtros de la lista en la URL", () => {
   it("lee estado, busqueda y pagina; ignora lo invalido", () => {
     expect(parseLeaseSearch({ q: " Paraná ", estado: "active", pagina: "3" })).toEqual({
-      filters: { q: "Paraná", status: "active" },
+      filters: { q: "Paraná", status: "active", lesseeId: "" },
       page: 3,
     });
     expect(parseLeaseSearch({ estado: "otro", pagina: "-1", q: "x".repeat(81) })).toEqual({
-      filters: { q: "", status: "" },
+      filters: { q: "", status: "", lesseeId: "" },
       page: 1,
     });
   });
 
   it("arma la consulta de la API y el enlace del panel", () => {
-    const filters = { q: "Paraná", status: "draft" } as const;
+    const filters = { q: "Paraná", status: "draft", lesseeId: "" } as const;
     expect(apiLeaseQuery(filters, 2)).toBe("?q=Paran%C3%A1&status=draft&page=2");
-    expect(apiLeaseQuery({ q: "", status: "" }, 1)).toBe("");
+    expect(apiLeaseQuery({ q: "", status: "", lesseeId: "" }, 1)).toBe("");
     expect(leaseListHref(filters, 2)).toBe(
       "/panel/gestion/contratos?q=Paran%C3%A1&estado=draft&pagina=2",
     );
-    expect(hasLeaseFilters({ q: "", status: "" })).toBe(false);
+    expect(hasLeaseFilters({ q: "", status: "", lesseeId: "" })).toBe(false);
+  });
+
+  it("el inquilino viaja en la URL (`inquilino`) y a la API (`lesseeId`); un id invalido se ignora", () => {
+    const id = "0b9f6d52-3c1a-4e2f-8a77-5d1c9e2b4a10";
+    const { filters } = parseLeaseSearch({ inquilino: id });
+    expect(filters.lesseeId).toBe(id);
+    expect(hasLeaseFilters(filters)).toBe(true);
+    expect(apiLeaseQuery(filters, 1)).toBe(`?lesseeId=${id}`);
+    expect(leaseListHref(filters)).toBe(`/panel/gestion/contratos?inquilino=${id}`);
+    expect(parseLeaseSearch({ inquilino: "no-es-un-uuid" }).filters.lesseeId).toBe("");
+    expect(parseLeaseSearch({ inquilino: `${id}'; drop` }).filters.lesseeId).toBe("");
   });
 });
 
@@ -99,7 +88,7 @@ describe("propietarios del inmueble elegido (L14-01 y L14-02)", () => {
     expect(ownersIssue(info([], 0))).toBe("none");
     expect(ownersIssue(info([{ person: person("a", "Ana"), shareBp: 5000 }], 5000))).toBe("shares");
     expect(ownersIssue(info([{ person: person("a", "Ana"), shareBp: 10000 }], 10000))).toBeNull();
-    expect(ownersSummary([{ person: person("a", "Ana"), shareBp: 5000 }])).toBe("Ana 50 %");
+    expect(ownersSummary([{ person: person("a", "Ana"), shareBp: 5000 }])).toBe("Ana 50 %");
     expect(ownersSummary([])).toBe("Sin propietarios cargados");
   });
 });

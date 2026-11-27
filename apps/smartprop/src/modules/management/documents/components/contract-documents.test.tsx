@@ -77,11 +77,20 @@ describe("documentos del contrato · estados", () => {
     expect(screen.queryByText(/Todavía no hay documentos/)).toBeNull();
   });
 
-  it("el agente no sube ni lista: la API le responde 403, asi que ni se ofrece", () => {
+  it("el agente ve, sube y descarga documentos de contrato, pero no borra", () => {
     setup([documentDto(1)], "agent");
-    expect(screen.queryByRole("button", { name: "Elegir archivo" })).toBeNull();
-    expect(screen.queryByText("contrato-1.pdf")).toBeNull();
-    expect(screen.getByText(/los gestiona el dueño o un administrador/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Elegir archivo" })).toBeTruthy();
+    expect(screen.getByText("contrato-1.pdf")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Descargar contrato-1.pdf" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Eliminar/ })).toBeNull();
+    expect(
+      screen.getByText(/Eliminar un documento lo hace el dueño o un administrador/),
+    ).toBeTruthy();
+  });
+
+  it("el dueño y el admin si ven el boton de eliminar", () => {
+    setup([documentDto(1)], "admin");
+    expect(screen.getByRole("button", { name: "Eliminar contrato-1.pdf" })).toBeTruthy();
   });
 
   it("la camara del celular: entrada de imagenes con captura trasera", () => {
@@ -171,6 +180,19 @@ describe("documentos del contrato · subir", () => {
     );
     await user.upload(screen.getByTestId("document-file-input"), pdf("otro.pdf"));
     expect(await screen.findByText(/tiene que ser un PDF/)).toBeTruthy();
+  });
+});
+
+describe("documentos del contrato · subida del agente", () => {
+  it("el agente sube siempre con kind = contract, sin elegir otro tipo", async () => {
+    actions.uploadDocumentAction.mockResolvedValue({ ok: true, data: documentDto(7) });
+    const { user } = setup([], "agent");
+    expect(screen.queryByRole("combobox")).toBeNull();
+    await user.upload(screen.getByTestId("document-file-input"), pdf());
+    await waitFor(() => expect(actions.uploadDocumentAction).toHaveBeenCalledTimes(1));
+    const body = actions.uploadDocumentAction.mock.calls[0]![0] as FormData;
+    expect(body.get("kind")).toBe("contract");
+    expect(body.get("ownerType")).toBe("lease_contract");
   });
 });
 

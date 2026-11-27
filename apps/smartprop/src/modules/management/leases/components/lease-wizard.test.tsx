@@ -219,7 +219,6 @@ describe("G4 · paso 3, ajuste con las reglas por regimen", () => {
       indexType: "ipc",
       adjustEveryMonths: 3,
       indexLagMonths: 2,
-      indexLagDays: 0,
       notifyLesseeOfAdjustments: true,
     });
     expect(

@@ -26,7 +26,11 @@ import { invalidInput, type ActionResult } from "../types/action-result";
 const Id = z.uuid();
 const BASE = "/management/contracts";
 
-/** `POST /management/contracts`: crea el borrador. El `tenantId` sale de la sesion; el numero lo asigna la API. */
+/**
+ * `POST /management/contracts`: crea el borrador. El `tenantId` sale de la sesion; el numero lo asigna la API.
+ * Se valida con el schema pero se envia lo que llego, no `parsed.data`: el schema devuelve las condiciones ya resueltas
+ * (`indexLagMonths: 0` sin indice) y la API vuelve a validar el cuerpo con el mismo schema, que rechaza ese desfase.
+ */
 export async function createLeaseAction(
   input: unknown,
 ): Promise<ActionResult<LeaseContractDetailDto>> {
@@ -34,7 +38,7 @@ export async function createLeaseAction(
   if (!parsed.success) return invalidInput();
   return callAction(BASE, {
     method: "POST",
-    body: parsed.data,
+    body: input,
     schema: LeaseContractDetailDtoSchema,
   });
 }

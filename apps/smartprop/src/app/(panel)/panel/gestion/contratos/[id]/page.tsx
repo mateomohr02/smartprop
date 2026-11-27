@@ -11,7 +11,7 @@ import { ContractDocuments } from "@/modules/management/documents/components/con
 import { DepositPanel } from "@/modules/management/leases/components/deposit-panel";
 import { LeaseActions } from "@/modules/management/leases/components/lease-actions";
 import { LeaseSummary } from "@/modules/management/leases/components/lease-summary";
-import { todayIn } from "@/modules/management/leases/lib/format";
+import { todayIn } from "@/modules/management/shared/lib/dates";
 import { LEASES_PATH, leasePath } from "@/modules/management/leases/lib/paths";
 import { MESSAGES, STATUS_LABELS, STATUS_TONES } from "@/modules/management/leases/messages";
 import {
@@ -83,7 +83,7 @@ export default async function LeaseDetailPage({ params }: { params: Promise<{ id
     canManage &&
     (data.depositStatus === "pending" || data.depositStatus === "held" || data.status === "draft");
   const [documents, accounts] = await Promise.all([
-    canManage ? loadLeaseDocuments(id, returnTo) : null,
+    loadLeaseDocuments(id, returnTo),
     needsAccounts && data.depositAmount > 0 ? loadCashAccounts(returnTo) : null,
   ]);
 
@@ -129,7 +129,7 @@ export default async function LeaseDetailPage({ params }: { params: Promise<{ id
       <ContractDocuments
         leaseId={data.id}
         role={role}
-        documents={documents === null ? [] : documents.ok ? documents.data : null}
+        documents={documents.ok ? documents.data : null}
         timeZone={timeZone}
       />
     </section>

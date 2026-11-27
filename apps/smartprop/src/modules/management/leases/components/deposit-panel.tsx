@@ -19,7 +19,7 @@ import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
 import { minorToInput } from "@/modules/property/lib/money";
 import { receiveDepositAction, returnDepositAction } from "../actions/lease.actions";
-import { formatAmount } from "../lib/format";
+import { formatMoney } from "@/modules/management/shared/lib/money";
 import { useAttemptKeys, type AttemptKeys } from "../lib/idempotency";
 import { DEPOSIT_LABELS, MESSAGES, failureText, isRetryable } from "../messages";
 import { amountOf } from "../schemas/lease-form.schema";
@@ -48,7 +48,7 @@ export function DepositPanel({ lease, role, cashAccounts, today }: DepositPanelP
   const [open, setOpen] = useState<"receive" | "return" | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const keys = useAttemptKeys();
-  const money = (minor: number) => formatAmount(minor, lease.currency);
+  const money = (minor: number) => formatMoney(minor, lease.currency);
   const canManage = role !== "agent";
   const note =
     lease.depositStatus === "pending"
@@ -171,7 +171,7 @@ function ReceiveForm({ lease, cashAccounts, today, keys, onClose, onDone }: Form
       })}
     >
       <p className="text-sm text-muted-foreground">
-        {t.confirmReceiveText(formatAmount(lease.depositAmount, lease.currency))}
+        {t.confirmReceiveText(formatMoney(lease.depositAmount, lease.currency))}
       </p>
       <CashAccountField
         id="deposit-receive-account"
@@ -253,7 +253,7 @@ function ReturnForm({ lease, cashAccounts, today, keys, onClose, onDone }: FormP
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [retry, setRetry] = useState(false);
-  const total = formatAmount(lease.depositAmount, lease.currency);
+  const total = formatMoney(lease.depositAmount, lease.currency);
   const form = useForm<ReturnValues>({
     resolver: zodResolver(returnSchema(lease.depositAmount, total)),
     defaultValues: {

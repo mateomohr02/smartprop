@@ -62,7 +62,7 @@ export function loadLease(id: string, returnTo: string): Promise<Loaded<LeaseCon
   );
 }
 
-/** Documentos de un contrato (`GET /management/documents`). Solo dueño y admin: la API responde 403 al agente. */
+/** Documentos de un contrato (`GET /management/documents`). Para el agente la API devuelve solo los de tipo contrato. */
 export function loadLeaseDocuments(
   leaseId: string,
   returnTo: string,

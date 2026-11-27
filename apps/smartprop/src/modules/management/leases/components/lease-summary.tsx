@@ -1,6 +1,7 @@
 import type { LeaseContractDetailDto } from "@smartprop/shared";
 import { Badge } from "@/components/ui/badge";
-import { formatAmount, formatBp, formatDay, formatInstant, formatPeriod } from "../lib/format";
+import { formatInstant, formatLocalDay, formatPeriod } from "@/modules/management/shared/lib/dates";
+import { formatBp, formatMoney } from "@/modules/management/shared/lib/money";
 import {
   DEPOSIT_LABELS,
   FEE_BASE_LABELS,
@@ -41,7 +42,7 @@ export interface LeaseSummaryProps {
 
 /** Datos del contrato en solo lectura: partes, propietarios al firmar, condiciones y cargos (G5 «Resumen»). */
 export function LeaseSummary({ lease, timeZone }: LeaseSummaryProps) {
-  const money = (amount: number) => formatAmount(amount, lease.currency);
+  const money = (amount: number) => formatMoney(amount, lease.currency);
   return (
     <div className="grid gap-4 lg:grid-cols-2">
       <Card id="resumen-partes" title={t.parties}>
@@ -84,7 +85,7 @@ export function LeaseSummary({ lease, timeZone }: LeaseSummaryProps) {
       <Card id="resumen-condiciones" title={t.terms}>
         <dl className="divide-y divide-border">
           <Fact label={t.term}>
-            {formatDay(lease.startDate)} – {formatDay(lease.endDate)}
+            {formatLocalDay(lease.startDate)} – {formatLocalDay(lease.endDate)}
           </Fact>
           <Fact label={t.baseRent}>{money(lease.baseRentAmount)}</Fact>
           {lease.currentRentAmount !== lease.baseRentAmount ? (
@@ -122,7 +123,7 @@ export function LeaseSummary({ lease, timeZone }: LeaseSummaryProps) {
             <Fact label={t.activatedAt}>{formatInstant(lease.activatedAt, timeZone)}</Fact>
           ) : null}
           {lease.terminatedOn ? (
-            <Fact label={t.terminatedOn}>{formatDay(lease.terminatedOn)}</Fact>
+            <Fact label={t.terminatedOn}>{formatLocalDay(lease.terminatedOn)}</Fact>
           ) : null}
           {lease.terminationReason ? (
             <Fact label={t.terminationReason}>{TERMINATION_LABELS[lease.terminationReason]}</Fact>

@@ -5,7 +5,8 @@ import { useRef, useState } from "react";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import { formatBytes, formatInstant } from "@/modules/management/leases/lib/format";
+import { formatInstant } from "@/modules/management/shared/lib/dates";
+import { formatBytes } from "@/modules/management/shared/lib/files";
 import { failureText } from "@/modules/management/leases/messages";
 import {
   deleteDocumentAction,
@@ -48,7 +49,8 @@ function CameraIcon({ className }: { className?: string }) {
  * Documentos del contrato (G5): subir (PDF, JPEG o PNG, hasta 10 MB; en el celular tambien con la camara), listar,
  * descargar con el enlace firmado y borrar con confirmacion. El archivo pasa por una Server Action: el navegador
  * nunca habla con la API ni toca un token. El enlace se pide al descargar y se abre al momento, no se guarda.
- * Solo dueño y admin: para el agente la API responde 403, asi que ni se ofrece.
+ * Siempre sube con `kind = contract` (no hay selector de tipo). El agente puede ver, subir y descargar los de tipo
+ * contrato (la API ya filtra los de identidad) pero no borrar: el boton solo se ofrece a dueño y admin.
  */
 export function ContractDocuments({ leaseId, role, documents, timeZone }: ContractDocumentsProps) {
   const [items, setItems] = useState<DocumentDto[]>(documents ? [...documents] : []);
@@ -60,16 +62,8 @@ export function ContractDocuments({ leaseId, role, documents, timeZone }: Contra
   const fileInput = useRef<HTMLInputElement>(null);
   const cameraInput = useRef<HTMLInputElement>(null);
 
-  if (role === "agent") {
-    return (
-      <section aria-labelledby="documentos-titulo" className="card space-y-2 p-4 md:p-5">
-        <h2 id="documentos-titulo" className="text-base font-semibold md:text-lg">
-          {t.title}
-        </h2>
-        <p className="text-sm text-muted-foreground">{t.agentNote}</p>
-      </section>
-    );
-  }
+  // Borrar es de dueño y admin; el agente ve, sube (solo `contract`) y descarga. La API decide: esto ordena la pantalla.
+  const canDelete = role !== "agent";
 
   async function upload(files: FileList | null, fromCamera: boolean) {
     const file = files?.[0];
@@ -141,7 +135,7 @@ export function ContractDocuments({ leaseId, role, documents, timeZone }: Contra
           {t.title}
         </h2>
         <p id="documentos-ayuda" className="mt-1 text-sm text-muted-foreground">
-          {t.intro}
+          {canDelete ? t.intro : t.introAgent}
         </p>
       </div>
 
@@ -232,15 +226,17 @@ export function ContractDocuments({ leaseId, role, documents, timeZone }: Contra
                 >
                   {downloading === document.id ? t.downloading : t.download}
                 </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  aria-label={t.removeFor(document.fileName)}
-                  onClick={() => setToDelete(document)}
-                >
-                  {t.remove}
-                </Button>
+                {canDelete ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    aria-label={t.removeFor(document.fileName)}
+                    onClick={() => setToDelete(document)}
+                  >
+                    {t.remove}
+                  </Button>
+                ) : null}
               </div>
             </li>
           ))}

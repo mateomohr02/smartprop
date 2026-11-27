@@ -233,7 +233,7 @@ describe("alta guiada · paso 3 (ajuste) con las reglas por regimen de shared", 
     });
   });
 
-  it("el cuerpo guarda el desfase de la columna que corresponde al indice", () => {
+  it("el cuerpo manda solo el desfase que aplica al indice (la API rechaza el otro, aunque sea 0)", () => {
     expect(
       step3Body(
         form({
@@ -248,20 +248,29 @@ describe("alta guiada · paso 3 (ajuste) con las reglas por regimen de shared", 
       indexType: "ipc",
       adjustEveryMonths: 3,
       indexLagMonths: 2,
-      indexLagDays: 0,
       notifyLesseeOfAdjustments: true,
     });
     expect(
       step3Body(
         form({ regime: "law27551", indexType: "icl", adjustEveryMonths: "12", indexLagDays: "5" }),
       ),
-    ).toMatchObject({ adjustEveryMonths: 12, indexLagMonths: 0, indexLagDays: 5 });
-    expect(step3Body(form())).toMatchObject({
+    ).toEqual({
+      regime: "law27551",
+      indexType: "icl",
+      adjustEveryMonths: 12,
+      indexLagDays: 5,
+      notifyLesseeOfAdjustments: true,
+    });
+    // Regresion (navegador, paso 3 sin indice): `indexLagMonths: 0` daba 422 «solo aplica al IPC».
+    const none = step3Body(form());
+    expect(none).toEqual({
+      regime: "dnu70_2023",
       indexType: "none",
       adjustEveryMonths: null,
-      indexLagMonths: 0,
-      indexLagDays: 0,
+      notifyLesseeOfAdjustments: true,
     });
+    expect(none).not.toHaveProperty("indexLagMonths");
+    expect(none).not.toHaveProperty("indexLagDays");
   });
 });
 
