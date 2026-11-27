@@ -169,7 +169,7 @@ apagado). No compilan solas (dependen del workspace) y no se sincronizan con `sm
 ## Hallazgos del primer despliegue
 
 1. **Extensiones.** La migración `013-catalog` exige `unaccent` y `pg_trgm`. `db:bootstrap` ahora las instala solo (con el usuario del bootstrap,
-   antes del primer `release`; ver `despliegue.md`; desde GM0-03 también `btree_gist`, que necesita la gestión: volver a correr el bootstrap en staging antes de GM1), así que ya no hay paso manual. **En este staging ya se hizo a mano** con el superusuario de
+   antes del primer `release`; ver `despliegue.md`; desde GM0-03 también `btree_gist`, que necesita la gestión: en staging se corre recién antes de integrar la gestión a `main`, en GM7), así que ya no hay paso manual. **En este staging ya se hizo a mano** con el superusuario de
    Postgres por el TCP proxy; volver a correr el bootstrap es idempotente.
 2. **Placeholders en `web`.** Para que `web` arranque se cargaron valores marcados `REEMPLAZAR-...` en `CLOUDINARY_CLOUD_NAME`,
    `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`, `MP_ACCESS_TOKEN` y `MP_WEBHOOK_SECRET`. No son credenciales: Cloudinary y Mercado
