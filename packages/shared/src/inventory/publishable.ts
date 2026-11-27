@@ -6,7 +6,7 @@ import {
   type ListingLocale,
 } from "../enums/listing-locale.enum.js";
 import { MediaTypeSchema } from "../enums/media-type.enum.js";
-import { DESCRIPTION_MIN_TO_PUBLISH, MAX_AMOUNT, TITLE_MIN_TO_PUBLISH } from "./limits.js";
+import { MAX_AMOUNT, TITLE_MIN_TO_PUBLISH } from "./limits.js";
 
 /**
  * Validación de "Publicar" (L02: draft → published, "valida campos obligatorios"). Función pura: la API la
@@ -25,7 +25,9 @@ export const PUBLISH_ERROR_CODES = [
   "COVER_ALT_REQUIRED",
   "TITLE_REQUIRED",
   "TITLE_TOO_SHORT",
+  /** @deprecated D46: la descripción es opcional; `validatePublishable` ya no lo emite (se conserva: expand/contract). */
   "DESCRIPTION_REQUIRED",
+  /** @deprecated D46: la descripción es opcional; `validatePublishable` ya no lo emite (se conserva: expand/contract). */
   "DESCRIPTION_TOO_SHORT",
   "TRANSLATION_INCOMPLETE",
 ] as const;
@@ -78,6 +80,20 @@ export const PublishableTenantSchema = z.object({
   defaultLocale: ListingLocaleSchema.optional(),
 });
 export type PublishableTenant = z.infer<typeof PublishableTenantSchema>;
+
+/**
+ * D46: descripción que se muestra/declara de una publicación (ficha, tarjetas, meta description, Open Graph,
+ * JSON-LD). Devuelve la descripción recortada si no está vacía; si no, el título (recortado). Si tampoco hay
+ * título devuelve `""`. Función pura, la usan el sitio y la API.
+ */
+export function listingDescriptionOrTitle(translation: {
+  title?: string | null | undefined;
+  description?: string | null | undefined;
+}): string {
+  const description = (translation.description ?? "").trim();
+  if (description !== "") return description;
+  return (translation.title ?? "").trim();
+}
 
 const blank = (v: string | null | undefined): boolean =>
   v === null || v === undefined || v.trim() === "";
@@ -135,7 +151,6 @@ export function validatePublishable(
 
   const main = listing.translations.find((t) => t.locale === locale);
   const titleField = `listing.translations.${locale}.title`;
-  const descriptionField = `listing.translations.${locale}.description`;
   if (main === undefined || blank(main.title)) {
     add(titleField, "TITLE_REQUIRED", "El título es obligatorio");
   } else if ((main.title ?? "").trim().length < TITLE_MIN_TO_PUBLISH) {
@@ -145,24 +160,17 @@ export function validatePublishable(
       `El título debe tener al menos ${TITLE_MIN_TO_PUBLISH} caracteres`,
     );
   }
-  if (main === undefined || blank(main.description)) {
-    add(descriptionField, "DESCRIPTION_REQUIRED", "La descripción es obligatoria");
-  } else if ((main.description ?? "").trim().length < DESCRIPTION_MIN_TO_PUBLISH) {
-    add(
-      descriptionField,
-      "DESCRIPTION_TOO_SHORT",
-      `La descripción debe tener al menos ${DESCRIPTION_MIN_TO_PUBLISH} caracteres`,
-    );
-  }
+  // D46: la descripción es opcional para publicar; si falta, el sitio muestra el título (ver
+  // `listingDescriptionOrTitle`). El tope de DESCRIPTION_MAX lo valida el schema del borrador.
 
   // Una traducción aprobada en otro idioma aparece en el sitio: no puede estar a medias (D1.4).
   for (const t of listing.translations) {
     if (t.locale === locale || t.status !== "approved") continue;
-    if (blank(t.title) || blank(t.description)) {
+    if (blank(t.title)) {
       add(
         `listing.translations.${t.locale}`,
         "TRANSLATION_INCOMPLETE",
-        `La traducción aprobada (${t.locale}) necesita título y descripción`,
+        `La traducción aprobada (${t.locale}) necesita título`,
       );
     }
   }
