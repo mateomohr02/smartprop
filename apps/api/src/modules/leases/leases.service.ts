@@ -492,6 +492,8 @@ export function createLeasesService(deps: LeasesServiceDeps): LeasesService {
     async remove(ctx, actor, id) {
       const row = await requireLease(ctx, id, true);
       if (row.status !== "draft") throw invalidLeaseTransition("not_draft");
+      // Los documentos del borrador se marcan `deleted` en la misma transaccion (si no, quedarian `available` sin dueño).
+      const deletedDocuments = await repository.markContractDocumentsDeleted(ctx, id, clock.now());
       await repository.deleteLease(ctx, id);
       await writeManagementAudit({
         action: MANAGEMENT_AUDIT_ACTIONS.leaseDeleted,
@@ -500,6 +502,16 @@ export function createLeasesService(deps: LeasesServiceDeps): LeasesService {
         entityId: id,
         before: { number: row.number, propertyId: row.propertyId },
       });
+      for (const documentId of deletedDocuments) {
+        await writeManagementAudit({
+          action: MANAGEMENT_AUDIT_ACTIONS.documentDeleted,
+          userId: actor.userId,
+          entity: "Document",
+          entityId: documentId,
+          // Solo IDs.
+          after: { leaseId: id },
+        });
+      }
     },
 
     async replaceOwners(ctx, actor, id, owners) {

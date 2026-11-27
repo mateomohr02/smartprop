@@ -13,12 +13,15 @@ import { receiveDocumentFile } from "./documents.upload.js";
 
 export interface DocumentsRoutesDeps {
   documents: DocumentsService;
-  /** Tope de enlaces por usuario y hora (`arquitectura.md`: 30/h). */
+  /** Limitador de enlaces (`arquitectura.md`: 30/h por usuario) y de subidas (20/h por usuario). */
   limiter: RateLimiter;
 }
 
 /** Enlaces de descarga que un usuario puede pedir por hora (arquitectura «Limites», D47). */
 export const DOCUMENT_LINKS_PER_USER_PER_HOUR = 30;
+
+/** Subidas que un usuario puede hacer por hora (H3 de la revision de GM2): cada una lleva hasta 10 MB y ocupa conexiones. */
+export const DOCUMENT_UPLOADS_PER_USER_PER_HOUR = 20;
 
 /** Borrar es de owner y admin. Subir, listar y pedir el enlace tambien admiten al `agent`, con la regla del servicio. */
 const ADMIN_ROLES: readonly UserRole[] = ["owner", "admin"];
@@ -72,7 +75,18 @@ export function registerDocumentsRoutes(
       method: "post",
       path: "/documents",
       roles: READ_WRITE_ROLES,
-      middlewares: [receiveDocumentFile],
+      middlewares: [
+        // ANTES de leer el cuerpo: un usuario que agoto su cupo no hace bufferizar 10 MB mas.
+        rateLimit({
+          limiter,
+          limit: DOCUMENT_UPLOADS_PER_USER_PER_HOUR,
+          windowMs: 3_600_000,
+          keys: (req) => [
+            { scope: "management:document-upload:user", value: req.res?.locals.session?.userId },
+          ],
+        }),
+        receiveDocumentFile,
+      ],
       handler: withStorageErrors(async (req, res) => {
         const file = res.locals.documentFile;
         if (!file) throw validationError([{ field: "file", message: "Falta el archivo" }]);

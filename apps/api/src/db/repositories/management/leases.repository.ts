@@ -443,6 +443,26 @@ export function createLeasesRepository(sequelize: Sequelize) {
       ]);
     },
 
+    /**
+     * Borrado logico de los documentos (`pending` o `available`) del contrato (H4): al borrar un borrador, sus archivos no quedan
+     * accesibles; el barrido borra el objeto a los 7 dias. Devuelve los IDs marcados.
+     */
+    async markContractDocumentsDeleted(
+      ctx: TenancyContext,
+      leaseId: string,
+      at: Date,
+    ): Promise<string[]> {
+      const marked = await select<{ id: string }>(
+        ctx,
+        `UPDATE "Document" SET "status" = 'deleted', "deletedAt" = $3
+          WHERE "tenantId" = $1 AND "ownerType" = 'lease_contract' AND "ownerId" = $2
+            AND "status" IN ('pending', 'available')
+        RETURNING "id"`,
+        [tenantOf(ctx), leaseId, at],
+      );
+      return marked.map((row) => row.id);
+    },
+
     /** `true` si el dato se activo; `false` si otro contrato activo del inmueble se superpone (23P01 del `EXCLUDE`). */
     async activate(
       ctx: TenancyContext,

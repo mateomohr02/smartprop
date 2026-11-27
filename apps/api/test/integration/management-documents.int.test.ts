@@ -21,7 +21,12 @@ import {
   listManagementRoutes,
   MANAGEMENT_BASE_PATH,
 } from "../../src/modules/management/index.js";
-import { DOCUMENT_LINKS_PER_USER_PER_HOUR } from "../../src/modules/documents/index.js";
+import {
+  DOCUMENT_LINKS_PER_USER_PER_HOUR,
+  DOCUMENT_UPLOADS_PER_USER_PER_HOUR,
+  DEFAULT_UPLOADS_PER_USER,
+  genericDownloadName,
+} from "../../src/modules/documents/index.js";
 import { runManagementSweep } from "../../src/worker/jobs/management-sweep.js";
 import { startAuthHarness, type AuthHarness } from "../../test-utils/auth-harness.js";
 import { prepareInventoryWorld, type InventoryWorld } from "../../test-utils/inventory-fixtures.js";
@@ -63,7 +68,8 @@ describe("gestion · documentos (GM2-06)", () => {
   const DOCS = `${MANAGEMENT_BASE_PATH}/documents`;
 
   beforeAll(async () => {
-    h = await startAuthHarness();
+    // Pool holgado: el tope de subidas simultaneas por proceso depende de su tamano (ver `DocumentsServiceDeps.uploadConcurrency`).
+    h = await startAuthHarness({ poolMax: 12 });
   }, 240_000);
   afterAll(async () => {
     await h?.close();
@@ -699,6 +705,32 @@ describe("gestion · documentos (GM2-06)", () => {
       expect(storage.calls.filter((c) => c.method === "signedDownloadUrl")).toEqual([]);
     });
 
+    it("H5 · la URL firmada lleva un nombre generico (documento-<id>.<ext>): ni el nombre original ni nada personal", async () => {
+      const cases: Array<[FileSpec, string]> = [
+        [{ data: PDF, name: "DNI López Juan Pérez.pdf" }, "pdf"],
+        [{ data: PNG, name: "Escritura Maria Gómez.png" }, "png"],
+        [{ data: JPEG, name: "Foto Carlos Ruiz.jpeg" }, "jpg"],
+      ];
+      for (const [file, extension] of cases) {
+        const doc = await uploadOk(file);
+        // El nombre original sigue en el DTO para la UI.
+        expect(doc.fileName).toBe(file.name);
+        const res = await request(app)
+          .get(`${DOCS}/${doc.id}/link`)
+          .set(w.as("ownerA"))
+          .expect(200);
+        const link = SignedLinkDtoSchema.parse(res.body.data);
+        expect(link.url.startsWith("https://")).toBe(true);
+        const url = new URL(link.url);
+        expect(url.searchParams.get("name")).toBe(`documento-${doc.id}.${extension}`);
+        expect(url.searchParams.get("name")).toBe(genericDownloadName(doc.id, doc.mimeType));
+        expect(decodeURIComponent(link.url)).not.toContain(file.name.split(".")[0]);
+        const download = storage.fetch(link.url);
+        expect(download?.contentDisposition).toContain(`documento-${doc.id}.${extension}`);
+        expect(download?.contentDisposition).not.toMatch(/L[oó]pez|G[oó]mez|Ruiz/);
+      }
+    });
+
     it("el almacen se niega a firmar o leer una clave de otro tenant (rechaza antes de tocar el objeto)", async () => {
       const foreign = await seedDocument("b", { status: "available", withObject: true });
       const expiresAt = new Date(h.clock.now().getTime() + 60_000);
@@ -744,6 +776,92 @@ describe("gestion · documentos (GM2-06)", () => {
       // Pasada la hora, el mismo usuario vuelve a poder.
       h.clock.advance(2 * 3_600_000);
       await request(app).get(`${DOCS}/${doc.id}/link`).set(w.as("ownerA")).expect(200);
+    });
+  });
+
+  describe("limites de la subida (H3 de la revision de GM2)", () => {
+    const tinyPdf = { data: PDF, name: "contrato.pdf", type: "application/pdf" };
+
+    it(`tope de subidas por usuario y hora: la ${DOCUMENT_UPLOADS_PER_USER_PER_HOUR + 1} responde 429 con Retry-After antes de leer el archivo; otro usuario no se ve afectado`, async () => {
+      for (let i = 0; i < DOCUMENT_UPLOADS_PER_USER_PER_HOUR; i += 1) {
+        await upload("ownerA", contractFields(), tinyPdf).expect(201);
+      }
+      const limited = await upload("ownerA", contractFields(), tinyPdf).expect(429);
+      expect(limited.body.code).toBe("RATE_LIMITED");
+      expect(Number(limited.headers["retry-after"])).toBeGreaterThanOrEqual(1);
+      expect(await documents()).toHaveLength(DOCUMENT_UPLOADS_PER_USER_PER_HOUR);
+      await upload("adminA", contractFields(), tinyPdf).expect(201);
+      // Pasada la hora, el mismo usuario vuelve a poder.
+      h.clock.advance(2 * 3_600_000);
+      await upload("ownerA", contractFields(), tinyPdf).expect(201);
+    });
+
+    it(`tope de subidas SIMULTANEAS por usuario (${DEFAULT_UPLOADS_PER_USER}): la que sobra da 429 sin esperar ni dejar filas, y al liberarse las otras terminan en 201`, async () => {
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      storage.beforePut = () => gate;
+      const puts = () => storage.calls.filter((call) => call.method === "put").length;
+      const inFlight = Array.from({ length: DEFAULT_UPLOADS_PER_USER }, () =>
+        upload("ownerA", contractFields(), tinyPdf).then((res) => res),
+      );
+      await expect.poll(puts, { timeout: 20_000 }).toBe(DEFAULT_UPLOADS_PER_USER);
+      // Con las subidas en curso (reteniendo su cupo) otra del mismo usuario se rechaza al instante.
+      const extra = await upload("ownerA", contractFields(), tinyPdf).expect(429);
+      expect(extra.body.code).toBe("RATE_LIMITED");
+      expect(Number(extra.headers["retry-after"])).toBeGreaterThanOrEqual(1);
+      expect(puts()).toBe(DEFAULT_UPLOADS_PER_USER);
+      // Otro usuario del tenant tiene su propio cupo.
+      const other = upload("adminA", contractFields(), tinyPdf).then((res) => res);
+      await expect.poll(puts, { timeout: 20_000 }).toBe(DEFAULT_UPLOADS_PER_USER + 1);
+      release();
+      const results = await Promise.all([...inFlight, other]);
+      expect(results.map((res) => res.status)).toEqual(
+        Array<number>(DEFAULT_UPLOADS_PER_USER + 1).fill(201),
+      );
+      // El cupo se libera: el mismo usuario vuelve a subir.
+      storage.beforePut = undefined;
+      await upload("ownerA", contractFields(), tinyPdf).expect(201);
+      expect((await documents()).every((row) => row.status === "available")).toBe(true);
+    });
+  });
+
+  describe("documentos de un borrador borrado (H4)", () => {
+    it("borrar el borrador marca `deleted` sus documentos en la misma transaccion, con un AuditLog de solo IDs; los de otro contrato y otro tenant no cambian", async () => {
+      const otherContract = await seedDraftContract(h.migrator, h.seed.a.id);
+      const mine = await uploadOk({ data: PDF, name: "Contrato López.pdf" });
+      const second = await uploadOk({ data: PNG, name: "Anexo.png" });
+      const keep = (
+        await upload("ownerA", contractFields(otherContract), {
+          data: PDF,
+          name: "Otro.pdf",
+        }).expect(201)
+      ).body.data.id as string;
+      const foreign = await seedDocument("b", { status: "available", withObject: true });
+
+      await request(app)
+        .delete(`${MANAGEMENT_BASE_PATH}/contracts/${contractA}`)
+        .set(w.as("ownerA"))
+        .expect(204);
+
+      for (const doc of [mine, second]) {
+        const row = await docRow(doc.id);
+        expect(row?.status, doc.id).toBe("deleted");
+        expect((row?.deletedAt as Date).toISOString()).toBe(h.clock.now().toISOString());
+        await request(app).get(`${DOCS}/${doc.id}/link`).set(w.as("ownerA")).expect(409);
+      }
+      expect((await docRow(keep))?.status).toBe("available");
+      expect((await docRow(foreign.id))?.status).toBe("available");
+      const audits = (
+        await h.migrator.query(
+          `SELECT "entityId","before","after" FROM "AuditLog" WHERE "action" = 'management.document.deleted'`,
+        )
+      ).rows as Array<{ entityId: string; before: unknown; after: unknown }>;
+      expect(audits.map((row) => row.entityId).sort()).toEqual([mine.id, second.id].sort());
+      expect(JSON.stringify(audits)).not.toMatch(/L[oó]pez|Anexo|tenants\//);
+      // El objeto se purga con el barrido (a los 7 dias), como cualquier borrado logico.
+      expect(storage.files.has(documentStorageKey(h.seed.a.id, mine.id))).toBe(true);
     });
   });
 
@@ -1007,5 +1125,81 @@ describe("gestion · documentos (GM2-06)", () => {
       expect(summary.documents).toMatchObject({ purged: 1, purgeFailed: 1 });
       expect([a.key, b.key].filter((k) => storage.files.has(k))).toHaveLength(1);
     });
+  });
+});
+
+/**
+ * H3 · Rafagas de subidas contra un pool chico (mismo criterio que M3-08). Una subida retiene la conexion de la transaccion de su
+ * request mientras sube el objeto y necesita OTRA para confirmar `pending` y `available`: con tantas subidas como conexiones,
+ * todas esperarian a todas hasta el timeout de adquisicion (500). El tope de subidas simultaneas por proceso (menos que la mitad
+ * del pool) lo evita: lo que sobra se rechaza con 429 sin retener nada.
+ */
+describe("gestion · documentos · rafaga de subidas contra un pool chico (H3)", () => {
+  const POOL = 3;
+  const BURST = POOL * 4;
+  let h: AuthHarness;
+  let w: InventoryWorld;
+  let storage: FakeDocumentStorage;
+  let app: ReturnType<AuthHarness["build"]>["app"];
+  let contract: string;
+
+  beforeAll(async () => {
+    // `acquireMs` corto: con espera circular la prueba falla en segundos y no en 60 s.
+    h = await startAuthHarness({ poolMax: POOL, acquireMs: 4_000 });
+  }, 240_000);
+  afterAll(async () => {
+    await h?.close();
+  });
+  beforeEach(async () => {
+    await h.reset();
+    w = await prepareInventoryWorld(h);
+    await h.migrator.query(
+      `INSERT INTO "TenantFeature" ("tenantId","featureKey","enabled","source") VALUES ($1,'management',true,'addon')`,
+      [h.seed.a.id],
+    );
+    // La siembra comun deja un documento por tenant: esta suite parte sin documentos.
+    await h.migrator.query(`DELETE FROM "Document"`);
+    contract = await seedDraftContract(h.migrator, h.seed.a.id);
+    storage = new FakeDocumentStorage(h.clock);
+    ({ app } = h.build({}, undefined, { documents: { storage } }));
+  });
+
+  const send = (user: Parameters<InventoryWorld["as"]>[0]) =>
+    request(app)
+      .post(`${MANAGEMENT_BASE_PATH}/documents`)
+      .set(w.as(user))
+      .field("kind", "contract")
+      .field("ownerType", "lease_contract")
+      .field("ownerId", contract)
+      .attach("file", PDF, { filename: "contrato.pdf", contentType: "application/pdf" })
+      .then((res) => res);
+
+  it("una rafaga de subidas lentas (4 veces el pool) de varios usuarios termina sin 5xx ni esperar el timeout: algunas 201 y el resto 429 con Retry-After", async () => {
+    // Cada subida tarda en el almacen: mientras tanto retiene la conexion de su request.
+    storage.beforePut = () => new Promise((resolve) => setTimeout(resolve, 300));
+    const users = ["ownerA", "adminA", "agentA"] as const;
+    const started = Date.now();
+    const results = await Promise.all(
+      Array.from({ length: BURST }, (_, index) => send(users[index % users.length]!)),
+    );
+    const statuses = results.map((res) => res.status);
+    expect(statuses.filter((status) => status >= 500)).toEqual([]);
+    expect(statuses.every((status) => status === 201 || status === 429)).toBe(true);
+    expect(statuses.filter((status) => status === 201).length).toBeGreaterThanOrEqual(1);
+    for (const res of results.filter((r) => r.status === 429)) {
+      expect(res.body.code).toBe("RATE_LIMITED");
+      expect(Number(res.headers["retry-after"])).toBeGreaterThanOrEqual(1);
+    }
+    // Nadie espero una conexion retenida por otro request hasta el timeout de adquisicion.
+    expect(Date.now() - started).toBeLessThan(3_500);
+    // Sin filas colgadas: lo aceptado esta `available` y lo rechazado no dejo nada.
+    const rows = (await h.migrator.query(`SELECT "status" FROM "Document"`)).rows as Array<{
+      status: string;
+    }>;
+    expect(rows.every((row) => row.status === "available")).toBe(true);
+    expect(rows.length).toBe(statuses.filter((status) => status === 201).length);
+    // Los cupos se devolvieron: una subida posterior entra.
+    storage.beforePut = undefined;
+    await send("ownerA").then((res) => expect(res.status).toBe(201));
   });
 });

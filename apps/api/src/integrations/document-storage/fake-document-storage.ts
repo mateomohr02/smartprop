@@ -30,6 +30,8 @@ export class FakeDocumentStorage implements DocumentStorage {
     [];
   /** Si es `true`, toda llamada falla como una caida transitoria. */
   unavailable = false;
+  /** Solo pruebas: se espera antes de guardar (p. ej. para tener subidas en vuelo a la vez). Corre tras registrar la llamada. */
+  beforePut: (() => Promise<void>) | undefined;
   private readonly secret = randomBytes(24);
 
   constructor(private readonly clock: Clock = new SystemClock()) {}
@@ -44,17 +46,23 @@ export class FakeDocumentStorage implements DocumentStorage {
       .digest("hex");
   }
 
-  put(tenantId: string, input: { key: string; body: Buffer; contentType: string }): Promise<void> {
+  async put(
+    tenantId: string,
+    input: { key: string; body: Buffer; contentType: string },
+  ): Promise<void> {
     this.calls.push({ method: "put", key: input.key });
-    try {
-      this.guard();
-      assertKeyOfTenant(tenantId, input.key);
-      assertPutInput(input);
-    } catch (error) {
-      return Promise.reject(error as Error);
-    }
+    if (this.beforePut) await this.beforePut();
+    this.putNow(tenantId, input);
+  }
+
+  private putNow(
+    tenantId: string,
+    input: { key: string; body: Buffer; contentType: string },
+  ): void {
+    this.guard();
+    assertKeyOfTenant(tenantId, input.key);
+    assertPutInput(input);
     this.files.set(input.key, { body: Buffer.from(input.body), contentType: input.contentType });
-    return Promise.resolve();
   }
 
   get(tenantId: string, key: string): Promise<Buffer> {
@@ -141,5 +149,6 @@ export class FakeDocumentStorage implements DocumentStorage {
     this.files.clear();
     this.calls.length = 0;
     this.unavailable = false;
+    this.beforePut = undefined;
   }
 }
