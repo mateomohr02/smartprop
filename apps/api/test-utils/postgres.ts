@@ -10,7 +10,7 @@ import { stopContainer } from "./stop-container.js";
 /** Misma imagen que `docker-compose.test.yml` y que produccion (Railway). */
 export const POSTGRES_IMAGE = "postgres:16";
 
-/** Script de extensiones del Compose (unaccent, pg_trgm): se reutiliza para que ambos entornos coincidan. */
+/** Script de extensiones del Compose (unaccent, pg_trgm, btree_gist): se reutiliza para que ambos entornos coincidan. */
 const EXTENSIONS_SQL = fileURLToPath(
   new URL("../../../infra/postgres/init/01-extensions.sql", import.meta.url),
 );
@@ -59,7 +59,7 @@ function randomPasswords(): RolePasswords {
 }
 
 /**
- * Levanta un Postgres 16 real y efimero (Testcontainers) con `unaccent` y `pg_trgm`, crea los roles
+ * Levanta un Postgres 16 real y efimero (Testcontainers) con `unaccent`, `pg_trgm` y `btree_gist`, crea los roles
  * (`bootstrapRoles`, como superusuario) y aplica las migraciones como `migrator`.
  *
  * - Datos en tmpfs: rapido y sin residuos.

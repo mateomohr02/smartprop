@@ -1,8 +1,11 @@
 import { createHash, createHmac, pbkdf2Sync, randomBytes } from "node:crypto";
 import type { Client } from "pg";
 
-/** Extensiones que exige la migracion 013 (busqueda sin tildes y tolerante a tipeo). */
-export const REQUIRED_EXTENSIONS = ["unaccent", "pg_trgm"] as const;
+/**
+ * Extensiones que exigen las migraciones: `unaccent` y `pg_trgm` (013: busqueda sin tildes y tolerante a tipeo) y
+ * `btree_gist` (gestion inmobiliaria, D47: el EXCLUDE de solapamiento de contratos de la migracion 063 en adelante).
+ */
+export const REQUIRED_EXTENSIONS = ["unaccent", "pg_trgm", "btree_gist"] as const;
 
 /**
  * Instala las extensiones que las migraciones necesitan, con el usuario que corre el bootstrap (superusuario o duenio de
