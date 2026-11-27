@@ -259,6 +259,7 @@ describe("claves idempotentes del libro", () => {
     expect(ledgerIdempotencyKey.settlementPay(U1)).toBe(`settlement:${U1}:pay`);
     expect(ledgerIdempotencyKey.cashTransfer(U1)).toBe(`cash_transfer:${U1}`);
     expect(ledgerIdempotencyKey.depositReceived(U1)).toBe(`deposit:${U1}:received`);
+    expect(ledgerIdempotencyKey.depositReturned(U1)).toBe(`deposit:${U1}:returned`);
     expect(ledgerIdempotencyKey.importOpening(U1)).toBe(`import:${U1}:opening`);
   });
 

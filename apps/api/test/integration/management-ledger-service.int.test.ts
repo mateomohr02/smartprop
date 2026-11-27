@@ -46,6 +46,7 @@ import {
   type TenancyContext,
 } from "../../src/shared/tenancy/index.js";
 import { connectSequelize } from "../../test-utils/migrations.js";
+import { seedDraftContract, seedPerson } from "../../test-utils/management-fixtures.js";
 import { startPostgres, type TestPostgres } from "../../test-utils/postgres.js";
 
 /**
@@ -226,7 +227,7 @@ describe("modulo ledger · servicio y lectura (Postgres real)", () => {
     });
 
     it("deriva tipo y saldo normal del plan: pasivo e ingreso son acreedores, gasto es deudor", async () => {
-      const person = randomUUID();
+      const person = await seedPerson(migrator, w.tenantId);
       const ids = {
         liability: await account(w, "2.1", "ARS", { personId: person }),
         income: await account(w, "4.4", "ARS"),
@@ -247,18 +248,22 @@ describe("modulo ledger · servicio y lectura (Postgres real)", () => {
     });
 
     it("cuentas distintas por persona, contrato, caja y moneda", async () => {
-      const [p1, p2] = [randomUUID(), randomUUID()];
+      const [p1, p2] = [
+        await seedPerson(migrator, w.tenantId),
+        await seedPerson(migrator, w.tenantId),
+      ];
+      const c1 = await seedDraftContract(migrator, w.tenantId);
       const ids = new Set([
         await account(w, "2.1", "ARS", { personId: p1 }),
         await account(w, "2.1", "ARS", { personId: p2 }),
         await account(w, "2.1", "USD", { personId: p1 }),
-        await account(w, "1.4", "ARS", { contractId: p1 }),
+        await account(w, "1.4", "ARS", { contractId: c1 }),
       ]);
       expect(ids.size).toBe(4);
     });
 
     it("varias llamadas en paralelo crean UNA sola cuenta", async () => {
-      const person = randomUUID();
+      const person = await seedPerson(migrator, w.tenantId);
       const results = await Promise.all(
         Array.from({ length: 6 }, () =>
           inTenant(w, (ctx) =>
@@ -939,14 +944,16 @@ describe("modulo ledger · servicio y lectura (Postgres real)", () => {
     let cashUsd: string;
     let incomeArs: string;
     let incomeUsd: string;
-    const person = randomUUID();
-    const contract = randomUUID();
+    let person: string;
+    let contract: string;
     let owed: string; // 2.1 ARS del propietario
     let accrued: string; // 2.2 ARS del propietario
     let receivable: string; // 1.4 ARS del contrato
 
     beforeAll(async () => {
       w = await newWorld("read");
+      person = await seedPerson(migrator, w.tenantId);
+      contract = await seedDraftContract(migrator, w.tenantId);
       [cashArs, cashUsd, incomeArs, incomeUsd] = await Promise.all([
         cashAccount(w),
         cashAccount(w, "USD"),
