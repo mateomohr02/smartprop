@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { formFieldOf } from "./field-errors";
-import { formatAmount, formatBp, formatBytes, formatDay, formatPeriod, todayIn } from "./format";
 import { createAttemptKeys } from "./idempotency";
 import { apiLeaseQuery, hasLeaseFilters, leaseListHref, parseLeaseSearch } from "./list-query";
 import { ownersIssue, ownersSummary, type PropertyInfo } from "./property-info";
@@ -28,27 +27,6 @@ describe("Idempotency-Key por intento de envio", () => {
   it("la clave por defecto es un UUID: cumple 8 a 100 caracteres visibles", () => {
     const key = createAttemptKeys().keyFor("x");
     expect(key).toMatch(/^[\x21-\x7E]{8,100}$/);
-  });
-});
-
-describe("formato de importes y fechas (sin pasar por float)", () => {
-  it("importes, porcentajes y dias", () => {
-    expect(formatAmount(45_000_000, "ARS")).toBe("ARS 450.000");
-    expect(formatAmount(120_050, "USD")).toBe("USD 1.200,50");
-    expect(formatAmount(0, "ARS")).toBe("ARS 0");
-    expect(formatBp(1000)).toBe("10 %");
-    expect(formatBp(10)).toBe("0,10 %");
-    expect(formatBp(0)).toBe("0 %");
-    expect(formatDay("2026-11-27")).toBe("27/11/2026");
-    expect(formatPeriod("2026-12-01")).toBe("dic 2026");
-    expect(formatBytes(250_000)).toBe("244 KB");
-    expect(formatBytes(2_621_440)).toBe("2,5 MB");
-  });
-
-  it("el dia de hoy depende de la zona horaria de la inmobiliaria", () => {
-    const now = new Date("2026-11-27T01:30:00.000Z");
-    expect(todayIn("America/Argentina/Cordoba", now)).toBe("2026-11-26");
-    expect(todayIn("UTC", now)).toBe("2026-11-27");
   });
 });
 
@@ -99,7 +77,7 @@ describe("propietarios del inmueble elegido (L14-01 y L14-02)", () => {
     expect(ownersIssue(info([], 0))).toBe("none");
     expect(ownersIssue(info([{ person: person("a", "Ana"), shareBp: 5000 }], 5000))).toBe("shares");
     expect(ownersIssue(info([{ person: person("a", "Ana"), shareBp: 10000 }], 10000))).toBeNull();
-    expect(ownersSummary([{ person: person("a", "Ana"), shareBp: 5000 }])).toBe("Ana 50 %");
+    expect(ownersSummary([{ person: person("a", "Ana"), shareBp: 5000 }])).toBe("Ana 50 %");
     expect(ownersSummary([])).toBe("Sin propietarios cargados");
   });
 });

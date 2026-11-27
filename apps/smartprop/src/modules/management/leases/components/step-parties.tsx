@@ -12,7 +12,8 @@ import {
   type ComboboxSearch,
 } from "@/components/ui/search-combobox";
 import { searchManagedPropertiesAction, searchPeopleAction } from "../actions/lease.actions";
-import { formatBp, formatDay } from "../lib/format";
+import { formatLocalDay } from "@/modules/management/shared/lib/dates";
+import { formatBp } from "@/modules/management/shared/lib/money";
 import {
   propertyInfoOf,
   ownersIssue,
@@ -141,7 +142,7 @@ export function StepParties({
             ) : null}
             {property.activeUntil ? (
               <p className="mt-2 text-xs text-muted-foreground">
-                {t.activeContract(formatDay(property.activeUntil))}
+                {t.activeContract(formatLocalDay(property.activeUntil))}
               </p>
             ) : null}
           </section>

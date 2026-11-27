@@ -4,7 +4,7 @@ import {
   type ManagedPropertyDto,
   type OwnerShareDto,
 } from "@smartprop/shared";
-import { formatBp } from "./format";
+import { formatBp } from "@/modules/management/shared/lib/money";
 
 /** Inmueble elegido en el paso 1 con lo que el panel necesita para avisar antes de que la API rechace (L14-01 y L14-02). */
 export interface PropertyInfo {

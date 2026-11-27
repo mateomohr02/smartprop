@@ -41,7 +41,7 @@ describe("G4 · lista de contratos, estados", () => {
     expect(screen.getByText("Vigente", { selector: "span" })).toBeTruthy();
     expect(screen.getByText("Borrador", { selector: "span" })).toBeTruthy();
     expect(screen.getByText("Rescindido", { selector: "span" })).toBeTruthy();
-    expect(screen.getAllByText("ARS 300.000").length).toBe(3);
+    expect(screen.getAllByText("$ 300.000,00").length).toBe(3);
     // La vigencia de uno rescindido termina el dia de la rescision.
     expect(screen.getByText("01/01/2026 hasta 30/06/2026")).toBeTruthy();
     expect(screen.getByRole("search")).toBeTruthy();

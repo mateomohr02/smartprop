@@ -90,7 +90,7 @@ describe("G5 · ficha del contrato", () => {
     expect(screen.getByText("Pablo Ríos")).toBeTruthy();
     expect(screen.getByText("Ley 27.551 (ajuste anual por ICL)")).toBeTruthy();
     expect(screen.getByText("ICL")).toBeTruthy();
-    expect(screen.getByText("0,10 % · A la inmobiliaria")).toBeTruthy();
+    expect(screen.getByText("0,1 % · A la inmobiliaria")).toBeTruthy();
     expect(screen.getByText("Monto variable (se carga cada mes) · desde dic 2026")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Activar contrato" })).toBeTruthy();
     expect(screen.getByText("contrato-1.pdf")).toBeTruthy();
@@ -115,7 +115,7 @@ describe("G5 · ficha del contrato", () => {
     expect(screen.queryByRole("button", { name: "Activar contrato" })).toBeNull();
   });
 
-  it("el agente ve la ficha en lectura: sin activar, rescindir, deposito ni documentos", async () => {
+  it("el agente ve la ficha en lectura: sin activar, rescindir ni deposito; con documentos de contrato, sin borrar", async () => {
     await renderPage("agent", leaseDetail({ depositAmount: 45_000_000, depositStatus: "pending" }));
     expect(screen.getByRole("link", { name: "Seguir editando" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Activar contrato" })).toBeNull();
@@ -123,8 +123,11 @@ describe("G5 · ficha del contrato", () => {
     expect(
       screen.queryByRole("button", { name: /Registrar recepción|Devolver depósito/ }),
     ).toBeNull();
-    expect(screen.getByText(/gestiona el dueño o un administrador/)).toBeTruthy();
-    expect(mocks.loadLeaseDocuments).not.toHaveBeenCalled();
+    // Documentos: los ve y puede subir (la API filtra por `kind`), pero no borra.
+    expect(mocks.loadLeaseDocuments).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("button", { name: "Elegir archivo" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Descargar / })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Eliminar / })).toBeNull();
     expect(mocks.loadCashAccounts).not.toHaveBeenCalled();
   });
 

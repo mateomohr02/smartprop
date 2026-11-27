@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { formatInstantDay, formatLocalDay } from "./dates";
+import { formatInstant, formatInstantDay, formatLocalDay, formatPeriod, todayIn } from "./dates";
+import { formatBytes } from "./files";
 import {
   bpToInput,
   equalSharesBp,
@@ -119,5 +120,31 @@ describe("fechas", () => {
 
   it("una zona invalida cae en la de Argentina", () => {
     expect(formatInstantDay("2026-11-02T01:30:00.000Z", "No/Existe")).toBe("01/11/2026");
+  });
+});
+
+describe("periodos, instantes y dias de hoy", () => {
+  it("formatPeriod: mes abreviado y año; lo invalido queda igual", () => {
+    expect(formatPeriod("2026-12-01")).toBe("dic 2026");
+    expect(formatPeriod("2026-01")).toBe("ene 2026");
+    expect(formatPeriod("xx")).toBe("xx");
+  });
+
+  it("formatInstant: fecha y hora en la zona de la inmobiliaria", () => {
+    expect(formatInstant("2026-11-13T13:42:00.000Z", "America/Argentina/Cordoba")).toBe(
+      "13/11/2026 10:42",
+    );
+  });
+
+  it("todayIn: el dia depende de la zona horaria", () => {
+    const now = new Date("2026-11-27T01:30:00.000Z");
+    expect(todayIn("America/Argentina/Cordoba", now)).toBe("2026-11-26");
+    expect(todayIn("UTC", now)).toBe("2026-11-27");
+  });
+
+  it("formatBytes: KB o MB legibles", () => {
+    expect(formatBytes(250_000)).toBe("244 KB");
+    expect(formatBytes(2_621_440)).toBe("2,5 MB");
+    expect(formatBytes(1)).toBe("1 KB");
   });
 });

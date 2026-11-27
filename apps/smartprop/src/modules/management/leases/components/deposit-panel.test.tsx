@@ -56,7 +56,7 @@ function setup(
 describe("G5 · deposito en garantia", () => {
   it("pendiente: muestra el monto y ofrece registrar la recepcion", () => {
     setup();
-    expect(screen.getByText("ARS 450.000")).toBeTruthy();
+    expect(screen.getByText("$ 450.000,00")).toBeTruthy();
     expect(screen.getByText("Pendiente de recibir")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Registrar recepción" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Devolver depósito" })).toBeNull();
@@ -166,14 +166,14 @@ describe("G5 · deposito en garantia", () => {
     const { user } = setup(held);
     await user.click(screen.getByRole("button", { name: "Devolver depósito" }));
     const dialog = screen.getByRole("dialog", { name: "Devolver el depósito" });
-    expect(within(dialog).getByText(/Vas a devolver ARS 450.000/)).toBeTruthy();
+    expect(within(dialog).getByText(/Vas a devolver \$ 450\.000,00/)).toBeTruthy();
     await user.selectOptions(within(dialog).getByLabelText("Caja de fondos de terceros"), uuid(81));
     const toLessee = within(dialog).getByLabelText("Se devuelve al inquilino");
     await user.clear(toLessee);
     await user.type(toLessee, "400.000");
     await user.click(within(dialog).getByRole("button", { name: "Devolver" }));
     expect(
-      await within(dialog).findByText("Los dos importes tienen que sumar ARS 450.000."),
+      await within(dialog).findByText("Los dos importes tienen que sumar $ 450.000,00."),
     ).toBeTruthy();
     expect(actions.returnDepositAction).not.toHaveBeenCalled();
   });
