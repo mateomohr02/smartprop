@@ -64,6 +64,10 @@ const BACKOFFICE_SPECS = [
 // facturacion de A que otras pruebas siembran y comparan.
 const COBROS_SPECS = /e2e-13-cobros[^/\\]*\.spec\.ts$/;
 
+// E2E-14 (gestion v1, GM1-06): habilita y apaga la feature `management` de A (filas `TenantFeature`, outbox y auditoria de A). Corre
+// al final y solo, despues de cobros (que cambia la facturacion de A), para no pisar a nadie.
+const GESTION_SPECS = /e2e-14-gestion[^/\\]*\.spec\.ts$/;
+
 const nextStart = (port: number): string =>
   `pnpm exec next start --hostname ${HOST} --port ${port}`;
 
@@ -110,6 +114,7 @@ export default defineConfig({
         BLOGFLOW_SPECS,
         ...BACKOFFICE_SPECS,
         COBROS_SPECS,
+        GESTION_SPECS,
       ],
     },
     // E2E-08 y las pruebas de inventario de M3-07 escriben en el tenant B (barrios, auditoria, outbox e
@@ -174,6 +179,12 @@ export default defineConfig({
       use: { ...devices["Desktop Chrome"] },
       testMatch: COBROS_SPECS,
       dependencies: ["backoffice-revision"],
+    },
+    {
+      name: "gestion",
+      use: { ...devices["Desktop Chrome"] },
+      testMatch: GESTION_SPECS,
+      dependencies: ["cobros"],
     },
   ],
   webServer: [
