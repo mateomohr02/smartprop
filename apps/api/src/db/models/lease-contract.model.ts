@@ -17,6 +17,7 @@ import {
   type ModelAttributeColumnOptions,
   type Sequelize,
 } from "sequelize";
+import { PartialInstanceError, withoutBulkSideEffects } from "./bulk-update.js";
 
 /** Columna `bigint` de dinero NOT NULL: el `bigint` de Postgres llega como texto; en JS es `bigint`. */
 function moneyColumn(name: string, defaultValue?: string): ModelAttributeColumnOptions {
@@ -24,10 +25,11 @@ function moneyColumn(name: string, defaultValue?: string): ModelAttributeColumnO
     type: DataTypes.BIGINT,
     allowNull: false,
     ...(defaultValue === undefined ? {} : { defaultValue }),
-    // Una instancia parcial (`Model.update` estatico, `attributes` acotados) no trae la columna: sin valor crudo no hay `bigint`.
-    get(): bigint | undefined {
+    // Una instancia parcial (`attributes` acotados) no trae la columna: leerla es un error, nunca un monto inventado.
+    get(): bigint {
       const raw = this.getDataValue(name) as string | null | undefined;
-      return raw === null || raw === undefined ? undefined : BigInt(raw);
+      if (raw === null || raw === undefined) throw new PartialInstanceError(name);
+      return BigInt(raw);
     },
     set(value: bigint): void {
       this.setDataValue(name, value.toString());
@@ -81,7 +83,7 @@ export class LeaseContractModel extends Model<
   declare updatedAt: CreationOptional<Date>;
 
   static initModel(sequelize: Sequelize): typeof LeaseContractModel {
-    return LeaseContractModel.init(
+    const model = LeaseContractModel.init(
       {
         id: { type: DataTypes.UUID, primaryKey: true, defaultValue: DataTypes.UUIDV4 },
         tenantId: { type: DataTypes.UUID, allowNull: false },
@@ -129,5 +131,6 @@ export class LeaseContractModel extends Model<
         freezeTableName: true,
       },
     );
+    return withoutBulkSideEffects(model);
   }
 }

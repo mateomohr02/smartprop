@@ -1,4 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { LedgerEntryModel } from "../../src/db/models/ledger-entry.model.js";
+import { PartialInstanceError } from "../../src/db/models/bulk-update.js";
 import { ContractLineTemplateModel } from "../../src/db/models/contract-line-template.model.js";
 import { DocumentModel } from "../../src/db/models/document.model.js";
 import { LeaseContractModel } from "../../src/db/models/lease-contract.model.js";
@@ -61,10 +63,40 @@ describe("gestion · Model.update estatico con getters bigint (instancias parcia
     expect(typeof result.row?.currentRentAmount).toBe("bigint");
   });
 
-  it("LeaseContract: una instancia parcial (sin la columna cargada) no lanza al leer el getter", () => {
+  it("H7 · LeaseContract: una lectura parcial (sin la columna cargada) LANZA en cada monto; con la columna, no", () => {
     const partial = LeaseContractModel.build({ dueDay: 3 } as never);
-    expect(() => partial.baseRentAmount).not.toThrow();
-    expect(partial.baseRentAmount).toBeUndefined();
+    for (const column of ["baseRentAmount", "currentRentAmount"] as const) {
+      expect(() => partial[column], column).toThrow(PartialInstanceError);
+    }
+    expect(partial.dueDay).toBe(3);
+    const full = LeaseContractModel.build({ baseRentAmount: 5n } as never);
+    expect(full.baseRentAmount).toBe(5n);
+  });
+
+  it("H7 · LedgerEntry: el monto de una instancia parcial lanza", () => {
+    expect(() => LedgerEntryModel.build({ currency: "ARS" } as never).amount).toThrow(
+      PartialInstanceError,
+    );
+  });
+
+  it("H7 · una lectura parcial de un registro real (`attributes` acotados) lanza al leer el monto, no devuelve undefined ni NaN", async () => {
+    const row = await withTenantContext(h.sequelize, tenantId, () =>
+      LeaseContractModel.findOne({
+        where: { id: contractId, tenantId },
+        attributes: ["id", "dueDay"],
+        transaction: tx(),
+      }),
+    );
+    expect(row?.dueDay).toBeTypeOf("number");
+    expect(() => row?.baseRentAmount).toThrow(PartialInstanceError);
+    const line = await withTenantContext(h.sequelize, tenantId, () =>
+      ContractLineTemplateModel.findOne({
+        where: { id: lineId, tenantId },
+        attributes: ["id", "description"],
+        transaction: tx(),
+      }),
+    );
+    expect(() => line?.amount).toThrow(PartialInstanceError);
   });
 
   it("ContractLineTemplate: update estatico con y sin el monto; null sigue siendo null", async () => {
@@ -94,7 +126,11 @@ describe("gestion · Model.update estatico con getters bigint (instancias parcia
     expect(row.withAmount?.description).toBe("Expensas ordinarias");
     expect(row.withAmount?.amount).toBe(1_500_000n);
     expect(row.cleared?.amount).toBeNull();
-    expect(ContractLineTemplateModel.build({ description: "x" } as never).amount).toBeNull();
+    // Sin la columna cargada, leerla lanza; un `null` de la base sigue siendo `null`.
+    expect(() => ContractLineTemplateModel.build({ description: "x" } as never).amount).toThrow(
+      PartialInstanceError,
+    );
+    expect(ContractLineTemplateModel.build({ amount: null } as never).amount).toBeNull();
   });
 
   it("Document: update estatico (el borrado logico) no lanza ni deja NaN en el tamaño", async () => {
@@ -112,6 +148,8 @@ describe("gestion · Model.update estatico con getters bigint (instancias parcia
     });
     expect(row?.status).toBe("deleted");
     expect(Number.isNaN(row?.sizeBytes)).toBe(false);
-    expect(DocumentModel.build({ status: "deleted" } as never).sizeBytes).toBeUndefined();
+    expect(() => DocumentModel.build({ status: "deleted" } as never).sizeBytes).toThrow(
+      PartialInstanceError,
+    );
   });
 });

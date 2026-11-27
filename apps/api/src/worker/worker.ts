@@ -401,7 +401,8 @@ async function main(): Promise<void> {
   }
   // --- GM2-06 management-sweep (bloque aislado) ---
   // D47: barrido de la gestion (documentos: `pending` viejos y objetos de R2 de los borrados a los 7 dias). Idempotente; un tenant
-  // por transaccion y solo los que tienen la feature `management`. Con las credenciales de R2 usa el almacen real; sin ellas, el
+  // por transaccion y recorre TODOS los tenants, tengan o no la feature `management` (uno que la pierde no puede quedar con objetos
+  // borrados sin purgar en R2). Con las credenciales de R2 usa el almacen real; sin ellas, el
   // falso en `NODE_ENV=test` y el "no configurado" fuera de test (descarta los `pending` pero no purga objetos).
   const documentStorage = createDocumentStorage(r2Settings(env), {
     nodeEnv: env.NODE_ENV,

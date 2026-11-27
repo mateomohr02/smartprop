@@ -12,6 +12,7 @@ import {
   Model,
   type Sequelize,
 } from "sequelize";
+import { PartialInstanceError, withoutBulkSideEffects } from "./bulk-update.js";
 
 /**
  * Metadatos de un documento privado en R2 (D47, I13; modelo de TENANT). Sin DELETE (borrado logico: `status = 'deleted'`).
@@ -42,7 +43,7 @@ export class DocumentModel extends Model<
   declare updatedAt: CreationOptional<Date>;
 
   static initModel(sequelize: Sequelize): typeof DocumentModel {
-    return DocumentModel.init(
+    const model = DocumentModel.init(
       {
         id: { type: DataTypes.UUID, primaryKey: true, defaultValue: DataTypes.UUIDV4 },
         tenantId: { type: DataTypes.UUID, allowNull: false },
@@ -54,11 +55,12 @@ export class DocumentModel extends Model<
         sizeBytes: {
           type: DataTypes.BIGINT,
           allowNull: false,
-          get(): number | undefined {
-            // Instancia parcial (`Model.update` estatico): sin la columna cargada no hay tamaño (y `Number(undefined)` seria NaN).
+          get(): number {
+            // Instancia parcial (`attributes` acotados): sin la columna cargada no hay tamaño; leerla es un error.
             const raw = this.getDataValue("sizeBytes") as unknown as
               string | number | null | undefined;
-            return raw === null || raw === undefined ? undefined : Number(raw);
+            if (raw === null || raw === undefined) throw new PartialInstanceError("sizeBytes");
+            return Number(raw);
           },
         },
         storageKey: { type: DataTypes.TEXT, allowNull: false },
@@ -72,5 +74,6 @@ export class DocumentModel extends Model<
       },
       { sequelize, tableName: "Document", modelName: "Document", freezeTableName: true },
     );
+    return withoutBulkSideEffects(model);
   }
 }
