@@ -1,3 +1,4 @@
+import { CodedError } from "../../shared/http/errors.js";
 import {
   checkLedgerEntries,
   classifyOccurredOn,
@@ -364,7 +365,19 @@ export function createLedgerService({ repository, clock, subjectLabels }: Ledger
       }
 
       // 4. Reversa: la original existe, no es reversa, no esta revertida, no es anterior a ella y se invierte exactamente.
-      if (post.kind === "reversal") await assertValidReversal(ctx, post, post.entries);
+      //    Carrera con la MISMA clave: si otra transaccion confirmo la reversa con esta clave entre el paso 1 y este, la
+      //    validacion la ve como "ya revertida"; se resuelve como repeticion (o 409 si el contenido difiere), no como error.
+      if (post.kind === "reversal") {
+        try {
+          await assertValidReversal(ctx, post, post.entries);
+        } catch (error) {
+          if (error instanceof CodedError && error.code === "ALREADY_REVERSED") {
+            const winner = await repository.findTransactionByKey(ctx, post.idempotencyKey);
+            if (winner) return replayOrConflict(ctx, winner, requested);
+          }
+          throw error;
+        }
+      }
 
       // 5. Tope acumulado (revision de seguridad de GM1). El volumen de debitos de los asientos que NO son reversa, por moneda
       //    y tenant (= el de creditos, INV-01), no pasa de `LEDGER_VOLUME_LIMIT` (la mitad del tope de la gestion). Cada reversa
@@ -406,9 +419,11 @@ export function createLedgerService({ repository, clock, subjectLabels }: Ledger
         throw error;
       }
       if (transactionId === null) {
+        // Choque con la misma clave (repeticion o 409) o, sin la clave, con la reversa que otra transaccion ya confirmo.
         const winner = await repository.findTransactionByKey(ctx, post.idempotencyKey);
-        if (!winner) throw new LedgerInputError("la clave en conflicto no se encuentra");
-        return replayOrConflict(ctx, winner, requested);
+        if (winner) return replayOrConflict(ctx, winner, requested);
+        if (post.kind === "reversal") throw alreadyReversed();
+        throw new LedgerInputError("la clave en conflicto no se encuentra");
       }
       await repository.insertEntries(ctx, transactionId, post.entries);
 

@@ -246,8 +246,9 @@ export function createLedgerRepository(sequelize: Sequelize) {
     },
 
     /**
-     * Inserta el encabezado. Con una clave ya usada NO falla ni aborta la transaccion: devuelve `null` (si otra transaccion
-     * en curso tiene la misma clave, espera a que confirme o revierta; asi dos reintentos en paralelo dan un solo asiento).
+     * Inserta el encabezado. Con una clave ya usada, o con una reversa de una transaccion que ya tiene la suya, NO falla ni
+     * aborta la transaccion: devuelve `null` (si otra transaccion en curso choca, espera a que confirme o revierta; asi dos
+     * reintentos en paralelo dan un solo asiento). El llamador distingue los dos casos buscando la clave.
      */
     async insertTransaction(ctx: TenancyContext, tx: NewTransaction): Promise<string | null> {
       const rows = await select<{ id: string }>(
@@ -255,7 +256,7 @@ export function createLedgerRepository(sequelize: Sequelize) {
         `INSERT INTO "LedgerTransaction"
            ("tenantId","kind","occurredOn","sourceType","sourceId","idempotencyKey","reversesTransactionId","reasonCode","createdBy")
          VALUES ($1,$2,$3::date,$4,$5,$6,$7,$8,$9)
-         ON CONFLICT ("tenantId","idempotencyKey") DO NOTHING
+         ON CONFLICT DO NOTHING
          RETURNING "id"`,
         [
           tenantOf(ctx),
