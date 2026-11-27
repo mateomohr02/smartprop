@@ -35,6 +35,7 @@ import type { CommercialConfig } from "./modules/commercial/commercial.config.js
 import { registerLeadRoutes } from "./modules/leads/leads.routes.js";
 import type { InventoryConfig } from "./modules/listing/listing.config.js";
 import { registerListingRoutes } from "./modules/listing/listing.routes.js";
+import { registerManagementRoutes } from "./modules/management/management.routes.js";
 import { registerPropertyRoutes } from "./modules/property/property.routes.js";
 import type { ExportStorage } from "./integrations/export-storage/index.js";
 import type { MercadoPagoClient } from "./integrations/mercadopago/index.js";
@@ -309,6 +310,8 @@ export function registerModuleRoutes(
   };
   registerListingRoutes(registry, inventory);
   registerPropertyRoutes(registry, inventory);
+  // Gestion inmobiliaria (D47): router raiz /api/v1/management, todo bajo requireFeature('management').
+  registerManagementRoutes(registry, { sequelize: security.sequelize });
   if (security.publicSite) {
     registerPublicSiteRoutes(registry, {
       sequelize: security.sequelize,

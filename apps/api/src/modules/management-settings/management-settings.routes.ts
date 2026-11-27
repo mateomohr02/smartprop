@@ -14,8 +14,8 @@ export interface ManagementSettingsRoutesDeps {
 
 /**
  * Ajustes del modulo de gestion (`arquitectura.md` «Gestion»): `GET /settings` lo leen `owner` y `admin`; la edicion es solo del
- * `owner`. La fila se crea con los valores por defecto la primera vez que se lee o se edita. El contrato (`packages/shared`) y la
- * arquitectura fijan `PUT`; `PATCH` es el mismo handler (edicion parcial) por compatibilidad con el brief de la tarea.
+ * `owner`. La fila se crea con los valores por defecto la primera vez que se lee o se edita. La edicion es `PUT` (contrato de
+ * `packages/shared` y `arquitectura.md`), parcial: solo cambian los campos enviados. No hay `PATCH`.
  */
 export function registerManagementSettingsRoutes(
   routes: ManagementRouteRegistry,
@@ -41,13 +41,6 @@ export function registerManagementSettingsRoutes(
     })
     .defineRoute({
       method: "put",
-      path: "/settings",
-      roles: ["owner"],
-      body: ManagementSettingsUpdateSchema,
-      handler: update,
-    })
-    .defineRoute({
-      method: "patch",
       path: "/settings",
       roles: ["owner"],
       body: ManagementSettingsUpdateSchema,

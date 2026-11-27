@@ -2,7 +2,6 @@ import { MANAGEMENT_SETTINGS_DEFAULTS, ManagementSettingsDtoSchema } from "@smar
 import request from "supertest";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
-  registerManagementRoutes,
   findUngatedManagementRoutes,
   listManagementRoutes,
   MANAGEMENT_BASE_PATH,
@@ -40,9 +39,8 @@ describe("gestion · router raiz y ajustes (GM1-04)", () => {
     // La siembra comun deja ajustes y la numeracion `receipt` en 1 para A y B (fixtures de GM1-02): esta suite parte de cero
     // para verificar la creacion por defecto y la numeracion desde 1.
     await h.migrator.query(`DELETE FROM "ManagementSettings"; DELETE FROM "ManagementSequence";`);
-    ({ app, registry } = h.build({}, (r) => {
-      registerManagementRoutes(r, { sequelize: h.sequelize });
-    }));
+    // La app real (`createApp`) ya monta el router de gestion: sin rutas extra.
+    ({ app, registry } = h.build());
   });
 
   const SETTINGS = `${MANAGEMENT_BASE_PATH}/settings`;
@@ -64,7 +62,6 @@ describe("gestion · router raiz y ajustes (GM1-04)", () => {
       const routes = listManagementRoutes(registry);
       expect(routes.map((r) => `${r.method.toUpperCase()} ${r.path}`)).toEqual([
         `GET ${SETTINGS}`,
-        `PATCH ${SETTINGS}`,
         `PUT ${SETTINGS}`,
       ]);
       for (const route of routes) {
@@ -74,12 +71,23 @@ describe("gestion · router raiz y ajustes (GM1-04)", () => {
     });
   });
 
+  describe("PATCH /settings no existe", () => {
+    it("responde 404 aunque el owner tenga la feature (la edicion es solo PUT)", async () => {
+      await enable("a");
+      await request(app)
+        .patch(SETTINGS)
+        .set(w.as("ownerA"))
+        .send({ agentsCanCollect: true })
+        .expect(404);
+      expect(await settingsRows("a")).toEqual([]);
+    });
+  });
+
   describe("sin la feature `management`", () => {
-    it("GET, PUT y PATCH responden 403 FEATURE_NOT_AVAILABLE y no crean la fila", async () => {
+    it("GET y PUT responden 403 FEATURE_NOT_AVAILABLE y no crean la fila", async () => {
       for (const send of [
         () => request(app).get(SETTINGS).set(w.as("ownerA")),
         () => request(app).put(SETTINGS).set(w.as("ownerA")).send({ agentsCanCollect: true }),
-        () => request(app).patch(SETTINGS).set(w.as("ownerA")).send({ agentsCanCollect: true }),
       ]) {
         const res = await send().expect(403);
         expect(res.body.code).toBe("FEATURE_NOT_AVAILABLE");
@@ -125,19 +133,17 @@ describe("gestion · router raiz y ajustes (GM1-04)", () => {
 
     it("solo el owner edita: admin y agente reciben 403 FORBIDDEN y nada cambia", async () => {
       for (const user of ["adminA", "agentA"] as const) {
-        for (const method of ["put", "patch"] as const) {
-          const agent = request(app);
-          const res = await agent[method](SETTINGS)
-            .set(w.as(user))
-            .send({ agentsCanCollect: true })
-            .expect(403);
-          expect(res.body.code).toBe("FORBIDDEN");
-        }
+        const res = await request(app)
+          .put(SETTINGS)
+          .set(w.as(user))
+          .send({ agentsCanCollect: true })
+          .expect(403);
+        expect(res.body.code).toBe("FORBIDDEN");
       }
       expect(await settingsRows("a")).toEqual([]);
     });
 
-    it("PUT y PATCH (parcial) actualizan solo los campos enviados y devuelven el DTO completo", async () => {
+    it("PUT (parcial) actualiza solo los campos enviados y devuelven el DTO completo", async () => {
       const put = await request(app)
         .put(SETTINGS)
         .set(w.as("ownerA"))
@@ -149,14 +155,14 @@ describe("gestion · router raiz y ajustes (GM1-04)", () => {
         unsettledOwnerAlertDays: 40,
         alertDigestEnabled: true,
       });
-      const patch = await request(app)
-        .patch(SETTINGS)
+      const second = await request(app)
+        .put(SETTINGS)
         .set(w.as("ownerA"))
         .send({ adjustmentLeadDays: 15 })
         .expect(200);
-      expect(patch.body.data).toMatchObject({ receiptPointOfSale: 7, adjustmentLeadDays: 15 });
+      expect(second.body.data).toMatchObject({ receiptPointOfSale: 7, adjustmentLeadDays: 15 });
       const read = await request(app).get(SETTINGS).set(w.as("adminA")).expect(200);
-      expect(read.body.data).toEqual(patch.body.data);
+      expect(read.body.data).toEqual(second.body.data);
     });
 
     it("rechaza lo invalido con 422 VALIDATION_ERROR y no toca la fila", async () => {
