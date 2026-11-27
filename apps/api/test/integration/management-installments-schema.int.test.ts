@@ -1348,8 +1348,11 @@ describe("migracion 065 · cuotas, ajustes, indices y alertas de la gestion (Pos
       expect(
         await scalar<string>(`SELECT "status" AS v FROM "Installment" WHERE "id" = $1`, [id]),
       ).toBe("draft");
-      // Un borrador puede no tener motivo de revision (el negativo no tiene uno en el enum) y su total llega al tope negativo.
-      await draftInstallment(a, contractId, 2, { totalAmount: -9_000_000_000_000_000 });
+      // El total negativo queda en borrador con el motivo `negative_total` (O-37); el total llega al tope negativo.
+      await draftInstallment(a, contractId, 2, {
+        totalAmount: -9_000_000_000_000_000,
+        reviewReason: "negative_total",
+      });
       await expectFails(
         draftInstallment(a, contractId, 3, { totalAmount: "-9000000000000001" }),
         "23514",
@@ -1384,7 +1387,7 @@ describe("migracion 065 · cuotas, ajustes, indices y alertas de la gestion (Pos
       expect(unknownStatus?.constraint).toMatch(
         /^Installment_(issued_|paidAmount_|totalAmount_)?(status_)?check$/,
       );
-      await fails({ reviewReason: "negative_total" }, "Installment_reviewReason_check");
+      await fails({ reviewReason: "otro_motivo" }, "Installment_reviewReason_check");
       await fails({ paidAmount: 100 }, "Installment_paidAmount_check");
       await fails({ lateFeeUnpaid: -1 }, "Installment_lateFeeUnpaid_check");
       await fails({ interestFromDate: "2040-01-10" }, "Installment_issued_check");
@@ -1595,7 +1598,7 @@ describe("migracion 065 · cuotas, ajustes, indices y alertas de la gestion (Pos
 
     it("transiciones: draft solo emite; issued va a partial, paid o void; partial y paid vuelven; void es final y no se modifica", async () => {
       const contractId = await freshContract(a);
-      // draft -> partial, paid y void: no.
+      // draft -> partial y paid: no. draft -> void si, SIN asiento (un borrador no asento nada): se descarta.
       const draft = await draftInstallment(a, contractId, 90);
       const setOn = (id: string, sql: string, params: unknown[] = []) =>
         commitAs(a.tenantId, (c) =>
@@ -1606,10 +1609,45 @@ describe("migracion 065 · cuotas, ajustes, indices y alertas de la gestion (Pos
         );
       const voidTx = await ledgerTx(a);
       await expectFails(
-        setOn(draft, `"status" = 'void', "voidedAt" = now(), "voidTransactionId" = $2`, [voidTx]),
+        setOn(draft, `"status" = 'paid', "paidAmount" = 0`),
         "23514",
         "Installment_status_transition_check",
       );
+      // Descartar un borrador: con la reversa de un asiento que nunca existio, o sin voidedAt, falla.
+      await expectFails(
+        setOn(draft, `"status" = 'void', "voidedAt" = now(), "voidTransactionId" = $2`, [voidTx]),
+        "23514",
+        "Installment_void_check",
+      );
+      await expectFails(setOn(draft, `"status" = 'void'`), "23514", "Installment_void_check");
+      await setOn(draft, `"status" = 'void', "voidedAt" = now()`);
+      // `void` sigue final, tambien el descartado: no vuelve a borrador ni cambia nada.
+      await expectFails(
+        setOn(draft, `"status" = 'draft', "voidedAt" = NULL`),
+        "23514",
+        "Installment_void_immutable_check",
+      );
+      await expectFails(
+        setOn(draft, `"totalAmount" = 5`),
+        "23514",
+        "Installment_void_immutable_check",
+      );
+      // Un descartado libera el periodo: se vuelve a generar el borrador (O-33/L15) y se puede descartar con lineas sin monto (O-36).
+      const again = await draftInstallment(a, contractId, 90);
+      await commitAs(a.tenantId, (c) =>
+        insertRow(
+          c,
+          "InstallmentLine",
+          lineValues(a, again, 1, { kind: "expenses", description: "Expensas", amount: null }),
+        ),
+      );
+      await setOn(again, `"status" = 'void', "voidedAt" = now(), "totalAmount" = -10`);
+      expect(
+        await scalar<number>(
+          `SELECT count(*)::int AS v FROM "InstallmentLine" WHERE "installmentId" = $1 AND "amount" IS NULL`,
+          [again],
+        ),
+      ).toBe(1);
       // issued -> void solo sin cobros (el CHECK exige 0 cobrado) y void queda final.
       const { id } = await issuedInstallment(a, contractId, 91);
       await setOn(id, `"status" = 'void', "voidedAt" = now(), "voidTransactionId" = $2`, [voidTx]);
@@ -1726,13 +1764,10 @@ describe("migracion 065 · cuotas, ajustes, indices y alertas de la gestion (Pos
     it("CHECKs: tipo, descripcion (1 a 80), posicion (1 a 50), signo por tipo y monto 0", async () => {
       const contractId = await freshContract(a);
       const id = await draftInstallment(a, contractId, 200);
+      let nextPosition = 0;
       const insert = (extra: Record<string, unknown>) =>
         commitAs(a.tenantId, (c) =>
-          insertRow(
-            c,
-            "InstallmentLine",
-            lineValues(a, id, 1 + Math.floor(Math.random() * 40), extra),
-          ),
+          insertRow(c, "InstallmentLine", lineValues(a, id, (nextPosition += 1), extra)),
         );
       await expectFails(insert({ kind: "otro" }), "23514", "InstallmentLine_kind_check");
       await expectFails(insert({ description: "" }), "23514", "InstallmentLine_description_check");

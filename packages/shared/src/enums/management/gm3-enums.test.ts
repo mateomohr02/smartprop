@@ -45,7 +45,11 @@ describe("enums de cuotas, índices, ajustes y alertas (GM3)", () => {
       "charge",
       "discount",
     ]);
-    expect([...INSTALLMENT_REVIEW_REASONS]).toEqual(["partial_period", "variable_amount"]);
+    expect([...INSTALLMENT_REVIEW_REASONS]).toEqual([
+      "partial_period",
+      "variable_amount",
+      "negative_total",
+    ]);
     expect([...INDEX_SERIES]).toEqual(["icl", "ipc"]);
     expect([...INDEX_VALUE_SOURCES]).toEqual(["provider", "manual"]);
     expect([...ADJUSTMENT_STATUSES]).toEqual([
@@ -97,6 +101,11 @@ describe("enums de cuotas, índices, ajustes y alertas (GM3)", () => {
       [
         InstallmentReviewReasonSchema,
         "partial_period",
+        "El motivo de revisión de la cuota no es válido",
+      ],
+      [
+        InstallmentReviewReasonSchema,
+        "negative_total",
         "El motivo de revisión de la cuota no es válido",
       ],
       [IndexSeriesSchema, "ipc", "La serie del índice no es válida"],

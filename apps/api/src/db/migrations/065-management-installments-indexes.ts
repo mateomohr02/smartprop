@@ -252,8 +252,9 @@ export const migration: Migration = {
         ),
         -- O-37: el total de un borrador es provisional (puede dar negativo y la cuota no se emite); una cuota emitida vale >= 1.
         CONSTRAINT "Installment_totalAmount_check" CHECK (
-          ("status" = 'draft' AND "totalAmount" BETWEEN -${AMOUNT_MAX} AND ${AMOUNT_MAX})
-          OR ("status" <> 'draft' AND "totalAmount" BETWEEN 1 AND ${AMOUNT_MAX})
+          (("status" = 'draft' OR ("status" = 'void' AND "issuedAt" IS NULL))
+            AND "totalAmount" BETWEEN -${AMOUNT_MAX} AND ${AMOUNT_MAX})
+          OR (("status" NOT IN ('draft', 'void') OR "issuedAt" IS NOT NULL) AND "totalAmount" BETWEEN 1 AND ${AMOUNT_MAX})
         ),
         -- INV-10: el estado deriva de lo cobrado. Un borrador, una emitida sin cobros y una anulada tienen 0 cobrado; una parcial,
         -- algo menos que el total; una pagada, el total.
@@ -268,13 +269,16 @@ export const migration: Migration = {
         CONSTRAINT "Installment_lateFeeUnpaid_check" CHECK ("lateFeeUnpaid" >= 0 AND "lateFeeUnpaid" <= ${AMOUNT_MAX}),
         -- La emision y su asiento existen si y solo si la cuota salio de borrador; la anulacion y su reversa, si y solo si esta anulada.
         CONSTRAINT "Installment_issued_check" CHECK (
-          ("status" = 'draft') = ("issuedAt" IS NULL)
-          AND ("status" = 'draft') = ("issueTransactionId" IS NULL)
-          AND ("status" = 'draft') = ("interestFromDate" IS NULL)
+          ("issuedAt" IS NULL) = ("issueTransactionId" IS NULL)
+          AND ("issuedAt" IS NULL) = ("interestFromDate" IS NULL)
+          AND ("status" = 'draft') <= ("issuedAt" IS NULL)
+          AND ("status" IN ('issued', 'partial', 'paid')) <= ("issuedAt" IS NOT NULL)
         ),
+        -- Un borrador anulado (descartado, p. ej. por una rescision) no asento nada: void sin emision ni reversa. Uno emitido
+        -- se anula con la reversa de su asiento.
         CONSTRAINT "Installment_void_check" CHECK (
           ("status" = 'void') = ("voidedAt" IS NOT NULL)
-          AND ("status" = 'void') = ("voidTransactionId" IS NOT NULL)
+          AND ("voidTransactionId" IS NOT NULL) = ("status" = 'void' AND "issuedAt" IS NOT NULL)
         )
       );
       -- Una cuota por contrato y periodo; una anulada se puede volver a emitir.
@@ -515,7 +519,7 @@ export const migration: Migration = {
               USING ERRCODE = 'check_violation', CONSTRAINT = 'Installment_void_immutable_check';
           END IF;
           IF NEW."status" <> OLD."status" AND NOT (
-            (OLD."status" = 'draft' AND NEW."status" = 'issued')
+            (OLD."status" = 'draft' AND NEW."status" IN ('issued', 'void'))
             OR (OLD."status" = 'issued' AND NEW."status" IN ('partial', 'paid', 'void'))
             OR (OLD."status" = 'partial' AND NEW."status" IN ('issued', 'paid'))
             OR (OLD."status" = 'paid' AND NEW."status" IN ('issued', 'partial'))
@@ -545,14 +549,15 @@ export const migration: Migration = {
         LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $fn$
         DECLARE
           cur_status text;
+          issued boolean;
           cur_total bigint;
           n integer;
           missing integer;
           total numeric;
         BEGIN
-          SELECT i."status", i."totalAmount" INTO cur_status, cur_total FROM public."Installment" i
+          SELECT i."status", i."totalAmount", i."issuedAt" IS NOT NULL INTO cur_status, cur_total, issued FROM public."Installment" i
            WHERE i."id" = NEW."id" AND i."tenantId" = NEW."tenantId";
-          IF NOT FOUND OR cur_status = 'draft' THEN
+          IF NOT FOUND OR cur_status = 'draft' OR (cur_status = 'void' AND NOT issued) THEN
             RETURN NULL;
           END IF;
           SELECT count(*), count(*) FILTER (WHERE l."amount" IS NULL), COALESCE(sum(l."amount"), 0)
@@ -625,6 +630,7 @@ export const migration: Migration = {
             SELECT 1 FROM public."InstallmentLine" l
               JOIN public."Installment" i ON i."id" = l."installmentId" AND i."tenantId" = l."tenantId"
              WHERE l."id" = NEW."id" AND l."tenantId" = NEW."tenantId" AND l."amount" IS NULL AND i."status" <> 'draft'
+               AND NOT (i."status" = 'void' AND i."issuedAt" IS NULL)
           ) THEN
             RAISE EXCEPTION 'una linea sin monto solo existe en una cuota en borrador'
               USING ERRCODE = 'check_violation', CONSTRAINT = 'InstallmentLine_amount_required_check';
