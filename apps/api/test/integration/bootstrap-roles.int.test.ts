@@ -296,10 +296,9 @@ describe("bootstrap de roles · SCRAM, timeouts y base endurecida (Postgres real
         "l3_endurecida",
         async (db) => {
           await bootstrapRoles(db, pg.rolePasswords);
-          // La 013 exige las extensiones de busqueda, que instala un superusuario (como infra/postgres/init).
-          await db.query(
-            `CREATE EXTENSION IF NOT EXISTS unaccent; CREATE EXTENSION IF NOT EXISTS pg_trgm;`,
-          );
+          // Las migraciones exigen las extensiones (013: busqueda; 064: `btree_gist` de la gestion), que instala un
+          // superusuario (como infra/postgres/init y db:bootstrap): la misma lista que usa el bootstrap real.
+          await installRequiredExtensions(db);
         },
         async (uri) => {
           await expect(migrateAs(uri)).resolves.toBeUndefined();
