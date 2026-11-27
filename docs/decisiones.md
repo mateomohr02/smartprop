@@ -1198,3 +1198,14 @@ Además: el rol `owner` en `Invitation` solo lo crea `migrator` (script de onboa
 6. La demo SmartProp (seed local y de staging) y los pilotos se marcan con un motivo fijo. Pasa por el circuito de auditoría estricta de pagos y por la suite de aislamiento.
 
 **Motivo.** La demo y los 3 pilotos tienen que ver su situación real en el panel sin inventar un cobro ni un id de Mercado Pago, y un cliente nuevo nunca tiene que ver «sin cargo» por estar activo antes de contratar.
+
+## D46 — Descripción opcional para publicar y logos cargados desde el backoffice · Cerrada (pedida por el humano el 2026-11-27)
+
+**Contexto.** Probando staging desde el celular, el humano encontró el formulario de carga de propiedades demasiado estricto: para publicar se exigía una descripción de al menos 50 caracteres. Además, el logo de la inmobiliaria (claro y oscuro) y el favicon, que el schema de `TenantSite` ya admite (D1.5), solo se cargaban durante el onboarding: el superadmin no tenía dónde subirlos.
+
+**Decisión.**
+1. **Descripción opcional.** Una publicación se puede publicar sin descripción en el idioma principal: `validatePublishable` ya no emite `DESCRIPTION_REQUIRED` ni `DESCRIPTION_TOO_SHORT` (los códigos siguen en el enum por *expand/contract*; `DESCRIPTION_MIN_TO_PUBLISH` deja de usarse). El tope de 5000 caracteres no cambia. Las demás reglas para publicar (título de 10 caracteres o más, foto de portada con texto alternativo, precio, ubicación, matrícula) no cambian.
+2. **Si no hay descripción, se usa el título.** Donde el sitio muestra o declara la descripción (ficha, tarjetas, meta description, Open Graph, JSON-LD), una descripción vacía se reemplaza por el título de la publicación. Una traducción aprobada en otro idioma sigue necesitando título; su descripción también pasa a ser opcional, con el mismo reemplazo.
+3. **Logos desde el backoffice.** El editor del sitio del superadmin (B2) permite subir, reemplazar y quitar el logo claro, el logo oscuro y el favicon del tenant, sobre el borrador de `TenantSite` (se publican con el flujo de L07). La subida es directa a Cloudinary con una firma de la API que pide el superadmin para ese tenant, en la carpeta del tenant (`smartprop/<tenantId>/brand/`), con los mismos controles de tipo y tamaño que las fotos (D16; el logo además admite SVG). No se agregan variantes nuevas al schema.
+
+**Motivo.** Cargar propiedades desde el celular sin trabas que no aportan a la publicación, y que el superadmin pueda completar la marca de cada inmobiliaria sin repetir el onboarding.
