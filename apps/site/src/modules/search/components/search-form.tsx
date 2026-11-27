@@ -36,6 +36,12 @@ const COUNT_CHOICES = Array.from({ length: Math.min(5, MAX_FILTER_COUNT) }, (_, 
 const CHECK_ROW =
   "hover:bg-surface flex min-h-11 cursor-pointer items-center gap-3 rounded-md px-2 text-sm transition-colors";
 const CHECK_BOX = "accent-primary size-5 shrink-0";
+/**
+ * Botones del pie del panel de filtros: el panel mide 19rem y recorta lo que sobresale (`overflow-hidden`). Con el
+ * padding comun de `sp-btn` y una fuente mas ancha (la de reserva de Linux), «Limpiar filtros» no se podia achicar y
+ * empujaba «Aplicar» fuera del borde. Menos padding horizontal y `min-w-0` (el texto puede partirse) lo evitan.
+ */
+const FOOTER_BTN = "min-w-0 px-3 text-center";
 
 /**
  * Formulario de busqueda (S1 buscador rapido de la portada y S2 filtros). Es un `<form method="get">` que apunta al
@@ -365,11 +371,11 @@ export function SearchForm({
             view === "map" ? { [VIEW_PARAM]: "mapa" } : {},
           )}
           prefetch={false}
-          className="sp-btn sp-btn-outline flex-[2]"
+          className={`sp-btn sp-btn-outline flex-[2] ${FOOTER_BTN}`}
         >
           {t("clear")}
         </Link>
-        <button type="submit" className="sp-btn sp-btn-primary flex-[3]">
+        <button type="submit" className={`sp-btn sp-btn-primary flex-[3] ${FOOTER_BTN}`}>
           {t("apply")}
         </button>
       </div>

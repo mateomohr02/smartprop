@@ -25,7 +25,7 @@ Todo lo de este documento está como **archivos** y como el script `pnpm onboard
 
 ### Orden de cada despliegue de la API
 
-1. Merge a `main`. Railway reconstruye los servicios cuyo `watchPatterns` cambió.
+1. Merge de la pull request a `main` (nunca push directo). Railway reconstruye los servicios cuyo `watchPatterns` cambió, recién cuando terminan los workflows de GitHub Actions del commit (Wait for CI activo en los tres servicios).
 2. **Primero `release`** (migraciones *expand*), esperar exit 0. Después `web` y `worker`. Si `release` falla, no se despliega nada más.
 3. Los cambios de contrato son *expand/contract* (CLAUDE.md): durante la liberación conviven dos versiones del sitio con una sola API, y durante el despliegue conviven la API vieja y la nueva con el esquema nuevo. **No se corren migraciones `down` en producción.**
 4. Rollback de la API: *Redeploy* de la versión anterior en Railway (el esquema *expand* es compatible hacia atrás).

@@ -147,12 +147,13 @@ alta del sitio).
 
 ## Cómo se despliega el código (desde GitHub, 2026-11-26)
 
-El monorepo está en `github.com/mateomohr02/smartprop` (privado, remoto `origin`). Staging se despliega **con push a `main`**:
+El monorepo está en `github.com/mateomohr02/smartprop` (privado, remoto `origin`). Staging se despliega **al mergear una pull request a `main`** (nunca push directo: el CI completo, con la suite de aislamiento, solo corre en la PR; GitHub Free no permite proteger `main` en un repo privado, así que es regla de trabajo):
 
 - **Railway** (`release`, `web`, `worker`): fuente `mateomohr02/smartprop`, rama `main`. Rutas vigiladas: `/apps/api/**`,
   `/packages/shared/**`, `/packages/config/**`, `/pnpm-lock.yaml`; un push que no las toca queda `SKIPPED`. Los tres servicios despliegan a la
   vez: si un cambio trae una migración que `web` necesita, desplegar `release` primero (`railway up --service release --ci` o redeploy desde
-  el panel) y después los otros dos.
+  el panel) y después los otros dos. **Wait for CI** (`checkSuites`) está activo en los tres: el deploy queda en `WAITING` hasta que terminan los
+  workflows de GitHub Actions del commit, y no se despliega si fallan.
 - **Vercel** (`smartprop-app-staging` y los tres `site-staging-*`): conectados al mismo repo. La **rama de producción es `production`**
   (existe solo para eso) y el paso de ignorar build saltea todo deploy de producción, así un push nunca publica algo indexable. `main` genera
   deploys **preview** (variables de staging, noindex). El paso de ignorar también saltea el build si desde el último deploy de la rama
