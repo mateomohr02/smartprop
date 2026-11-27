@@ -1258,3 +1258,11 @@ Además: el rol `owner` en `Invitation` solo lo crea `migrator` (script de onboa
 18. **O-18** Cobros sin identificar y conciliación de tres vías fuera de la v1; el control propio es la cobertura de fondos de terceros.
 
 **Motivo.** Avanzar con el criterio más conservador para el dinero de terceros (rechazar antes que adivinar) y dejar cada supuesto en un único lugar para revisarlo con el contador, el abogado y los pilotos.
+
+**Ampliación de D48 (2026-11-27, revisión de seguridad de GM1).** Políticas del libro adoptadas por el orquestador según el circuito estricto de pagos:
+- **O-19** Un asiento común sobre una cuenta o caja **inactiva** se rechaza (`ACCOUNT_INACTIVE`); una reversa sí se permite, para que corregir nunca quede bloqueado.
+- **O-20** Una reversa no puede fecharse **antes** que el asiento original.
+- **O-21** La base impone INV-03: una reversa invierte exactamente los movimientos de la original (mismo origen, sin autorreferencia), además del servicio.
+- **O-22** Tope de volumen: los débitos acumulados por tenant y moneda (sin reversas) no superan la mitad de `MAX_MANAGEMENT_AMOUNT` (`AMOUNT_LIMIT_EXCEEDED`), para que ningún saldo pueda pasar el entero seguro y bloquear las lecturas. Un asiento tiene como máximo 100 movimientos.
+- **O-23** Toda ruta de gestión declara sus roles; ninguna admite `agent` salvo que figure en una lista explícita de excepciones (vacía en GM1).
+- **O-24** La numeración de recibos y liquidaciones solo avanza de a uno (lo impone la base).
