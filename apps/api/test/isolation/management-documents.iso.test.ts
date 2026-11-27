@@ -10,7 +10,7 @@ import {
 import { pino } from "pino";
 import request from "supertest";
 import type { Model, ModelStatic } from "sequelize";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { DocumentModel } from "../../src/db/models/index.js";
 import { TenantGuardError } from "../../src/db/tenant-guard.js";
 import { MODEL_REGISTRY } from "../../src/db/tenant-models.js";
@@ -55,6 +55,12 @@ import { tenantMarkers } from "./engine/routes-engine.js";
  */
 const world = await startIsolationWorld();
 const { seed, appClient, migrator, documentStorage, clock } = world;
+
+// El tope de subidas por usuario y hora (H3) es de produccion y se prueba en `management-documents.int`; aca cada prueba parte con los
+// contadores vacios para que las decenas de subidas de la suite (todas del mismo `owner`) no se pisen entre si.
+beforeEach(async () => {
+  await migrator.query(`DELETE FROM "LoginRateLimit"`);
+});
 
 afterAll(async () => {
   documentStorage.unavailable = false;

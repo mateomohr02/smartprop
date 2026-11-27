@@ -52,13 +52,6 @@ export class FakeDocumentStorage implements DocumentStorage {
   ): Promise<void> {
     this.calls.push({ method: "put", key: input.key });
     if (this.beforePut) await this.beforePut();
-    this.putNow(tenantId, input);
-  }
-
-  private putNow(
-    tenantId: string,
-    input: { key: string; body: Buffer; contentType: string },
-  ): void {
     this.guard();
     assertKeyOfTenant(tenantId, input.key);
     assertPutInput(input);
