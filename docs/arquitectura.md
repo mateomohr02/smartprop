@@ -11,6 +11,7 @@
 | A02 | Contenedores y despliegue | [`A02-contenedores-despliegue.png`](img/v0.1/A02-contenedores-despliegue.png) |
 | A03 | Componentes de la API | [`A03-componentes-api.png`](img/v0.1/A03-componentes-api.png) |
 | A04 | Límites de confianza | [`A04-limites-confianza.png`](img/v0.1/A04-limites-confianza.png) |
+| A05 | Gestión (D47): módulos, jobs e integraciones | Solo Mermaid, sección «Gestión inmobiliaria v1» |
 
 ---
 
@@ -385,3 +386,467 @@ Autoescalado horizontal de la API · PgBouncer · réplica de lectura · partici
 - Objetivos de recuperación propuestos: **RPO 24 h** (pérdida máxima de datos) y **RTO 4 h** (tiempo máximo de recuperación). Se validan en el Día 8.
 - La firma HMAC sitio → API es nueva (no estaba en D1): a confirmar en D17.
 - Todos los proveedores tienen planes gratuitos o baratos para arrancar; el costo mensual total con 3 pilotos se estima en el Día 8/10.
+
+---
+
+## Gestión inmobiliaria v1 (D47)
+
+> **Estado:** diseño de la Fase 1; no hay código. Alcance I1–I16 de D47. Modelo de datos: [`modelo-datos.md`](modelo-datos.md) §8. Flujos y ramas: [`diagramas.md`](diagramas.md) L14 a L22. Casos de prueba: [`seguridad-validacion.md`](seguridad-validacion.md) §6.5 y §6.6. Cálculos con números: [`gestion-casos-de-oro.md`](gestion-casos-de-oro.md). Tareas: [`desarrollo/plan-gestion.md`](desarrollo/plan-gestion.md).
+> **Integración:** todo el desarrollo vive en la rama `feat/gestion` y no llega a `main` ni a staging hasta que el humano lo valida (D47.2). Todo el módulo cuelga de `requireFeature('management')` (planes Pro y Full), **apagada para todos los tenants** hasta que el superadmin la habilita (`PUT /admin/tenants/:id/features`, D26).
+
+### A05 · Módulos, jobs e integraciones de gestión
+
+```mermaid
+---
+title: A05 · Gestión - módulos de la API, jobs e integraciones
+---
+flowchart TB
+    subgraph PANEL["apps/smartprop · /smartprop/panel/gestion"]
+        UI["Pantallas G1 a G15<br/>solo con la feature management"]
+    end
+
+    subgraph API["apps/api · /api/v1/management/* · requireFeature management"]
+        LED["ledger<br/>postTransaction, reversas, saldos"]
+        CASH["cash<br/>cajas, traspasos, cobertura"]
+        PPL["people<br/>personas y propietarios del inmueble"]
+        LSE["leases<br/>contratos, propietarios al firmar, depósito"]
+        ADJ["rent-adjustments<br/>vista previa, aplicar, omitir"]
+        INS["installments<br/>cuotas y líneas"]
+        COL["collections<br/>cobros, imputación, recibos"]
+        EXP["expenses<br/>gastos y proveedores"]
+        SET["settlements<br/>liquidaciones a propietarios"]
+        DOC["documents<br/>archivos privados"]
+        ALR["management-alerts"]
+        RPT["management-reports<br/>morosidad, vigentes, CSV del libro"]
+        IMP["management-imports"]
+        CFG["management-settings"]
+    end
+
+    subgraph WORKER["Worker · mismo código · rol system lista tenants, una transacción por tenant"]
+        J1["installments-generate"]
+        J2["adjustments-prepare"]
+        J3["management-alerts"]
+        J4["management-stats"]
+        J5["management-sweep"]
+        J6["index-sync · global"]
+        H1["handler email: management"]
+        H2["handler management_import"]
+    end
+
+    subgraph INFRA["shared infra"]
+        PDF["shared/pdf<br/>pdfmake, sin navegador"]
+        OUT["outbox<br/>solo IDs"]
+        AUD["audit"]
+    end
+
+    subgraph EXT["integrations · real y falsa"]
+        DS["document-storage<br/>Cloudflare R2, API S3"]
+        IP["index-provider<br/>BCRA ICL, INDEC IPC"]
+        EM["email<br/>con adjuntos"]
+    end
+
+    UI --> API
+    COL --> LED
+    INS --> LED
+    SET --> LED
+    EXP --> LED
+    CASH --> LED
+    LSE --> LED
+    COL --> PDF
+    SET --> PDF
+    DOC --> DS
+    PDF --> DS
+    SET --> OUT
+    ADJ --> OUT
+    J1 --> INS
+    J2 --> ADJ
+    J3 --> ALR
+    J6 --> IP
+    H1 --> EM
+    H1 --> DS
+    H2 --> IMP
+    API --> AUD
+```
+
+### Principios
+
+1. **Un solo camino hacia el libro.** Ningún módulo toca saldos ni inserta `LedgerEntry`: todos llaman a `postTransaction()` del módulo `ledger`. Es la única función que inserta en `LedgerTransaction` y `LedgerEntry`.
+2. **Una transacción por operación.** La operación de negocio, su asiento, el `AuditLog` y el `OutboxJob` (si lo hay) se confirman juntos o ninguno. Una operación que falla a la mitad no deja nada.
+3. **Tenant solo de la sesión** (D18, capa 1). Ningún endpoint de gestión recibe `tenantId`. Los recursos de otro tenant dan **404**. Los jobs abren una transacción por tenant con `SET LOCAL app.tenant_id`.
+4. **Idempotencia.** Los endpoints que escriben dinero exigen la cabecera `Idempotency-Key` (8 a 100 caracteres, única por tenant y por operación); los jobs usan claves derivadas de IDs (`installment:<id>:issue`).
+5. **Sin datos personales** en logs, `ErrorLog`, `AuditLog`, outbox ni en `Alert.data`. Los textos que ve una persona se arman al leer.
+6. **El `Clock` se inyecta** en todo servicio y job que necesite «hoy» (`localDay(clock, tenant.timezone)`).
+7. **Contratos primero** (`packages/shared`): los schemas y DTOs de abajo viven en `packages/shared/src/management/`. Los cambios de contrato siguen *expand/contract*.
+
+### `postTransaction()`: el contrato del libro
+
+```ts
+// apps/api/src/modules/ledger/ledger.service.ts (firma ilustrativa)
+postTransaction(ctx: TenantTx, input: {
+  kind: LedgerTransactionKind;
+  occurredOn: LocalDay;                 // día de negocio; no futuro
+  source: { type: LedgerSourceType; id: string };
+  idempotencyKey: string;               // 1 a 200 caracteres
+  entries: { accountId: string; direction: 'debit' | 'credit'; amount: bigint; currency: Currency }[];
+  reversesTransactionId?: string;
+  reasonCode?: ReversalReasonCode;
+  createdBy: string | null;
+}): Promise<{ transactionId: string; replayed: boolean }>;
+```
+
+- Valida **antes** de insertar: dos o más movimientos; monto > 0; la moneda de cada movimiento igual a la de su cuenta; Σ débitos = Σ créditos **por moneda**; fecha no futura ni anterior a 62 días (salvo `owner`).
+- Con una clave ya usada devuelve la transacción existente (`replayed: true`) **si el contenido coincide**; si no, lanza `IdempotencyConflictError` (409).
+- La base lo vuelve a verificar al confirmar (§8.6 de `modelo-datos.md`): servicio y base nunca discrepan.
+- `ensureAccount(ctx, {code, currency, personId?, contractId?, cashAccountId?})` crea o devuelve la sub-cuenta (idempotente por el índice único).
+- `reverseTransaction(ctx, {transactionId, reasonCode, createdBy})` arma la reversa invirtiendo cada movimiento.
+- Las funciones puras de cálculo (`computeLateFee`, `computeAdjustment`, `allocatePayment`, `splitByShares`, `computeFee`) viven en `packages/shared` y no importan nada de la API.
+
+### Módulos de la API (`apps/api/src/modules/<x>`)
+
+| Módulo | Responsabilidad | Tablas que escribe |
+|---|---|---|
+| `ledger` | `postTransaction`, `ensureAccount`, `reverseTransaction`, saldos, cuenta corriente, balance de comprobación | `LedgerAccount`, `LedgerTransaction`, `LedgerEntry` |
+| `cash` | Cajas y bancos, traspasos, retiro de fondos propios, cobertura de terceros | `CashAccount`, `CashTransfer` |
+| `people` | Personas, roles, propietarios del inmueble, «convertir contacto» | `Person`, `PropertyOwner` |
+| `leases` | Contratos, propietarios al firmar, garantes, cargos programados, activar, rescindir, depósito | `LeaseContract`, `LeaseContractOwner`, `LeaseContractGuarantor`, `ContractLineTemplate` |
+| `rent-adjustments` | Propuesta, vista previa, aplicar, omitir, revertir | `RentAdjustment` (y `LeaseContract.currentRentAmount`) |
+| `installments` | Generación, líneas, emitir borradores, anular | `Installment`, `InstallmentLine` |
+| `collections` | Cobros, imputación, punitorios, honorarios, recibos, reversa | `LeasePayment`, `PaymentAllocation`, `PaymentOwnerShare`, `Receipt` |
+| `expenses` | Gastos, partes por propietario, pago, anulación | `Expense`, `ExpenseOwnerShare` |
+| `settlements` | Borrador, emisión, PDF, email, pago, arrastre | `OwnerSettlement`, `SettlementLine` |
+| `documents` | Subida, verificación, enlaces firmados, borrado | `Document` |
+| `management-alerts` | Cálculo y resolución de alertas | `Alert` |
+| `management-reports` | Morosidad, contratos vigentes, CSV del libro | (solo lectura) |
+| `management-imports` | Plantilla, validación, vista previa, confirmación | `ImportJob`, `ImportRow` (y las entidades que crea) |
+| `management-settings` | Ajustes del módulo, resumen del panel, conteos | `ManagementSettings`, `ManagementSequence`, `ManagementStats` |
+
+Cada módulo sigue la skill de backend: `*.routes.ts` → `*.controller.ts` → `*.service.ts` → repositorio, con `catchAsync`, `sendResponse` y schemas de `packages/shared`. Las rutas se registran en el **registro de rutas** (`route-registry`) para que la suite de aislamiento (SEC-01, SEC-19, SEC-20) las enumere sin intervención.
+
+### Contratos de la API de gestión
+
+Prefijo `/api/v1/management`. Se monta un solo router: `authenticate → restrictTo(owner, admin, agent) → validateSubscription → requireFeature('management')`; después, el `restrictTo` más fino de cada ruta y `validateBody`. Roles: **O** dueño, **A** administrador, **G** agente. Una ruta sin `Idempotency-Key` donde se exige da 422 `VALIDATION_ERROR`. Errores comunes a todas: 401, 403 (rol, `SUBSCRIPTION_BLOCKED` o feature), 404 (recurso de otro tenant o inexistente), 422 (validación por campo). Abajo, solo los errores propios.
+
+Respuestas: `{ status, data, message? }`; listas con `PaginatedDto<T>`. Los montos viajan como **enteros en la unidad mínima** (`amount: number`) con su `currency`; ningún valor viaja como decimal.
+
+#### Personas y propietarios
+
+| Método y ruta | Rol | Request → Response (`packages/shared`) | Errores propios |
+|---|---|---|---|
+| `GET /people?q&role&archived&page` | O A G | `PersonListQuerySchema` → `PaginatedDto<PersonSummaryDto>` (el CBU enmascarado) | — |
+| `POST /people` | O A G | `PersonCreateSchema` → 201 `PersonDto` | 409 `PERSON_DUPLICATE` (con `existingId`); 403 si un `agent` envía `cbu` |
+| `GET /people/:id` | O A G | → `PersonDto` (`cbu` solo para O y A) | — |
+| `PUT /people/:id` | O A G | `PersonUpdateSchema` → `PersonDto` | 409 `PERSON_DUPLICATE` |
+| `POST /people/:id/archive`, `/unarchive` | O A | → `PersonDto` | 409 `INVALID_TRANSITION` si tiene relaciones vivas |
+| `POST /people/from-contact/:contactId` | O A | `PersonFromContactSchema` → 201 `PersonDto` | 409 `PERSON_DUPLICATE`; 404 contacto de otro tenant |
+| `GET /properties/managed?q&page` | O A G | → `PaginatedDto<ManagedPropertyDto>` (inmueble, titulares, contrato vigente) | — |
+| `GET /properties/:propertyId/owners` | O A G | → `PropertyOwnersDto` | — |
+| `PUT /properties/:propertyId/owners` | O A | `PropertyOwnersReplaceSchema` (`[{personId, shareBp}]`) → `PropertyOwnersDto` | 422 `OWNER_SHARES_INVALID` |
+
+#### Contratos
+
+| Método y ruta | Rol | Request → Response | Errores propios |
+|---|---|---|---|
+| `GET /contracts?status&q&propertyId&lesseeId&endingBefore&page` | O A G | `LeaseContractListQuerySchema` → `PaginatedDto<LeaseContractSummaryDto>` | — |
+| `POST /contracts` | O A G | `LeaseContractCreateSchema` → 201 `LeaseContractDetailDto` (`draft`) | 422 `OWNERS_REQUIRED`, `OWNER_SHARES_INVALID`, `LEASE_REGIME_MISMATCH` |
+| `GET /contracts/:id` | O A G | → `LeaseContractDetailDto` | — |
+| `PUT /contracts/:id` | O A G (borrador); O A (activo: solo avisos al inquilino) | `LeaseContractUpdateSchema` → `LeaseContractDetailDto` | 409 `INVALID_TRANSITION` |
+| `DELETE /contracts/:id` | O A | → 204 (solo `draft`) | 409 `INVALID_TRANSITION` |
+| `PUT /contracts/:id/owners`, `/guarantors`, `/line-templates` | O A G (borrador); O A (activo: garantes y cargos) | `ContractOwnersReplaceSchema`, `ContractGuarantorsReplaceSchema`, `ContractLineTemplatesReplaceSchema` | 422 `OWNER_SHARES_INVALID`; 409 propietarios inmutables si está activo |
+| `POST /contracts/:id/activate` | O A | `ContractActivateSchema` (`firstInstallmentPeriod?`, `deposit?: {cashAccountId, receivedOn}`) → `LeaseContractDetailDto` | 409 `CONTRACT_OVERLAP`, `INVALID_TRANSITION` |
+| `POST /contracts/:id/terminate` | O A | `ContractTerminateSchema` (`terminatedOn`, `reason`) → `LeaseContractDetailDto` | 409 `INVALID_TRANSITION` |
+| `POST /contracts/:id/deposit/receive` | O A | `DepositReceiveSchema` (`cashAccountId`, `receivedOn`) + `Idempotency-Key` → `LeaseContractDetailDto` | 422 `CURRENCY_MISMATCH`; 409 `INVALID_TRANSITION` |
+| `POST /contracts/:id/deposit/return` | O A | `DepositReturnSchema` (`cashAccountId`, `returnedOn`, `toLesseeAmount`, `toOwnersAmount`; suma = depósito) + `Idempotency-Key` | 422 si la suma no coincide; 409 `INSUFFICIENT_THIRD_PARTY_FUNDS` |
+
+#### Índices y ajustes
+
+| Método y ruta | Rol | Request → Response | Errores propios |
+|---|---|---|---|
+| `GET /indexes/:series?from&to` | O A G | → `IndexValueDto[]` (lectura de valores globales) | 422 serie inválida |
+| `GET /adjustments?status&contractId&page` | O A | → `PaginatedDto<RentAdjustmentSummaryDto>` | — |
+| `GET /adjustments/:id` | O A | → `RentAdjustmentDetailDto` (vista previa: valores usados, factor, monto anterior y nuevo, aviso si el factor < 1) | — |
+| `POST /adjustments/:id/apply` | O A | `AdjustmentApplySchema` (`expectedEndIndexE6`, `expectedStartIndexE6`; o `manualAmount` + `note`) → `RentAdjustmentDetailDto` | 409 `INDEX_MISSING`, `INDEX_CHANGED`, `ADJUSTMENT_ORDER`, `ADJUSTMENT_PERIOD_ISSUED` |
+| `POST /adjustments/:id/skip` | O A | `AdjustmentSkipSchema` (`reason`, `note?`) | 409 `ADJUSTMENT_ORDER` |
+| `POST /adjustments/:id/revert` | O A | → `RentAdjustmentDetailDto` | 409 `ADJUSTMENT_PERIOD_ISSUED` |
+
+#### Cuotas
+
+| Método y ruta | Rol | Request → Response | Errores propios |
+|---|---|---|---|
+| `GET /installments?contractId&status&period&overdue&page` | O A G | `InstallmentListQuerySchema` → `PaginatedDto<InstallmentSummaryDto>` (el estado «vencida» se deduce con `Tenant.timezone`) | — |
+| `GET /installments/:id` | O A G | → `InstallmentDetailDto` (líneas, imputaciones, punitorios estimados) | — |
+| `PUT /installments/:id/lines` | O A G | `InstallmentLinesReplaceSchema` (solo `draft`) → `InstallmentDetailDto` | 409 `INVALID_TRANSITION` si no es borrador |
+| `POST /installments/:id/issue` | O A | → `InstallmentDetailDto` (asiento A) | 409 `INVALID_TRANSITION`; 422 si el total es 0 |
+| `POST /installments/:id/void` | O A | `ReversalSchema` (`reasonCode`) → `InstallmentDetailDto` | 409 `INSTALLMENT_HAS_PAYMENTS`, `ALREADY_REVERSED` |
+| `GET /contracts/:id/debt?asOf` | O A G | → `ContractDebtDto` (por cuota: capital, punitorios devengados e impagos, total a la fecha) | 422 fecha futura |
+
+#### Cobros y recibos
+
+| Método y ruta | Rol | Request → Response | Errores propios |
+|---|---|---|---|
+| `POST /payments` | O A (G con `agentsCanCollect`) | `LeasePaymentCreateSchema` + `Idempotency-Key` → 201 `LeasePaymentDto` (imputaciones, recibo); **200** si es un reintento idéntico | 409 `IDEMPOTENCY_CONFLICT`, `NOTHING_TO_ALLOCATE`; 422 `CURRENCY_MISMATCH`, `CASH_ACCOUNT_CUSTODY_INVALID`, `PAYMENT_EXCEEDS_DEBT`, `BACKDATE_NOT_ALLOWED` |
+| `GET /payments?contractId&from&to&status&page` | O A (G con `agentsCanCollect`) | → `PaginatedDto<LeasePaymentSummaryDto>` | — |
+| `GET /payments/:id` | ídem | → `LeasePaymentDto` | — |
+| `POST /payments/:id/reverse` | O A | `ReversalSchema` (+ `note?` ≤ 140) → `LeasePaymentDto` | 409 `ALREADY_REVERSED`, `IN_ISSUED_SETTLEMENT` |
+| `GET /payments/:id/receipt` | ídem | → `ReceiptDto` | — |
+| `GET /receipts/:id/pdf` | ídem | → `SignedLinkDto` (`{url, expiresAt}`); renderiza el PDF y lo guarda en R2 la primera vez | — |
+
+#### Gastos
+
+| Método y ruta | Rol | Request → Response | Errores propios |
+|---|---|---|---|
+| `GET /expenses?propertyId&contractId&supplierId&status&page` | O A | → `PaginatedDto<ExpenseSummaryDto>` | — |
+| `POST /expenses` | O A | `ExpenseCreateSchema` (con `payNow?: {cashAccountId, paidOn}`) + `Idempotency-Key` → 201 `ExpenseDto` | 422 `CURRENCY_MISMATCH`, `EXPENSE_CUSTODY_MISMATCH`; 409 `INSUFFICIENT_THIRD_PARTY_FUNDS` |
+| `GET /expenses/:id` | O A | → `ExpenseDto` | — |
+| `POST /expenses/:id/pay` | O A | `ExpensePaySchema` + `Idempotency-Key` → `ExpenseDto` | ídem |
+| `POST /expenses/:id/void` | O A | `ReversalSchema` → `ExpenseDto` | 409 `IN_ISSUED_SETTLEMENT`, `ALREADY_REVERSED` |
+
+#### Liquidaciones
+
+| Método y ruta | Rol | Request → Response | Errores propios |
+|---|---|---|---|
+| `GET /owners/:personId/pending?currency&cutoffDate` | O A | → `OwnerPendingDto` (cobros y gastos sin liquidar, saldo `2.1`, honorarios por retirar) | — |
+| `GET /settlements?ownerPersonId&status&page` | O A | → `PaginatedDto<SettlementSummaryDto>` | — |
+| `POST /settlements` | O A | `SettlementCreateSchema` (`ownerPersonId`, `currency`, `cutoffDate`) → 201 `SettlementDetailDto` (o 200 con el borrador existente) | 422 `NOTHING_TO_LIQUIDATE` |
+| `GET /settlements/:id` | O A | → `SettlementDetailDto` (líneas, totales, advertencias: sin email, sin CBU) | — |
+| `PUT /settlements/:id/exclusions` | O A | `SettlementExclusionsSchema` → `SettlementDetailDto` (recalculado; solo `draft`) | 409 `INVALID_TRANSITION` |
+| `POST /settlements/:id/issue` | O A | → `SettlementDetailDto`; asigna número, genera el PDF y encola el email | 409 `SETTLEMENT_ITEMS_TAKEN`, `INVALID_TRANSITION` |
+| `POST /settlements/:id/pay` | O A | `SettlementPaySchema` (`cashAccountId`, `paidOn`, `reference?`) + `Idempotency-Key` → `SettlementDetailDto` | 409 `INSUFFICIENT_THIRD_PARTY_FUNDS`, `SETTLEMENT_NOT_PAYABLE`; 422 `CURRENCY_MISMATCH`, `CASH_ACCOUNT_CUSTODY_INVALID` |
+| `POST /settlements/:id/void` | O A | → `SettlementDetailDto` | 409 `INVALID_TRANSITION` |
+| `POST /settlements/:id/reverse-payment` | O | `ReversalSchema` → `SettlementDetailDto` | 409 `ALREADY_REVERSED` |
+| `POST /settlements/:id/resend-email` | O A | → 202 | 409 si no está emitida; 422 sin email del propietario |
+| `GET /settlements/:id/pdf` | O A | → `SignedLinkDto` | 409 si es borrador |
+
+#### Caja y bancos, y libro
+
+| Método y ruta | Rol | Request → Response | Errores propios |
+|---|---|---|---|
+| `GET /cash-accounts` | O A | → `CashAccountDto[]` (con saldo) | — |
+| `POST /cash-accounts` | O A | `CashAccountCreateSchema` → 201 `CashAccountDto` | 409 nombre repetido |
+| `PUT /cash-accounts/:id` | O A | `CashAccountUpdateSchema` (`name`, `isActive`) | 409 si se desactiva con saldo |
+| `GET /cash-accounts/:id/movements?from&to&page` | O A | → `PaginatedDto<LedgerLineDto>` | — |
+| `POST /cash/transfers` | O A (`own_funds_withdrawal`: solo O) | `CashTransferCreateSchema` + `Idempotency-Key` → 201 `CashTransferDto` | 409 `INSUFFICIENT_THIRD_PARTY_FUNDS`; 422 `CURRENCY_MISMATCH`, `CASH_ACCOUNT_CUSTODY_INVALID` |
+| `GET /cash/transfers?from&to&page` | O A | → `PaginatedDto<CashTransferDto>` | — |
+| `POST /cash/transfers/:id/reverse` | O | `ReversalSchema` | 409 `ALREADY_REVERSED`, `INSUFFICIENT_THIRD_PARTY_FUNDS` |
+| `GET /cash/coverage` | O A | → `CoverageDto` por moneda: cajas de terceros, pasivos por cuenta, honorarios por retirar, fondos propios retirables | — |
+| `GET /ledger/transactions?from&to&kind&page` | O A | → `PaginatedDto<LedgerTransactionDto>` (con movimientos y el origen) | — |
+| `GET /ledger/transactions/:id` | O A | → `LedgerTransactionDto` | — |
+| `GET /ledger/statements/lessee/:contractId?from&to` | O A G | → `AccountStatementDto` (cuenta `1.4` del contrato) | — |
+| `GET /ledger/statements/owner/:personId?currency&from&to` | O A | → `AccountStatementDto` (cuentas `2.1` y `2.2`) | — |
+| `GET /ledger/trial-balance?asOf` | O A | → `TrialBalanceDto` (saldo por cuenta y moneda; la suma cuadra) | — |
+| `POST /ledger/*` | — | **No existe** ningún endpoint que cree o modifique asientos: solo las operaciones de negocio, que llaman a `postTransaction()` | — |
+
+#### Documentos
+
+| Método y ruta | Rol | Request → Response | Errores propios |
+|---|---|---|---|
+| `POST /documents` | O A (G: solo `kind = contract` de un contrato) | `multipart/form-data`: `file`, `kind`, `ownerType`, `ownerId` → 201 `DocumentDto` | 413 `DOCUMENT_TOO_LARGE`; 422 `DOCUMENT_TYPE_NOT_ALLOWED`; 404 objeto de otro tenant |
+| `GET /documents?ownerType&ownerId` | O A (G: sin `identity`) | → `DocumentDto[]` | — |
+| `GET /documents/:id/link` | ídem | → `SignedLinkDto` (URL firmada de **5 minutos**, `Content-Disposition: attachment`); `AuditLog` `management.document.link_issued` con el id; tope por usuario y hora | 409 `DOCUMENT_NOT_AVAILABLE` |
+| `DELETE /documents/:id` | O A | → 204 (borrado lógico; el objeto se borra a los 7 días) | — |
+
+#### Alertas, reportes, importación y ajustes del módulo
+
+| Método y ruta | Rol | Request → Response | Errores propios |
+|---|---|---|---|
+| `GET /alerts?status&type&severity&page`, `GET /alerts/summary` | O A | → `PaginatedDto<AlertDto>`, `AlertSummaryDto` | — |
+| `POST /alerts/:id/dismiss` | O A | → `AlertDto` | — |
+| `GET /reports/delinquency?asOf&minDays&currency&page&format=json\|csv` | O A | → `DelinquencyReportDto` o CSV | — |
+| `GET /reports/active-contracts?currency&format=json\|csv` | O A | → `ActiveContractsReportDto` o CSV | — |
+| `GET /reports/ledger.csv?from&to` | O A | → `text/csv` (libro diario para el contador). Tope de 5 por hora y tenant; `AuditLog` `management.ledger.exported` (rango y filas) | 422 rango mayor a 366 días |
+| `GET /imports/template?format=csv\|xlsx` | O A | → archivo de la plantilla | — |
+| `POST /imports` | O A | `multipart/form-data`: `file` → 201 `ImportPreviewDto` | 413 `IMPORT_FILE_TOO_LARGE`; 422 `IMPORT_FILE_INVALID`; 409 `IMPORT_DUPLICATE_FILE` |
+| `GET /imports/:id`, `GET /imports/:id/rows?status&page` | O A | → `ImportJobDto`, `PaginatedDto<ImportRowDto>` | — |
+| `POST /imports/:id/confirm` | O A | `ImportConfirmSchema` (`skipInvalidRows`) → 202 `ImportJobDto` | 409 `IMPORT_HAS_ERRORS`, `IMPORT_EXPIRED`, `INVALID_TRANSITION` |
+| `POST /imports/:id/cancel` | O A | → `ImportJobDto` | 409 `INVALID_TRANSITION` |
+| `GET /settings`, `PUT /settings` | O A (lee), O (escribe) | `ManagementSettingsUpdateSchema` → `ManagementSettingsDto` | — |
+| `GET /overview` | O A | → `ManagementOverviewDto` (contratos activos, cuotas del mes, deuda vencida por moneda, a liquidar, alertas críticas) | — |
+
+#### Backoffice (superadmin, 2FA)
+
+| Método y ruta | Uso | Notas |
+|---|---|---|
+| `GET /admin/indexes/:series?from&to` | Valores de un índice y la fecha del último valor del proveedor | Solo datos públicos |
+| `PUT /admin/indexes/:series/:valueDate` | Alta o corrección manual `{valueE6}` | 422 `INDEX_VALUE_INVALID`; `AuditLog` sin tenant con el valor anterior y el nuevo |
+| `GET /admin/tenants/:id/management` | `ManagementStatsDto`: si la feature está activa y los **conteos** (personas, contratos activos, documentos, asientos, última actividad) | **Solo conteos** (D47.5). No hay ninguna otra ruta de gestión para el superadmin |
+| `PUT /admin/tenants/:id/features` | Habilita `management` (add-on o plan) | Ya existe (D26) |
+
+#### Códigos de error nuevos (se agregan a `ERROR_CODES`, *expand*)
+
+| Código | HTTP | Cuándo |
+|---|---|---|
+| `OWNERS_REQUIRED` | 422 | el inmueble no tiene propietarios cargados |
+| `OWNER_SHARES_INVALID` | 422 | los porcentajes no suman 10000 bp |
+| `PERSON_DUPLICATE` | 409 | ya existe una persona con ese documento (lleva `existingId`) |
+| `LEASE_REGIME_MISMATCH` | 422 | el régimen no admite ese índice o esa periodicidad |
+| `CONTRACT_OVERLAP` | 409 | otro contrato activo ocupa el inmueble en esas fechas |
+| `IDEMPOTENCY_CONFLICT` | 409 | misma `Idempotency-Key` con otro cuerpo |
+| `CURRENCY_MISMATCH` | 422 | moneda de la caja o del gasto distinta de la del contrato |
+| `CASH_ACCOUNT_CUSTODY_INVALID` | 422 | el cobro o el pago de una liquidación usa una caja de custodia equivocada |
+| `EXPENSE_CUSTODY_MISMATCH` | 422 | el gasto se paga desde una caja de custodia que no le corresponde |
+| `PAYMENT_EXCEEDS_DEBT` | 422 | el cobro supera la deuda más los punitorios |
+| `NOTHING_TO_ALLOCATE` | 409 | el contrato no tiene deuda |
+| `BACKDATE_NOT_ALLOWED` | 422 | fecha futura, muy antigua o anterior al último cobro de la cuota |
+| `INSTALLMENT_HAS_PAYMENTS` | 409 | no se anula una cuota con cobros imputados |
+| `INDEX_MISSING`, `INDEX_CHANGED`, `INDEX_VALUE_INVALID` | 409, 409, 422 | ajuste sin índice; el índice cambió entre la vista previa y la confirmación; valor inválido |
+| `ADJUSTMENT_ORDER`, `ADJUSTMENT_PERIOD_ISSUED` | 409 | ajuste previo sin resolver; la cuota del período ya se emitió |
+| `NOTHING_TO_LIQUIDATE`, `SETTLEMENT_ITEMS_TAKEN`, `SETTLEMENT_NOT_PAYABLE` | 422, 409, 409 | liquidación |
+| `INSUFFICIENT_THIRD_PARTY_FUNDS` | 409 | la caja o la cobertura de terceros no alcanza |
+| `IN_ISSUED_SETTLEMENT` | 409 | el ítem está en una liquidación emitida o pagada |
+| `ALREADY_REVERSED`, `REVERSAL_NOT_ALLOWED` | 409 | ya revertida; una reversa no se revierte |
+| `DOCUMENT_TYPE_NOT_ALLOWED`, `DOCUMENT_TOO_LARGE`, `DOCUMENT_NOT_AVAILABLE` | 422, 413, 409 | documentos |
+| `IMPORT_FILE_INVALID`, `IMPORT_FILE_TOO_LARGE`, `IMPORT_DUPLICATE_FILE`, `IMPORT_HAS_ERRORS`, `IMPORT_EXPIRED` | 422, 413, 409, 409, 409 | importación |
+| `STORAGE_NOT_CONFIGURED` | 503 | no hay credenciales de R2 (solo fuera de test) |
+
+Los códigos ya existentes que se reutilizan: `VALIDATION_ERROR`, `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`, `INVALID_TRANSITION`, `SUBSCRIPTION_BLOCKED` y `FEATURE_NOT_AVAILABLE`. El error interno de un asiento desbalanceado (`LEDGER_UNBALANCED`) **nunca llega al cliente**: es un 500 genérico que queda en `ErrorLog` con su fingerprint.
+
+### Jobs del worker
+
+Todos corren en el proceso del worker (mismo código, una réplica con candado de asesoramiento `cron:<nombre>`). Los que recorren tenants listan con `app.role = 'system'` y trabajan **una transacción por tenant** con su `app.tenant_id` (D20, SEC-12); un tenant que falla se registra en `ErrorLog` (solo IDs) y no frena a los demás. Todos son idempotentes y no confían en el candado para serlo.
+
+| Job | Programación | Qué hace | Idempotencia |
+|---|---|---|---|
+| `installments-generate` | cada 15 min | L15: genera las cuotas de cada contrato activo cuando empieza el mes **local**, y marca `ended` los contratos vencidos | `UNIQUE (contractId, periodMonth)` y clave del asiento |
+| `adjustments-prepare` | cada 30 min; actúa una vez por día local (`adjustmentsLastRunOn`) | L16: crea `pending_index` y `proposed`; pasa a `proposed` los que ya tienen índice | `UNIQUE (contractId, effectivePeriod)` |
+| `management-alerts` | cada 30 min; actúa a partir de las 07:00 locales, una vez por día local | L21: alertas y resumen por email | `UNIQUE (tenantId, dedupeKey)` y clave del email por día local |
+| `management-stats` | diario | Conteos de `ManagementStats` para el backoffice | `UPSERT` |
+| `management-sweep` | cada hora | Borra los objetos de R2 de documentos `deleted` (a los 7 días), limpia `pending` de más de 1 hora, vacía `ImportRow.data` a los 7 días y borra las filas a los 30, vence importaciones sin confirmar | borrados por condición |
+| `index-sync` | cada 6 h, **global**, rol `system`, sin tenant | L16: trae ICL e IPC con `IndexProvider` y hace `UPSERT` (no pisa un valor `manual`); alerta al superadmin (`admin_alert`) si falta un valor esperado | `UNIQUE (series, valueDate)` |
+| Handler `email` (plantillas de gestión) | outbox | `settlement_issued`, `rent_adjustment_notice`, `alerts_digest` | clave del `OutboxJob` |
+| Handler `management_import` | outbox | Aplica una importación confirmada en una transacción (L20) | estado del `ImportJob` |
+
+**Zonas horarias.** Cada job decide «hoy» por tenant con `localDay(clock, tenant.timezone)`. Las pruebas usan `FakeClock` y dos tenants con zonas distintas (Córdoba y São Paulo) para verificar el corte de día (FUN-16, NF-07).
+
+### Integraciones nuevas (cada una detrás de una interfaz, con implementación real y falsa)
+
+#### `DocumentStorage` · Cloudflare R2 (`apps/api/src/integrations/document-storage`)
+
+Mismo patrón que `export-storage` (M8-04). Las pruebas **nunca** llaman a R2.
+
+```ts
+interface DocumentStorage {
+  put(input: { key: string; body: Buffer; contentType: string }): Promise<void>;
+  get(key: string): Promise<Buffer>;                       // para adjuntar PDFs a un email y verificar
+  signedDownloadUrl(key: string, expiresAt: Date, opts: { fileName: string; contentType: string }): Promise<string>;
+  delete(key: string): Promise<void>;                      // borrar uno inexistente no es un error
+}
+// Errores: DocumentStorageError { code: 'unavailable' | 'rejected' | 'not_found' | 'not_configured' }
+```
+
+- **Real:** `R2DocumentStorage`, con la API S3 de R2 (`@aws-sdk/client-s3` y `@aws-sdk/s3-request-presigner`; endpoint `https://<R2_ACCOUNT_ID>.r2.cloudflarestorage.com`, región `auto`). **A verificar al implementar:** versiones vigentes y compatibilidad de la firma de R2 con el SDK.
+- **Falsa:** `FakeDocumentStorage` en memoria (en el servidor de fakes de Docker Compose y en las pruebas), con URLs `https://fake-r2.test/...` firmadas con una clave de prueba y vencimiento verificable.
+- **Variables de entorno** (solo en `env.ts` con Zod, nunca en el repo): `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_DOCUMENTS_BUCKET`. Sin ellas, fuera de `NODE_ENV=test`, el servicio queda `not_configured` y las rutas de documentos responden 503 `STORAGE_NOT_CONFIGURED` (el resto de la API arranca igual). **La cuenta y las claves las crea el humano** (D47.3); el token de R2 se limita al bucket de documentos, con permisos de objeto lectura y escritura.
+- **Bucket sin acceso público**: sin dominio personalizado ni `r2.dev` habilitado. Se descarga **solo** por URL firmada de **5 minutos**, emitida por la API **después** de verificar tenant, rol y que el `Document` esté `available`. La firma fija `response-content-disposition: attachment` y el tipo guardado, para que el navegador nunca interprete el archivo.
+- **Clave:** `tenants/<tenantId>/documents/<id>`, construida solo por la API a partir del tenant de la sesión (nunca de lo que envía el cliente) y con un `CHECK` en la base. Los PDF de recibos y liquidaciones se guardan igual (`Document.kind = receipt | settlement`).
+- **Subida:** el archivo pasa por la API (`multipart`, tope de 10 MB en memoria con límite de streaming): se verifica tipo por los primeros bytes, se calcula el SHA-256, se guarda en R2 y recién entonces el `Document` pasa a `available`. Se descartó la subida directa del navegador a R2 (URL firmada de `PUT`): R2 no admite políticas de `POST` con tope de tamaño y el tipo no se puede verificar antes de aceptar el archivo. Contrapartida aceptada: el tráfico de un archivo pasa por la API. **Sin antivirus en la v1** (decisión abierta O-13); por eso solo se admiten PDF, JPEG y PNG y se sirven siempre como descarga.
+
+#### `IndexProvider` · BCRA e INDEC (`apps/api/src/integrations/index-provider`)
+
+```ts
+interface IndexProvider {
+  fetch(series: IndexSeries, range: { from: LocalDay; to: LocalDay }): Promise<IndexObservation[]>;
+}
+type IndexObservation = { series: IndexSeries; valueDate: LocalDay; valueE6: bigint };
+// Errores: IndexProviderError { code: 'unavailable' | 'invalid_response' }
+```
+
+- **Real:** `BcraIndexProvider` (ICL, valores diarios) e `IndecIndexProvider` (IPC, nivel general mensual). **A verificar en la Fase 0** (`gestion-informe-plan.md` §2.3): el informe no confirmó un endpoint estable del BCRA para el ICL (publica archivos `.xls` y comunicaciones «B»; hay que consultar a `api@bcra.gob.ar`) ni la serie exacta del INDEC. Por eso la URL de cada fuente es **configuración** (`INDEX_ICL_SOURCE_URL`, `INDEX_IPC_SOURCE_URL`, https obligatorio, host fijo: sin redirecciones a otros hosts, límite de tamaño y de tiempo) y el parseo está aislado en un solo archivo por fuente con pruebas contra muestras reales guardadas como fixtures.
+- **Falsa:** `FakeIndexProvider` con series de prueba y fallas programables.
+- **Siempre hay carga manual de respaldo** (`PUT /admin/indexes/...`). El job **nunca inventa** un valor: si no llega, el ajuste queda `pending_index`.
+- Los valores son públicos y globales (`IndexValue` sin `tenantId`); no se envía ningún dato de un tenant al proveedor.
+
+#### Generación de PDF (`apps/api/src/shared/pdf`)
+
+**Librería elegida: `pdfmake`** (MIT), del lado del servidor, sin navegador. Funciones puras `renderReceipt(data)` y `renderSettlement(data)` que reciben un objeto con **todos** los datos ya resueltos (nombres incluidos) y devuelven un `Buffer`; no leen la base ni la red.
+
+| Opción | Por qué se descartó |
+|---|---|
+| Chromium headless (Puppeteer, Playwright) | ~300 MB de imagen, memoria alta y arranque lento en una réplica de Railway; superficie de ataque (render de HTML con datos de usuarios) |
+| `@react-pdf/renderer` | Trae React al servidor de la API y es más pesado de lo que hace falta para dos documentos tabulares |
+| `pdfkit` (el motor de `pdfmake`) | Dibujo de bajo nivel: habría que reescribir tablas, saltos de página y pies de página |
+| `pdf-lib` | Crea y edita, pero no tiene diseño de tablas |
+
+Razones a favor: tablas declarativas con ancho automático y saltos de página (una liquidación con 40 líneas ocupa dos páginas), fuentes embebidas (Roboto, para tildes y «ñ»), sin HTML (nada de los datos se interpreta como marcado), generación en memoria en milisegundos. Detalles: fecha de creación tomada de los datos (no del reloj del sistema) para que el mismo dato dé el mismo contenido; el pie dice «Comprobante interno no válido como factura» (recibo) y «Liquidación de uso interno, no es un comprobante fiscal» (liquidación). **A verificar al implementar:** la versión estable vigente de `pdfmake` (la API cambió entre 0.2 y 0.3) y la licencia de la fuente elegida. Las pruebas extraen el texto del PDF con una librería de lectura (`pdfjs-dist`) y comparan los importes al centavo.
+
+#### Emails por outbox (`management-email.handler.ts`)
+
+Se registra junto con los demás handlers de `email` (se distinguen por la forma del payload, como el de facturación). Payloads con `z.strictObject`, **solo IDs y una etiqueta**:
+
+| `template` | Payload | Destinatario y contenido |
+|---|---|---|
+| `settlement_issued` | `{ template, settlementId }` | Email del propietario; el worker lee su dirección y el PDF (`DocumentStorage.get`) al enviar y lo **adjunta**. Remitente: el del tenant, con el respaldo de SmartProp (RT-09, D17) |
+| `rent_adjustment_notice` | `{ template, adjustmentId }` | Email del inquilino: alquiler anterior, nuevo y desde cuándo |
+| `alerts_digest` | `{ template }` | Usuarios `owner` y `admin` activos: conteos por tipo de alerta y un enlace al panel; **sin nombres** |
+
+- **Clave de idempotencia:** `settlement:<id>:issued-email[:resend-<n>]`, `adjustment:<id>:notice` y `alerts-digest:<tenantId>:<día local>`.
+- **Cambio de contrato (expand):** `EmailMessage` suma `attachments?: { filename: string; content: Buffer; contentType: string }[]` (Resend los admite en base64; tope total 10 MB), y `FakeEmailSender` los registra. Un `EmailMessage` sin adjuntos no cambia.
+- Si el propietario no tiene email, el handler termina el job sin error (la liquidación avisa «sin email» en pantalla). Si el proveedor falla, hay reintentos con espera creciente (FUN-02).
+- Ningún email incluye CBU, documentos ni datos de otras personas.
+
+### Permisos por rol (I16, D10)
+
+| Acción | Dueño | Admin | Agente |
+|---|---|---|---|
+| Ver personas, inmuebles administrados, contratos, cuotas y cuenta corriente del inquilino | ✅ | ✅ | ✅ (sin CBU ni documentos de identidad) |
+| Crear y editar personas y contratos en borrador | ✅ | ✅ | ✅ (el agente no carga CBU) |
+| Activar, rescindir o borrar un contrato; editar cargos y garantes de uno activo | ✅ | ✅ | ❌ |
+| Registrar un cobro | ✅ | ✅ | Solo si el dueño activa `agentsCanCollect` |
+| Revertir un cobro, una cuota o un gasto | ✅ | ✅ | ❌ |
+| Aplicar, omitir o revertir un ajuste de alquiler | ✅ | ✅ | ❌ |
+| Registrar y pagar gastos | ✅ | ✅ | ❌ |
+| Crear, emitir, pagar o anular una liquidación | ✅ | ✅ | ❌ |
+| Revertir el pago de una liquidación | ✅ | ❌ | ❌ |
+| Cajas y bancos: alta, saldos, traspasos entre cajas | ✅ | ✅ | ❌ |
+| **Retirar honorarios o fondos propios; revertir un traspaso** | ✅ | ❌ | ❌ |
+| Ver el libro, balance, cuenta corriente del propietario y cobertura | ✅ | ✅ | ❌ |
+| Documentos de un contrato | ✅ | ✅ | Ver y subir (no los de identidad) |
+| Documentos de identidad (DNI, CUIT) | ✅ | ✅ | ❌ |
+| Reportes y exportación del libro en CSV | ✅ | ✅ | ❌ |
+| Importación desde planilla | ✅ | ✅ | ❌ |
+| Configuración del módulo (`agentsCanCollect`, alertas) | ✅ | ❌ | ❌ |
+| Cargar un índice a mano | Solo superadmin | | |
+
+La API decide siempre (L01); ocultar un botón no es un control. **Nadie** (ni el dueño) puede editar o borrar un asiento: solo revertir.
+
+### Pantallas del panel de gestión (`apps/smartprop`, bajo `/smartprop/panel/gestion`)
+
+Se agrega al menú un grupo **«Gestión»** visible solo si las features del tenant incluyen `management` (campo `feature?` en `NavItem`, *expand*); la API responde 403 `FEATURE_NOT_AVAILABLE` igual. El prototipo (`docs/prototipo/`) debe sumar estas pantallas antes de GM2 (tarea GM0-04 de `plan-gestion.md`).
+
+| Código | Ruta (bajo `/panel/gestion`) | Qué muestra | Roles |
+|---|---|---|---|
+| G1 | `/` | Resumen: contratos activos, cuotas del mes, deuda vencida por moneda, a liquidar, cobertura de terceros, alertas críticas | O A |
+| G2 | `/personas`, `/personas/[id]` | Personas con roles; ficha con contratos y documentos; «convertir contacto» | O A G |
+| G3 | `/inmuebles`, `/inmuebles/[id]` | Inmuebles administrados y sus titulares con porcentaje (suma 100 %) | O A G |
+| G4 | `/contratos`, `/contratos/nuevo` | Lista con filtros y alta guiada en pasos (inmueble, partes, condiciones, cargos, documentos) | O A G |
+| G5 | `/contratos/[id]` | Ficha con pestañas: Resumen, Cuotas, Cobros, Ajustes, Documentos, Cuenta corriente; activar, rescindir, depósito | O A G (el agente en lectura y borrador) |
+| G6 | `/cobranzas`, `/cobranzas/nuevo` | Deuda por contrato y registro de cobro con vista previa de imputación, punitorios y recibo | O A (G con `agentsCanCollect`) |
+| G7 | `/ajustes` | Ajustes pendientes y propuestos con vista previa; aplicar, omitir, monto manual | O A |
+| G8 | `/liquidaciones`, `/liquidaciones/[id]` | Borradores, emitidas y pagadas; detalle con líneas, emitir, pagar, reenviar email, PDF | O A |
+| G9 | `/gastos` | Gastos por inmueble y proveedor; registrar y pagar | O A |
+| G10 | `/caja` | Cajas y bancos con saldo, movimientos, traspasos, retiro de honorarios, cobertura de terceros | O A (retiro: O) |
+| G11 | `/cuenta-corriente/inquilino/[contractId]` y `/propietario/[personId]` | Cuenta corriente: movimientos y saldo del libro | O A (inquilino: G) |
+| G12 | `/alertas` | Bandeja con filtros; descartar | O A |
+| G13 | `/reportes` | Morosidad, contratos vigentes, libro diario en CSV | O A |
+| G14 | `/importar` | Plantilla, subida, vista previa con errores por fila, confirmación y resultado | O A |
+| G15 | `/configuracion` | Punto de recibo, quién cobra, plazos de alertas, resumen por email | O |
+| B4 | `/admin/inmobiliarias/[id]` (tarjeta «Gestión») | Feature activa y **solo conteos** | superadmin |
+| B5 | `/admin/indices` | Valores de ICL e IPC, último valor del proveedor y carga o corrección manual | superadmin |
+
+Cumplen `frontend-standards`: módulos `apps/smartprop/src/modules/management/<área>`, formularios con React Hook Form + Zod de `packages/shared`, cliente de API centralizado, sin tokens en el navegador, accesibles con teclado (NF-05, NF-08).
+
+### Límites y protecciones
+
+| Tema | Regla |
+|---|---|
+| Tamaños | Documento 10 MB; importación 5 MB y 5.000 filas; cuerpo JSON habitual del resto de la API |
+| Límites de frecuencia (sobre Postgres, D17.8) | Cobros y gastos: 60/min por usuario; enlaces de documentos: 30/h por usuario; exportación del libro: 5/h por tenant; importaciones: 10/h por tenant |
+| Cabecera `Idempotency-Key` | Obligatoria en cobros, pagos de liquidación, gastos, traspasos y depósitos |
+| Exportaciones CSV | Toda celda de texto que empiece con `=`, `+`, `-`, `@`, tabulación o retorno de carro se escribe con una comilla simple delante (`'`), y los campos con comas, comillas o saltos se entrecomillan (SEC-32) |
+| Datos personales | Nunca en logs, `ErrorLog`, `AuditLog`, outbox ni `Alert.data` (SEC-30) |
+| CSP y descargas | Los archivos de R2 se sirven solo como descarga; el panel no los incrusta |
+
+### Supuestos y pendientes de gestión
+
+- Los supuestos contables (D47.6) y la regla de ventana de los índices son **provisionales**; el contador y el abogado los validan antes de liberar (D47.8). Todos están aislados en `packages/shared` (`rounding.ts`, `computeLateFee`, `computeAdjustment`, `allocatePayment`, `LEASE_REGIME_RULES`) para cambiarlos en un solo lugar.
+- La fuente programática del ICL y la serie del IPC están **por verificar** (Fase 0).
+- Sin cierre de período, sin conciliación bancaria, sin factura electrónica, sin portal, sin WhatsApp, sin link de pago: todo eso queda fuera hasta una decisión nueva.
+- Las decisiones abiertas (con su recomendación) están al final de [`desarrollo/plan-gestion.md`](desarrollo/plan-gestion.md).
