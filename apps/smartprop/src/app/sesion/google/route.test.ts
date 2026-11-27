@@ -78,7 +78,7 @@ describe("GET /sesion/google (D28)", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("canjea el ticket con el binding, fija las cookies en el dominio del panel, borra el binding y va a /panel", async () => {
+  it("canjea el ticket con el binding, fija las cookies en el dominio del panel, borra el binding y navega a /panel con una pagina de carga", async () => {
     const headers = new Headers({ "Content-Type": "application/json" });
     headers.append("Set-Cookie", "sp_access=acc.token-1; Max-Age=900; Path=/; HttpOnly; Secure");
     headers.append("Set-Cookie", "sp_refresh=ref-token-1; Max-Age=2592000; Path=/api/v1/auth");
@@ -93,7 +93,17 @@ describe("GET /sesion/google (D28)", () => {
     );
     vi.stubGlobal("fetch", fetchMock);
     const response = await call(`?ticket=${"t".repeat(40)}`);
-    expect(response.headers.get("location")).toBe("https://example.test/smartprop/panel");
+    expect(response.status).toBe(200);
+    expect(response.headers.get("location")).toBeNull();
+    expect(response.headers.get("content-type")).toContain("text/html");
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(response.headers.get("referrer-policy")).toBe("no-referrer");
+    const html = await response.text();
+    expect(html).toContain(
+      '<meta http-equiv="refresh" content="0;url=https://example.test/smartprop/panel">',
+    );
+    expect(html).toContain("Ingresando a tu panel…");
+    expect(html).toContain('<a href="https://example.test/smartprop/panel">Continuar</a>');
     const set = response.headers.getSetCookie().join("\n");
     expect(set).toContain("sp_access=acc.token-1");
     expect(set).toContain("sp_refresh=ref-token-1");
