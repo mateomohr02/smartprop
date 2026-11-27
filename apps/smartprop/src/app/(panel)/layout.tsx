@@ -4,6 +4,7 @@ import { ROUTES } from "@/config/routes";
 import { getSessionView } from "@/lib/auth/session";
 import { resolveNotices } from "@/modules/billing/lib/notices";
 import { loadSubscription } from "@/modules/billing/server/loaders";
+import { loadPanelFeatures } from "@/modules/management/shared/server/availability";
 import { AppShell } from "@/modules/shell/components/app-shell";
 
 export const metadata: Metadata = {
@@ -32,8 +33,20 @@ export default async function PanelLayout({ children }: { children: React.ReactN
     }
   }
 
+  // Menu: el grupo «Gestion» solo con la feature `management`. Con el panel bloqueado por falta de pago no se consulta
+  // (la API responderia `SUBSCRIPTION_BLOCKED` y el unico destino es la pantalla de pago).
+  const features =
+    tenant && (tenant.status === "active" || tenant.status === "past_due")
+      ? await loadPanelFeatures(ROUTES.panelHome)
+      : [];
+
   return (
-    <AppShell area="panel" profile={session.profile} billingNotices={billingNotices}>
+    <AppShell
+      area="panel"
+      profile={session.profile}
+      billingNotices={billingNotices}
+      features={features}
+    >
       {children}
     </AppShell>
   );

@@ -62,6 +62,16 @@ function retryAfterOf(error: unknown): number | undefined {
     : undefined;
 }
 
+/**
+ * Dato extra del sobre de error: solo `existingId` de `PERSON_DUPLICATE` (409), la persona del mismo tenant que ya tiene ese
+ * documento (`PersonDuplicateFailSchema`). No es un dato personal: es un UUID. Cualquier otro campo del error se ignora.
+ */
+function existingIdOf(error: unknown, code: ErrorCode | undefined): string | undefined {
+  if (code !== "PERSON_DUPLICATE" || typeof error !== "object" || error === null) return undefined;
+  const value = (error as { existingId?: unknown }).existingId;
+  return typeof value === "string" ? value : undefined;
+}
+
 const staticOrParam = (segment: string): string =>
   segment.startsWith(":") || STATIC_SEGMENT.test(segment) ? segment : ":param";
 
@@ -213,6 +223,8 @@ export function createErrorHandler(options: ErrorHandlerOptions = {}): ErrorRequ
         message,
       };
       if (code) body.code = code;
+      const existingId = existingIdOf(error, code);
+      if (existingId) body.existingId = existingId;
       if (errors) body.errors = errors;
       if (exposeStack && isServerError && error instanceof Error) body.stack = error.stack;
       const retryAfter = retryAfterOf(error);

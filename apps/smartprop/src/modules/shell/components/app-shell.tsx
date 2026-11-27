@@ -1,4 +1,4 @@
-import { isPanelBlocked } from "@smartprop/shared";
+import { isPanelBlocked, type FeatureKey } from "@smartprop/shared";
 import { Button } from "@/components/ui/button";
 import { BrandMark } from "@/modules/commercial/components/brand-mark";
 import type { Area } from "@/config/routes";
@@ -22,6 +22,8 @@ export interface AppShellProps {
    * estado no es `active`. `null`/ausente: se usa el aviso por estado, sin fecha.
    */
   billingNotices?: readonly NoticeView[] | null;
+  /** Features del tenant que habilitan items del menu (`management`). Sin esto, el menu no muestra los items con feature. */
+  features?: readonly FeatureKey[];
 }
 
 /**
@@ -29,13 +31,19 @@ export interface AppShellProps {
  * avisos de suscripcion. El estado `blocked` del tenant (D11) deja SOLO la pantalla de pago: el contenido
  * de la ruta ni siquiera se renderiza. La API vuelve a decidirlo con 403 `SUBSCRIPTION_BLOCKED`.
  */
-export function AppShell({ area, profile, children, billingNotices = null }: AppShellProps) {
+export function AppShell({
+  area,
+  profile,
+  children,
+  billingNotices = null,
+  features = [],
+}: AppShellProps) {
   const status = area === "panel" ? profile.tenant?.status : undefined;
   const blocked = status !== undefined && isPanelBlocked(status);
   const canPay = profile.role === "owner" || profile.role === "admin";
   const notices = status === undefined ? [] : (billingNotices ?? resolveNotices(null, status));
   const title = area === "panel" ? "Panel" : "Backoffice";
-  const items = navFor(area, profile.role);
+  const items = navFor(area, profile.role, features);
   const navLabel = area === "panel" ? "Menú del panel" : "Menú del backoffice";
   const onlyHref = blocked ? { onlyHref: BLOCKED_ALLOWED_HREF } : {};
   const displayName = profile.name || "Tu cuenta";

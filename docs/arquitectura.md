@@ -839,8 +839,8 @@ Cumplen `frontend-standards`: módulos `apps/smartprop/src/modules/management/<�
 
 | Tema | Regla |
 |---|---|
-| Tamaños | Documento 10 MB; importación 5 MB y 5.000 filas; cuerpo JSON habitual del resto de la API |
-| Límites de frecuencia (sobre Postgres, D17.8) | Cobros y gastos: 60/min por usuario; enlaces de documentos: 30/h por usuario; exportación del libro: 5/h por tenant; importaciones: 10/h por tenant |
+| Tamaños | Documento 10 MB (el panel acepta hasta 11 MB en el navegador por el sobre del `multipart`; el límite real lo impone la API y responde 413); importación 5 MB y 5.000 filas; cuerpo JSON habitual del resto de la API |
+| Límites de frecuencia (sobre Postgres, D17.8) | Cobros y gastos: 60/min por usuario; enlaces de documentos: 30/h por usuario; subidas de documentos: 20/h por usuario y 2 simultáneas por usuario (4 por proceso, nunca más de la mitad del pool: lo que sobra da 429); altas de personas del `agent`: 30/h por usuario (O-25); exportación del libro: 5/h por tenant; importaciones: 10/h por tenant |
 | Cabecera `Idempotency-Key` | Obligatoria en cobros, pagos de liquidación, gastos, traspasos y depósitos |
 | Exportaciones CSV | Toda celda de texto que empiece con `=`, `+`, `-`, `@`, tabulación o retorno de carro se escribe con una comilla simple delante (`'`), y los campos con comas, comillas o saltos se entrecomillan (SEC-32) |
 | Datos personales | Nunca en logs, `ErrorLog`, `AuditLog`, outbox ni `Alert.data` (SEC-30) |

@@ -739,9 +739,9 @@ Cada fila agrupa las ramas de [`diagramas.md`](../diagramas.md). **Todas** las r
 
 | Diagrama | Ramas | Prueba | Estado |
 |---|---|---|---|
-| L14 · Alta de un contrato | L14-01 a L14-08 (inmueble, propietarios, inquilino, régimen, datos, borrador) | Integración `management-leases.int`; E2E-14b (`e2e-14-gestion-contratos`) | ⬜ |
-| L14 · Alta de un contrato | L14-09 a L14-11 (documentos) | Integración `management-documents.int`; E2E-14b | ⬜ |
-| L14 · Alta de un contrato | L14-12 a L14-18 (activar, depósito, contrato en el pasado, otro tenant) | Integración; golden CO-05 (depósito); E2E-14b | ⬜ |
+| L14 · Alta de un contrato | L14-01 a L14-08 (inmueble, propietarios, inquilino, régimen, datos, borrador) | Integración `management-leases.int`; E2E-14b (`e2e-14-gestion-contratos`) | 🔄 E2E-14b ✅ (GM2-10, `e2e-14-gestion-contratos`, P1–P3, P9): L14-01 (UI + API), L14-03, L14-04, L14-05, L14-06 (API), L14-07 (UI + API), L14-08. **L14-02 a nivel contrato no es alcanzable por E2E** (la base no deja guardar titulares que no suman 100 %): se prueba en el alta de titulares (UI + 422 `OWNER_SHARES_INVALID`). Falta integración (GM2-04/05) |
+| L14 · Alta de un contrato | L14-09 a L14-11 (documentos) | Integración `management-documents.int`; E2E-14b | 🔄 E2E-14b ✅ (P3, P5, P8): L14-09 y L14-10 (API 422/413 + aviso de la UI antes de enviar), L14-11 (sha256, tamaño y clave en la base). **Gap:** la descarga de los bytes no se puede probar por E2E (almacén falso en memoria de la API, sin R2 de pruebas por HTTP); se prueba la URL firmada de 5 min con nombre genérico |
+| L14 · Alta de un contrato | L14-12 a L14-18 (activar, depósito, contrato en el pasado, otro tenant) | Integración; golden CO-05 (depósito); E2E-14b | 🔄 E2E-14b ✅ (P4, P6–P9): L14-12 a L14-18; el depósito por API con `Idempotency-Key` (recibir, repetir, conflicto, devolver) con saldos al centavo; falta golden CO-05 e integración |
 | L15 · Generación mensual | L15-01 a L15-05, L15-10, L15-11 (candado, tenant, idempotencia, zona horaria, caída, mes corto) | Integración con `FakeClock` y dos tenants; aislamiento `management-installments.iso`; E2E-14c | ⬜ |
 | L15 · Generación mensual | L15-06 a L15-09, L15-14, L15-15 (borradores, ajuste que bloquea, descuentos, reintegros) | Integración `management-installments.int`; golden CO-01; E2E-14c | ⬜ |
 | L15 · Generación mensual | L15-12, L15-13, L15-16 (fin de contrato, fallos, rescisión) | Integración | ⬜ |
@@ -766,16 +766,16 @@ Cada fila agrupa las ramas de [`diagramas.md`](../diagramas.md). **Todas** las r
 
 | ID | Qué prueba (resumen) | Archivos previstos | Hito | Estado |
 |---|---|---|---|---|
-| SEC-19 | Superadmin sin lectura de gestión; solo `ManagementStats` | `management-all.iso`, E2E-14b | GM1 a GM6 | ⬜ |
-| SEC-20 | RLS, privilegios, registro y guard en cada tabla nueva | `management-*.iso` (una por hito) | GM1 a GM6 | ⬜ |
-| SEC-21 | FK compuestas: nada de otro tenant en un asiento ni en un recurso | `management-people-leases.iso`, `management-payments.iso`, `management-settlements.iso` | GM2 a GM5 | ⬜ |
+| SEC-19 | Superadmin sin lectura de gestión; solo `ManagementStats` | `management-all.iso`, E2E-14b | GM1 a GM6 | 🟧 GM2-09 ✅ (parcial): `Person`, `PropertyOwner`, `LeaseContract` y sus hijos, `ContractLineTemplate` y `Document` con `superadmin` (con y sin `audit_tenant_id`) y `system`: 0 filas, ninguna escritura, guard del ORM y rutas 401/403 (`management-people-leases.iso`, `management-documents.iso`); falta `ManagementStats` y las tablas de GM3 a GM6 |
+| SEC-20 | RLS, privilegios, registro y guard en cada tabla nueva | `management-*.iso` (una por hito) | GM1 a GM6 | 🟧 GM1 ✅ (`management-ledger.iso`); GM2-09 ✅: las siete tablas de la migración 064 (catálogo, privilegios exactos contra `MODEL_REGISTRY`, A↔B por SQL, guard del ORM); faltan GM3 a GM6 |
+| SEC-21 | FK compuestas: nada de otro tenant en un asiento ni en un recurso | `management-people-leases.iso`, `management-payments.iso`, `management-settlements.iso` | GM2 a GM5 | 🟧 GM2-09 ✅: 13 referencias cruzadas por SQL en cada sentido (23503 con su constraint, incluidas `LedgerAccount.personId` y `contractId`) y 11 por cuerpo de la API (404); faltan cobros y liquidaciones (GM4, GM5) |
 | SEC-22 | `UPDATE`, `DELETE` y `TRUNCATE` del libro fallan | `management-ledger.iso` | GM1 | ⬜ |
 | SEC-23 | Transacción desbalanceada por moneda rechazada | `management-ledger.int`, `management-ledger.iso` | GM1 | ⬜ |
-| SEC-24 a SEC-26, SEC-39 | Documentos: URL vencida, clave de otro tenant, tipo y tamaño, bucket privado | `management-documents.iso`, `management-documents.int` | GM2 | ⬜ |
+| SEC-24 a SEC-26, SEC-39 | Documentos: URL vencida, clave de otro tenant, tipo y tamaño, bucket privado | `management-documents.iso`, `management-documents.int` | GM2 | 🟧 GM2-09 ✅ (`management-documents.iso`): URL de 300 s con `FakeClock`, firma/clave/vencimiento alterados, `attachment`, `AuditLog` sin datos; documento y dueño de otro tenant 404, `CHECK` de la clave, tipo por contenido, 10 MB, nombre saneado; sin claves ni URL base en respuestas ni `r2.dev` en el código. Falta el adjunto del worker (GM5) y el E2E |
 | SEC-27 | Idempotencia de cobros y demás operaciones de dinero | `management-payments.iso` (en paralelo) | GM4 | ⬜ |
 | SEC-28 | Idempotencia de la generación de cuotas y corte de día | `management-installments.iso` | GM3 | ⬜ |
-| SEC-29, SEC-38 | Permisos por rol; CBU y documentos de identidad | `management-all.iso` (matriz generada) | GM2 a GM6 | ⬜ |
-| SEC-30 | Sin datos personales en outbox, logs, `AuditLog`, `ErrorLog` y alertas | `management-pii.iso` | GM2 a GM6 | ⬜ |
+| SEC-29, SEC-38 | Permisos por rol; CBU y documentos de identidad | `management-all.iso` (matriz generada) | GM2 a GM6 | 🟧 GM2-09 ✅ (`management-people-leases.iso`): matriz generada del registro REAL (31 rutas × owner, admin, agent), CBU y alias del agente en toda lectura y escritura. **Desvío HALLAZGO-1** (ver el reporte de GM2-09): el agente no ve ni sube documentos de un contrato aunque el diseño lo permite; la prueba fija el comportamiento actual. Faltan las rutas de GM3 a GM6 |
+| SEC-30 | Sin datos personales en outbox, logs, `AuditLog`, `ErrorLog` y alertas | `management-pii.iso` | GM2 a GM6 | 🟧 GM2-09 ✅ (parcial, en `management-documents.iso`): flujos de personas, contratos y documentos con valores marcados y un error forzado; barrido de `AuditLog`, `ErrorLog`, `OutboxJob` y logs del barrido; falta el resto de los flujos (GM3 a GM6) |
 | SEC-31, SEC-32 | Importación hostil; CSV sin inyección | `management-imports.int`, `management-reports.int` | GM5, GM6 | ⬜ |
 | SEC-33 | `IndexValue`: solo `system` y superadmin escriben, con auditoría | `management-indexes.iso` | GM3 | ⬜ |
 | SEC-34 | Jobs por tenant y por feature | `management-all.iso` | GM3 a GM6 | ⬜ |

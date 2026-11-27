@@ -21,6 +21,7 @@ import { reconcilePayments } from "../../../src/worker/jobs/reconcile-payments.j
 import { runBillingPendingPoll } from "../../../src/worker/jobs/billing-pending-poll.js";
 import { readZip } from "../../../test-utils/zip.js";
 import { sweepMediaOrphans } from "../../../src/worker/jobs/sweep-media-orphans.js";
+import { runManagementSweep } from "../../../src/worker/jobs/management-sweep.js";
 import { sweepPreviewSessions } from "../../../src/worker/jobs/sweep-preview-sessions.js";
 import { tenantColumnTables } from "../../../src/db/tenant-models.js";
 import type { JobContext, JobHandler } from "../../../src/shared/outbox/index.js";
@@ -963,6 +964,126 @@ CRON_CASES["preview-sessions"] = {
         "cada tenant se limpia en SU transaccion",
       ).toBe(0);
       expect(await previewSessions(world, tenant.id, "alive")).toBe(1);
+    }
+  },
+};
+
+// ---------------------------------------------------------------------------------------------------------------------
+// GM2-06 management-sweep (bloque aislado): barrido de documentos de la gestion (SEC-09 / SEC-12).
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** Ids fijos de los documentos del barrido: uno `deleted` con objeto (a purgar) y un `pending` viejo (a descartar), por tenant. */
+const SWEEP_DOCS = {
+  a: {
+    purge: "d0c0d0c0-0000-4000-8000-0000000000a1",
+    stale: "d0c0d0c0-0000-4000-8000-0000000000a2",
+  },
+  b: {
+    purge: "d0c0d0c0-0000-4000-8000-0000000000b1",
+    stale: "d0c0d0c0-0000-4000-8000-0000000000b2",
+  },
+} as const;
+
+async function sweepDocState(world: IsolationWorld, key: "a" | "b") {
+  const tenantId = world.seed[key].id;
+  const { rows } = await world.migrator.query<{ id: string; status: string; purged: boolean }>(
+    `SELECT "id", "status", "purgedAt" IS NOT NULL AS purged FROM "Document" WHERE "id" = ANY($1::uuid[])`,
+    [[SWEEP_DOCS[key].purge, SWEEP_DOCS[key].stale]],
+  );
+  const byId = Object.fromEntries(rows.map((row) => [row.id, row]));
+  return {
+    purgeStatus: byId[SWEEP_DOCS[key].purge]?.status,
+    purged: byId[SWEEP_DOCS[key].purge]?.purged,
+    staleStatus: byId[SWEEP_DOCS[key].stale]?.status,
+    objectPresent: world.documentStorage.files.has(
+      `tenants/${tenantId}/documents/${SWEEP_DOCS[key].purge}`,
+    ),
+  };
+}
+
+CRON_CASES["management-sweep"] = {
+  description:
+    "Barrido de documentos de la gestion (GM2-06): `system` solo lista tenants; cada uno con la feature `management` se procesa en SU transaccion y borra solo SUS objetos. Con A solo se purga el de A; el de B queda hasta que le toque.",
+  async prepare(world) {
+    const now = new Date(START_ISO).getTime();
+    // Se re-siembra siempre desde cero: la suite corre `prepare` dos veces (SEC-09 con A, SEC-12 con A y B).
+    await world.migrator.query(`DELETE FROM "Document" WHERE "id" = ANY($1::uuid[])`, [
+      [SWEEP_DOCS.a.purge, SWEEP_DOCS.a.stale, SWEEP_DOCS.b.purge, SWEEP_DOCS.b.stale],
+    ]);
+    for (const key of ["a", "b"] as const) {
+      const tenantId = world.seed[key].id;
+      await world.migrator.query(
+        `INSERT INTO "TenantFeature" ("tenantId","featureKey","enabled","source")
+         VALUES ($1,'management',true,'addon') ON CONFLICT DO NOTHING`,
+        [tenantId],
+      );
+      for (const [kind, id] of [
+        ["purge", SWEEP_DOCS[key].purge],
+        ["stale", SWEEP_DOCS[key].stale],
+      ] as const) {
+        const storageKey = `tenants/${tenantId}/documents/${id}`;
+        await world.migrator.query(
+          `INSERT INTO "Document"
+             ("id","tenantId","kind","ownerType","ownerId","fileName","mimeType","sizeBytes","storageKey","sha256","status",
+              "uploadedBy","deletedAt","createdAt","updatedAt")
+           SELECT $1,$2,'contract','lease_contract',$3,'barrido-iso.pdf','application/pdf',1024,$4,
+                  CASE WHEN $5 = 'purge' THEN $6 ELSE NULL END, CASE WHEN $5 = 'purge' THEN 'deleted' ELSE 'pending' END,
+                  "id", CASE WHEN $5 = 'purge' THEN $7::timestamptz ELSE NULL END, $8::timestamptz, $8::timestamptz
+           FROM "User" WHERE "tenantId" = $2 LIMIT 1`,
+          [
+            id,
+            tenantId,
+            world.seed[key].contractId,
+            storageKey,
+            kind,
+            "b".repeat(64),
+            new Date(now - 10 * 86_400_000).toISOString(),
+            new Date(now - 2 * 3_600_000).toISOString(),
+          ],
+        );
+        if (kind === "purge") {
+          await world.documentStorage.put(tenantId, {
+            key: storageKey,
+            body: Buffer.from("%PDF-1.7 barrido"),
+            contentType: "application/pdf",
+          });
+        }
+      }
+    }
+  },
+  async run(world, clock, tenantIds) {
+    const summary = await runManagementSweep(
+      { sequelize: world.sequelize, storage: world.documentStorage },
+      clock,
+      { tenantIds },
+    );
+    if (summary.tenantErrors > 0) throw new Error("management-sweep fallo");
+  },
+  async verify(world) {
+    expect(await sweepDocState(world, "a")).toEqual({
+      purgeStatus: "deleted",
+      purged: true,
+      staleStatus: "deleted",
+      objectPresent: false,
+    });
+    expect(await sweepDocState(world, "b")).toEqual({
+      purgeStatus: "deleted",
+      purged: false,
+      staleStatus: "pending",
+      objectPresent: true,
+    });
+  },
+  async verifyAll(world) {
+    for (const key of ["a", "b"] as const) {
+      expect(
+        await sweepDocState(world, key),
+        `el tenant ${key} se barre en SU transaccion`,
+      ).toEqual({
+        purgeStatus: "deleted",
+        purged: true,
+        staleStatus: "deleted",
+        objectPresent: false,
+      });
     }
   },
 };

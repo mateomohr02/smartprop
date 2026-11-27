@@ -7,6 +7,7 @@ import {
   Model,
   type Sequelize,
 } from "sequelize";
+import { PartialInstanceError, withoutBulkSideEffects } from "./bulk-update.js";
 
 /**
  * Movimiento de un asiento (D47; modelo de TENANT). APPEND-ONLY, igual que `LedgerTransaction`. `amount` es un entero positivo
@@ -29,7 +30,7 @@ export class LedgerEntryModel extends Model<
   declare occurredOn: CreationOptional<string>;
 
   static initModel(sequelize: Sequelize): typeof LedgerEntryModel {
-    return LedgerEntryModel.init(
+    const model = LedgerEntryModel.init(
       {
         id: { type: DataTypes.UUID, primaryKey: true, defaultValue: DataTypes.UUIDV4 },
         tenantId: { type: DataTypes.UUID, allowNull: false },
@@ -41,7 +42,10 @@ export class LedgerEntryModel extends Model<
           type: DataTypes.BIGINT,
           allowNull: false,
           get(): bigint {
-            return BigInt(this.getDataValue("amount") as unknown as string);
+            // Instancia parcial (`attributes` acotados) sin la columna cargada: leerla es un error, nunca un monto inventado.
+            const raw = this.getDataValue("amount") as unknown as string | null | undefined;
+            if (raw === null || raw === undefined) throw new PartialInstanceError("amount");
+            return BigInt(raw);
           },
           set(value: bigint): void {
             this.setDataValue("amount", value.toString() as unknown as bigint);
@@ -58,5 +62,6 @@ export class LedgerEntryModel extends Model<
         timestamps: false,
       },
     );
+    return withoutBulkSideEffects(model);
   }
 }

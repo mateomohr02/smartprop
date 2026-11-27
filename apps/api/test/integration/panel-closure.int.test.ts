@@ -109,7 +109,7 @@ describe("cierre de la API del panel (M5-05/M6-05)", () => {
           userId: w.w.userId[user],
           role,
           tenantId: w.tenantId.a,
-          tenant: { timezone: CORDOBA },
+          tenant: { timezone: CORDOBA, features: [] },
         });
         expect(res.text).not.toMatch(/@example\.com|Usuario |passwordHash/);
         expect(res.headers["cache-control"]).toBe("private, no-store");
@@ -122,11 +122,11 @@ describe("cierre de la API del panel (M5-05/M6-05)", () => {
         (await w.get("ownerB", "/api/v1/session")).body,
       ).data!;
       expect(b.tenantId).toBe(w.tenantId.b);
-      expect(b.tenant).toEqual({ timezone: "America/Argentina/Buenos_Aires" });
+      expect(b.tenant).toEqual({ timezone: "America/Argentina/Buenos_Aires", features: [] });
       const a = PanelSessionResponseSchema.parse(
         (await w.get("ownerA", "/api/v1/session")).body,
       ).data!;
-      expect(a.tenant).toEqual({ timezone: CORDOBA });
+      expect(a.tenant).toEqual({ timezone: CORDOBA, features: [] });
       expect(JSON.stringify(a)).not.toContain(w.tenantId.b);
     });
 

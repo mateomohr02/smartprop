@@ -278,6 +278,10 @@ describe("DTOs de documentos", () => {
         .success,
     ).toBe(true);
     expect(SignedLinkDtoSchema.safeParse({ url: "no es url", expiresAt: NOW }).success).toBe(false);
+    // Solo https: ni http ni otros esquemas.
+    for (const url of ["http://fake-r2.test/x", "ftp://fake-r2.test/x", "javascript:alert(1)"]) {
+      expect(SignedLinkDtoSchema.safeParse({ url, expiresAt: NOW }).success, url).toBe(false);
+    }
     expect(SignedLinkDtoSchema.safeParse({ url: "https://fake-r2.test/x" }).success).toBe(false);
     expect(
       SignedLinkDtoSchema.safeParse({ url: "https://fake-r2.test/x", expiresAt: "mañana" }).success,

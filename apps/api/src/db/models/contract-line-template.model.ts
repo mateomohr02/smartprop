@@ -7,6 +7,7 @@ import {
   Model,
   type Sequelize,
 } from "sequelize";
+import { PartialInstanceError, withoutBulkSideEffects } from "./bulk-update.js";
 
 /**
  * Cargo programado de un contrato (D47, I5; modelo de TENANT): expensas, servicios, otro cargo o descuento. `amount` nulo = variable
@@ -31,7 +32,7 @@ export class ContractLineTemplateModel extends Model<
   declare updatedAt: CreationOptional<Date>;
 
   static initModel(sequelize: Sequelize): typeof ContractLineTemplateModel {
-    return ContractLineTemplateModel.init(
+    const model = ContractLineTemplateModel.init(
       {
         id: { type: DataTypes.UUID, primaryKey: true, defaultValue: DataTypes.UUIDV4 },
         tenantId: { type: DataTypes.UUID, allowNull: false },
@@ -42,7 +43,9 @@ export class ContractLineTemplateModel extends Model<
           type: DataTypes.BIGINT,
           allowNull: true,
           get(): bigint | null {
-            const raw = this.getDataValue("amount") as unknown as string | null;
+            const raw = this.getDataValue("amount") as unknown as string | null | undefined;
+            // `undefined`: instancia parcial sin la columna cargada; leerla es un error (el `null` de la base es otra cosa).
+            if (raw === undefined) throw new PartialInstanceError("amount");
             return raw === null ? null : BigInt(raw);
           },
           set(value: bigint | null): void {
@@ -62,5 +65,6 @@ export class ContractLineTemplateModel extends Model<
         freezeTableName: true,
       },
     );
+    return withoutBulkSideEffects(model);
   }
 }

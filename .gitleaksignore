@@ -23,3 +23,4 @@ cb5ac392d867abe47b2681f1d04c06b3fd34a2be:apps/api/src/shared/middlewares/validat
 cb5ac392d867abe47b2681f1d04c06b3fd34a2be:apps/api/src/shared/middlewares/validateSiteSignature.test.ts:generic-api-key:270
 cb5ac392d867abe47b2681f1d04c06b3fd34a2be:apps/api/test/integration/middlewares.int.test.ts:generic-api-key:530
 89c611e122f3b92497a2e74bce57ce0fb7ad92eb:apps/api/src/shared/outbox/outbox.unit.test.ts:stripe-access-token:118
+4b9ca88a9e441dc521bca988641984dbf826630a:apps/api/test/integration/management-leases.int.test.ts:generic-api-key:25

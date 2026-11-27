@@ -38,7 +38,7 @@ export type DocumentListDto = z.infer<typeof DocumentListDtoSchema>;
  * descarga (`Content-Disposition: attachment`). Lo usan los documentos, los recibos y las liquidaciones.
  */
 export const SignedLinkDtoSchema = z.object({
-  url: z.url("El enlace no es válido"),
+  url: z.url({ protocol: /^https$/, error: "El enlace no es válido" }),
   expiresAt: UtcInstantSchema,
 });
 export type SignedLinkDto = z.infer<typeof SignedLinkDtoSchema>;

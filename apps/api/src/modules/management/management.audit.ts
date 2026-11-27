@@ -9,8 +9,25 @@ import { requireContext } from "../../shared/tenancy/index.js";
 export const MANAGEMENT_AUDIT_ACTIONS = {
   settingsUpdated: "management.settings.updated",
   documentLinkIssued: "management.document.link_issued",
+  documentDeleted: "management.document.deleted",
   ledgerExported: "management.ledger.exported",
   leaseActivated: "management.lease.activated",
+  personCreated: "management.person.created",
+  personUpdated: "management.person.updated",
+  personFromContact: "management.person.from_contact",
+  personArchived: "management.person.archived",
+  personUnarchived: "management.person.unarchived",
+  propertyOwnersReplaced: "management.property_owners.replaced",
+  // leases (GM2-05)
+  leaseCreated: "management.lease.created",
+  leaseUpdated: "management.lease.updated",
+  leaseDeleted: "management.lease.deleted",
+  leaseTerminated: "management.lease.terminated",
+  leaseOwnersReplaced: "management.lease_owners.replaced",
+  leaseGuarantorsReplaced: "management.lease_guarantors.replaced",
+  leaseLineTemplatesReplaced: "management.lease_line_templates.replaced",
+  leaseDepositReceived: "management.lease.deposit_received",
+  leaseDepositReturned: "management.lease.deposit_returned",
 } as const;
 export type ManagementAuditAction =
   (typeof MANAGEMENT_AUDIT_ACTIONS)[keyof typeof MANAGEMENT_AUDIT_ACTIONS];

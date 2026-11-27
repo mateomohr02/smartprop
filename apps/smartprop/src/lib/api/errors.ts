@@ -8,6 +8,8 @@ export class ApiError extends Error {
   readonly errors: unknown;
   /** Segundos de espera de `Retry-After` (solo en un 429 que lo trae). */
   readonly retryAfterSeconds: number | undefined;
+  /** Id de la persona que ya existe (solo en 409 `PERSON_DUPLICATE`: dato extra del sobre de error). */
+  readonly existingId: string | undefined;
 
   constructor(
     message: string,
@@ -17,6 +19,7 @@ export class ApiError extends Error {
       code?: string | undefined;
       errors?: unknown;
       retryAfterSeconds?: number | undefined;
+      existingId?: string | undefined;
     },
   ) {
     super(message);
@@ -26,6 +29,7 @@ export class ApiError extends Error {
     this.code = init.code;
     this.errors = init.errors;
     this.retryAfterSeconds = init.retryAfterSeconds;
+    this.existingId = init.existingId;
   }
 
   /** Panel bloqueado por falta de pago: el front muestra solo la pantalla de pago. */

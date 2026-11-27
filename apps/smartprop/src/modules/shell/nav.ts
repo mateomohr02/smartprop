@@ -1,4 +1,4 @@
-import type { UserRole } from "@smartprop/shared";
+import type { FeatureKey, UserRole } from "@smartprop/shared";
 import type { Area } from "@/config/routes";
 
 export type NavIconName =
@@ -36,6 +36,13 @@ export interface NavItem {
   primary?: boolean;
   /** Roles que ven el item. Sin esto lo ven todos. Solo ordena el menu: la API decide el acceso (D10). */
   roles?: readonly UserRole[];
+  /**
+   * Feature del tenant que habilita el item (p. ej. `management`). Sin esto lo ven todos. Solo ordena el menu: la API
+   * responde 403 `FEATURE_NOT_AVAILABLE` igual (el menu no es un control de acceso).
+   */
+  feature?: FeatureKey;
+  /** Grupo del menu: los items consecutivos con el mismo grupo van bajo un encabezado. */
+  group?: string;
 }
 
 /** Navegacion de cada area. Las secciones sin `href` son placeholders ("Proximamente") hasta su tarea. */
@@ -61,6 +68,34 @@ export const NAV: Record<Area, NavItem[]> = {
       roles: ["owner", "admin"],
     },
     { label: "Suscripción", href: "/panel/suscripcion", screen: "P8", icon: "card" },
+    // Gestion inmobiliaria (D47): el grupo solo aparece con la feature `management` del tenant.
+    {
+      label: "Personas",
+      href: "/panel/gestion/personas",
+      screen: "G2",
+      icon: "user",
+      feature: "management",
+      group: "Gestión",
+      activePrefixes: ["/panel/gestion/personas"],
+    },
+    {
+      label: "Inmuebles",
+      href: "/panel/gestion/inmuebles",
+      screen: "G3",
+      icon: "building",
+      feature: "management",
+      group: "Gestión",
+      activePrefixes: ["/panel/gestion/inmuebles"],
+    },
+    {
+      label: "Contratos",
+      href: "/panel/gestion/contratos",
+      screen: "G4",
+      icon: "article",
+      feature: "management",
+      group: "Gestión",
+      activePrefixes: ["/panel/gestion/contratos"],
+    },
   ],
   admin: [
     {
@@ -84,9 +119,20 @@ export const NAV: Record<Area, NavItem[]> = {
   ],
 };
 
-/** Items del menu que ve un rol (el agente no ve «Usuarios»: D10). */
-export function navFor(area: Area, role: UserRole): NavItem[] {
-  return NAV[area].filter((item) => item.roles === undefined || item.roles.includes(role));
+/**
+ * Items del menu que ve un rol (el agente no ve «Usuarios»: D10) en un tenant con esas features. Un item con `feature`
+ * solo aparece si el tenant la tiene: sin `features` (o con la feature apagada) el grupo «Gestión» no se muestra.
+ */
+export function navFor(
+  area: Area,
+  role: UserRole,
+  features: readonly FeatureKey[] = [],
+): NavItem[] {
+  return NAV[area].filter(
+    (item) =>
+      (item.roles === undefined || item.roles.includes(role)) &&
+      (item.feature === undefined || features.includes(item.feature)),
+  );
 }
 
 /** Con el panel bloqueado por falta de pago solo queda disponible la pantalla de pago. */

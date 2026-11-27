@@ -699,7 +699,7 @@ export function ColumnHeader({
 /* ----------------------------------------------------------------------------------------------- */
 
 /** Hoja inferior de las pantallas angostas: fondo que cierra, título, cuerpo con scroll y pie opcional. */
-function Sheet({
+export function Sheet({
   id,
   title,
   onClose,

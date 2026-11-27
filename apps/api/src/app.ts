@@ -37,6 +37,11 @@ import type { InventoryConfig } from "./modules/listing/listing.config.js";
 import { registerListingRoutes } from "./modules/listing/listing.routes.js";
 import { registerManagementRoutes } from "./modules/management/management.routes.js";
 import { registerPropertyRoutes } from "./modules/property/property.routes.js";
+import {
+  NotConfiguredDocumentStorage,
+  type DocumentStorage,
+} from "./integrations/document-storage/index.js";
+import type { DocumentUploadLimits } from "./modules/documents/documents.upload-gate.js";
 import type { ExportStorage } from "./integrations/export-storage/index.js";
 import type { MercadoPagoClient } from "./integrations/mercadopago/index.js";
 import { registerExportRoutes } from "./modules/export/export.routes.js";
@@ -162,6 +167,11 @@ export interface SecurityDeps {
    */
   exports?: { storage: ExportStorage };
   /**
+   * Documentos privados de la gestion (GM2-06, D47.3): almacen de R2 (real, falso en test o "no configurado"). Sin esto las
+   * rutas de documentos responden 503 `STORAGE_NOT_CONFIGURED`; `server.ts` siempre lo pasa.
+   */
+  documents?: { storage: DocumentStorage; uploadLimits?: DocumentUploadLimits };
+  /**
    * Backoffice de inmobiliarias y editor del sitio (M9-02): `/admin/tenants/**` y `POST /public/site/preview`. `billing`
    * es el puerto a planes y features (por defecto, el adaptador SQL sobre las tablas de M8); `sitePreview.key` firma el token
    * de la vista previa (de SITE_PREVIEW_SECRET; obligatoria salvo `NODE_ENV=test`, que usa una aleatoria).
@@ -253,6 +263,7 @@ export function registerModuleRoutes(
     ...(security.google ? { google: security.google } : {}),
   });
   registerUserRoutes(registry, {
+    featureGate: deps.features.gate,
     clock: deps.clock,
     invitationTtlDays: security.invitationTtlDays ?? auth.config.invitationTtlDays,
     limiter: rateLimiter,
@@ -311,7 +322,16 @@ export function registerModuleRoutes(
   registerListingRoutes(registry, inventory);
   registerPropertyRoutes(registry, inventory);
   // Gestion inmobiliaria (D47): router raiz /api/v1/management, todo bajo requireFeature('management').
-  registerManagementRoutes(registry, { sequelize: security.sequelize, clock: deps.clock });
+  registerManagementRoutes(registry, {
+    sequelize: security.sequelize,
+    clock: deps.clock,
+    // GM2-06: sin `security.documents` (arneses que no los prueban) el almacen es el "no configurado": 503 STORAGE_NOT_CONFIGURED.
+    documentStorage: security.documents?.storage ?? new NotConfiguredDocumentStorage(),
+    ...(security.documents?.uploadLimits
+      ? { documentUploadLimits: security.documents.uploadLimits }
+      : {}),
+    rateLimiter,
+  });
   if (security.publicSite) {
     registerPublicSiteRoutes(registry, {
       sequelize: security.sequelize,

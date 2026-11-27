@@ -578,7 +578,33 @@ export function createLedgerService({ repository, clock, subjectLabels }: Ledger
       return dto;
     },
 
-    /** Saldos actuales de las cuentas (vista `LedgerBalance`, INV-04), por cuenta y moneda. Sin ids, todas. */
+    /**
+     * Toma el bloqueo por moneda del libro (el mismo que `postTransaction`, reentrante dentro de la transaccion). Quien
+     * chequea fondos de terceros (saldo de una caja) y luego postea DEBE llamarlo ANTES de leer el saldo: si no, dos
+     * devoluciones concurrentes leen el mismo saldo y las dos pasan (revision de seguridad de GM2, H1).
+     */
+    async lockCurrency(rawCtx: TenancyContext, currency: ManagementCurrency): Promise<void> {
+      await repository.lockCurrency(tenantContext(rawCtx), currency);
+    },
+
+    /**
+     * UNICA via para leer el saldo de una caja que respalda fondos de TERCEROS antes de postear una salida (N3): toma el
+     * bloqueo por moneda y recien despues lee. Sin el bloqueo, dos salidas concurrentes leen el mismo saldo y las dos pasan
+     * (H1 de la revision de GM2); por eso ningun modulo fuera de `ledger` llama a `lockCurrency` ni a `balances` (prueba de
+     * arquitectura). Devuelve el saldo (0 si la cuenta no tiene movimientos), en la unidad minima.
+     */
+    async readThirdPartyFunds(
+      rawCtx: TenancyContext,
+      currency: ManagementCurrency,
+      cashAccountId: string,
+    ): Promise<number> {
+      const ctx = tenantContext(rawCtx);
+      await repository.lockCurrency(ctx, currency);
+      const [row] = await repository.balances(ctx, [cashAccountId]);
+      return row ? toDtoAmount(row.balance) : 0;
+    },
+
+    /** Saldos actuales de las cuentas para REPORTES (vista `LedgerBalance`, INV-04), por cuenta y moneda. Sin ids, todas. */
     async balances(
       rawCtx: TenancyContext,
       accountIds?: readonly string[],

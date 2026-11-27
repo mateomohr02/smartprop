@@ -224,6 +224,7 @@ export const MESSAGES = {
     openWhatsapp: "Abrir WhatsApp",
     callPhone: "Llamar",
     sendEmail: "Enviar email",
+    convertToPerson: "Convertir en persona",
     interestTitle: "Interés",
     noInterest: "Consulta general (sin publicación)",
     attributionTitle: "Atribución",

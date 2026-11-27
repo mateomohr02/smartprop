@@ -80,8 +80,9 @@ describe("router raiz de gestion · registro de rutas", () => {
   });
 
   describe("findUngatedManagementRoutes (esqueleto de SEC-35)", () => {
-    it("ninguna ruta de gestion admite al rol agent mientras no figure en la lista de excepciones (vacia hoy)", () => {
-      expect(MANAGEMENT_AGENT_ROUTES.size).toBe(0);
+    it("ninguna ruta de gestion admite al rol agent mientras no figure en la lista de excepciones", () => {
+      // La ruta de prueba `/b` no figura en la lista real (la lista solo tiene rutas de modulos reales).
+      expect(MANAGEMENT_AGENT_ROUTES.has(`GET ${MANAGEMENT_BASE_PATH}/b`)).toBe(false);
       const registry = createRouteRegistry();
       createManagementRouteRegistry(registry)
         .defineRoute({ method: "get", path: "/a", roles: ["owner", "admin"], handler })

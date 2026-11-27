@@ -9,6 +9,8 @@ import { LeadDetail } from "@/modules/lead/components/lead-detail";
 import { resolveTimezone } from "@/modules/lead/lib/datetime";
 import { MESSAGES, failureText } from "@/modules/lead/messages";
 import { loadLead, loadUserLookup } from "@/modules/lead/server/loaders";
+import { loadManagementAvailability } from "@/modules/management/shared/server/availability";
+import { personFromContactPath } from "@/modules/management/shared/routes";
 import { loadPanelSession, sessionTimezone } from "@/modules/shell/server/loaders";
 
 export const metadata: Metadata = {
@@ -67,5 +69,20 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
         ? [{ id: panelSession.userId, name: session.profile.name }]
         : [];
 
-  return <LeadDetail lead={lead.data} role={role} timeZone={timeZone} assignees={assignees} />;
+  // «Convertir en persona» (gestion inmobiliaria): solo dueño y administrador, y solo con la feature `management`. Es un
+  // atajo de pantalla: la API vuelve a decidir (403 al agente, 403 `FEATURE_NOT_AVAILABLE` sin la feature).
+  const canConvert =
+    (role === "owner" || role === "admin") &&
+    lead.data.contact.anonymizedAt === null &&
+    (await loadManagementAvailability(returnTo)) === "on";
+
+  return (
+    <LeadDetail
+      lead={lead.data}
+      role={role}
+      timeZone={timeZone}
+      assignees={assignees}
+      convertHref={canConvert ? personFromContactPath(lead.data.contact.id) : undefined}
+    />
+  );
 }

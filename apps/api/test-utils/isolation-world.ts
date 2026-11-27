@@ -6,6 +6,7 @@ import { pino } from "pino";
 import type { Sequelize } from "sequelize";
 import { createApp } from "../src/app.js";
 import { MODEL_REGISTRY, tenantColumnTables } from "../src/db/tenant-models.js";
+import { FakeDocumentStorage } from "../src/integrations/document-storage/index.js";
 import { FakeExportStorage } from "../src/integrations/export-storage/index.js";
 import { FakeGoogleOAuthProvider } from "../src/integrations/google-oauth/index.js";
 import { FakeMercadoPagoClient } from "../src/integrations/mercadopago/index.js";
@@ -13,6 +14,7 @@ import { FakeTurnstileVerifier } from "../src/integrations/turnstile/index.js";
 import type { SiteFeatureSource } from "../src/modules/public-site/public-site.config.js";
 import type { FakeClock } from "../src/shared/clock/index.js";
 import type { Cipher } from "../src/shared/crypto/index.js";
+import type { ErrorRecorder } from "../src/shared/errorlog/index.js";
 import { createRouteRegistry, type RouteRegistry } from "../src/shared/http/route-registry.js";
 import {
   createTicketService,
@@ -92,6 +94,8 @@ export interface IsolationWorld {
   readonly billing: { provider: FakeMercadoPagoClient; webhookSecret: string };
   /** Almacen FALSO de las exportaciones a pedido (M8-04). */
   readonly exportStorage: FakeExportStorage;
+  /** Almacen FALSO de los documentos privados de la gestion (GM2-06). */
+  readonly documentStorage: FakeDocumentStorage;
   /** Inicio de sesion con Google (D28): proveedor FALSO en memoria y el servicio de tickets de la app. */
   readonly google: {
     provider: FakeGoogleOAuthProvider;
@@ -103,7 +107,10 @@ export interface IsolationWorld {
   /** La app de produccion (sin rutas extra). */
   readonly app: Express;
   /** Arma una app nueva (y su registro) con el cableado de produccion mas rutas extra opcionales. */
-  buildApp(extraRoutes?: (registry: RouteRegistry) => void): {
+  buildApp(
+    extraRoutes?: (registry: RouteRegistry) => void,
+    options?: { errorLog?: ErrorRecorder },
+  ): {
     app: Express;
     registry: RouteRegistry;
   };
@@ -135,6 +142,7 @@ export async function startIsolationWorld(): Promise<IsolationWorld> {
     webhookSecret: randomBytes(24).toString("hex"),
   };
   const exportStorage = new FakeExportStorage();
+  const documentStorage = new FakeDocumentStorage(clock);
   const google = {
     provider: new FakeGoogleOAuthProvider(),
     tickets: createTicketService({
@@ -156,7 +164,10 @@ export async function startIsolationWorld(): Promise<IsolationWorld> {
   };
 
   // No se usa `harness.build()`: agrega rutas de sondeo y el registro dejaria de ser el de produccion.
-  const buildApp = (extraRoutes?: (registry: RouteRegistry) => void) => {
+  const buildApp = (
+    extraRoutes?: (registry: RouteRegistry) => void,
+    options?: { errorLog?: ErrorRecorder },
+  ) => {
     const registry = createRouteRegistry();
     const app = createApp({
       env: { NODE_ENV: "test", CORS_ORIGINS: [PANEL_ORIGIN] },
@@ -189,11 +200,14 @@ export async function startIsolationWorld(): Promise<IsolationWorld> {
         billing: { provider: billing.provider, webhookSecrets: [billing.webhookSecret] },
         // Exportacion a pedido (M8-04): rutas del backoffice con el almacen FALSO.
         exports: { storage: exportStorage },
+        // Documentos privados de la gestion (GM2-06): almacen FALSO (nunca se llama a R2).
+        documents: { storage: documentStorage },
         // Contacto comercial de SmartProp (M10-02): sin tenant; exige la IP del visitante firmada con la clave del servidor.
         smartpropServerSecrets: [ISO_SERVER_SECRET],
         commercial: { turnstile: new FakeTurnstileVerifier() },
       },
       ...(extraRoutes ? { extraRoutes } : {}),
+      ...(options?.errorLog ? { errorLog: options.errorLog } : {}),
     });
     return { app, registry };
   };
@@ -260,6 +274,7 @@ export async function startIsolationWorld(): Promise<IsolationWorld> {
     siteKeys,
     billing,
     exportStorage,
+    documentStorage,
     get passwords() {
       return harness.passwords;
     },
@@ -313,6 +328,7 @@ export async function startIsolationWorld(): Promise<IsolationWorld> {
       await harness.reset();
       billing.provider.reset();
       exportStorage.reset();
+      documentStorage.reset();
       await prepare();
     },
     async createUser(tenant, role) {

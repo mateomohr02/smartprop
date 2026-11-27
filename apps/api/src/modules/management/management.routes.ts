@@ -4,14 +4,39 @@ import type { Clock } from "../../shared/clock/index.js";
 import type { RouteRegistry } from "../../shared/http/route-registry.js";
 import { createLedgerService } from "../ledger/ledger.service.js";
 import { registerLedgerRoutes } from "../ledger/ledger.routes.js";
+import { createPeopleRepository } from "../../db/repositories/management/people.repository.js";
+import { registerPeopleRoutes } from "../people/people.routes.js";
+import { createPeopleService } from "../people/people.service.js";
+import { createLeasesRepository } from "../../db/repositories/management/leases.repository.js";
+import { createManagementSettingsRepository } from "../../db/repositories/management/management-settings.repository.js";
+import { registerLeasesRoutes } from "../leases/leases.routes.js";
+import { createLeasesService } from "../leases/leases.service.js";
 import { registerManagementSettingsRoutes } from "../management-settings/management-settings.routes.js";
 import { createManagementRouteRegistry } from "./management.registry.js";
+// --- GM2-06 documents (bloque aislado) ---
+import { createDocumentsService } from "../documents/documents.service.js";
+import { registerDocumentsRoutes } from "../documents/documents.routes.js";
+import {
+  defaultUploadConcurrency,
+  type DocumentUploadLimits,
+} from "../documents/documents.upload-gate.js";
+import type { DocumentStorage } from "../../integrations/document-storage/index.js";
+import type { RateLimiter } from "../../shared/ratelimit/rate-limiter.js";
+// --- fin GM2-06 ---
 
 export interface ManagementRoutesDeps {
   /** Conexion del rol `app`: las consultas corren en la transaccion del contexto del request. */
   sequelize: Sequelize;
   /** Reloj inyectado: el libro calcula «hoy» con el `Tenant.timezone`. */
   clock: Clock;
+  // --- GM2-06 documents (bloque aislado) ---
+  /** Almacen privado de documentos (R2 real, falso en test o "no configurado": las rutas responden 503). */
+  documentStorage: DocumentStorage;
+  /** Cupo de subidas y plazo del cuerpo (por defecto: ver `DocumentUploadLimits`). */
+  documentUploadLimits?: DocumentUploadLimits;
+  /** Limitador (tope de enlaces de descarga por usuario y hora). */
+  rateLimiter: RateLimiter;
+  // --- fin GM2-06 ---
 }
 
 /**
@@ -33,5 +58,34 @@ export function registerManagementRoutes(
     clock: deps.clock,
   });
   registerLedgerRoutes(routes, { ledger });
-  // Un modulo por linea (GM2 people/leases, ...): registerXxxRoutes(routes, { sequelize: deps.sequelize });
+  registerPeopleRoutes(routes, {
+    people: createPeopleService({
+      repository: createPeopleRepository(deps.sequelize),
+      clock: deps.clock,
+    }),
+    limiter: deps.rateLimiter,
+  });
+  // leases (GM2-05): contratos de locacion; el deposito se asienta por el libro.
+  registerLeasesRoutes(routes, {
+    leases: createLeasesService({
+      repository: createLeasesRepository(deps.sequelize),
+      numbering: createManagementSettingsRepository(deps.sequelize),
+      ledger,
+      clock: deps.clock,
+    }),
+  });
+  // --- GM2-06 documents (bloque aislado) ---
+  registerDocumentsRoutes(routes, {
+    documents: createDocumentsService({
+      sequelize: deps.sequelize,
+      storage: deps.documentStorage,
+      clock: deps.clock,
+    }),
+    limiter: deps.rateLimiter,
+    uploadLimits: {
+      concurrency: defaultUploadConcurrency(deps.sequelize),
+      ...deps.documentUploadLimits,
+    },
+  });
+  // --- fin GM2-06 ---
 }

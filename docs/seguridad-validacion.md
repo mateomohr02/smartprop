@@ -246,7 +246,7 @@ Los casos de esta sección y de §6.6 valen **solo para el módulo de gestión**
 | ID | Prioridad | Caso |
 |---|---|---|
 | SEC-29 | 🔴 | **Dado** cada rol, **cuando** pide cada ruta de gestión, **entonces** se cumple la matriz de «Permisos por rol» de `arquitectura.md`: un `agent` no activa contratos, no revierte, no emite ni paga liquidaciones, no ve el libro ni la cuenta del propietario, no ve el CBU ni los documentos de identidad, y **solo cobra si `agentsCanCollect = true`**; un `admin` no retira honorarios ni revierte el pago de una liquidación ni cambia la configuración; solo el `owner` hace esas tres cosas. Se verifica por ruta y rol (matriz generada). |
-| SEC-38 | 🟠 | **Dado** un `agent`, **cuando** pide una persona o una lista de personas, **entonces** el CBU y el alias no viajan; para `owner` y `admin` la lista los devuelve enmascarados y el detalle completos; nunca aparecen en logs, `AuditLog` ni outbox. |
+| SEC-38 | 🟠 | **Dado** un `agent`, **cuando** pide una persona o una lista de personas, **entonces** el CBU y el alias no viajan; para `owner` y `admin` la lista los devuelve enmascarados y el detalle completos; nunca aparecen en logs, `AuditLog` ni outbox. **Residuo aceptado (O-25):** el `agent` distingue un 409 de un 201 al dar de alta (revela que un documento existe, sin saber de quién); queda acotado por el tope de 30 altas por hora y por usuario. |
 
 #### Documentos privados (R2)
 
