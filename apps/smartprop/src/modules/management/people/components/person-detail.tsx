@@ -6,7 +6,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { ArrowLeftIcon } from "@/components/ui/icons";
 import { cn } from "@/lib/utils";
 import { formatInstantDay } from "../../shared/lib/dates";
-import { MANAGEMENT_ROUTES, personEditPath } from "../../shared/routes";
+import { MANAGEMENT_ROUTES, leasesOfLesseePath, personEditPath } from "../../shared/routes";
 import { canSeeBank, displayName, personState } from "../lib/person";
 import { DOCUMENT_TYPE_LABELS, KIND_LABELS, PEOPLE_MESSAGES, ROLE_LABELS } from "../messages";
 import { ArchiveControl } from "./archive-control";
@@ -62,6 +62,12 @@ export function PersonDetail({ person, role, timeZone }: PersonDetailProps) {
         </div>
         {editable ? (
           <div className="flex flex-wrap gap-2">
+            <Link
+              href={leasesOfLesseePath(person.id)}
+              className={cn(buttonVariants({ variant: "outline" }))}
+            >
+              {t.leases}
+            </Link>
             <Link
               href={personEditPath(person.id)}
               className={cn(buttonVariants({ variant: "outline" }))}

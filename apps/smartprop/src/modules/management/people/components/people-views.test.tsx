@@ -95,6 +95,13 @@ describe("PersonDetail · ficha (G2)", () => {
     expect(screen.getByRole("link", { name: "Editar" })).toBeTruthy();
   });
 
+  it("enlaza a sus contratos como inquilino (GET /management/contracts?lesseeId)", () => {
+    const view = person(1);
+    render(<PersonDetail person={view} role="owner" timeZone={undefined} />);
+    const link = screen.getByRole("link", { name: "Ver sus contratos como inquilino" });
+    expect(link.getAttribute("href")).toBe(`/panel/gestion/contratos?inquilino=${view.id}`);
+  });
+
   it("CBU sin cargar (null) se dice distinto de oculto", () => {
     render(
       <PersonDetail

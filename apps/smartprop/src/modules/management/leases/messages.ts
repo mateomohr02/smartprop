@@ -90,6 +90,7 @@ export const MESSAGES = {
     allStatuses: "Todos los estados",
     filterButton: "Filtrar",
     clearFilters: "Quitar filtros",
+    filteredByLessee: "Mostrando solo los contratos de una persona como inquilino.",
     emptyTitle: "Todavía no cargaste contratos",
     emptyText: "Armá el primero en unos pasos: elegís el inmueble, el inquilino y las condiciones.",
     emptyCta: "Cargar el primer contrato",

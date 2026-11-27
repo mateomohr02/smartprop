@@ -22,6 +22,11 @@ export function personFromContactPath(contactId: string): string {
   return `${MANAGEMENT_ROUTES.personNew}?contacto=${encodeURIComponent(contactId)}`;
 }
 
+/** Contratos de una persona como inquilino (G4 filtrada por `lesseeId`; la API no filtra por propietario ni garante). */
+export function leasesOfLesseePath(personId: string): string {
+  return `${MANAGEMENT_ROUTES.contracts}?inquilino=${encodeURIComponent(personId)}`;
+}
+
 /** Inmueble administrado y sus titulares (G3). */
 export function managedPropertyPath(propertyId: string): string {
   return `${MANAGEMENT_ROUTES.properties}/${propertyId}`;

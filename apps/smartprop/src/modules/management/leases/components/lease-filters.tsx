@@ -44,6 +44,12 @@ export function LeaseFilters({ filters }: { filters: Filters }) {
           ))}
         </Select>
       </div>
+      {filters.lesseeId ? (
+        <>
+          <input type="hidden" name="inquilino" value={filters.lesseeId} />
+          <p className="text-sm text-muted-foreground sm:col-span-3">{t.filteredByLessee}</p>
+        </>
+      ) : null}
       <div className="flex items-end gap-2">
         <Button type="submit">{t.filterButton}</Button>
         {hasLeaseFilters(filters) ? (
