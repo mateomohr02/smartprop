@@ -5,6 +5,7 @@ import {
   loadBootstrapEnv,
   loadEnv,
   loadMigratorEnv,
+  r2Settings,
   requireSecurityEnv,
 } from "./env.js";
 
@@ -1211,5 +1212,67 @@ describe("Inicio de sesion con Google (D28)", () => {
     expect(() => loadEnv({ ...valid, ...google, GOOGLE_TICKET_TTL_SECONDS: "9999" })).toThrow(
       /GOOGLE_TICKET_TTL_SECONDS/,
     );
+  });
+});
+
+describe("R2 de documentos (GM2-03): las cuatro variables van juntas o ninguna", () => {
+  /** Valores de prueba armados en runtime (no son secretos reales). */
+  const r2 = {
+    R2_ACCOUNT_ID: "0123456789abcdef0123456789abcdef",
+    R2_ACCESS_KEY_ID: "AKIAFAKEFAKEFAKE",
+    R2_SECRET_ACCESS_KEY: ["r2", "s".repeat(24)].join("-"),
+    R2_DOCUMENTS_BUCKET: "smartprop-documents",
+  };
+
+  it("sin ninguna, arranca y no hay credenciales (almacen no configurado)", () => {
+    expect(r2Settings(loadEnv(valid))).toBeUndefined();
+  });
+
+  it("con las cuatro, entrega las credenciales", () => {
+    expect(r2Settings(loadEnv({ ...valid, ...r2 }))).toEqual({
+      accountId: r2.R2_ACCOUNT_ID,
+      accessKeyId: r2.R2_ACCESS_KEY_ID,
+      secretAccessKey: r2.R2_SECRET_ACCESS_KEY,
+      bucket: r2.R2_DOCUMENTS_BUCKET,
+    });
+  });
+
+  it.each(Object.keys(r2))("con %s sola o faltando, falla nombrando las variables", (missing) => {
+    const partial = Object.fromEntries(Object.entries(r2).filter(([k]) => k !== missing));
+    expect(() => loadEnv({ ...valid, ...partial })).toThrow(
+      /R2_ACCOUNT_ID.*deben definirse juntas/,
+    );
+    expect(() => loadEnv({ ...valid, [missing]: r2[missing as keyof typeof r2] })).toThrow(
+      EnvError,
+    );
+  });
+
+  it("el error no imprime ningun valor", () => {
+    try {
+      loadEnv({ ...valid, R2_SECRET_ACCESS_KEY: r2.R2_SECRET_ACCESS_KEY });
+      expect.unreachable();
+    } catch (error) {
+      expect((error as Error).message).not.toContain(r2.R2_SECRET_ACCESS_KEY);
+    }
+  });
+
+  it("rechaza un id de cuenta o un bucket con forma de host o ruta", () => {
+    expect(() => loadEnv({ ...valid, ...r2, R2_ACCOUNT_ID: "evil.test/x" })).toThrow(
+      /R2_ACCOUNT_ID/,
+    );
+    expect(() => loadEnv({ ...valid, ...r2, R2_DOCUMENTS_BUCKET: "../otro" })).toThrow(
+      /R2_DOCUMENTS_BUCKET/,
+    );
+  });
+
+  it("el secreto de R2 no puede repetir otro secreto", () => {
+    expect(() =>
+      loadEnv({
+        ...valid,
+        ...r2,
+        JWT_ACCESS_SECRET: r2.R2_SECRET_ACCESS_KEY.padEnd(32, "x"),
+        R2_SECRET_ACCESS_KEY: r2.R2_SECRET_ACCESS_KEY.padEnd(32, "x"),
+      }),
+    ).toThrow(/distintos entre si/);
   });
 });
