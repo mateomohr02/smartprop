@@ -47,12 +47,20 @@ function failure(response: ServerApiResponse): ApiError {
       : "Ocurrio un error inesperado. Intenta de nuevo.";
   const errors =
     typeof body === "object" && body !== null && "errors" in body ? body.errors : undefined;
+  const existingId =
+    typeof body === "object" &&
+    body !== null &&
+    "existingId" in body &&
+    typeof body.existingId === "string"
+      ? body.existingId
+      : undefined;
   return new ApiError(message, {
     kind: "http",
     statusCode: response.status,
     code: envelopeCode(response),
     errors,
     retryAfterSeconds: response.retryAfterSeconds ?? undefined,
+    existingId,
   });
 }
 

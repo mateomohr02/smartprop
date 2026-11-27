@@ -32,6 +32,8 @@ export type CallResult<T> =
       fieldErrors: FieldError[];
       /** Solo en un 429 con `Retry-After`: segundos hasta poder reintentar. */
       retryAfterSeconds?: number;
+      /** Solo en 409 `PERSON_DUPLICATE`: la persona que ya tiene ese documento. */
+      existingId?: string;
     };
 
 function readFieldErrors(errors: unknown): FieldError[] {
@@ -93,6 +95,7 @@ export async function callAction<T>(
       ...(error.retryAfterSeconds !== undefined
         ? { retryAfterSeconds: error.retryAfterSeconds }
         : {}),
+      ...(error.existingId ? { existingId: error.existingId } : {}),
     };
   }
 }

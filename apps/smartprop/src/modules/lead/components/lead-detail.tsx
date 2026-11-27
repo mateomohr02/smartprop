@@ -17,6 +17,8 @@ export interface LeadDetailProps {
   timeZone: string;
   /** Usuarios que se pueden elegir como asignado o como acompanante de una visita. */
   assignees: readonly UserRef[];
+  /** Enlace a «convertir en persona» (gestion inmobiliaria); ausente si el rol o el plan no lo permiten. */
+  convertHref?: string | undefined;
 }
 
 /**
@@ -24,7 +26,7 @@ export interface LeadDetailProps {
  * asignacion; a la derecha la linea de tiempo, notas y visitas. Todo lo que cambia datos pasa por Server
  * Actions: ocultar un boton es comodidad, la API decide el permiso.
  */
-export function LeadDetail({ lead, role, timeZone, assignees }: LeadDetailProps) {
+export function LeadDetail({ lead, role, timeZone, assignees, convertHref }: LeadDetailProps) {
   const t = MESSAGES.detail;
   return (
     <article className="space-y-4" aria-labelledby="titulo-lead">
@@ -48,7 +50,7 @@ export function LeadDetail({ lead, role, timeZone, assignees }: LeadDetailProps)
 
       <div className="grid gap-4 lg:grid-cols-2">
         <div className="space-y-5 card p-4">
-          <ContactCard contact={lead.contact} />
+          <ContactCard contact={lead.contact} convertHref={convertHref} />
           <section aria-labelledby="lead-interest" className="space-y-1">
             <h2 id="lead-interest" className="font-semibold">
               {t.interestTitle}
