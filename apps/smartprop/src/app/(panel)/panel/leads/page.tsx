@@ -1,4 +1,3 @@
-import { FilterDisclosure } from "@/components/ui/filter-disclosure";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Alert } from "@/components/ui/alert";
@@ -112,10 +111,13 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
               </Link>
             </p>
           ) : null}
-          <FilterDisclosure active={filtered}>
-            <LeadFiltersForm filters={filters} agents={agents} />
-          </FilterDisclosure>
-          <TableToolbar table="lead" columns={columns} extra={LEAD_EXTRA_COLUMNS} />
+          <TableToolbar
+            table="lead"
+            columns={columns}
+            extra={LEAD_EXTRA_COLUMNS}
+            pageFilters={<LeadFiltersForm filters={filters} agents={agents} />}
+            pageFiltersActive={filtered}
+          />
           {leads.data.items.length === 0 ? (
             <StateCard icon={<NavIcon name="search" className="size-7" />} title={t.noResultsTitle}>
               {t.noResultsText}

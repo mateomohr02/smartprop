@@ -1,4 +1,3 @@
-import { FilterDisclosure } from "@/components/ui/filter-disclosure";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { StateCard } from "@/components/ui/state-card";
@@ -90,13 +89,18 @@ export default async function PropertiesPage({
         </StateCard>
       ) : (
         <>
-          <FilterDisclosure active={filtered}>
-            <ListingFilters
-              filters={filters}
-              propertyTypes={catalogs.ok ? catalogs.data.propertyTypes : []}
-            />
-          </FilterDisclosure>
-          <TableToolbar table="listing" columns={columns} extra={LISTING_EXTRA_COLUMNS} />
+          <TableToolbar
+            table="listing"
+            columns={columns}
+            extra={LISTING_EXTRA_COLUMNS}
+            pageFilters={
+              <ListingFilters
+                filters={filters}
+                propertyTypes={catalogs.ok ? catalogs.data.propertyTypes : []}
+              />
+            }
+            pageFiltersActive={filtered}
+          />
           {listings.data.items.length === 0 ? (
             <StateCard icon={<NavIcon name="search" className="size-7" />} title={t.noResultsTitle}>
               {t.noResultsText}

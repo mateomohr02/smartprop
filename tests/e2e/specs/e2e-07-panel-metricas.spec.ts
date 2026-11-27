@@ -1059,14 +1059,18 @@ test.describe("E2E-07 · panel de métricas", () => {
     await check("/panel/metricas", () =>
       expect(region(page, "Origen del tráfico").getByText("Disponible en otro plan")).toBeVisible(),
     );
-    // A 375 px la tabla pasa a tarjetas sin encabezado (D40): la columna sigue disponible como chip de orden y filtro.
-    await check("/panel/propiedades", () =>
-      expect(
-        page
-          .getByRole("list", { name: "Ordenar y filtrar por columna" })
-          .getByRole("button", { name: /^Visitas 30d/ }),
-      ).toBeVisible(),
-    );
+    // A 375 px la tabla pasa a tarjetas sin encabezado (D40): la columna sigue disponible en la hoja «Ordenar»
+    // (STG-02: una sola fila con «Filtros» y «Ordenar» en lugar de un chip por columna).
+    await check("/panel/propiedades", async () => {
+      await page
+        .getByTestId("table-toolbar-mobile")
+        .getByRole("button", { name: /^Ordenar/ })
+        .click();
+      const sheet = page.getByRole("dialog", { name: "Ordenar por" });
+      await expect(sheet.getByText("Visitas 30d")).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(sheet).toBeHidden();
+    });
     await check("/panel/links", () =>
       expect(page.getByRole("button", { name: "Generar link" })).toBeVisible(),
     );
