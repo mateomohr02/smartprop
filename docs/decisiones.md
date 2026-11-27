@@ -1277,3 +1277,12 @@ Además: el rol `owner` en `Invitation` solo lo crea `migrator` (script de onboa
 - **O-28** Un documento borrado se purga de R2 a los 7 días en todo tenant, tenga o no la feature; cada borrado queda en `AuditLog` (solo IDs). El enlace de descarga usa un nombre genérico (`documento-<id>.<ext>`).
 - **O-29** El agente ve, sube y descarga solo documentos de tipo contrato de un contrato; no borra ni ve los de identidad.
 - **O-30** Subidas de documentos: 20 por hora por usuario y como máximo 2 simultáneas por usuario y 2 por tenant, con 30 s para recibir el archivo.
+
+**Ampliación de D48 (2026-11-27, contratos de GM3).** Huecos del diseño de cuotas y ajustes, resueltos por el orquestador con el criterio más conservador (revisables por el humano y a validar con el contador y el abogado):
+- **O-31** Un ajuste `reverted` cuenta como resuelto: no bloquea la cuota de su período, que se emite con el monto previo. Si hacía falta otro valor, se carga un ajuste manual (O-2) en un período posterior. Revertir solo se permite si la cuota del período no se emitió (`ADJUSTMENT_PERIOD_ISSUED`).
+- **O-32** El ancla del ajuste (`adjustmentAnchor`) avanza tanto al aplicar como al omitir un ajuste: cada ventana cubre un solo período, también para el ICL.
+- **O-33** No se generan ajustes de períodos anteriores al primer período con cuota del contrato (`firstInstallmentPeriod`).
+- **O-34** El job no propone el ajuste N+1 de un contrato hasta que el N esté resuelto (aplicado, omitido o revertido).
+- **O-35** Índice esperado: el IPC del mes M se espera hasta el día 20 del mes M+1; el ICL del día D, hasta el día D+3. Pasado ese plazo sin valor, alerta.
+- **O-36** Una línea de cuota sin monto (variable o alquiler de un período parcial) solo puede existir en una cuota en borrador; la cuota no se emite hasta completarla.
+- **O-37** Si el total de una cuota diera negativo, la cuota queda en borrador con un motivo de revisión y una alerta; nunca se emite ni se asienta.
