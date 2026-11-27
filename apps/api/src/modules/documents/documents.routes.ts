@@ -9,12 +9,21 @@ import { catchAsync } from "../../shared/utils/catchAsync.js";
 import { validateQuery } from "../catalog/catalog.http.js";
 import type { ManagementRouteRegistry } from "../management/management.registry.js";
 import type { DocumentsActor, DocumentsService } from "./documents.service.js";
-import { receiveDocumentFile } from "./documents.upload.js";
+import { createReceiveDocumentFile } from "./documents.upload.js";
+import {
+  createUploadSlotGate,
+  DEFAULT_UPLOAD_BODY_TIMEOUT_MS,
+  DEFAULT_UPLOAD_CONCURRENCY,
+  DEFAULT_UPLOADS_PER_USER,
+  type DocumentUploadLimits,
+} from "./documents.upload-gate.js";
 
 export interface DocumentsRoutesDeps {
   documents: DocumentsService;
   /** Limitador de enlaces (`arquitectura.md`: 30/h por usuario) y de subidas (20/h por usuario). */
   limiter: RateLimiter;
+  /** Cupo de subidas simultaneas y plazo del cuerpo (N1). Por defecto: 4 por proceso, 2 por usuario, 30 s. */
+  uploadLimits?: DocumentUploadLimits;
 }
 
 /** Enlaces de descarga que un usuario puede pedir por hora (arquitectura «Limites», D47). */
@@ -64,6 +73,14 @@ export function registerDocumentsRoutes(
   deps: DocumentsRoutesDeps,
 ): void {
   const { documents, limiter } = deps;
+  // Una sola instancia por proceso: los contadores del cupo viven en el cierre de estos middlewares.
+  const uploadSlot = createUploadSlotGate({
+    concurrency: deps.uploadLimits?.concurrency ?? DEFAULT_UPLOAD_CONCURRENCY,
+    perUser: deps.uploadLimits?.perUser ?? DEFAULT_UPLOADS_PER_USER,
+  });
+  const receiveFile = createReceiveDocumentFile({
+    bodyTimeoutMs: deps.uploadLimits?.bodyTimeoutMs ?? DEFAULT_UPLOAD_BODY_TIMEOUT_MS,
+  });
   const id = (req: Request): string => String(req.params.id);
   const actor = (res: Response): DocumentsActor => {
     const { userId, role } = requireSession(res);
@@ -76,6 +93,8 @@ export function registerDocumentsRoutes(
       path: "/documents",
       roles: READ_WRITE_ROLES,
       middlewares: [
+        // Primero el cupo (N1): ANTES de leer el cuerpo y sin gastar el tope por hora de quien se rechaza; se libera al cerrar la respuesta o la conexion.
+        uploadSlot,
         // ANTES de leer el cuerpo: un usuario que agoto su cupo no hace bufferizar 10 MB mas.
         rateLimit({
           limiter,
@@ -85,7 +104,8 @@ export function registerDocumentsRoutes(
             { scope: "management:document-upload:user", value: req.res?.locals.session?.userId },
           ],
         }),
-        receiveDocumentFile,
+        // Plazo de 30 s para recibir el cuerpo (408 si vence).
+        receiveFile,
       ],
       handler: withStorageErrors(async (req, res) => {
         const file = res.locals.documentFile;

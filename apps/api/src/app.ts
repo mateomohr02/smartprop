@@ -41,6 +41,7 @@ import {
   NotConfiguredDocumentStorage,
   type DocumentStorage,
 } from "./integrations/document-storage/index.js";
+import type { DocumentUploadLimits } from "./modules/documents/documents.upload-gate.js";
 import type { ExportStorage } from "./integrations/export-storage/index.js";
 import type { MercadoPagoClient } from "./integrations/mercadopago/index.js";
 import { registerExportRoutes } from "./modules/export/export.routes.js";
@@ -169,7 +170,7 @@ export interface SecurityDeps {
    * Documentos privados de la gestion (GM2-06, D47.3): almacen de R2 (real, falso en test o "no configurado"). Sin esto las
    * rutas de documentos responden 503 `STORAGE_NOT_CONFIGURED`; `server.ts` siempre lo pasa.
    */
-  documents?: { storage: DocumentStorage };
+  documents?: { storage: DocumentStorage; uploadLimits?: DocumentUploadLimits };
   /**
    * Backoffice de inmobiliarias y editor del sitio (M9-02): `/admin/tenants/**` y `POST /public/site/preview`. `billing`
    * es el puerto a planes y features (por defecto, el adaptador SQL sobre las tablas de M8); `sitePreview.key` firma el token
@@ -326,6 +327,9 @@ export function registerModuleRoutes(
     clock: deps.clock,
     // GM2-06: sin `security.documents` (arneses que no los prueban) el almacen es el "no configurado": 503 STORAGE_NOT_CONFIGURED.
     documentStorage: security.documents?.storage ?? new NotConfiguredDocumentStorage(),
+    ...(security.documents?.uploadLimits
+      ? { documentUploadLimits: security.documents.uploadLimits }
+      : {}),
     rateLimiter,
   });
   if (security.publicSite) {

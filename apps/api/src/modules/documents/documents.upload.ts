@@ -2,6 +2,7 @@ import { MAX_DOCUMENT_BYTES } from "@smartprop/shared";
 import type { RequestHandler } from "express";
 import multer from "multer";
 import { validationError } from "../../shared/http/errors.js";
+import { AppError } from "../../shared/errors/AppError.js";
 import { documentTooLarge } from "./documents.errors.js";
 
 /** Archivo ya leido en memoria (nunca mas de `MAX_DOCUMENT_BYTES`). */
@@ -44,29 +45,51 @@ export function decodeUploadedName(name: string): string {
 }
 
 /**
- * Recibe el `multipart/form-data` de la subida (campos de texto + `file`) en memoria con tope de tamano. Deja los campos en
- * `req.body` (sin validar: lo hace la ruta con el schema de `packages/shared`) y el archivo en `res.locals.documentFile`.
- * 413 `DOCUMENT_TOO_LARGE` al pasar el tope; 422 ante cualquier otra forma invalida (cuerpo mal formado, mas de un archivo,
- * campos de mas). El tipo NO se decide aca: se verifica por los primeros bytes en el servicio.
+ * Recibe el `multipart/form-data` de la subida (campos de texto + `file`) en memoria con tope de tamano y de TIEMPO. Deja los
+ * campos en `req.body` (sin validar: lo hace la ruta con el schema de `packages/shared`) y el archivo en
+ * `res.locals.documentFile`. 413 `DOCUMENT_TOO_LARGE` al pasar el tope; 422 ante cualquier otra forma invalida (cuerpo mal
+ * formado, mas de un archivo, campos de mas); 408 si el cuerpo no llega completo en `bodyTimeoutMs` (cliente "goteando": se
+ * deja de leer, se responde y, pasado un instante de gracia, se corta la conexion). El tipo NO se decide aca: se verifica por
+ * los primeros bytes en el servicio.
  */
-export const receiveDocumentFile: RequestHandler = (req, res, next) => {
-  parser(req, res, (error?: unknown) => {
-    if (error) {
-      if (error instanceof multer.MulterError && error.code === "LIMIT_FILE_SIZE") {
-        next(documentTooLarge());
+export function createReceiveDocumentFile(options: { bodyTimeoutMs: number }): RequestHandler {
+  return (req, res, next) => {
+    let done = false;
+    const timer = setTimeout(() => {
+      if (done) return;
+      done = true;
+      // Se deja de leer: lo que ya llego se descarta y el resto se drena sin bufferizar hasta cortar la conexion.
+      req.unpipe();
+      req.resume();
+      res.setHeader("Connection", "close");
+      res.once("finish", () => {
+        setTimeout(() => req.destroy(), 1_000).unref();
+      });
+      next(new AppError("La subida tardo demasiado en llegar", 408));
+    }, options.bodyTimeoutMs);
+    res.once("close", () => clearTimeout(timer));
+
+    parser(req, res, (error?: unknown) => {
+      clearTimeout(timer);
+      if (done) return;
+      done = true;
+      if (error) {
+        if (error instanceof multer.MulterError && error.code === "LIMIT_FILE_SIZE") {
+          next(documentTooLarge());
+          return;
+        }
+        // Limites de partes o campos, o cuerpo multipart mal formado (corte, boundary invalido): 422, no 500.
+        next(validationError([{ message: "La subida no es válida" }]));
         return;
       }
-      // Limites de partes o campos, o cuerpo multipart mal formado (corte, boundary invalido): 422, no 500.
-      next(validationError([{ message: "La subida no es válida" }]));
-      return;
-    }
-    const file = req.file;
-    if (file) {
-      res.locals.documentFile = {
-        buffer: file.buffer,
-        originalName: decodeUploadedName(file.originalname),
-      };
-    }
-    next();
-  });
-};
+      const file = req.file;
+      if (file) {
+        res.locals.documentFile = {
+          buffer: file.buffer,
+          originalName: decodeUploadedName(file.originalname),
+        };
+      }
+      next();
+    });
+  };
+}

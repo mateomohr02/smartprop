@@ -16,6 +16,10 @@ import { createManagementRouteRegistry } from "./management.registry.js";
 // --- GM2-06 documents (bloque aislado) ---
 import { createDocumentsService } from "../documents/documents.service.js";
 import { registerDocumentsRoutes } from "../documents/documents.routes.js";
+import {
+  defaultUploadConcurrency,
+  type DocumentUploadLimits,
+} from "../documents/documents.upload-gate.js";
 import type { DocumentStorage } from "../../integrations/document-storage/index.js";
 import type { RateLimiter } from "../../shared/ratelimit/rate-limiter.js";
 // --- fin GM2-06 ---
@@ -28,6 +32,8 @@ export interface ManagementRoutesDeps {
   // --- GM2-06 documents (bloque aislado) ---
   /** Almacen privado de documentos (R2 real, falso en test o "no configurado": las rutas responden 503). */
   documentStorage: DocumentStorage;
+  /** Cupo de subidas y plazo del cuerpo (por defecto: ver `DocumentUploadLimits`). */
+  documentUploadLimits?: DocumentUploadLimits;
   /** Limitador (tope de enlaces de descarga por usuario y hora). */
   rateLimiter: RateLimiter;
   // --- fin GM2-06 ---
@@ -76,6 +82,10 @@ export function registerManagementRoutes(
       clock: deps.clock,
     }),
     limiter: deps.rateLimiter,
+    uploadLimits: {
+      concurrency: defaultUploadConcurrency(deps.sequelize),
+      ...deps.documentUploadLimits,
+    },
   });
   // --- fin GM2-06 ---
 }

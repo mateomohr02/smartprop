@@ -1,4 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
+import http from "node:http";
+import type { AddressInfo } from "node:net";
 import {
   DocumentDtoSchema,
   DocumentListDtoSchema,
@@ -10,7 +12,7 @@ import {
   documentStorageKey,
 } from "@smartprop/shared";
 import request from "supertest";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
   DocumentStorageError,
   FakeDocumentStorage,
@@ -824,6 +826,168 @@ describe("gestion · documentos (GM2-06)", () => {
       storage.beforePut = undefined;
       await upload("ownerA", contractFields(), tinyPdf).expect(201);
       expect((await documents()).every((row) => row.status === "available")).toBe(true);
+    });
+  });
+
+  describe("cupo y plazo ANTES de leer el cuerpo (N1, 2.ª verificacion de GM2)", () => {
+    const BOUNDARY = "----smartpropslowboundary";
+    const tinyPdf = () => ({ data: PDF, name: "contrato.pdf", type: "application/pdf" });
+    const preamble = (ownerId: string): Buffer =>
+      Buffer.from(
+        [
+          ["kind", "contract"],
+          ["ownerType", "lease_contract"],
+          ["ownerId", ownerId],
+        ]
+          .map(
+            ([name, value]) =>
+              `--${BOUNDARY}\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`,
+          )
+          .join("") +
+          `--${BOUNDARY}\r\nContent-Disposition: form-data; name="file"; filename="c.pdf"\r\nContent-Type: application/pdf\r\n\r\n%PDF-1.7\n`,
+      );
+
+    interface Slow {
+      /** Estado de la respuesta (`undefined` mientras no llego). */
+      status: () => number | undefined;
+      /** Resuelve con el estado cuando llega la respuesta. */
+      done: Promise<number>;
+      stop: () => void;
+    }
+
+    let server: http.Server | undefined;
+    let port = 0;
+    let slowOnes: Slow[] = [];
+
+    const listen = async (target: typeof app): Promise<void> => {
+      const created = http.createServer(target);
+      server = created;
+      await new Promise<void>((resolve) => created.listen(0, "127.0.0.1", resolve));
+      port = (created.address() as AddressInfo).port;
+    };
+    afterEach(async () => {
+      for (const slow of slowOnes) slow.stop();
+      slowOnes = [];
+      const current = server;
+      server = undefined;
+      if (!current) return;
+      current.closeAllConnections();
+      await new Promise<void>((resolve) => current.close(() => resolve()));
+    });
+
+    /** Sube un multipart "goteado": manda el inicio y despues un byte cada `dripMs`, sin terminar nunca. */
+    function slowUpload(user: UserKey, dripMs = 100): Slow {
+      let status: number | undefined;
+      const req = http.request({
+        host: "127.0.0.1",
+        port,
+        method: "POST",
+        path: DOCS,
+        headers: {
+          ...w.as(user),
+          "Content-Type": `multipart/form-data; boundary=${BOUNDARY}`,
+          "Transfer-Encoding": "chunked",
+        },
+      });
+      const done = new Promise<number>((resolve) => {
+        req.on("response", (res) => {
+          status = res.statusCode ?? 0;
+          res.resume();
+          resolve(status);
+        });
+        // Un corte del servidor sin respuesta no es un fallo de la prueba por si mismo.
+        req.on("error", () => resolve(status ?? -1));
+      });
+      req.write(preamble(contractA));
+      const timer = setInterval(() => {
+        if (!req.destroyed && status === undefined) req.write("x");
+      }, dripMs);
+      const stop = (): void => {
+        clearInterval(timer);
+        req.destroy();
+      };
+      const slow = { status: () => status, done, stop };
+      slowOnes.push(slow);
+      return slow;
+    }
+
+    it("un cuerpo goteado que no termina en el plazo responde 408, no deja filas ni objetos, y libera el cupo", async () => {
+      const limited = h.build({}, undefined, {
+        documents: { storage, uploadLimits: { bodyTimeoutMs: 400 } },
+      }).app;
+      await listen(limited);
+      const startedAt = Date.now();
+      const slow = slowUpload("ownerA");
+      expect(await slow.done).toBe(408);
+      const elapsed = Date.now() - startedAt;
+      expect(elapsed).toBeGreaterThanOrEqual(350);
+      expect(elapsed).toBeLessThan(10_000);
+      expect(await documents()).toHaveLength(0);
+      expect(storage.calls.filter((call) => call.method === "put")).toHaveLength(0);
+      // El cupo vuelve: el mismo usuario sube normal.
+      await upload("ownerA", contractFields(), tinyPdf(), limited).expect(201);
+    });
+
+    it("subidas lentas simultaneas del mismo usuario: la que supera el cupo recibe 429 sin esperar el cuerpo", async () => {
+      await listen(app);
+      const three = [slowUpload("ownerA"), slowUpload("ownerA"), slowUpload("ownerA")];
+      // Exactamente una (la que no encontro cupo) responde enseguida, con su cuerpo todavia sin terminar.
+      await expect
+        .poll(() => three.filter((slow) => slow.status() !== undefined).length, {
+          timeout: 15_000,
+        })
+        .toBe(1);
+      expect(three.find((slow) => slow.status() !== undefined)?.status()).toBe(429);
+      expect(three.filter((slow) => slow.status() === undefined)).toHaveLength(
+        DEFAULT_UPLOADS_PER_USER,
+      );
+      // Otro usuario no se ve afectado.
+      await upload("adminA", contractFields(), tinyPdf()).expect(201);
+      expect(await documents()).toHaveLength(1);
+    });
+
+    it("el cupo se libera cuando el cliente aborta la subida", async () => {
+      await listen(app);
+      const first = slowUpload("ownerA");
+      const second = slowUpload("ownerA");
+      // Con las dos en curso, una tercera del mismo usuario no tiene cupo.
+      await expect
+        .poll(async () => (await upload("ownerA", contractFields(), tinyPdf())).status, {
+          timeout: 15_000,
+        })
+        .toBe(429);
+      expect(first.status()).toBeUndefined();
+      expect(second.status()).toBeUndefined();
+      // El cliente aborta una: su cupo vuelve y la otra sigue ocupando el suyo.
+      first.stop();
+      await expect
+        .poll(async () => (await upload("ownerA", contractFields(), tinyPdf())).status, {
+          timeout: 15_000,
+        })
+        .toBe(201);
+      expect(second.status()).toBeUndefined();
+    });
+  });
+
+  describe("dueño borrado mientras se sube (N2)", () => {
+    it("si el borrador desaparece durante la subida, responde 404, el documento queda `deleted` y el objeto se borra", async () => {
+      storage.beforePut = async () => {
+        await h.migrator.query(`DELETE FROM "LeaseContract" WHERE "id" = $1`, [contractA]);
+      };
+      await upload("ownerA", contractFields(), {
+        data: PDF,
+        name: "contrato.pdf",
+        type: "application/pdf",
+      }).expect(404);
+      const rows = await documents();
+      expect(rows).toHaveLength(1);
+      expect(rows[0]?.status).toBe("deleted");
+      expect(rows[0]?.deletedAt).not.toBeNull();
+      expect(storage.files.has(documentStorageKey(h.seed.a.id, String(rows[0]?.id)))).toBe(false);
+      await request(app)
+        .get(`${DOCS}/${String(rows[0]?.id)}/link`)
+        .set(w.as("ownerA"))
+        .expect(409);
     });
   });
 
