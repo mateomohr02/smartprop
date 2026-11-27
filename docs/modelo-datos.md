@@ -1470,7 +1470,7 @@ Resumen del `MODEL_REGISTRY` de gestión. Todas son `scope: "tenant-column"` sal
 
 ### 8.6 Tablas append-only y cómo se refuerza (I1)
 
-`LedgerTransaction`, `LedgerEntry` y `PaymentAllocation` son **append-only**; `SettlementLine` lo es desde que la liquidación se emite; `AuditLog` ya lo es. Refuerzo en **cuatro capas** (si una falla, la siguiente frena):
+`LedgerTransaction`, `LedgerEntry` y `PaymentAllocation` son **append-only**; `SettlementLine` lo es desde que la liquidación se emite; `AuditLog` ya lo es. Refuerzo en **cuatro capas** más la protección de los triggers (si una falla, la siguiente frena):
 
 1. **Privilegios.** El rol `app` tiene solo `SELECT` e `INSERT` sobre esas tablas (sin `UPDATE`, `DELETE` ni `TRUNCATE`). Un `UPDATE` o `DELETE` con `app` falla con `42501` (**SEC-22**).
 2. **RLS.** No hay política de `UPDATE` ni de `DELETE` (como en `AuditLog` y `ListingStatusHistory`): aun con el privilegio, no hay filas visibles para modificar.
@@ -1478,6 +1478,8 @@ Resumen del `MODEL_REGISTRY` de gestión. Todas son `scope: "tenant-column"` sal
 4. **Integridad del asiento.** Dos triggers sobre `LedgerEntry`:
    - **`BEFORE INSERT` de «sellado»**: la transacción de la que cuelga el movimiento debe haberse creado en la **misma** transacción de base de datos (`LedgerTransaction.txid = txid_current()`). Nadie puede agregar movimientos a un asiento ya confirmado, ni siquiera balanceados. El mismo trigger completa `occurredOn`.
    - **`CONSTRAINT TRIGGER … DEFERRABLE INITIALLY DEFERRED`** (se evalúa al `COMMIT`): para cada transacción y cada moneda, Σ débitos = Σ créditos, hay al menos un débito y un crédito, y no hay una sola línea. Una transacción desbalanceada **no se puede confirmar** (**SEC-23**).
+   - **`CONSTRAINT TRIGGER … DEFERRABLE INITIALLY DEFERRED` de reversa** (INV-03, **SEC-37**): una transacción `reversal` no se revierte a sí misma, tiene el mismo `sourceType` y `sourceId` que su original, `occurredOn` no anterior al de la original y, como multiconjunto, los mismos movimientos (cuenta, moneda, monto) con el lado invertido. Una reversa parcial, con otra cuenta o con otro monto **no se puede confirmar**.
+5. **Los triggers no se esquivan.** Todos los triggers de estas tablas (y los de `LedgerAccount`, `CashAccount` y `ManagementSequence`) están en `ENABLE ALWAYS`: siguen disparando con `session_replication_role = replica`, y apagarlos exige ser dueño de la tabla (el rol `app` no lo es: `42501`). `ManagementSequence` solo avanza de a uno (`INSERT` con `lastValue = 1`; `UPDATE` con `OLD + 1`).
 
 La **corrección** de un error nunca modifica: inserta una transacción `reversal` (mismos movimientos con el lado invertido, `reversesTransactionId` apuntando a la original) y después la transacción correcta (L22). Un `UNIQUE` parcial impide revertir dos veces la misma transacción.
 
