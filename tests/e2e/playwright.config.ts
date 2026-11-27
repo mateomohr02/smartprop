@@ -66,7 +66,11 @@ const COBROS_SPECS = /e2e-13-cobros[^/\\]*\.spec\.ts$/;
 
 // E2E-14 (gestion v1, GM1-06): habilita y apaga la feature `management` de A (filas `TenantFeature`, outbox y auditoria de A). Corre
 // al final y solo, despues de cobros (que cambia la facturacion de A), para no pisar a nadie.
-const GESTION_SPECS = /e2e-14-gestion[^/\\]*\.spec\.ts$/;
+const GESTION_SPECS = /e2e-14-gestion-libro\.spec\.ts$/;
+
+// E2E-14b (gestion v1, GM2-10): personas, contratos y documentos con navegador. Tambien habilita `management` en A (y en C, para el 404
+// entre inmobiliarias) y lo restaura: corre DESPUES de E2E-14a (que supone A sin la feature al empezar), nunca en paralelo con el.
+const GESTION_CONTRATOS_SPECS = /e2e-14-gestion-contratos\.spec\.ts$/;
 
 const nextStart = (port: number): string =>
   `pnpm exec next start --hostname ${HOST} --port ${port}`;
@@ -115,6 +119,7 @@ export default defineConfig({
         ...BACKOFFICE_SPECS,
         COBROS_SPECS,
         GESTION_SPECS,
+        GESTION_CONTRATOS_SPECS,
       ],
     },
     // E2E-08 y las pruebas de inventario de M3-07 escriben en el tenant B (barrios, auditoria, outbox e
@@ -185,6 +190,12 @@ export default defineConfig({
       use: { ...devices["Desktop Chrome"] },
       testMatch: GESTION_SPECS,
       dependencies: ["cobros"],
+    },
+    {
+      name: "gestion-contratos",
+      use: { ...devices["Desktop Chrome"] },
+      testMatch: GESTION_CONTRATOS_SPECS,
+      dependencies: ["gestion"],
     },
   ],
   webServer: [
