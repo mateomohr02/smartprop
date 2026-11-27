@@ -46,11 +46,11 @@ describe("BrandAssetSignRequest", () => {
       }
     }
   });
-  it("favicon: png, svg e ico válidos; webp y jpeg no", () => {
+  it("favicon: png e ico válidos; svg, webp y jpeg no (D46.3)", () => {
     for (const mimeType of BRAND_ASSET_MIME_TYPES.favicon) {
       expect(ok({ kind: "favicon", mimeType, bytes: 5 })).toBe(true);
     }
-    for (const mimeType of ["image/webp", "image/jpeg"]) {
+    for (const mimeType of ["image/svg+xml", "image/webp", "image/jpeg"]) {
       expect(issues({ kind: "favicon", mimeType, bytes: 5 })).toEqual([
         "mimeType: El formato del archivo no corresponde a este recurso de marca",
       ]);

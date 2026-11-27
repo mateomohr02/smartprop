@@ -60,7 +60,7 @@ describe("validacion previa del archivo de marca", () => {
 
   it("muestra formatos y tamanos aceptados", () => {
     expect(brandFormatsText("logoLight")).toBe("Formatos: SVG, PNG, WebP o JPG, hasta 2 MB.");
-    expect(brandFormatsText("favicon")).toBe("Formatos: PNG, SVG o ICO, hasta 512 KB.");
+    expect(brandFormatsText("favicon")).toBe("Formatos: PNG o ICO, hasta 512 KB.");
     expect(brandAccept("favicon")).toContain(".ico");
     expect(brandAccept("logoDark")).not.toContain(".ico");
   });

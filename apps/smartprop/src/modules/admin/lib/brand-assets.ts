@@ -32,7 +32,7 @@ export function brandFormatsText(kind: BrandAssetKind): string {
   const max = BRAND_ASSET_MAX_BYTES[kind];
   const size = max >= 1024 * 1024 ? `${max / (1024 * 1024)} MB` : `${Math.floor(max / 1024)} KB`;
   return kind === "favicon"
-    ? `Formatos: PNG, SVG o ICO, hasta ${size}.`
+    ? `Formatos: PNG o ICO, hasta ${size}.`
     : `Formatos: SVG, PNG, WebP o JPG, hasta ${size}.`;
 }
 

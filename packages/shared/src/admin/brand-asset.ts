@@ -52,7 +52,7 @@ const formatSize = (bytes: number): string =>
   bytes >= 1024 * 1024 ? `${bytes / (1024 * 1024)} MB` : `${Math.floor(bytes / 1024)} KB`;
 
 /**
- * Pedido de firma. Logos: svg, png, webp o jpeg hasta 2 MB. Favicon: png, svg o ico hasta 512 KB.
+ * Pedido de firma. Logos: svg, png, webp o jpeg hasta 2 MB. Favicon: png o ico hasta 512 KB.
  */
 export const BrandAssetSignRequestSchema = z
   .object({
