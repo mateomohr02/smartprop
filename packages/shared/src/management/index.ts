@@ -1,0 +1,5 @@
+// Gestión inmobiliaria v1 (D47). Contratos de la API de gestión (`/api/v1/management`), por dominio. Cada hito
+// de gestión suma sus carpetas por *expand*; los enums viven en `../enums/management` (una sola definición).
+export * from "./common/index.js";
+export * from "./money/index.js";
+export * from "./ledger/index.js";

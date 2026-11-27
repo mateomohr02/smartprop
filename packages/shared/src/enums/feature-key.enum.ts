@@ -16,9 +16,12 @@ import { z } from "zod";
  *    de pérdida, fila de D5 con esas cuatro funcionalidades juntas. Premium en adelante.
  *  - `search.unmet.full`: detalle completo de "lo que buscan y no tenés"; sin ella, top 5 (D5).
  *
- * Reservadas por M8-01 (expand), filas de D5 de Pro y Full. FUERA del MVP-A: ninguna API ni pantalla las
- * verifica todavía; existen para que `PLAN_FEATURES` quede completo y los planes Pro/Full sean datos, no código.
- *  - `management`: gestión inmobiliaria (alquileres, ledger). Pro en adelante.
+ * Reservadas por M8-01 (expand), filas de D5 de Pro y Full. Existen para que `PLAN_FEATURES` quede completo y los
+ * planes Pro/Full sean datos, no código. `market.report`, `visitor.alerts`, `ai` y `custom.priority` están FUERA
+ * del MVP-A: ninguna API ni pantalla las verifica todavía. `management` sí se verifica desde D47.
+ *  - `management`: gestión inmobiliaria (alquileres, libro). Pro en adelante. Desde D47 la verifican **todas** las
+ *    rutas de `/api/v1/management` con `requireFeature('management')`; está apagada para todos los tenants hasta
+ *    que el superadmin la habilita.
  *  - `market.report`: informe de mercado de su zona (D13). Pro en adelante.
  *  - `visitor.alerts`: alertas para visitantes. Pro en adelante.
  *  - `ai`: IA (bot de WhatsApp, insights, blog y traducción automáticos). Solo Full.

@@ -58,3 +58,5 @@ export * from "./smoke-check.enum.js";
 export * from "./health-level.enum.js";
 // Variantes de plantilla del sitio (D44).
 export * from "./site-template.enum.js";
+// Gestión inmobiliaria v1 (D47): enums del libro y de la caja.
+export * from "./management/index.js";

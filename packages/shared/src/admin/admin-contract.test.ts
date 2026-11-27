@@ -236,7 +236,8 @@ describe("compatibilidad hacia atrás (expand/contract, D4)", () => {
     expect(ERROR_CODES).toContain("PENDING_CHANGE_EXISTS");
     // D45: no se bonifica una suscripcion confirmada (expand) suma SUBSCRIPTION_ACTIVE.
     expect(ERROR_CODES).toContain("SUBSCRIPTION_ACTIVE");
-    expect(ERROR_CODES.length).toBe(previous.length + 14);
+    // D47 (GM1-01, expand): suma los 6 códigos del libro (IDEMPOTENCY_CONFLICT ... INSUFFICIENT_THIRD_PARTY_FUNDS).
+    expect(ERROR_CODES.length).toBe(previous.length + 20);
   });
 
   it("el código nuevo viaja en el sobre de error", () => {

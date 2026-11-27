@@ -14,9 +14,11 @@ import * as site from "@smartprop/shared/site";
 import * as leads from "@smartprop/shared/leads";
 import * as metrics from "@smartprop/shared/metrics";
 import * as admin from "@smartprop/shared/admin";
+import * as management from "@smartprop/shared/management";
 
 const checks = [
   ["@smartprop/shared/admin", admin.CreateAdminTenantSchema],
+  ["@smartprop/shared/management", management.splitByShares],
   ["@smartprop/shared/metrics", metrics.BeaconEventSchema],
   ["@smartprop/shared/leads", leads.PublicLeadRequestSchema],
   ["@smartprop/shared/inventory", inventory.CreateListingSchema],

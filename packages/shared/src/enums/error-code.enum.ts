@@ -44,6 +44,14 @@ import { z } from "zod";
  * Bonificación (D45, expand, 409): `SUBSCRIPTION_ACTIVE` el superadmin intentó marcar como bonificada a una inmobiliaria que
  * ya paga una suscripción (con `providerSubscriptionId`).
  *
+ * Libro de la gestión (D47, GM1-01, expand): `IDEMPOTENCY_CONFLICT` (409) la misma `Idempotency-Key` llegó con otro
+ * cuerpo; `CURRENCY_MISMATCH` (422) la moneda de la caja, del gasto o del movimiento no es la de la cuenta o el
+ * contrato; `BACKDATE_NOT_ALLOWED` (422) fecha futura o más antigua que lo permitido; `ALREADY_REVERSED` (409) la
+ * transacción ya tiene su reversa; `REVERSAL_NOT_ALLOWED` (409) una reversa no se revierte;
+ * `INSUFFICIENT_THIRD_PARTY_FUNDS` (409) la caja o la cobertura de terceros no alcanza. El error interno de un
+ * asiento desbalanceado (`LEDGER_UNBALANCED`) nunca llega al cliente: es un 500 genérico, por eso no está acá.
+ * Los demás códigos de la gestión los agrega cada hito de contratos (GM2 a GM6).
+ *
  * Regla de aislamiento: un recurso de otro tenant responde 404 `NOT_FOUND`, nunca 403 (D15 punto 3).
  * Por eso no existe un código "recurso de otro tenant".
  */
@@ -79,6 +87,12 @@ export const ERROR_CODES = [
   "RATE_LIMITED",
   "TWO_FACTOR_REQUIRED",
   "SERVICE_UNAVAILABLE",
+  "IDEMPOTENCY_CONFLICT",
+  "CURRENCY_MISMATCH",
+  "BACKDATE_NOT_ALLOWED",
+  "ALREADY_REVERSED",
+  "REVERSAL_NOT_ALLOWED",
+  "INSUFFICIENT_THIRD_PARTY_FUNDS",
   "INTERNAL_ERROR",
 ] as const;
 export const ErrorCodeSchema = z.enum(ERROR_CODES, "El código de error no es válido");
