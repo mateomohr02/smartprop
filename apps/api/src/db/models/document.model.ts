@@ -54,8 +54,11 @@ export class DocumentModel extends Model<
         sizeBytes: {
           type: DataTypes.BIGINT,
           allowNull: false,
-          get(): number {
-            return Number(this.getDataValue("sizeBytes"));
+          get(): number | undefined {
+            // Instancia parcial (`Model.update` estatico): sin la columna cargada no hay tamaño (y `Number(undefined)` seria NaN).
+            const raw = this.getDataValue("sizeBytes") as unknown as
+              string | number | null | undefined;
+            return raw === null || raw === undefined ? undefined : Number(raw);
           },
         },
         storageKey: { type: DataTypes.TEXT, allowNull: false },

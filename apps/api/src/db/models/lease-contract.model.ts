@@ -24,8 +24,10 @@ function moneyColumn(name: string, defaultValue?: string): ModelAttributeColumnO
     type: DataTypes.BIGINT,
     allowNull: false,
     ...(defaultValue === undefined ? {} : { defaultValue }),
-    get(): bigint {
-      return BigInt(this.getDataValue(name) as string);
+    // Una instancia parcial (`Model.update` estatico, `attributes` acotados) no trae la columna: sin valor crudo no hay `bigint`.
+    get(): bigint | undefined {
+      const raw = this.getDataValue(name) as string | null | undefined;
+      return raw === null || raw === undefined ? undefined : BigInt(raw);
     },
     set(value: bigint): void {
       this.setDataValue(name, value.toString());

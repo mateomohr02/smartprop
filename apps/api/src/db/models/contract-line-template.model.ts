@@ -42,8 +42,9 @@ export class ContractLineTemplateModel extends Model<
           type: DataTypes.BIGINT,
           allowNull: true,
           get(): bigint | null {
-            const raw = this.getDataValue("amount") as unknown as string | null;
-            return raw === null ? null : BigInt(raw);
+            const raw = this.getDataValue("amount") as unknown as string | null | undefined;
+            // `undefined`: instancia parcial (`Model.update` estatico) sin la columna cargada.
+            return raw === null || raw === undefined ? null : BigInt(raw);
           },
           set(value: bigint | null): void {
             this.setDataValue("amount", (value === null ? null : value.toString()) as never);
