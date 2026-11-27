@@ -2,12 +2,19 @@ import { z } from "zod";
 import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE } from "../inventory/limits.js";
 import { CONTROL_CHARS } from "./text.schema.js";
 
+/**
+ * Tope de `page`: con `pageSize <= MAX_PAGE_SIZE` el `OFFSET` queda acotado (un `page` enorme no llega a la base como un
+ * `OFFSET` fuera de rango de `bigint`, que seria un 500).
+ */
+export const MAX_PAGE = 100_000;
+
 /** Paginación por URL: llega como texto, por eso `coerce`. Lo comparten los listados del panel. */
 export const paginationShape = {
   page: z.coerce
     .number("La página debe ser un número")
     .int("La página debe ser un entero")
     .min(1, "La página mínima es 1")
+    .max(MAX_PAGE, `La página máxima es ${MAX_PAGE}`)
     .default(1),
   pageSize: z.coerce
     .number("El tamaño de página debe ser un número")

@@ -1,11 +1,17 @@
 import type { Sequelize } from "sequelize";
+import { createLedgerRepository } from "../../db/repositories/management/ledger.repository.js";
+import type { Clock } from "../../shared/clock/index.js";
 import type { RouteRegistry } from "../../shared/http/route-registry.js";
+import { createLedgerService } from "../ledger/ledger.service.js";
+import { registerLedgerRoutes } from "../ledger/ledger.routes.js";
 import { registerManagementSettingsRoutes } from "../management-settings/management-settings.routes.js";
 import { createManagementRouteRegistry } from "./management.registry.js";
 
 export interface ManagementRoutesDeps {
   /** Conexion del rol `app`: las consultas corren en la transaccion del contexto del request. */
   sequelize: Sequelize;
+  /** Reloj inyectado: el libro calcula «hoy» con el `Tenant.timezone`. */
+  clock: Clock;
 }
 
 /**
@@ -22,5 +28,10 @@ export function registerManagementRoutes(
 ): void {
   const routes = createManagementRouteRegistry(registry);
   registerManagementSettingsRoutes(routes, { sequelize: deps.sequelize });
-  // Un modulo por linea (GM1-03 ledger, GM2 people/leases, ...): registerXxxRoutes(routes, { sequelize: deps.sequelize });
+  const ledger = createLedgerService({
+    repository: createLedgerRepository(deps.sequelize),
+    clock: deps.clock,
+  });
+  registerLedgerRoutes(routes, { ledger });
+  // Un modulo por linea (GM2 people/leases, ...): registerXxxRoutes(routes, { sequelize: deps.sequelize });
 }

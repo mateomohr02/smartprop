@@ -35,8 +35,10 @@ const FUNCTIONS = [
   "ledger_append_only_row_guard",
   "ledger_append_only_truncate_guard",
   "ledger_entry_seal",
+  "ledger_reversal_check",
   "ledger_transaction_balance_check",
   "ledger_transaction_before_insert",
+  "management_sequence_guard",
 ];
 const REGISTRY = MODEL_REGISTRY as Record<string, ModelRegistration>;
 
@@ -137,6 +139,7 @@ describe("migracion 063 · libro de la gestion (Postgres real)", () => {
       reverses?: string | null;
       reasonCode?: string | null;
       occurredOn?: string;
+      sourceId?: string;
     } = {},
   ): Promise<string> {
     counter += 1;
@@ -150,7 +153,7 @@ describe("migracion 063 · libro de la gestion (Postgres real)", () => {
         tenantId,
         options.kind ?? "lease_payment",
         options.occurredOn ?? "2026-11-20",
-        randomUUID(),
+        options.sourceId ?? randomUUID(),
         options.key ?? `test:${String(counter)}:${id}`,
         options.reverses ?? null,
         options.reasonCode ?? null,
@@ -1066,7 +1069,8 @@ describe("migracion 063 · libro de la gestion (Postgres real)", () => {
     });
 
     it("una sola reversa por transaccion; una reversa no se revierte; no se revierte la transaccion de otro tenant", async () => {
-      const original = await post(worldA, balancedArs(worldA, 80));
+      const source = randomUUID();
+      const original = await post(worldA, balancedArs(worldA, 80), { sourceId: source });
       const reversalEntries: EntryInput[] = [
         { account: worldA.cashAccountArs, direction: "credit", amount: 80 },
         { account: worldA.incomeArs, direction: "debit", amount: 80 },
@@ -1075,6 +1079,7 @@ describe("migracion 063 · libro de la gestion (Postgres real)", () => {
         kind: "reversal",
         reverses: original,
         reasonCode: "wrong_amount",
+        sourceId: source,
       });
       // Segunda reversa de la misma original: unico parcial.
       await expectFails(
@@ -1337,13 +1342,371 @@ describe("migracion 063 · libro de la gestion (Postgres real)", () => {
       await expectFails(insert("invoice", 1), "23514", "ManagementSequence_name_check");
       await expectFails(insert("contract", -1), "23514", "ManagementSequence_lastValue_check");
       await expectFails(insert("contract", "2147483648"), "22003");
-      await expect(insert("contract", 2_147_483_647)).resolves.toBeDefined();
+      // La numeracion arranca en 1 (`management_sequence_guard`): ni siquiera el tope del `integer` se inserta de entrada.
+      await expectFails(
+        insert("contract", 2_147_483_647),
+        "23514",
+        "ManagementSequence_start_check",
+      );
+      // El CHECK admite el maximo: se llega a el (el dueño puede arreglar datos) y el siguiente numero desborda.
+      await expect(insert("contract", 1)).resolves.toBeDefined();
+      await migrator.query(
+        `UPDATE "ManagementSequence" SET "lastValue" = 2147483647 WHERE "tenantId" = $1 AND "name" = 'contract'`,
+        [tenantB],
+      );
+      await expectFails(
+        commitAs(tenantB, (c) =>
+          c.query(
+            `UPDATE "ManagementSequence" SET "lastValue" = "lastValue" + 1 WHERE "tenantId" = $1 AND "name" = 'contract'`,
+            [tenantB],
+          ),
+        ),
+        "22003",
+      );
       await expectSqlState(
         inContext(app, { tenantId: tenantB }, (c) =>
           c.query(`DELETE FROM "ManagementSequence" WHERE "tenantId" = $1`, [tenantB]),
         ),
         "42501",
       );
+    });
+  });
+
+  describe("reversa exacta (INV-03, capa 5: ledger_reversal_check)", () => {
+    const REVERSAL_ENTRIES = "LedgerTransaction_reversal_entries_check";
+    const invert = (entries: readonly EntryInput[]): EntryInput[] =>
+      entries.map((e) => ({ ...e, direction: e.direction === "debit" ? "credit" : "debit" }));
+
+    /** Una original de 80 en pesos con su origen, lista para revertir. */
+    async function original(entries: readonly EntryInput[] = balancedArs(worldA, 80)) {
+      const sourceId = randomUUID();
+      const id = await post(worldA, entries, { sourceId });
+      return { id, sourceId, entries };
+    }
+    const reverse = (
+      o: { id: string; sourceId: string },
+      entries: readonly EntryInput[],
+      extra: { sourceId?: string; occurredOn?: string } = {},
+    ): Promise<string> =>
+      post(worldA, entries, {
+        kind: "reversal",
+        reverses: o.id,
+        reasonCode: "wrong_amount",
+        sourceId: o.sourceId,
+        ...extra,
+      });
+
+    it("la reversa exacta (cada movimiento con el lado invertido, en cualquier orden) se confirma", async () => {
+      const o = await original();
+      await expect(reverse(o, invert(o.entries).reverse())).resolves.toBeTruthy();
+    });
+
+    it("la comparacion es de multiconjunto: lineas repetidas cuentan una por una", async () => {
+      const lines: EntryInput[] = [
+        { account: worldA.cashAccountArs, direction: "debit", amount: 30 },
+        { account: worldA.cashAccountArs, direction: "debit", amount: 30 },
+        { account: worldA.incomeArs, direction: "credit", amount: 60 },
+      ];
+      const o = await original(lines);
+      // Las dos lineas de 30 juntas en una de 60 balancean, pero NO son las mismas lineas.
+      await expectFails(
+        reverse(o, [
+          { account: worldA.cashAccountArs, direction: "credit", amount: 60 },
+          { account: worldA.incomeArs, direction: "debit", amount: 60 },
+        ]),
+        "23514",
+        REVERSAL_ENTRIES,
+      );
+      await expect(reverse(o, invert(lines))).resolves.toBeTruthy();
+    });
+
+    it("una reversa parcial (menos de lo que tenia la original) falla al COMMIT", async () => {
+      const o = await original();
+      await expectFails(
+        reverse(o, [
+          { account: worldA.cashAccountArs, direction: "credit", amount: 40 },
+          { account: worldA.incomeArs, direction: "debit", amount: 40 },
+        ]),
+        "23514",
+        REVERSAL_ENTRIES,
+      );
+    });
+
+    it("una reversa con MAS movimientos que la original falla", async () => {
+      const o = await original();
+      await expectFails(
+        reverse(o, [
+          ...invert(o.entries),
+          { account: worldA.cashAccountArs, direction: "credit", amount: 5 },
+          { account: worldA.incomeArs, direction: "debit", amount: 5 },
+        ]),
+        "23514",
+        REVERSAL_ENTRIES,
+      );
+    });
+
+    it("una reversa con otra cuenta falla aunque balancee y tenga los mismos montos", async () => {
+      const o = await original();
+      const otherCash = await commitAs(tenantA, async (c) => {
+        const cash = (
+          await c.query<{ id: string }>(
+            `INSERT INTO "CashAccount" ("tenantId","name","kind","custody","currency")
+             VALUES ($1,'Caja otra reversa','cash','third_party','ARS') RETURNING "id"`,
+            [tenantA],
+          )
+        ).rows[0]!.id;
+        return (
+          await c.query<{ id: string }>(
+            `INSERT INTO "LedgerAccount" ("tenantId","code","type","normalBalance","currency","cashAccountId")
+             VALUES ($1,'1.1','asset','debit','ARS',$2) RETURNING "id"`,
+            [tenantA, cash],
+          )
+        ).rows[0]!.id;
+      });
+      await expectFails(
+        reverse(o, [
+          { account: otherCash, direction: "credit", amount: 80 },
+          { account: worldA.incomeArs, direction: "debit", amount: 80 },
+        ]),
+        "23514",
+        REVERSAL_ENTRIES,
+      );
+    });
+
+    it("una reversa con otro monto falla, y una con los mismos lados (sin invertir) tambien", async () => {
+      const o = await original();
+      await expectFails(
+        reverse(o, [
+          { account: worldA.cashAccountArs, direction: "credit", amount: 79 },
+          { account: worldA.incomeArs, direction: "debit", amount: 79 },
+        ]),
+        "23514",
+        REVERSAL_ENTRIES,
+      );
+      await expectFails(reverse(o, o.entries), "23514", REVERSAL_ENTRIES);
+    });
+
+    it("una reversa con otro sourceId falla (mismo origen que la original)", async () => {
+      const o = await original();
+      await expectFails(
+        reverse(o, invert(o.entries), { sourceId: randomUUID() }),
+        "23514",
+        "LedgerTransaction_reversal_source_check",
+      );
+    });
+
+    it("una reversa que apunta a si misma falla", async () => {
+      const id = randomUUID();
+      await expectFails(
+        commitAs(tenantA, async (c) => {
+          await c.query(
+            `INSERT INTO "LedgerTransaction"
+               ("id","tenantId","kind","occurredOn","sourceType","sourceId","idempotencyKey","reversesTransactionId","reasonCode")
+             VALUES ($1,$2,'reversal','2026-11-20','lease_payment',$3,$4,$1,'duplicate')`,
+            [id, tenantA, randomUUID(), `self:${id}`],
+          );
+          let lineNo = 0;
+          for (const e of balancedArs(worldA, 10)) {
+            lineNo += 1;
+            await c.query(
+              `INSERT INTO "LedgerEntry" ("tenantId","transactionId","lineNo","accountId","direction","amount","currency")
+               VALUES ($1,$2,$3,$4,$5,$6,'ARS')`,
+              [tenantA, id, lineNo, e.account, e.direction, e.amount],
+            );
+          }
+        }),
+        "23514",
+        "LedgerTransaction_reversal_self_check",
+      );
+    });
+
+    it("la fecha de la reversa no es anterior a la de la original (el mismo dia y despues, si)", async () => {
+      const o = await original(); // occurredOn 2026-11-20
+      await expectFails(
+        reverse(o, invert(o.entries), { occurredOn: "2026-11-19" }),
+        "23514",
+        "LedgerTransaction_reversal_date_check",
+      );
+      const same = await original();
+      await expect(
+        reverse(same, invert(same.entries), { occurredOn: "2026-11-20" }),
+      ).resolves.toBeTruthy();
+      const later = await original();
+      await expect(
+        reverse(later, invert(later.entries), { occurredOn: "2026-11-25" }),
+      ).resolves.toBeTruthy();
+    });
+
+    it("la reversa de la transaccion de otro tenant sigue frenada por la FK compuesta (antes del COMMIT)", async () => {
+      const o = await original();
+      await expectFails(
+        post(worldB, invert(balancedArs(worldB, 80)), {
+          kind: "reversal",
+          reverses: o.id,
+          reasonCode: "wrong_amount",
+          sourceId: o.sourceId,
+        }),
+        "23503",
+        "LedgerTransaction_reverses_fkey",
+      );
+    });
+  });
+
+  describe("los disparadores no se esquivan (ENABLE ALWAYS, SEC-37)", () => {
+    const TRIGGERS: Record<string, string[]> = {
+      CashAccount: ["CashAccount_guard"],
+      LedgerAccount: ["LedgerAccount_guard"],
+      LedgerEntry: ["LedgerEntry_append_only", "LedgerEntry_no_truncate", "LedgerEntry_seal"],
+      LedgerTransaction: [
+        "LedgerTransaction_append_only",
+        "LedgerTransaction_balance",
+        "LedgerTransaction_before_insert",
+        "LedgerTransaction_no_truncate",
+        "LedgerTransaction_reversal",
+      ],
+      ManagementSequence: ["ManagementSequence_guard"],
+    };
+
+    it("todo disparador del libro, la caja y la numeracion esta en ENABLE ALWAYS ('A')", async () => {
+      const { rows } = await migrator.query<{ relname: string; tgname: string; tgenabled: string }>(
+        `SELECT c.relname, t.tgname, t.tgenabled FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid
+          WHERE NOT t.tgisinternal AND c.relname = ANY($1) ORDER BY c.relname, t.tgname`,
+        [[...TABLES]],
+      );
+      const found: Record<string, string[]> = {};
+      for (const row of rows) (found[row.relname] ??= []).push(row.tgname);
+      expect(found).toEqual(TRIGGERS);
+      for (const row of rows) expect(row.tgenabled, row.tgname).toBe("A");
+    });
+
+    it("el rol app no puede apagar disparadores (ALTER TABLE ... DISABLE TRIGGER, 42501)", async () => {
+      for (const sql of [
+        `ALTER TABLE "LedgerEntry" DISABLE TRIGGER ALL`,
+        `ALTER TABLE "LedgerEntry" DISABLE TRIGGER "LedgerEntry_append_only"`,
+        `ALTER TABLE "LedgerTransaction" DISABLE TRIGGER "LedgerTransaction_balance"`,
+        `ALTER TABLE "LedgerTransaction" DISABLE TRIGGER "LedgerTransaction_reversal"`,
+        `ALTER TABLE "LedgerTransaction" ENABLE REPLICA TRIGGER "LedgerTransaction_balance"`,
+        `ALTER TABLE "ManagementSequence" DISABLE TRIGGER "ManagementSequence_guard"`,
+        `ALTER TABLE "LedgerAccount" DISABLE TRIGGER USER`,
+      ]) {
+        await expectFails(
+          commitAs(tenantA, (c) => c.query(sql)),
+          "42501",
+        );
+      }
+    });
+
+    it("el rol app no puede fijar session_replication_role = replica (42501)", async () => {
+      await expectFails(
+        commitAs(tenantA, (c) => c.query(`SET LOCAL session_replication_role = replica`)),
+        "42501",
+      );
+      await expectFails(app.query(`SET session_replication_role = replica`), "42501");
+    });
+
+    it("aun en modo replica los disparadores disparan (si el rol de pruebas puede fijarlo)", async () => {
+      const role = await migrator.query<{ super: boolean }>(
+        `SELECT rolsuper AS super FROM pg_roles WHERE rolname = current_user`,
+      );
+      if (!role.rows[0]!.super) return; // sin superusuario ni siquiera se puede entrar en modo replica
+      await migrator.query("BEGIN");
+      try {
+        await migrator.query(`SET LOCAL session_replication_role = replica`);
+        await expectFails(
+          migrator.query(`UPDATE "LedgerEntry" SET "amount" = "amount" WHERE "tenantId" = $1`, [
+            tenantA,
+          ]),
+          "23001",
+        );
+      } finally {
+        await migrator.query("ROLLBACK");
+      }
+    });
+
+    it("SET CONSTRAINTS ALL DEFERRED / IMMEDIATE no deja pasar un asiento desbalanceado", async () => {
+      const unbalanced: EntryInput[] = [
+        { account: worldA.cashAccountArs, direction: "debit", amount: 100 },
+        { account: worldA.incomeArs, direction: "credit", amount: 90 },
+      ];
+      for (const mode of ["DEFERRED", "IMMEDIATE"]) {
+        await expectFails(
+          commitAs(tenantA, async (c) => {
+            await c.query(`SET CONSTRAINTS ALL ${mode}`);
+            await insertTransaction(c, tenantA, unbalanced);
+          }),
+          "23514",
+          "LedgerTransaction_balance_check",
+        );
+      }
+    });
+
+    it("SET CONSTRAINTS ALL DEFERRED tampoco salva a una reversa que no invierte a su original", async () => {
+      const sourceId = randomUUID();
+      const originalId = await post(worldA, balancedArs(worldA, 50), { sourceId });
+      await expectFails(
+        commitAs(tenantA, async (c) => {
+          await c.query(`SET CONSTRAINTS ALL DEFERRED`);
+          await insertTransaction(c, tenantA, balancedArs(worldA, 50), {
+            kind: "reversal",
+            reverses: originalId,
+            reasonCode: "duplicate",
+            sourceId,
+          });
+        }),
+        "23514",
+        "LedgerTransaction_reversal_entries_check",
+      );
+    });
+  });
+
+  describe("ManagementSequence avanza de a uno (management_sequence_guard)", () => {
+    const sequence = (sql: string, params: unknown[] = []) =>
+      commitAs(tenantB, (c) => c.query(sql, [tenantB, ...params]));
+    const row = async (): Promise<number | null> =>
+      (
+        await migrator.query<{ lastValue: number }>(
+          `SELECT "lastValue" FROM "ManagementSequence" WHERE "tenantId" = $1 AND "name" = 'settlement'`,
+          [tenantB],
+        )
+      ).rows[0]?.lastValue ?? null;
+    const INSERT = `INSERT INTO "ManagementSequence" ("tenantId","name","lastValue") VALUES ($1,'settlement',`;
+    const PLUS_ONE = `UPDATE "ManagementSequence" SET "lastValue" = "lastValue" + 1 WHERE "tenantId" = $1 AND "name" = 'settlement'`;
+
+    it("arranca en 1; un UPDATE que retrocede, repite o saltea falla; +1 pasa", async () => {
+      await expectFails(sequence(`${INSERT}5)`), "23514", "ManagementSequence_start_check");
+      await expectFails(sequence(`${INSERT}0)`), "23514", "ManagementSequence_start_check");
+      expect(await row()).toBeNull();
+      await sequence(`${INSERT}1)`);
+      await sequence(PLUS_ONE);
+      await sequence(PLUS_ONE);
+      expect(await row()).toBe(3);
+      for (const value of [1, 2, 3, 5, 100]) {
+        await expectFails(
+          sequence(
+            `UPDATE "ManagementSequence" SET "lastValue" = $2 WHERE "tenantId" = $1 AND "name" = 'settlement'`,
+            [value],
+          ),
+          "23514",
+          "ManagementSequence_step_check",
+        );
+      }
+      expect(await row()).toBe(3);
+    });
+
+    it("el UPSERT de nextNumber (INSERT 1 ... ON CONFLICT +1) sigue funcionando", async () => {
+      const next = () =>
+        commitAs(tenantB, (c) =>
+          c
+            .query<{ lastValue: number }>(
+              `${INSERT}1)
+               ON CONFLICT ("tenantId","name") DO UPDATE SET "lastValue" = "ManagementSequence"."lastValue" + 1
+               RETURNING "lastValue"`,
+              [tenantB],
+            )
+            .then((r) => r.rows[0]!.lastValue),
+        );
+      expect(await next()).toBe(4);
+      expect(await next()).toBe(5);
     });
   });
 

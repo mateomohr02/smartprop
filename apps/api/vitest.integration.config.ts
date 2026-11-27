@@ -10,7 +10,7 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   test: {
     environment: "node",
-    include: ["test/integration/**/*.int.test.ts"],
+    include: ["test/integration/**/*.int.test.ts", "test/property/**/*.test.ts"],
     // El primer pull de postgres:16 puede tardar minutos; despues arranca en pocos segundos.
     hookTimeout: 240_000,
     testTimeout: 60_000,

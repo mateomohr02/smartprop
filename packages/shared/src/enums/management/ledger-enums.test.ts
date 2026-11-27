@@ -252,6 +252,9 @@ describe("expand de ERROR_CODES y FEATURE_KEYS (D47)", () => {
       "ALREADY_REVERSED",
       "REVERSAL_NOT_ALLOWED",
       "INSUFFICIENT_THIRD_PARTY_FUNDS",
+      // Revisión de seguridad de GM1 (expand).
+      "ACCOUNT_INACTIVE",
+      "AMOUNT_LIMIT_EXCEEDED",
     ]) {
       expect(ERROR_CODES).toContain(code);
     }

@@ -5,6 +5,7 @@ export {
   type ManagementAuditInput,
 } from "./management.audit.js";
 export {
+  MANAGEMENT_AGENT_ROUTES,
   MANAGEMENT_BASE_PATH,
   MANAGEMENT_FEATURE,
   ManagementRouteError,

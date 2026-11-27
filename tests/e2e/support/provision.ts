@@ -130,6 +130,8 @@ export const CATALOG_ADMIN_KEYS = [
   // D43 (E2E-13, cobros): una cuenta para el backoffice por la interfaz y otra para la API (el 2FA es monotono).
   "cobros",
   "cobrosapi",
+  // GM1-06 (E2E-14, gestion): el superadmin que habilita `management` para A por la API del backoffice.
+  "gestion",
 ] as const;
 
 /** Superadmin: la fila exige un secreto TOTP al insertarse; se reemplaza por el cifrado con AAD = su id. */

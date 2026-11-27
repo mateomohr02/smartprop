@@ -50,6 +50,8 @@ import { z } from "zod";
  * transacción ya tiene su reversa; `REVERSAL_NOT_ALLOWED` (409) una reversa no se revierte;
  * `INSUFFICIENT_THIRD_PARTY_FUNDS` (409) la caja o la cobertura de terceros no alcanza. El error interno de un
  * asiento desbalanceado (`LEDGER_UNBALANCED`) nunca llega al cliente: es un 500 genérico, por eso no está acá.
+ * Revisión de seguridad de GM1 (expand, 422): `ACCOUNT_INACTIVE` la cuenta o la caja está inactiva (solo una reversa puede
+ * moverla); `AMOUNT_LIMIT_EXCEEDED` el asiento haría pasar el acumulado de la moneda del tope de la gestión.
  * Los demás códigos de la gestión los agrega cada hito de contratos (GM2 a GM6).
  *
  * Regla de aislamiento: un recurso de otro tenant responde 404 `NOT_FOUND`, nunca 403 (D15 punto 3).
@@ -93,6 +95,8 @@ export const ERROR_CODES = [
   "ALREADY_REVERSED",
   "REVERSAL_NOT_ALLOWED",
   "INSUFFICIENT_THIRD_PARTY_FUNDS",
+  "ACCOUNT_INACTIVE",
+  "AMOUNT_LIMIT_EXCEEDED",
   "INTERNAL_ERROR",
 ] as const;
 export const ErrorCodeSchema = z.enum(ERROR_CODES, "El código de error no es válido");

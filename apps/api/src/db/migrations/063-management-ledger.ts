@@ -37,6 +37,13 @@ import { type Migration, sqlList } from "../sql.js";
  *     confirmado, aunque quede balanceado) y `ledger_transaction_balance` (CONSTRAINT TRIGGER diferido: al COMMIT, por
  *     asiento y por moneda, `Σ debitos = Σ creditos`, un debito y un credito como minimo, y al menos dos movimientos; SEC-23).
  *
+ *  5. reversa (INV-03, revision de seguridad de GM1): `ledger_reversal_check` (CONSTRAINT TRIGGER diferido sobre las reversas):
+ *     no se revierte a si misma, tiene el mismo origen que la original, no es anterior a ella y sus movimientos son, como
+ *     multiconjunto (cuenta, moneda, monto, lado), exactamente los de la original con el lado invertido.
+ *  6. `ENABLE ALWAYS TRIGGER` en TODOS los disparadores de este archivo: siguen disparando con `session_replication_role =
+ *     replica` (que de todos modos exige superusuario) y apagarlos con `ALTER TABLE ... DISABLE TRIGGER` exige ser dueño de
+ *     la tabla: `app` no lo es (42501).
+ *
  * Decisiones de implementacion (ver el reporte de GM1-02):
  *  - El balance diferido cuelga de `LedgerTransaction` y no de `LedgerEntry`: un asiento SIN movimientos tambien se rechaza
  *    (un disparador de fila sobre `LedgerEntry` nunca se dispararia). El resultado para un asiento con movimientos es el mismo.
@@ -91,9 +98,26 @@ const FUNCTIONS = [
   "ledger_transaction_before_insert",
   "ledger_transaction_balance_check",
   "ledger_entry_seal",
+  "ledger_reversal_check",
   "ledger_account_guard",
   "cash_account_guard",
+  "management_sequence_guard",
 ] as const;
+
+/** Disparadores del archivo: todos quedan en `ENABLE ALWAYS` (ver `up`). */
+const ALWAYS_TRIGGERS: readonly (readonly [table: string, trigger: string])[] = [
+  ["LedgerTransaction", "LedgerTransaction_append_only"],
+  ["LedgerTransaction", "LedgerTransaction_no_truncate"],
+  ["LedgerTransaction", "LedgerTransaction_before_insert"],
+  ["LedgerTransaction", "LedgerTransaction_balance"],
+  ["LedgerTransaction", "LedgerTransaction_reversal"],
+  ["LedgerEntry", "LedgerEntry_append_only"],
+  ["LedgerEntry", "LedgerEntry_no_truncate"],
+  ["LedgerEntry", "LedgerEntry_seal"],
+  ["LedgerAccount", "LedgerAccount_guard"],
+  ["CashAccount", "CashAccount_guard"],
+  ["ManagementSequence", "ManagementSequence_guard"],
+];
 
 export const migration: Migration = {
   name: "063-management-ledger",
@@ -394,6 +418,65 @@ export const migration: Migration = {
         DEFERRABLE INITIALLY DEFERRED
         FOR EACH ROW EXECUTE FUNCTION ledger_transaction_balance_check();
 
+      -- Reversa (capa 5, INV-03): al COMMIT, la reversa invierte EXACTAMENTE a su original. Se compara como multiconjunto
+      -- (EXCEPT ALL en ambos sentidos) de (cuenta, moneda, monto, lado): una reversa parcial, con otra cuenta o con otro monto
+      -- falla. Mismo origen (tipo e id) y fecha no anterior a la de la original. La FK ya garantiza que la original existe
+      -- en el tenant; que no sea ella misma una reversa lo valida \`ledger_transaction_before_insert\`.
+      CREATE FUNCTION ledger_reversal_check() RETURNS trigger
+        LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $fn$
+        DECLARE
+          original record;
+          difference integer;
+        BEGIN
+          IF NEW."kind" <> 'reversal' THEN
+            RETURN NULL;
+          END IF;
+          IF NEW."reversesTransactionId" = NEW."id" THEN
+            RAISE EXCEPTION 'una reversa no puede revertirse a si misma'
+              USING ERRCODE = 'check_violation', CONSTRAINT = 'LedgerTransaction_reversal_self_check';
+          END IF;
+          SELECT t."sourceType", t."sourceId", t."occurredOn" INTO original FROM public."LedgerTransaction" t
+           WHERE t."id" = NEW."reversesTransactionId" AND t."tenantId" = NEW."tenantId";
+          IF NOT FOUND THEN
+            RAISE EXCEPTION 'la transaccion a revertir no existe'
+              USING ERRCODE = 'check_violation', CONSTRAINT = 'LedgerTransaction_reversal_original_check';
+          END IF;
+          IF original."sourceType" <> NEW."sourceType" OR original."sourceId" <> NEW."sourceId" THEN
+            RAISE EXCEPTION 'la reversa debe tener el mismo origen que la original'
+              USING ERRCODE = 'check_violation', CONSTRAINT = 'LedgerTransaction_reversal_source_check';
+          END IF;
+          IF NEW."occurredOn" < original."occurredOn" THEN
+            RAISE EXCEPTION 'la reversa no puede ser anterior a la original'
+              USING ERRCODE = 'check_violation', CONSTRAINT = 'LedgerTransaction_reversal_date_check';
+          END IF;
+          SELECT count(*) INTO difference FROM (
+            (SELECT e."accountId", e."currency", e."amount", e."direction" FROM public."LedgerEntry" e
+              WHERE e."transactionId" = NEW."id" AND e."tenantId" = NEW."tenantId"
+             EXCEPT ALL
+             SELECT e."accountId", e."currency", e."amount",
+                    CASE e."direction" WHEN 'debit' THEN 'credit' ELSE 'debit' END
+               FROM public."LedgerEntry" e
+              WHERE e."transactionId" = NEW."reversesTransactionId" AND e."tenantId" = NEW."tenantId")
+            UNION ALL
+            (SELECT e."accountId", e."currency", e."amount",
+                    CASE e."direction" WHEN 'debit' THEN 'credit' ELSE 'debit' END
+               FROM public."LedgerEntry" e
+              WHERE e."transactionId" = NEW."reversesTransactionId" AND e."tenantId" = NEW."tenantId"
+             EXCEPT ALL
+             SELECT e."accountId", e."currency", e."amount", e."direction" FROM public."LedgerEntry" e
+              WHERE e."transactionId" = NEW."id" AND e."tenantId" = NEW."tenantId")
+          ) AS d;
+          IF difference > 0 THEN
+            RAISE EXCEPTION 'la reversa debe invertir exactamente los movimientos de la original'
+              USING ERRCODE = 'check_violation', CONSTRAINT = 'LedgerTransaction_reversal_entries_check';
+          END IF;
+          RETURN NULL;
+        END;
+        $fn$;
+      CREATE CONSTRAINT TRIGGER "LedgerTransaction_reversal" AFTER INSERT ON "LedgerTransaction"
+        DEFERRABLE INITIALLY DEFERRED
+        FOR EACH ROW EXECUTE FUNCTION ledger_reversal_check();
+
       -- LedgerAccount: solo \`isActive\` cambia; una cuenta de caja es coherente con su caja (1.1 efectivo; 1.2 banco de
       -- terceros; 1.3 banco propio, modelo-datos §8.3.1). El migrator pasa (arreglos y siembra), como en \`charge_guard\`.
       CREATE FUNCTION ledger_account_guard() RETURNS trigger
@@ -462,7 +545,38 @@ export const migration: Migration = {
         $fn$;
       CREATE TRIGGER "CashAccount_guard" BEFORE UPDATE ON "CashAccount"
         FOR EACH ROW EXECUTE FUNCTION cash_account_guard();
+
+      -- ManagementSequence: la numeracion avanza de a UNO (sin saltos ni retrocesos, ni siquiera con el rol app). Dispara
+      -- DESPUES de los CHECK: un valor fuera de rango sigue fallando por \`ManagementSequence_lastValue_check\`.
+      CREATE FUNCTION management_sequence_guard() RETURNS trigger
+        LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $fn$
+        BEGIN
+          IF current_user = '${OWNER}' THEN
+            RETURN NULL;
+          END IF;
+          IF TG_OP = 'INSERT' THEN
+            IF NEW."lastValue" <> 1 THEN
+              RAISE EXCEPTION 'la numeracion arranca en 1'
+                USING ERRCODE = 'check_violation', CONSTRAINT = 'ManagementSequence_start_check';
+            END IF;
+          ELSIF NEW."tenantId" IS DISTINCT FROM OLD."tenantId"
+             OR NEW."name" IS DISTINCT FROM OLD."name"
+             OR NEW."lastValue" <> OLD."lastValue" + 1 THEN
+            RAISE EXCEPTION 'la numeracion solo avanza de a uno'
+              USING ERRCODE = 'check_violation', CONSTRAINT = 'ManagementSequence_step_check';
+          END IF;
+          RETURN NULL;
+        END;
+        $fn$;
+      CREATE TRIGGER "ManagementSequence_guard" AFTER INSERT OR UPDATE ON "ManagementSequence"
+        FOR EACH ROW EXECUTE FUNCTION management_sequence_guard();
     `);
+
+    // Los disparadores son parte del contrato de seguridad (§8.6): \`ENABLE ALWAYS\` los mantiene activos aun con
+    // \`session_replication_role = replica\`. Apagarlos exige ser dueño de la tabla, que \`app\` no es.
+    for (const [table, trigger] of ALWAYS_TRIGGERS) {
+      await run(`ALTER TABLE "${table}" ENABLE ALWAYS TRIGGER "${trigger}";`);
+    }
 
     // ---------------------------------------------------------------------------------------------------------------
     // Vista de saldos (INV-04): suma de movimientos, nunca guardada. `security_invoker` = hereda RLS del que consulta.

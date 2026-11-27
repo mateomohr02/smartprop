@@ -691,6 +691,8 @@ Respuestas: `{ status, data, message? }`; listas con `PaginatedDto<T>`. Los mont
 | `ADJUSTMENT_ORDER`, `ADJUSTMENT_PERIOD_ISSUED` | 409 | ajuste previo sin resolver; la cuota del período ya se emitió |
 | `NOTHING_TO_LIQUIDATE`, `SETTLEMENT_ITEMS_TAKEN`, `SETTLEMENT_NOT_PAYABLE` | 422, 409, 409 | liquidación |
 | `INSUFFICIENT_THIRD_PARTY_FUNDS` | 409 | la caja o la cobertura de terceros no alcanza |
+| `ACCOUNT_INACTIVE` | 422 | la cuenta o la caja está inactiva; solo una reversa puede moverla |
+| `AMOUNT_LIMIT_EXCEEDED` | 422 | el asiento haría pasar el volumen acumulado de la moneda (sin reversas) de la mitad del tope de la gestión (`LEDGER_VOLUME_LIMIT`) |
 | `IN_ISSUED_SETTLEMENT` | 409 | el ítem está en una liquidación emitida o pagada |
 | `ALREADY_REVERSED`, `REVERSAL_NOT_ALLOWED` | 409 | ya revertida; una reversa no se revierte |
 | `DOCUMENT_TYPE_NOT_ALLOWED`, `DOCUMENT_TOO_LARGE`, `DOCUMENT_NOT_AVAILABLE` | 422, 413, 409 | documentos |

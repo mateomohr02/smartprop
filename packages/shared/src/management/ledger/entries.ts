@@ -75,10 +75,14 @@ export function checkLedgerEntries(
   return issues;
 }
 
-/** Movimientos de un asiento: al menos dos y balanceados por moneda. */
+/** Tope de movimientos de un asiento (un cobro con imputaciones a muchas cuotas no se acerca a esto). */
+export const MAX_LEDGER_ENTRIES = 100;
+
+/** Movimientos de un asiento: entre dos y `MAX_LEDGER_ENTRIES`, balanceados por moneda. */
 export const LedgerEntriesInputSchema = z
   .array(LedgerEntryInputSchema, "Los movimientos son obligatorios")
   .min(2, "El asiento necesita al menos dos movimientos")
+  .max(MAX_LEDGER_ENTRIES, `El asiento no puede tener más de ${MAX_LEDGER_ENTRIES} movimientos`)
   .superRefine((entries, ctx) => {
     for (const issue of checkLedgerEntries(entries)) {
       if (issue.code === "MISSING_SIDE") {

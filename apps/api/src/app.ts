@@ -311,7 +311,7 @@ export function registerModuleRoutes(
   registerListingRoutes(registry, inventory);
   registerPropertyRoutes(registry, inventory);
   // Gestion inmobiliaria (D47): router raiz /api/v1/management, todo bajo requireFeature('management').
-  registerManagementRoutes(registry, { sequelize: security.sequelize });
+  registerManagementRoutes(registry, { sequelize: security.sequelize, clock: deps.clock });
   if (security.publicSite) {
     registerPublicSiteRoutes(registry, {
       sequelize: security.sequelize,
