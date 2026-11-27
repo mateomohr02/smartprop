@@ -10,6 +10,7 @@ import { FakeClock } from "../../src/shared/clock/index.js";
 import { withTenantContext } from "../../src/shared/tenancy/index.js";
 import { connectSequelize } from "../../test-utils/migrations.js";
 import { startPostgres, type TestPostgres } from "../../test-utils/postgres.js";
+import { seedDraftContract, seedPerson } from "../../test-utils/management-fixtures.js";
 import { createPrng, prngUuid, type Prng } from "../../test-utils/prng.js";
 
 /**
@@ -162,8 +163,13 @@ describe("INV-08 en el libro · el cargo repartido entre propietarios balancea y
       const currencies = prng.chance(0.4)
         ? (["ARS", "USD"] as const)
         : ([prng.pick(["ARS", "USD"] as const)] as const);
-      const contractId = prngUuid(prng);
-      const owners = Array.from({ length: prng.int(1, 6) }, () => prngUuid(prng));
+      // Desde la 064 las cuentas de contrato y de persona llevan FK compuesta: se siembran con los ids de la semilla (reproducible).
+      const contractId = await seedDraftContract(migrator, tenantId, prngUuid(prng));
+      const owners = await Promise.all(
+        Array.from({ length: prng.int(1, 6) }, () => prngUuid(prng)).map((id) =>
+          seedPerson(migrator, tenantId, ["owner"], id),
+        ),
+      );
       const bps = randomShares(prng, owners.length);
       const shares: ShareInput[] = owners.map((id, index) => ({ id, shareBp: bps[index]! }));
       const expectedByOwner = new Map<string, bigint>();

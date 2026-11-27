@@ -544,12 +544,32 @@ describe("migracion 063 · libro de la gestion (Postgres real)", () => {
         "23514",
         "LedgerAccount_scope_check",
       );
-      // Validas: sub-cuenta por persona y por contrato (todavia sin FK: la 064 la agrega).
+      // Validas: sub-cuenta por persona y por contrato. Desde la 064 llevan FK compuesta: apuntan a una persona y a un contrato reales
+      // del tenant (la prueba de la 064 cubre que no se pueda apuntar a los de otro tenant).
+      const propertyType = await scalar<string>(
+        `INSERT INTO "PropertyType" ("slug","name") VALUES ($1,'Casa') RETURNING "id" AS v`,
+        [`casa-${randomUUID().slice(0, 8)}`],
+      );
+      const property = await scalar<string>(
+        `INSERT INTO "Property" ("tenantId","propertyTypeId","address") VALUES ($1,$2,'Calle falsa 123') RETURNING "id" AS v`,
+        [tenantA, propertyType],
+      );
+      const person = await scalar<string>(
+        `INSERT INTO "Person" ("tenantId","kind","name","roles") VALUES ($1,'natural','Persona de la cuenta',ARRAY['lessee']) RETURNING "id" AS v`,
+        [tenantA],
+      );
+      const contract = await scalar<string>(
+        `INSERT INTO "LeaseContract" ("tenantId","number","propertyId","lesseeId","regime","startDate","endDate","currency",
+           "baseRentAmount","currentRentAmount","indexType","adjustEveryMonths","dueDay","lateFeeDailyBp","lateFeeDestination",
+           "adminFeeBp","adminFeeBase")
+         VALUES ($1,1,$2,$3,'law27551','2026-01-01','2027-01-01','ARS',1000,1000,'icl',12,10,0,'owner',0,'rent') RETURNING "id" AS v`,
+        [tenantA, property, person],
+      );
       await expect(
-        insert("2.1", "liability", "credit", { personId: randomUUID() }),
+        insert("2.1", "liability", "credit", { personId: person }),
       ).resolves.toBeDefined();
       await expect(
-        insert("1.4", "asset", "debit", { contractId: randomUUID() }),
+        insert("1.4", "asset", "debit", { contractId: contract }),
       ).resolves.toBeDefined();
     });
 
@@ -1833,7 +1853,8 @@ describe("migracion 063 · libro de la gestion (Postgres real)", () => {
     it("down quita tablas, vista y funciones aun con datos; up los restaura (la 062 y anteriores quedan intactas)", async () => {
       const api = createMigrator(sequelize);
       const toRevert = revertedDownTo(NAME);
-      expect(toRevert).toEqual([NAME]);
+      // Revertir la 063 revierte antes las migraciones que dependen de ella (la 064 agrega FK a LedgerAccount): termina en la 063.
+      expect(toRevert.at(-1)).toBe(NAME);
       const reverted = await api.down({ step: toRevert.length });
       expect(reverted.map((m) => m.name)).toEqual(toRevert);
       expect(
