@@ -113,7 +113,17 @@ export interface AuthHarness {
   close(): Promise<void>;
 }
 
-const TRUNCATE = `TRUNCATE "Tenant", "LoginRateLimit", "ErrorLog", "OutboxJob", "AuditLog" CASCADE`;
+/**
+ * El TRUNCATE en cascada de `Tenant` alcanza al libro de la gestion (D47, migracion 063), cuyos triggers lo prohiben para
+ * cualquier rol: la limpieza de la prueba los deshabilita de forma EXPLICITA y los vuelve a habilitar en la misma sentencia.
+ */
+const TRUNCATE = `
+  ALTER TABLE "LedgerEntry" DISABLE TRIGGER "LedgerEntry_no_truncate";
+  ALTER TABLE "LedgerTransaction" DISABLE TRIGGER "LedgerTransaction_no_truncate";
+  TRUNCATE "Tenant", "LoginRateLimit", "ErrorLog", "OutboxJob", "AuditLog" CASCADE;
+  ALTER TABLE "LedgerEntry" ENABLE TRIGGER "LedgerEntry_no_truncate";
+  ALTER TABLE "LedgerTransaction" ENABLE TRIGGER "LedgerTransaction_no_truncate";
+`;
 
 export async function startAuthHarness(
   options: {

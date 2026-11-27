@@ -31,7 +31,13 @@ import { PasswordResetTokenModel } from "./password-reset-token.model.js";
 import { PaymentModel } from "./payment.model.js";
 import { PlanModel } from "./plan.model.js";
 import { PlanPriceModel } from "./plan-price.model.js";
+import { CashAccountModel } from "./cash-account.model.js";
 import { ChargeModel } from "./charge.model.js";
+import { LedgerAccountModel } from "./ledger-account.model.js";
+import { LedgerEntryModel } from "./ledger-entry.model.js";
+import { LedgerTransactionModel } from "./ledger-transaction.model.js";
+import { ManagementSequenceModel } from "./management-sequence.model.js";
+import { ManagementSettingsModel } from "./management-settings.model.js";
 import { PostListingModel } from "./post-listing.model.js";
 import { PostModel } from "./post.model.js";
 import { PostTranslationModel } from "./post-translation.model.js";
@@ -58,6 +64,12 @@ import { VisitModel } from "./visit.model.js";
 
 export {
   AmenityModel,
+  CashAccountModel,
+  LedgerAccountModel,
+  LedgerEntryModel,
+  LedgerTransactionModel,
+  ManagementSequenceModel,
+  ManagementSettingsModel,
   AuditLogModel,
   CommercialInquiryModel,
   ConsentModel,
@@ -172,6 +184,13 @@ export function initModels(sequelize: Sequelize) {
     PostModel,
     PostTranslationModel,
     PostListingModel,
+    // Gestion inmobiliaria (D47, GM1, migracion 063): libro de partida doble y caja; de tenant con guard y RLS.
+    CashAccountModel,
+    LedgerAccountModel,
+    LedgerTransactionModel,
+    LedgerEntryModel,
+    ManagementSettingsModel,
+    ManagementSequenceModel,
     // Consultas comerciales a SmartProp (M10-02): GLOBAL, sin tenant ni RLS (migracion 040); el guard no aplica.
     CommercialInquiryModel,
     // Sal diaria del visitante (global, sin RLS): ver tenant-models.ts.

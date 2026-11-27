@@ -75,6 +75,14 @@ export interface SeededTenant {
   exportId: string;
   exportKey: string;
   /**
+   * Gestion sembrada (D47, GM1-02): una caja, sus cuentas contables (caja 1.1 y honorarios 4.1), un asiento balanceado con sus dos
+   * movimientos, los ajustes y un contador de numeracion. El monto del asiento es distinto por tenant (marcador de fuga).
+   */
+  cashAccountId: string;
+  ledgerAccountId: string;
+  ledgerTransactionId: string;
+  ledgerAmount: number;
+  /**
    * Blog sembrado (M7-02): una nota PUBLICADA con su traduccion en espanol y una mencion a la publicacion sembrada. Titulo y
    * slug son UNICOS por tenant y largos: `tenantMarkers` los busca como marcadores de fuga entre tenants.
    */
@@ -541,8 +549,10 @@ async function seedTenant(
     [exportId, tenantId, exportKey],
   );
   const blog = await seedBlog(client, key, tenantId, ownerId, inventory.listingId);
+  const management = await seedManagement(client, tenantId, key);
   return {
     ...inventory,
+    ...management,
     ...metrics,
     ...crm,
     ...billing,
@@ -629,6 +639,62 @@ async function seedMetrics(
     [tenantId, listingId, key === "a" ? 111 : 222],
   );
   return { metricEventId, metricRejectionId, searchEventId, metricCampaign };
+}
+
+/**
+ * Libro y caja de un tenant (D47, migracion 063). El asiento se inserta con sus movimientos en UNA transaccion: el balance se
+ * verifica al COMMIT (trigger diferido), asi que el encabezado solo no se puede confirmar.
+ */
+async function seedManagement(
+  client: Client,
+  tenantId: string,
+  key: string,
+): Promise<
+  Pick<SeededTenant, "cashAccountId" | "ledgerAccountId" | "ledgerTransactionId" | "ledgerAmount">
+> {
+  const ledgerAmount = key === "a" ? 11_100 : 22_200;
+  await client.query("BEGIN");
+  try {
+    const cashAccountId = await id(
+      client,
+      `INSERT INTO "CashAccount" ("tenantId","name","kind","custody","currency")
+       VALUES ($1,$2,'cash','third_party','ARS') RETURNING "id"`,
+      [tenantId, `Caja ${key}`],
+    );
+    const ledgerAccountId = await id(
+      client,
+      `INSERT INTO "LedgerAccount" ("tenantId","code","type","normalBalance","currency","cashAccountId")
+       VALUES ($1,'1.1','asset','debit','ARS',$2) RETURNING "id"`,
+      [tenantId, cashAccountId],
+    );
+    const incomeId = await id(
+      client,
+      `INSERT INTO "LedgerAccount" ("tenantId","code","type","normalBalance","currency")
+       VALUES ($1,'4.1','income','credit','ARS') RETURNING "id"`,
+      [tenantId],
+    );
+    const ledgerTransactionId = await id(
+      client,
+      `INSERT INTO "LedgerTransaction" ("tenantId","kind","occurredOn","sourceType","sourceId","idempotencyKey")
+       VALUES ($1,'opening_balance',CURRENT_DATE,'import_job',gen_random_uuid(),$2) RETURNING "id"`,
+      [tenantId, `seed:opening:${key}`],
+    );
+    await client.query(
+      `INSERT INTO "LedgerEntry" ("tenantId","transactionId","lineNo","accountId","direction","amount","currency")
+       VALUES ($1,$2,1,$3,'debit',$5,'ARS'), ($1,$2,2,$4,'credit',$5,'ARS')`,
+      [tenantId, ledgerTransactionId, ledgerAccountId, incomeId, ledgerAmount],
+    );
+    await client.query(`INSERT INTO "ManagementSettings" ("tenantId") VALUES ($1)`, [tenantId]);
+    await client.query(
+      `INSERT INTO "ManagementSequence" ("tenantId","name","lastValue") VALUES ($1,'receipt',1)`,
+      [tenantId],
+    );
+    await client.query("COMMIT");
+    return { cashAccountId, ledgerAccountId, ledgerTransactionId, ledgerAmount };
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  }
 }
 
 /**

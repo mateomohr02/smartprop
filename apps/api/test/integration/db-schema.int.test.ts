@@ -33,6 +33,7 @@ import { startPostgres, type TestPostgres } from "../../test-utils/postgres.js";
 const EXPECTED_TABLES = [
   "Amenity",
   "AuditLog",
+  "CashAccount",
   "Charge",
   "CommercialInquiry",
   "Consent",
@@ -46,12 +47,17 @@ const EXPECTED_TABLES = [
   "Invitation",
   "Lead",
   "LeadActivity",
+  "LedgerAccount",
+  "LedgerEntry",
+  "LedgerTransaction",
   "Listing",
   "ListingImpressionDay",
   "ListingStatusHistory",
   "ListingTranslation",
   "Locality",
   "LoginRateLimit",
+  "ManagementSequence",
+  "ManagementSettings",
   "MetricEvent",
   "MetricRejection",
   "MetricSummary",
@@ -94,6 +100,7 @@ const EXPECTED_TABLES = [
  */
 const EXPECTED_TENANT_ID_TABLES: Record<string, "NOT NULL" | "NULLABLE"> = {
   AuditLog: "NULLABLE",
+  CashAccount: "NOT NULL",
   Charge: "NOT NULL",
   Consent: "NOT NULL",
   Contact: "NOT NULL",
@@ -103,10 +110,15 @@ const EXPECTED_TENANT_ID_TABLES: Record<string, "NOT NULL" | "NULLABLE"> = {
   Invitation: "NOT NULL",
   Lead: "NOT NULL",
   LeadActivity: "NOT NULL",
+  LedgerAccount: "NOT NULL",
+  LedgerEntry: "NOT NULL",
+  LedgerTransaction: "NOT NULL",
   Listing: "NOT NULL",
   ListingImpressionDay: "NOT NULL",
   ListingStatusHistory: "NOT NULL",
   ListingTranslation: "NOT NULL",
+  ManagementSequence: "NOT NULL",
+  ManagementSettings: "NOT NULL",
   MetricEvent: "NOT NULL",
   MetricRejection: "NOT NULL",
   MetricSummary: "NOT NULL",
@@ -243,7 +255,19 @@ describe("esquema base · migraciones, CHECKs y modelos (Postgres real)", () => 
     });
 
     it("toda tabla de tenant tiene un indice compuesto que empieza por tenantId", async () => {
+      // Una fila por tenant (D47, ManagementSettings): su clave primaria es `tenantId` solo y es su unico indice.
+      const ONE_ROW_PER_TENANT = ["ManagementSettings"];
       for (const table of Object.keys(EXPECTED_TENANT_ID_TABLES)) {
+        if (ONE_ROW_PER_TENANT.includes(table)) {
+          const pk = await client.query<{ cols: string }>(
+            `SELECT string_agg(a.attname, ',') AS cols FROM pg_index x
+             JOIN pg_attribute a ON a.attrelid = x.indrelid AND a.attnum = ANY(x.indkey)
+             WHERE x.indrelid = $1::regclass AND x.indisprimary`,
+            [`"${table}"`],
+          );
+          expect(pk.rows[0]!.cols, `${table}: la PK es tenantId`).toBe("tenantId");
+          continue;
+        }
         const { rows } = await client.query<{ indexname: string }>(
           `SELECT i.relname AS indexname
            FROM pg_index x
