@@ -2,6 +2,7 @@
 
 > Requisito → caso de uso → prueba. La mantienen el orquestador y el qa-engineer. Un hito no se cierra con huecos en su alcance.
 > Estado: ⬜ sin prueba · 🟨 prueba escrita, no verde · 🟧 parcial (parte verde, parte pendiente: el detalle dice cuál) · ✅ verde. Al iniciar el desarrollo todo está en ⬜.
+> Gestión inmobiliaria v1 (D47): §7, diseño cerrado y todo en ⬜ (2026-11-27).
 > Última actualización: D43 (2026-11-24, rama `feat/d43-e2e`: cobros con Mercado Pago de punta a punta contra el simulador, 16 pruebas en `e2e-13-cobros`; ver §5.11). Antes: D28 a D37 sobre `main` `5270038` (2026-11-23: financiación, filtros, visitas vs páginas vistas, métricas por publicación y en tiempo real, tema de once colores y demo de SmartProp; ver §5.9 y §5.10). Antes: QA de M7 a M10 parcial (2026-11-15, rama `worktree-agent-af995752164d6783e`, sobre `main` `8556614`: E2E-10 panel → sitio del blog, E2E-06 de planes y ciclo de impago de punta a punta con Mercado Pago falso y reloj inyectado, D24.6, exportación D25, purga a 180 días, E2E-11 contra la API real del contacto comercial, ramas de L09 y L10 con los scripts, y una pasada completa del E2E; ver §5.5). Antes: M5-06 y M6-06 (2026-11-14, rama `worktree-agent-af995752164d6783e`: E2E-01 completo con Mailpit, ramas de L03, las 42 combinaciones de L04, E2E-07 completo del beacon al panel, ramas de L05 y L06, cotejo de S3, mutaciones y defectos en §5.4). Antes: M4-05 (2026-11-14, rama `feat/m4-05-qa-close`: E2E-09 con la feature `i18n` activa y apagada, RF-19, RF-21, T15, schema.org, SEC-02 con las rutas `public` reales, aislamiento y privacidad del sitio, axe, Lighthouse, cotejo S1-S4 y mutaciones (§5.3)). Antes: M3-07 (2026-11-13, rama `feat/m3-07-qa-close`: E2E-02/02b, L02 y L08 por rama (§3.3 y §3.4), E2E-08 completo, fotos de punta a punta, FUN-11 (cota), cotejo P2/P3 y mutaciones (§5.2)). Antes: M2-06 (2026-11-12, rama `feat/m2-06-qa-close`: E2E-08 por API y ramas de L13, §3.2 y §5.1). Antes: M1-QA (2026-11-12), sobre `main` `a8a1aa5` + el E2E-04 real contra Postgres real (rama `feat/m1-qa-close`). Solo se marca ✅ lo que corrió verde en esa fecha (salida literal en el reporte de M1-QA). 🟥 = la prueba está escrita según el diseño y **falla por un bug de la app**: se deja como fallo esperado (`test.fail`, no se relaja) y está reportada; ver §3.1 y §5.
 
 ## 1. Requisitos funcionales
@@ -705,3 +706,101 @@ Todas las pruebas comparan además la huella de facturación de B (suscripción,
 - **Crons (M3-07):** cada caso de `CRON_CASES` declara también `verifyAll`: `jobs.iso` corre el cron sobre TODOS los tenants y comprueba que cada uno se procesó en SU transacción (un cron que usa el contexto de uno solo, o se salta a otro, falla). El caso de `media-orphans` usa un proveedor que ignora el prefijo pedido.
 - **Filtro explícito sin RLS (M3-07):** `explicit-filters.iso.test.ts` ejecuta las consultas SQL de los repositorios de M3 (listados, reasignación de barrios, barrido de huérfanos, revalidación) con el rol `migrator` (BYPASSRLS) y el mismo contexto de tenant, para que quitar el `tenantId` de una consulta no quede tapado por RLS. Todo repositorio nuevo con SQL propio debería sumar su caso ahí.
 - **Sin Docker no hay verde:** ver T-compuerta. En CI, `REQUIRE_TESTS=1` hace fallar la compuerta si ningún workspace define el script (`.github/**` es de platform).
+
+## 7. Gestión inmobiliaria v1 (D47)
+
+> Trazabilidad de **I1 a I16** de [`gestion-informe-plan.md`](../gestion-informe-plan.md) §4.1 (alcance de D47) → ramas de los diagramas L14 a L22 → casos de seguridad y funcionales → pruebas previstas. **Todo está en ⬜** (diseño cerrado, sin código). Las mantienen el orquestador y el qa-engineer; un hito de gestión (GM1 a GM6) no se cierra con huecos en su alcance. Plan de tareas: [`plan-gestion.md`](plan-gestion.md). Casos de oro: [`../gestion-casos-de-oro.md`](../gestion-casos-de-oro.md).
+> Convención de archivos de prueba: unitarias en `packages/shared/src/management/**/*.test.ts` y colocadas en cada módulo; integración en `apps/api/test/integration/management-*.int.test.ts`; aislamiento en `apps/api/test/isolation/management-*.iso.test.ts`; propiedades en `apps/api/test/property/`; casos de oro en `apps/api/test/golden/`; E2E en `tests/e2e/specs/e2e-14-gestion-*.spec.ts`.
+
+### 7.1 Imprescindibles I1 a I16
+
+| I | Funcionalidad | Ramas de diagramas | Casos de seguridad y funcionales | Pruebas previstas | Hito | Estado |
+|---|---|---|---|---|---|---|
+| I1 | Libro de partida doble: `postTransaction()`, reversas, idempotencia, append-only reforzado | L22-03, L22-04, L22-14, L22-16; L17-03 (clave del asiento) | SEC-20, SEC-22, SEC-23, SEC-36, SEC-37; INV-01 a INV-04; FUN-29 | Unit de `roundHalfUp` y balance; integración `management-ledger.int` (rechazo de desbalance por moneda, sellado, reversa única); propiedades `ledger-*.test` con muchas semillas; aislamiento `management-ledger.iso`; E2E-14a | GM1 | ⬜ |
+| I2 | Personas con roles, DNI/CUIT y CBU | L14-03, L14-04, L14-05, L14-18 | SEC-19, SEC-20, SEC-21, SEC-29, SEC-30, SEC-38; FUN-33 | Unit de validadores (CUIT, CBU, DNI); integración `management-people.int` (duplicado, roles, CBU enmascarado, «convertir contacto»); aislamiento `management-people-leases.iso`; E2E-14b | GM2 | ⬜ |
+| I3 | Propietarios del inmueble con porcentaje (basis points, suma 10000) | L14-01, L14-02 | SEC-20, SEC-21; INV-08; FUN-33 | Unit de `splitByShares`; integración (reemplazo atómico, trigger de suma); aislamiento; E2E-14b | GM2 | ⬜ |
+| I4 | Contratos de locación: partes, plazo, monto y moneda, índice, régimen, vencimiento, punitorios, depósito, honorarios | L14-01 a L14-18 | SEC-21, SEC-29; FUN-26, FUN-33; INV-09 | Unit de `LEASE_REGIME_RULES`; integración `management-leases.int` (alta, activar, solapamiento, depósito, rescisión); aislamiento; E2E-14b; golden CO-05 (depósito) | GM2 | ⬜ |
+| I5 | Cuotas mensuales automáticas | L15-01 a L15-16 | SEC-28, SEC-34; FUN-16; INV-06 | Unit de armado de líneas; integración `management-installments.int` con `FakeClock` (día 1 local, catch-up, borradores); aislamiento con dos zonas horarias; E2E-14c; golden CO-01 y CO-02 | GM3 | ⬜ |
+| I6 | Ajustes por índice encadenados, vista previa, historial y carga manual | L16-01 a L16-23 | SEC-33; FUN-17, FUN-18; INV-09 | Unit de `computeAdjustment` (CO-01 y CO-02 al centavo); integración `management-adjustments.int` (faltante, cargado a mano, `INDEX_CHANGED`, orden); parsers de `IndexProvider` contra muestras; aislamiento `management-indexes.iso`; E2E-14c | GM3 | ⬜ |
+| I7 | Cobranzas totales o parciales, imputación, punitorios y recibo PDF no fiscal | L17-01 a L17-26; L22-05 | SEC-27, SEC-29, SEC-41; FUN-19, FUN-20, FUN-21; INV-05, INV-10, INV-11, INV-13 | Unit de `allocatePayment`, `computeLateFee` y `computeFee`; integración `management-payments.int` (idempotencia en paralelo, concurrencia, punitorios a ambos destinos); texto del PDF con `pdfjs-dist`; golden CO-03, CO-05, CO-06; E2E-14d | GM4 | ⬜ |
+| I8 | Cuenta corriente por inquilino, propietario y contrato | L17-12, L17-17 (saldo tras el cobro); L21-02 | SEC-29; FUN-32; INV-04 | Integración (`statements` coincide con la suma del libro); E2E-14d (pantalla G11) | GM1, GM4 | ⬜ |
+| I9 | Liquidación al propietario: borrador, emitida, pagada, PDF y email | L18-01 a L18-21, L18-25 a L18-27 | SEC-30, SEC-37; FUN-22, FUN-23; INV-12 | Integración `management-settlements.int` (copropiedad, arrastre, reversa del pago); texto del PDF; email por Mailpit y `FakeEmailSender` (una sola vez, con adjunto); golden CO-04; E2E-14e | GM5 | ⬜ |
+| I10 | Caja y bancos separando terceros y propios; retiro de honorarios | L18-22, L18-23, L18-24; L17-07; L19-10; L22-13 | SEC-40; FUN-24; INV-07 | Integración `management-cash.int` (cobertura de terceros, custodia por tipo de caja, solo `owner` retira); propiedades de cobertura; golden CO-03 (retiro) y CO-04; E2E-14e | GM4, GM5 | ⬜ |
+| I11 | Gastos del inmueble a cargo del propietario, del inquilino o de la inmobiliaria, con proveedor | L19-01 a L19-18; L15-15 | SEC-40 (custodia); FUN-25 | Integración `management-expenses.int`; golden CO-04 (gasto); E2E-14e | GM5 | ⬜ |
+| I12 | Alertas en el panel y por email: mora, ajuste próximo, fin de contrato, propietarios sin rendir | L21-01 a L21-16; L15-06, L15-07, L15-08; L16-08, L16-23 | SEC-30; FUN-28 | Integración `management-alerts.int` (idempotencia por día local, resolución, severidades); email del resumen por Mailpit sin nombres; E2E-14f | GM3, GM4, GM6 | ⬜ |
+| I13 | Documentos privados del contrato con URL firmada de vida corta (R2) | L14-09, L14-10, L14-11 | SEC-24, SEC-25, SEC-26, SEC-39 | Integración `management-documents.int` con `FakeDocumentStorage` y `FakeClock` (URL vencida, firma alterada, tipo por primeros bytes, 10 MB, clave de otro tenant); aislamiento `management-documents.iso`; contrato del fake y del real | GM2 | ⬜ |
+| I14 | Reportes de morosidad y de contratos vigentes; exportación del libro diario en CSV | — (lectura del libro) | SEC-32; FUN-31; NF-07 | Integración `management-reports.int` (coincide con el libro; CSV con inyección de fórmulas, entrecomillado y tope); unit de `csvSafeCell`; carga k6 de la exportación; E2E-14e | GM5 | ⬜ |
+| I15 | Importación desde planilla con validación, vista previa y saldos iniciales | L20-01 a L20-19 | SEC-31; FUN-27 | Unit de los schemas de fila; integración `management-imports.int` (límites, `.xlsx` con fórmulas, mismo archivo dos veces, atomicidad, asientos de apertura con `3.1`); aislamiento; E2E-14f | GM6 | ⬜ |
+| I16 | Permisos por rol y auditoría de cada asiento | L14-12, L17-01, L18-25, L19-18, L20-19, L22-01 | SEC-19, SEC-29, SEC-30, SEC-35, SEC-38; INV-14 | Matriz de roles generada por ruta (`management-all.iso`); barrido de datos personales en outbox, logs, `AuditLog`, `ErrorLog` y alertas (`management-pii.iso`); `AuditLog` por asiento | GM1, GM6 | ⬜ |
+
+### 7.2 Ramas de los diagramas L14 a L22: una prueba por rama
+
+Cada fila agrupa las ramas de [`diagramas.md`](../diagramas.md). **Todas** las ramas listadas en las tablas de cada diagrama deben tener una prueba que las recorra; la columna «Prueba» indica el archivo que las cubre. El qa-engineer divide la fila por rama al escribir las pruebas, como en §3.1 a §3.4.
+
+| Diagrama | Ramas | Prueba | Estado |
+|---|---|---|---|
+| L14 · Alta de un contrato | L14-01 a L14-08 (inmueble, propietarios, inquilino, régimen, datos, borrador) | Integración `management-leases.int`; E2E-14b (`e2e-14-gestion-contratos`) | ⬜ |
+| L14 · Alta de un contrato | L14-09 a L14-11 (documentos) | Integración `management-documents.int`; E2E-14b | ⬜ |
+| L14 · Alta de un contrato | L14-12 a L14-18 (activar, depósito, contrato en el pasado, otro tenant) | Integración; golden CO-05 (depósito); E2E-14b | ⬜ |
+| L15 · Generación mensual | L15-01 a L15-05, L15-10, L15-11 (candado, tenant, idempotencia, zona horaria, caída, mes corto) | Integración con `FakeClock` y dos tenants; aislamiento `management-installments.iso`; E2E-14c | ⬜ |
+| L15 · Generación mensual | L15-06 a L15-09, L15-14, L15-15 (borradores, ajuste que bloquea, descuentos, reintegros) | Integración `management-installments.int`; golden CO-01; E2E-14c | ⬜ |
+| L15 · Generación mensual | L15-12, L15-13, L15-16 (fin de contrato, fallos, rescisión) | Integración | ⬜ |
+| L16 · Ajuste por índice | L16-01 a L16-06 (proveedor, manual, permisos) | Integración con `FakeIndexProvider`; aislamiento `management-indexes.iso` (SEC-33); E2E-14c | ⬜ |
+| L16 · Ajuste por índice | L16-07 a L16-17, L16-20 a L16-23 (ventana, propuesta, confirmación, errores, manual, revertir) | Unit de `computeAdjustment`; integración `management-adjustments.int`; golden CO-01 y CO-02; E2E-14c | ⬜ |
+| L16 · Ajuste por índice | L16-18, L16-19 (aviso al inquilino) | Integración con `FakeEmailSender`; E2E-14c (Mailpit) | ⬜ |
+| L17 · Cobro | L17-01 a L17-10 (permiso, idempotencia, validaciones, deuda) | Integración `management-payments.int`; aislamiento `management-payments.iso` (SEC-27, SEC-29, SEC-41); E2E-14d | ⬜ |
+| L17 · Cobro | L17-11 a L17-20 (total, parcial, punitorios, varios propietarios, honorarios) | Unit de `allocatePayment`; golden CO-03, CO-04, CO-05; propiedades INV-05, INV-10, INV-11, INV-13; E2E-14d | ⬜ |
+| L17 · Cobro | L17-21 a L17-26 (concurrencia, efectivo, recibo, contrato finalizado, otro tenant) | Integración con transacciones concurrentes; texto del PDF; E2E-14d | ⬜ |
+| L18 · Liquidación | L18-01 a L18-13 (borrador, líneas, emisión, email) | Integración `management-settlements.int`; email por Mailpit; golden CO-04; E2E-14e | ⬜ |
+| L18 · Liquidación | L18-14 a L18-21 (pago, arrastre, anulación, reversa del pago) | Integración; propiedades INV-12; E2E-14e | ⬜ |
+| L18 · Liquidación | L18-22 a L18-24 (retiro de honorarios y fondos propios) | Integración `management-cash.int`; propiedad INV-07; golden CO-03 y CO-04; E2E-14e | ⬜ |
+| L18 · Liquidación | L18-25 a L18-27 (permiso, otro tenant, PDF) | Aislamiento `management-settlements.iso`; texto del PDF | ⬜ |
+| L19 · Gasto | L19-01 a L19-18 | Integración `management-expenses.int`; golden CO-04; E2E-14e | ⬜ |
+| L20 · Importación | L20-01 a L20-09 (archivo, validación, vista previa) | Integración `management-imports.int`; SEC-31; E2E-14f | ⬜ |
+| L20 · Importación | L20-10 a L20-19 (confirmación, aplicación, saldos iniciales, atomicidad, permisos) | Integración; E2E-14f | ⬜ |
+| L21 · Alertas | L21-01 a L21-16 | Integración `management-alerts.int` con `FakeClock` y dos zonas; E2E-14f | ⬜ |
+| L22 · Reversa | L22-01 a L22-08, L22-14, L22-15 (cobro, permisos, liquidación) | Integración `management-payments.int`; golden CO-06; E2E-14d | ⬜ |
+| L22 · Reversa | L22-09 a L22-13, L22-16 a L22-19 (cuota, gasto, pago de liquidación, traspaso, inmutabilidad) | Integración; `management-ledger.iso` (SEC-22); E2E-14d y E2E-14e | ⬜ |
+
+### 7.3 Casos de seguridad y funcionales de gestión
+
+| ID | Qué prueba (resumen) | Archivos previstos | Hito | Estado |
+|---|---|---|---|---|
+| SEC-19 | Superadmin sin lectura de gestión; solo `ManagementStats` | `management-all.iso`, E2E-14b | GM1 a GM6 | ⬜ |
+| SEC-20 | RLS, privilegios, registro y guard en cada tabla nueva | `management-*.iso` (una por hito) | GM1 a GM6 | ⬜ |
+| SEC-21 | FK compuestas: nada de otro tenant en un asiento ni en un recurso | `management-people-leases.iso`, `management-payments.iso`, `management-settlements.iso` | GM2 a GM5 | ⬜ |
+| SEC-22 | `UPDATE`, `DELETE` y `TRUNCATE` del libro fallan | `management-ledger.iso` | GM1 | ⬜ |
+| SEC-23 | Transacción desbalanceada por moneda rechazada | `management-ledger.int`, `management-ledger.iso` | GM1 | ⬜ |
+| SEC-24 a SEC-26, SEC-39 | Documentos: URL vencida, clave de otro tenant, tipo y tamaño, bucket privado | `management-documents.iso`, `management-documents.int` | GM2 | ⬜ |
+| SEC-27 | Idempotencia de cobros y demás operaciones de dinero | `management-payments.iso` (en paralelo) | GM4 | ⬜ |
+| SEC-28 | Idempotencia de la generación de cuotas y corte de día | `management-installments.iso` | GM3 | ⬜ |
+| SEC-29, SEC-38 | Permisos por rol; CBU y documentos de identidad | `management-all.iso` (matriz generada) | GM2 a GM6 | ⬜ |
+| SEC-30 | Sin datos personales en outbox, logs, `AuditLog`, `ErrorLog` y alertas | `management-pii.iso` | GM2 a GM6 | ⬜ |
+| SEC-31, SEC-32 | Importación hostil; CSV sin inyección | `management-imports.int`, `management-reports.int` | GM5, GM6 | ⬜ |
+| SEC-33 | `IndexValue`: solo `system` y superadmin escriben, con auditoría | `management-indexes.iso` | GM3 | ⬜ |
+| SEC-34 | Jobs por tenant y por feature | `management-all.iso` | GM3 a GM6 | ⬜ |
+| SEC-35 | Toda ruta de gestión pasa por la feature | `management-all.iso` (enumeración del registro) | GM1 a GM6 | ⬜ |
+| SEC-36, SEC-37 | Propiedades del libro; reversas | `apps/api/test/property/**`, `management-payments.int` | GM1 a GM5 | ⬜ |
+| SEC-40, SEC-41 | Cobertura de terceros, custodia y moneda | `management-cash.int`, `management-payments.iso` | GM4, GM5 | ⬜ |
+| FUN-16 a FUN-18 | Cuotas, ajustes por índice, índice faltante | `management-installments.int`, `management-adjustments.int`, golden CO-01 y CO-02 | GM3 | ⬜ |
+| FUN-19 a FUN-21 | Cobro e imputación, punitorios, recibos | `management-payments.int`, golden CO-03 | GM4 | ⬜ |
+| FUN-22 a FUN-25 | Liquidación, email, honorarios y fondos propios, gastos | `management-settlements.int`, `management-cash.int`, golden CO-04 | GM5 | ⬜ |
+| FUN-26, FUN-27, FUN-28 | Contrato en USD y depósito; importación; alertas | golden CO-05; `management-imports.int`; `management-alerts.int` | GM2, GM6 | ⬜ |
+| FUN-29, FUN-30 | Reversa; casos de oro validados por el contador | golden CO-06; `apps/api/test/golden/**` | GM4, GM7 | ⬜ |
+| FUN-31 a FUN-33 | Reportes, cuenta corriente, contratos | `management-reports.int`, `management-leases.int` | GM2, GM5 | ⬜ |
+| NF-07, NF-08 | Rendimiento y accesibilidad de gestión | `tests/load/management.js`, axe en E2E-14f | GM6, GM7 | ⬜ |
+
+### 7.4 Casos de oro
+
+| Caso | Qué fija | Prueba | Estado |
+|---|---|---|---|
+| CO-01 | DNU con IPC trimestral encadenado; cuota ajustada y cobro | `apps/api/test/golden/co-01-*.test.ts` | ⬜ (validación del contador pendiente) |
+| CO-02 | Ley 27.551 con ICL anual | `co-02-*.test.ts` | ⬜ (ídem) |
+| CO-03 | Cobro parcial con punitorios a la inmobiliaria y retiro de fondos propios | `co-03-*.test.ts` | ⬜ (ídem) |
+| CO-04 | Liquidación con copropietarios, gasto y honorarios del 6 % | `co-04-*.test.ts` | ⬜ (ídem) |
+| CO-05 | Contrato en USD con depósito en garantía | `co-05-*.test.ts` | ⬜ (ídem) |
+| CO-06 | Corrección de un cobro por reversa | `co-06-*.test.ts` | ⬜ (ídem) |
+
+### 7.5 Compuerta de aislamiento de gestión
+
+La suite de aislamiento (§6) se amplía con SEC-19, SEC-20, SEC-21, SEC-25, SEC-33, SEC-34 y SEC-35 (D47.5). Una tabla nueva sin entrada en `MODEL_REGISTRY` o una ruta de gestión sin `requireFeature('management')` **rompe el CI** (la suite enumera ambos registros). La ampliación de la lista bloqueante de `CLAUDE.md` espera la aprobación del humano (decisión abierta O-14 de [`plan-gestion.md`](plan-gestion.md)).
