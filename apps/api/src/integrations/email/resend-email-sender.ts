@@ -1,6 +1,7 @@
 import {
   assertSafeMessage,
   EmailSendError,
+  sanitizeAttachmentFilename,
   type EmailMessage,
   type EmailSender,
 } from "./email-sender.js";
@@ -57,6 +58,16 @@ export class ResendEmailSender implements EmailSender {
           text: message.text,
           ...(message.html ? { html: message.html } : {}),
           ...(message.replyTo ? { reply_to: message.replyTo } : {}),
+          // API de Resend: `content` en base64 y `content_type` en snake_case.
+          ...(message.attachments?.length
+            ? {
+                attachments: message.attachments.map((attachment) => ({
+                  filename: sanitizeAttachmentFilename(attachment.filename),
+                  content: attachment.content.toString("base64"),
+                  content_type: attachment.contentType,
+                })),
+              }
+            : {}),
         }),
         signal: message.signal ? AbortSignal.any([timeout, message.signal]) : timeout,
       });
