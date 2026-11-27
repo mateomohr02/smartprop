@@ -56,7 +56,24 @@ const photo = (n: number, over: Partial<PropertyMediaDto> = {}): PropertyMediaDt
   ...over,
 });
 
-afterEach(() => vi.clearAllMocks());
+afterEach(() => {
+  vi.clearAllMocks();
+  vi.unstubAllGlobals();
+});
+
+/** Simula la decodificacion y recompresion del navegador: todo se codifica a `outBytes`. */
+function stubBrowserImaging(outBytes: number) {
+  const create = vi.fn().mockResolvedValue({ width: 4000, height: 3000, close: vi.fn() });
+  class FakeOffscreen {
+    getContext() {
+      return { drawImage: vi.fn() };
+    }
+    convertToBlob = async () => new Blob([new Uint8Array(outBytes)], { type: "image/jpeg" });
+  }
+  vi.stubGlobal("createImageBitmap", create);
+  vi.stubGlobal("OffscreenCanvas", FakeOffscreen);
+  return create;
+}
 
 function Harness({
   initial,
@@ -257,5 +274,110 @@ describe("MediaManager · lista, portada, orden y borrado", () => {
   it("no tiene violaciones graves de accesibilidad", async () => {
     const { view } = setup([photo(1), photo(2)]);
     expect(await seriousViolations(view.container)).toEqual([]);
+  });
+});
+
+describe("MediaManager · camara y recompresion", () => {
+  const cameraInput = (container: HTMLElement) =>
+    container.querySelector<HTMLInputElement>("input[capture]")!;
+
+  function mockUploadOk() {
+    sign.mockResolvedValue({ ok: true, data: signed });
+    upload.mockResolvedValue({ publicId: `${signed.folder}/camara-1` });
+    register.mockResolvedValue({ ok: true, data: photo(1) });
+  }
+
+  it("ofrece «Sacar foto» con la camara trasera y sin multiples archivos", () => {
+    const { view } = setup();
+    expect(screen.getByRole("button", { name: "Sacar foto" })).toBeTruthy();
+    const input = cameraInput(view.container);
+    expect(input.getAttribute("capture")).toBe("environment");
+    expect(input.getAttribute("accept")).toBe("image/*");
+    expect(input.multiple).toBe(false);
+  });
+
+  it("no ofrece la camara para videos", async () => {
+    const { user } = setup();
+    await user.selectOptions(screen.getByLabelText("Tipo de archivo"), "video");
+    expect(screen.queryByRole("button", { name: "Sacar foto" })).toBeNull();
+  });
+
+  it("una foto de camara de 12 MB se recomprime antes de firmar y se sube", async () => {
+    mockUploadOk();
+    const create = stubBrowserImaging(2 * 1024 * 1024);
+    const { user, onChange, view } = setup();
+    const shot = new File([new Uint8Array(12 * 1024 * 1024)], "IMG_1.jpg", { type: "image/jpeg" });
+    await user.upload(cameraInput(view.container), shot);
+
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith([photo(1)]));
+    expect(create).toHaveBeenCalledWith(shot, { imageOrientation: "from-image" });
+    expect(sign).toHaveBeenCalledWith(PROPERTY_ID, {
+      type: "image",
+      contentType: "image/jpeg",
+      sizeBytes: 2 * 1024 * 1024,
+    });
+    const uploaded = upload.mock.calls[0]![0] as File;
+    expect(uploaded).not.toBe(shot);
+    expect(uploaded.size).toBe(2 * 1024 * 1024);
+  });
+
+  it("una foto HEIC de camara se convierte a JPEG", async () => {
+    mockUploadOk();
+    stubBrowserImaging(500_000);
+    const { user, onChange, view } = setup();
+    await user.upload(
+      cameraInput(view.container),
+      new File(["x".repeat(2048)], "IMG_2.HEIC", { type: "image/heic" }),
+    );
+    await waitFor(() => expect(onChange).toHaveBeenCalled());
+    expect(sign).toHaveBeenCalledWith(PROPERTY_ID, {
+      type: "image",
+      contentType: "image/jpeg",
+      sizeBytes: 500_000,
+    });
+  });
+
+  it("una foto de camara que el navegador no puede decodificar muestra el error de formato", async () => {
+    vi.stubGlobal("createImageBitmap", vi.fn().mockRejectedValue(new Error("no")));
+    const { user, view } = setup();
+    await user.upload(
+      cameraInput(view.container),
+      new File(["x".repeat(2048)], "IMG_3.HEIC", { type: "image/heic" }),
+    );
+    expect(await screen.findByText("Solo se admiten fotos jpg, png o webp.")).toBeTruthy();
+    expect(sign).not.toHaveBeenCalled();
+  });
+
+  it("el selector normal recomprime solo lo que excede el tamano", async () => {
+    mockUploadOk();
+    const create = stubBrowserImaging(1024 * 1024);
+    const { user, onChange } = setup();
+    await user.upload(screen.getByLabelText(/Elegí archivos/), file());
+    await waitFor(() => expect(onChange).toHaveBeenCalled());
+    expect(create).not.toHaveBeenCalled();
+
+    const huge = new File([new Uint8Array(12 * 1024 * 1024)], "grande.jpg", { type: "image/jpeg" });
+    await user.upload(screen.getByLabelText(/Elegí archivos/), huge);
+    await waitFor(() => expect(sign).toHaveBeenCalledTimes(2));
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(sign).toHaveBeenLastCalledWith(PROPERTY_ID, {
+      type: "image",
+      contentType: "image/jpeg",
+      sizeBytes: 1024 * 1024,
+    });
+  });
+
+  it("se pueden sacar varias fotos seguidas sin salir de la pantalla", async () => {
+    mockUploadOk();
+    stubBrowserImaging(1024);
+    const { user, view } = setup();
+    for (const name of ["a.jpg", "b.jpg"]) {
+      await user.upload(
+        cameraInput(view.container),
+        new File([new Uint8Array(11 * 1024 * 1024)], name, { type: "image/jpeg" }),
+      );
+      await waitFor(() => expect(screen.queryByLabelText("Subidas en curso")).toBeNull());
+    }
+    expect(register).toHaveBeenCalledTimes(2);
   });
 });
