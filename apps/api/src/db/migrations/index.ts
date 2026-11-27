@@ -51,6 +51,7 @@ import { migration as m059 } from "./059-payment-writer-policies.js";
 import { migration as m060 } from "./060-charge-reference-period.js";
 import { migration as m061 } from "./061-superseded-provider-subscription.js";
 import { migration as m062 } from "./062-tenant-complimentary.js";
+import { migration as m063 } from "./063-management-ledger.js";
 
 /** Registro explicito y ordenado: funciona igual con `tsx` y con `dist/` (sin globs de archivos). */
 export const MIGRATIONS: readonly Migration[] = [
@@ -106,4 +107,5 @@ export const MIGRATIONS: readonly Migration[] = [
   m060,
   m061,
   m062,
+  m063,
 ];

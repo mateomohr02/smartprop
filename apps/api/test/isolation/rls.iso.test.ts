@@ -218,6 +218,7 @@ describe("aislamiento · roles, RLS y privilegios (Postgres real, rol app)", () 
       expect(rlsTables.filter((table) => !isPartition(table))).toEqual(
         [
           "AuditLog",
+          "CashAccount",
           "Charge",
           "Consent",
           "Contact",
@@ -227,10 +228,15 @@ describe("aislamiento · roles, RLS y privilegios (Postgres real, rol app)", () 
           "Invitation",
           "Lead",
           "LeadActivity",
+          "LedgerAccount",
+          "LedgerEntry",
+          "LedgerTransaction",
           "Listing",
           "ListingImpressionDay",
           "ListingStatusHistory",
           "ListingTranslation",
+          "ManagementSequence",
+          "ManagementSettings",
           "MetricEvent",
           "MetricRejection",
           "MetricSummary",

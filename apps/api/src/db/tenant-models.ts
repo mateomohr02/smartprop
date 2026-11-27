@@ -190,6 +190,15 @@ export const MODEL_REGISTRY = {
     globalRls: "commercial",
     appPrivileges: ["SELECT", "INSERT"],
   },
+  // Gestion inmobiliaria v1 (D47, GM1, migracion 063). Sin acceso de superadmin ni de system (D47.5, SEC-19/SEC-20): el libro y la caja
+  // son de tenant puro. `LedgerTransaction` y `LedgerEntry` son APPEND-ONLY (SEC-22): solo SELECT e INSERT, con triggers que lanzan
+  // ante UPDATE, DELETE y TRUNCATE para cualquier rol. `LedgerAccount` y `CashAccount` se actualizan solo en `isActive` (y `name`).
+  LedgerAccount: { scope: "tenant-column", appPrivileges: ["SELECT", "INSERT", "UPDATE"] },
+  LedgerTransaction: { scope: "tenant-column", appPrivileges: ["SELECT", "INSERT"] },
+  LedgerEntry: { scope: "tenant-column", appPrivileges: ["SELECT", "INSERT"] },
+  CashAccount: { scope: "tenant-column", appPrivileges: ["SELECT", "INSERT", "UPDATE"] },
+  ManagementSettings: { scope: "tenant-column", appPrivileges: ["SELECT", "INSERT", "UPDATE"] },
+  ManagementSequence: { scope: "tenant-column", appPrivileges: ["SELECT", "INSERT", "UPDATE"] },
   LoginRateLimit: { scope: "global" },
   Country: { scope: "global", globalRls: "read-all" },
   Province: { scope: "global", globalRls: "read-all" },
