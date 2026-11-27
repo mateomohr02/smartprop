@@ -40,8 +40,10 @@ export class LedgerEntryModel extends Model<
         amount: {
           type: DataTypes.BIGINT,
           allowNull: false,
-          get(): bigint {
-            return BigInt(this.getDataValue("amount") as unknown as string);
+          get(): bigint | undefined {
+            // Instancia parcial (`Model.update` estatico) sin la columna cargada: no hay valor, no hay `bigint`.
+            const raw = this.getDataValue("amount") as unknown as string | null | undefined;
+            return raw === null || raw === undefined ? undefined : BigInt(raw);
           },
           set(value: bigint): void {
             this.setDataValue("amount", value.toString() as unknown as bigint);

@@ -60,7 +60,7 @@ export const MANAGEMENT_AGENT_ROUTES: ReadonlySet<string> = new Set<string>([
   `PUT ${MANAGEMENT_BASE_PATH}/people/:id`,
   `GET ${MANAGEMENT_BASE_PATH}/properties/managed`,
   `GET ${MANAGEMENT_BASE_PATH}/properties/:propertyId/owners`,
-  // leases (GM2-05): el agente ve contratos y arma borradores (la API devuelve 403 si el contrato ya no es borrador).
+  // leases (GM2-05): el agente ve contratos y arma borradores (sobre uno que ya no es borrador la API devuelve 403; los propietarios de un contrato no borrador son inmutables para TODOS los roles: 409 INVALID_TRANSITION, regla de estado, no de rol).
   `GET ${MANAGEMENT_BASE_PATH}/contracts`,
   `POST ${MANAGEMENT_BASE_PATH}/contracts`,
   `GET ${MANAGEMENT_BASE_PATH}/contracts/:id`,
@@ -68,6 +68,10 @@ export const MANAGEMENT_AGENT_ROUTES: ReadonlySet<string> = new Set<string>([
   `PUT ${MANAGEMENT_BASE_PATH}/contracts/:id/owners`,
   `PUT ${MANAGEMENT_BASE_PATH}/contracts/:id/guarantors`,
   `PUT ${MANAGEMENT_BASE_PATH}/contracts/:id/line-templates`,
+  // documents (GM2-06): el agente ve y sube documentos de un CONTRATO, sin los de identidad (el servicio devuelve 403 si no).
+  `GET ${MANAGEMENT_BASE_PATH}/documents`,
+  `POST ${MANAGEMENT_BASE_PATH}/documents`,
+  `GET ${MANAGEMENT_BASE_PATH}/documents/:id/link`,
 ]);
 
 export class ManagementRouteError extends Error {

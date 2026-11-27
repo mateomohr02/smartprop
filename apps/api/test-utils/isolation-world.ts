@@ -14,6 +14,7 @@ import { FakeTurnstileVerifier } from "../src/integrations/turnstile/index.js";
 import type { SiteFeatureSource } from "../src/modules/public-site/public-site.config.js";
 import type { FakeClock } from "../src/shared/clock/index.js";
 import type { Cipher } from "../src/shared/crypto/index.js";
+import type { ErrorRecorder } from "../src/shared/errorlog/index.js";
 import { createRouteRegistry, type RouteRegistry } from "../src/shared/http/route-registry.js";
 import {
   createTicketService,
@@ -106,7 +107,10 @@ export interface IsolationWorld {
   /** La app de produccion (sin rutas extra). */
   readonly app: Express;
   /** Arma una app nueva (y su registro) con el cableado de produccion mas rutas extra opcionales. */
-  buildApp(extraRoutes?: (registry: RouteRegistry) => void): {
+  buildApp(
+    extraRoutes?: (registry: RouteRegistry) => void,
+    options?: { errorLog?: ErrorRecorder },
+  ): {
     app: Express;
     registry: RouteRegistry;
   };
@@ -160,7 +164,10 @@ export async function startIsolationWorld(): Promise<IsolationWorld> {
   };
 
   // No se usa `harness.build()`: agrega rutas de sondeo y el registro dejaria de ser el de produccion.
-  const buildApp = (extraRoutes?: (registry: RouteRegistry) => void) => {
+  const buildApp = (
+    extraRoutes?: (registry: RouteRegistry) => void,
+    options?: { errorLog?: ErrorRecorder },
+  ) => {
     const registry = createRouteRegistry();
     const app = createApp({
       env: { NODE_ENV: "test", CORS_ORIGINS: [PANEL_ORIGIN] },
@@ -200,6 +207,7 @@ export async function startIsolationWorld(): Promise<IsolationWorld> {
         commercial: { turnstile: new FakeTurnstileVerifier() },
       },
       ...(extraRoutes ? { extraRoutes } : {}),
+      ...(options?.errorLog ? { errorLog: options.errorLog } : {}),
     });
     return { app, registry };
   };

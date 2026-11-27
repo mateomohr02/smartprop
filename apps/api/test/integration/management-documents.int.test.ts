@@ -171,7 +171,7 @@ describe("gestion · documentos (GM2-06)", () => {
       Record<string, unknown> | undefined;
 
   describe("registro de rutas", () => {
-    it("las cuatro rutas pasan por requireFeature('management') y la suscripcion, solo owner y admin", () => {
+    it("las cuatro rutas pasan por requireFeature('management') y la suscripcion; el agente en tres (borrar es de owner y admin)", () => {
       expect(findUngatedManagementRoutes(registry)).toEqual([]);
       const mine = listManagementRoutes(registry)
         .filter((r) => r.path.startsWith(DOCS))
@@ -180,7 +180,9 @@ describe("gestion · documentos (GM2-06)", () => {
         [`GET ${DOCS}`, `DELETE ${DOCS}/:id`, `GET ${DOCS}/:id/link`, `POST ${DOCS}`].sort(),
       );
       for (const route of listManagementRoutes(registry).filter((r) => r.path.startsWith(DOCS))) {
-        expect(route.roles).toEqual(["owner", "admin"]);
+        expect(route.roles).toEqual(
+          route.method === "delete" ? ["owner", "admin"] : ["owner", "admin", "agent"],
+        );
         expect(route.feature).toBe("management");
         expect(route.subscription).toBe("required");
       }
@@ -199,25 +201,134 @@ describe("gestion · documentos (GM2-06)", () => {
       expect(storage.files.size).toBe(0);
     });
 
-    it("el agente recibe 403 FORBIDDEN en las cuatro rutas; owner y admin suben", async () => {
+    it("el agente no borra: DELETE es 403 y el documento sigue; owner y admin suben", async () => {
       const doc = await uploadOk();
-      const denied = [
-        () => upload("agentA", contractFields(), { data: PDF, name: "a.pdf" }),
-        () =>
-          request(app)
-            .get(DOCS)
-            .query({ ownerType: "lease_contract", ownerId: contractA })
-            .set(w.as("agentA")),
-        () => request(app).get(`${DOCS}/${doc.id}/link`).set(w.as("agentA")),
-        () => request(app).delete(`${DOCS}/${doc.id}`).set(w.as("agentA")),
-      ];
-      for (const send of denied) {
-        const res = await send().expect(403);
-        expect(res.body.code).toBe("FORBIDDEN");
-      }
-      expect(await documents()).toHaveLength(1);
+      const res = await request(app).delete(`${DOCS}/${doc.id}`).set(w.as("agentA")).expect(403);
+      expect(res.body.code).toBe("FORBIDDEN");
+      expect((await documents())[0]!.status).toBe("available");
       await uploadOk({ data: PNG, name: "dni.png" }, "adminA");
       expect(await documents()).toHaveLength(2);
+    });
+  });
+
+  describe("el agente (arquitectura «Documentos» y «Permisos por rol»)", () => {
+    const list = (user: UserKey, ownerType: string, ownerId: string) =>
+      request(app).get(DOCS).query({ ownerType, ownerId }).set(w.as(user));
+    const forbidden = (res: { status: number; body: { code?: string } }): void => {
+      expect(res.status).toBe(403);
+      expect(res.body.code).toBe("FORBIDDEN");
+    };
+
+    it("sube un documento `contract` de un contrato: 201, con su fila y el objeto", async () => {
+      const res = await upload("agentA", contractFields(), { data: PDF, name: "a.pdf" }).expect(
+        201,
+      );
+      const dto = DocumentDtoSchema.parse(res.body.data);
+      expect(dto.kind).toBe("contract");
+      const rows = await documents();
+      expect(rows).toHaveLength(1);
+      expect(rows[0]!.uploadedBy).toBe(h.seed.a.agentId);
+      expect(storage.files.size).toBe(1);
+    });
+
+    it("no sube de identidad ni de otro tipo, ni a un dueño que no es un contrato: 403 y nada se guarda", async () => {
+      const denied = [
+        upload("agentA", contractFields(contractA, "identity"), { data: PDF, name: "dni.pdf" }),
+        upload("agentA", contractFields(contractA, "other"), { data: PDF, name: "x.pdf" }),
+        upload(
+          "agentA",
+          { kind: "identity", ownerType: "person", ownerId: personA },
+          { data: PDF, name: "dni.pdf" },
+        ),
+        upload(
+          "agentA",
+          { kind: "contract", ownerType: "person", ownerId: personA },
+          { data: PDF, name: "x.pdf" },
+        ),
+      ];
+      for (const call of denied) forbidden(await call);
+      expect(await documents()).toEqual([]);
+      expect(storage.files.size).toBe(0);
+    });
+
+    it("el contrato de otro tenant sigue siendo 404 (no 403) para el agente", async () => {
+      await upload("agentA", contractFields(contractB), { data: PDF, name: "a.pdf" }).expect(404);
+      expect(await documents("b")).toEqual([]);
+    });
+
+    it("lista los documentos del contrato sin los de identidad; otro `ownerType` es 403", async () => {
+      const contractDoc = await uploadOk();
+      const identityDoc = await upload("ownerA", contractFields(contractA, "identity"), {
+        data: PNG,
+        name: "dni.png",
+      }).expect(201);
+      const personDoc = await upload(
+        "ownerA",
+        { kind: "identity", ownerType: "person", ownerId: personA },
+        { data: PDF, name: "dni-persona.pdf" },
+      ).expect(201);
+
+      const asAgent = DocumentListDtoSchema.parse(
+        (await list("agentA", "lease_contract", contractA).expect(200)).body.data,
+      );
+      expect(asAgent.map((d) => d.id)).toEqual([contractDoc.id]);
+      expect(JSON.stringify(asAgent)).not.toContain(identityDoc.body.data.id);
+
+      const asOwner = DocumentListDtoSchema.parse(
+        (await list("ownerA", "lease_contract", contractA).expect(200)).body.data,
+      );
+      expect(asOwner.map((d) => d.id).sort()).toEqual(
+        [contractDoc.id, identityDoc.body.data.id].sort(),
+      );
+
+      forbidden(await list("agentA", "person", personA));
+      expect(personDoc.body.data.id).toBeTruthy();
+      await list("agentA", "lease_contract", contractB).expect(404);
+    });
+
+    it("pide el enlace de un documento de contrato (con su AuditLog); el de identidad o de otro dueño, 403", async () => {
+      const contractDoc = await uploadOk();
+      const identityDoc = (
+        await upload("ownerA", contractFields(contractA, "identity"), {
+          data: PNG,
+          name: "dni.png",
+        }).expect(201)
+      ).body.data.id as string;
+      const personDoc = (
+        await upload(
+          "ownerA",
+          { kind: "contract", ownerType: "person", ownerId: personA },
+          { data: PDF, name: "p.pdf" },
+        ).expect(201)
+      ).body.data.id as string;
+
+      const ok = await request(app)
+        .get(`${DOCS}/${contractDoc.id}/link`)
+        .set(w.as("agentA"))
+        .expect(200);
+      expect(SignedLinkDtoSchema.parse(ok.body.data).url).toContain("http");
+      const audits = await h.migrator.query(
+        `SELECT "userId","entityId" FROM "AuditLog" WHERE "action" = 'management.document.link_issued'`,
+      );
+      expect(audits.rows).toEqual([{ userId: h.seed.a.agentId, entityId: contractDoc.id }]);
+
+      for (const id of [identityDoc, personDoc]) {
+        forbidden(await request(app).get(`${DOCS}/${id}/link`).set(w.as("agentA")));
+      }
+      expect(
+        (
+          await h.migrator.query(
+            `SELECT 1 FROM "AuditLog" WHERE "action" = 'management.document.link_issued'`,
+          )
+        ).rowCount,
+      ).toBe(1);
+      // Owner y admin si piden el de identidad.
+      await request(app).get(`${DOCS}/${identityDoc}/link`).set(w.as("adminA")).expect(200);
+    });
+
+    it("un documento de otro tenant da 404 al pedir el enlace, no 403", async () => {
+      const other = randomUUID();
+      await request(app).get(`${DOCS}/${other}/link`).set(w.as("agentA")).expect(404);
     });
   });
 
