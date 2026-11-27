@@ -1775,6 +1775,40 @@ describe("migracion 064 · personas, contratos y documentos de la gestion (Postg
       await update(available, `"status" = 'deleted', "deletedAt" = now()`);
     });
 
+    it("purgedAt solo pasa de NULL a un valor y solo con el documento borrado", async () => {
+      const update = (id: string, sets: string) =>
+        commitAs(a.tenantId, (c) =>
+          c.query(`UPDATE "Document" SET ${sets} WHERE "id" = $1 AND "tenantId" = $2`, [
+            id,
+            a.tenantId,
+          ]),
+        );
+      const available = await insert(doc(a, { status: "available", sha256: HASH }));
+      await expectFails(
+        update(available, `"purgedAt" = now()`),
+        "23514",
+        "Document_purgedAt_transition_check",
+      );
+      await expectFails(
+        insert(doc(a, { status: "available", sha256: HASH, purgedAt: new Date() })),
+        "23514",
+        "Document_purgedAt_check",
+      );
+      const deleted = await insert(doc(a, { status: "available", sha256: HASH }));
+      await update(deleted, `"status" = 'deleted', "deletedAt" = now()`);
+      await update(deleted, `"purgedAt" = now()`);
+      await expectFails(
+        update(deleted, `"purgedAt" = now() + interval '1 day'`),
+        "23514",
+        "Document_purgedAt_transition_check",
+      );
+      await expectFails(
+        update(deleted, `"purgedAt" = NULL`),
+        "23514",
+        "Document_purgedAt_transition_check",
+      );
+    });
+
     it("las columnas de identidad no cambian y la verificacion solo se escribe mientras esta pendiente", async () => {
       const update = (id: string, sets: string, params: unknown[] = []) =>
         commitAs(a.tenantId, (c) =>

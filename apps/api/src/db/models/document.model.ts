@@ -36,6 +36,8 @@ export class DocumentModel extends Model<
   declare status: CreationOptional<DocumentStatus>;
   declare uploadedBy: string;
   declare deletedAt: CreationOptional<Date | null>;
+  /** Cuando el barrido borro el objeto de R2; solo pasa de nulo a un valor y solo con `status = 'deleted'`. */
+  declare purgedAt: CreationOptional<Date | null>;
   declare createdAt: CreationOptional<Date>;
   declare updatedAt: CreationOptional<Date>;
 
@@ -61,6 +63,7 @@ export class DocumentModel extends Model<
         status: { type: DataTypes.TEXT, allowNull: false, defaultValue: "pending" },
         uploadedBy: { type: DataTypes.UUID, allowNull: false },
         deletedAt: { type: DataTypes.DATE, allowNull: true },
+        purgedAt: { type: DataTypes.DATE, allowNull: true },
         createdAt: DataTypes.DATE,
         updatedAt: DataTypes.DATE,
       },

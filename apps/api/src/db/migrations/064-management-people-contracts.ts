@@ -426,6 +426,8 @@ export const migration: Migration = {
         "status" text NOT NULL DEFAULT 'pending',
         "uploadedBy" uuid NOT NULL,
         "deletedAt" timestamptz,
+        -- Cuando el barrido borro el objeto de R2 (a los 7 dias del borrado logico): marca para no reintentarlo.
+        "purgedAt" timestamptz,
         "createdAt" timestamptz NOT NULL DEFAULT now(),
         "updatedAt" timestamptz NOT NULL DEFAULT now(),
         CONSTRAINT "Document_id_tenantId_key" UNIQUE ("id", "tenantId"),
@@ -450,7 +452,8 @@ export const migration: Migration = {
           AND ("status" IN ('pending', 'deleted') OR "sha256" IS NOT NULL)
         ),
         CONSTRAINT "Document_status_check" CHECK ("status" IN (${sqlList(DOCUMENT_STATUSES)})),
-        CONSTRAINT "Document_deletedAt_check" CHECK (("status" = 'deleted') = ("deletedAt" IS NOT NULL))
+        CONSTRAINT "Document_deletedAt_check" CHECK (("status" = 'deleted') = ("deletedAt" IS NOT NULL)),
+        CONSTRAINT "Document_purgedAt_check" CHECK ("purgedAt" IS NULL OR "status" = 'deleted')
       );
       CREATE INDEX "Document_tenant_owner_idx" ON "Document" ("tenantId", "ownerType", "ownerId");
       -- Barrido: documentos \`pending\` viejos y objetos de documentos \`deleted\` a los 7 dias.
@@ -710,6 +713,12 @@ export const migration: Migration = {
           ) THEN
             RAISE EXCEPTION 'transicion de estado del documento no permitida: % a %', OLD."status", NEW."status"
               USING ERRCODE = 'check_violation', CONSTRAINT = 'Document_status_transition_check';
+          END IF;
+          -- purgedAt solo pasa de NULL a un valor, y solo con el documento borrado.
+          IF NEW."purgedAt" IS DISTINCT FROM OLD."purgedAt"
+             AND (OLD."purgedAt" IS NOT NULL OR NEW."purgedAt" IS NULL OR NEW."status" <> 'deleted') THEN
+            RAISE EXCEPTION 'purgedAt solo pasa de nulo a un valor y solo en un documento borrado'
+              USING ERRCODE = 'check_violation', CONSTRAINT = 'Document_purgedAt_transition_check';
           END IF;
           IF OLD."status" = 'deleted' AND NEW."deletedAt" IS DISTINCT FROM OLD."deletedAt" THEN
             RAISE EXCEPTION 'un documento borrado no se modifica'
