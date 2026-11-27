@@ -15,6 +15,10 @@
 | 🟠 **Credenciales y secretos** | Hashes de contraseña, secretos TOTP, refresh tokens, `REVALIDATE_SECRET`, `SITE_API_KEY`, claves de Vercel, Cloudflare, Mercado Pago, proveedor de email, Cloudinary | DB (cifrados o hasheados) y variables de entorno | Solo los servicios que los usan | bcrypt; cifrado AES-GCM con clave maestra en variable de entorno; nunca en respuestas, logs ni `AuditLog` |
 | 🟡 **Datos comerciales del tenant** | Inventario, precios, métricas, leads como volumen, configuración del sitio | Varias | Usuarios del tenant | Aislamiento por tenant; competencia entre clientes (D13): nunca se cruzan |
 | ⚪ **Públicos** | Publicaciones activas, blog, ubicaciones | Sitios | Cualquiera | Integridad (que nadie los altere) |
+| 🔴 **Datos personales y financieros de terceros** | Nombre, DNI/CUIT, domicilio, email, teléfono, **CBU** de propietarios, inquilinos, garantes y proveedores | `Person`, `ImportRow.data`, `Document.fileName` | Usuarios del tenant (el CBU y los documentos de identidad, solo `owner` y `admin`). **El superadmin no** (D47.5) | RLS con `FORCE`; sin acceso de superadmin ni de `system`; CBU enmascarado; nunca en logs, `AuditLog` ni outbox |
+| 🔴 **Documentos privados** | Contratos, DNI, comprobantes en PDF, JPEG o PNG | Cloudflare R2 (bucket privado) y `Document` | Usuarios del tenant con permiso | Sin acceso público; URL firmada de 5 minutos emitida tras verificar tenant y rol; clave por tenant; verificación por contenido |
+| 🟡 **Dinero de terceros** | Libro de partida doble, cobros, liquidaciones, saldos | `Ledger*`, `LeasePayment`, `OwnerSettlement`… | Usuarios del tenant con permiso | Append-only reforzado en 4 capas; reversas en lugar de ediciones; idempotencia; cobertura de terceros |
+| 🟠 **Secreto nuevo** | Credenciales de R2 (`R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`) | Variables de entorno de la API y el worker | Solo el proceso | Token limitado al bucket de documentos; fuera del repo; rotable |
 | — **No se guardan** | IP de visitantes, datos de tarjetas, contraseñas en claro | — | — | Por diseño (D3, D7) |
 
 ---
@@ -32,7 +36,7 @@ Matriz de roles: D10. Reglas transversales:
 
 | Usuario de DB | Uso | Permisos |
 |---|---|---|
-| `app` | API y worker | `SELECT/INSERT/UPDATE/DELETE` en tablas de negocio; **solo `INSERT/SELECT`** en `AuditLog` (y en el ledger de la etapa de gestión); sin `DROP`, `TRUNCATE` ni `ALTER` |
+| `app` | API y worker | `SELECT/INSERT/UPDATE/DELETE` en tablas de negocio; **solo `INSERT/SELECT`** en `AuditLog` y, con la gestión (D47), en `LedgerTransaction`, `LedgerEntry` y `PaymentAllocation` (además de los triggers de inmutabilidad, §6.5); sin `DROP`, `TRUNCATE` ni `ALTER` |
 | `migrator` | Migraciones en el despliegue | DDL; no lo usa la aplicación en ejecución |
 | `readonly` | Consultas manuales de soporte y análisis | `SELECT` sobre vistas sin PII |
 | `aggregator` | Cron del dataset de mercado (D13), que necesita leer de todos los tenants | `SELECT` solo sobre `MetricSummary`, `SearchSummary` y publicaciones; escritura solo en `market.*`. Es el **único** rol que atraviesa tenants, y solo sobre datos agregados |
@@ -49,7 +53,7 @@ Matriz de roles: D10. Reglas transversales:
 | 4 · Respuestas | 404 ante recursos de otro tenant; IDs UUID no secuenciales | Enumeración de recursos |
 | 5 · Caché y archivos | Tags de caché de Next con el `tenantId`; la API no cachea respuestas entre tenants; fotos en carpetas de Cloudinary por tenant con firma de subida restringida a esa carpeta | Fugas por caché compartida o por archivos |
 | 6 · Procesos internos | Jobs del outbox y cron con contexto de tenant explícito; exportaciones y emails construidos solo con datos del tenant del job; el dataset de mercado sin `tenantId` (rol `aggregator`). Antes de conocer el tenant de un pago, el rol `system` solo hace lecturas puntuales por id: `Subscription` por `providerSubscriptionId` (D24) y `Charge` por id con `app.charge_id` (política `system_charge_lookup`, D43); son políticas RLS, no funciones `SECURITY DEFINER` | Mezcla de datos en tareas de fondo |
-| 7 · Verificación continua | **Suite automática de aislamiento** (SEC-01, SEC-02, SEC-09, SEC-10, SEC-11, SEC-12, SEC-13, SEC-14) que crea dos tenants y prueba **todos** los endpoints, jobs y exportaciones en cada despliegue; si falla, no se despliega | Regresiones |
+| 7 · Verificación continua | **Suite automática de aislamiento** (SEC-01, SEC-02, SEC-09, SEC-10, SEC-11, SEC-12, SEC-13, SEC-14 y, con la feature `management`, SEC-19, SEC-20, SEC-21, SEC-25, SEC-33, SEC-34 y SEC-35) que crea dos tenants y prueba **todos** los endpoints, jobs y exportaciones en cada despliegue; si falla, no se despliega | Regresiones |
 
 **Alternativas evaluadas.** Una base de datos o un *schema* por tenant da un aislamiento físico más fuerte, pero con N inmobiliarias multiplica migraciones, backups, conexiones y operación para una sola persona. **Esquema compartido + RLS en todas las tablas** logra un aislamiento a nivel de motor de base de datos con una sola base que operar.
 
@@ -77,6 +81,15 @@ Por límite de confianza (A04), con el método STRIDE resumido: **S**uplantació
 | T14 | Reidentificación de un tenant en el dataset de mercado | I | Datos | Umbrales ≥3 tenants y ≥10 publicaciones por celda (D13) | Diseñado |
 | T15 | Indexación de entornos de prueba o de `*.vercel.app` | I | SEO | `noindex` fuera de producción + 301 (D1.2) | Diseñado |
 | T16 | Correos de la inmobiliaria marcados como spam o suplantados | S | Email | DKIM, SPF (fusionado) y DMARC en el dominio del tenant (D17) | Diseñado |
+| T17 | Un usuario de A lee o escribe contratos, cobros o documentos de B | I, E | API, base | Las 7 capas de §2.1 aplicadas a cada tabla nueva; FK compuestas; suite de aislamiento (SEC-20, SEC-21, SEC-25) | Diseñado |
+| T18 | El superadmin (o su sesión) lee datos personales o financieros de las inmobiliarias | I | Backoffice | Sin política de lectura en tablas de gestión; solo `ManagementStats` (SEC-19) | Diseñado |
+| T19 | Alteración del libro (un asiento editado o borrado para ocultar un faltante) | T, R | Base | Sin `UPDATE`/`DELETE` para `app`, triggers, reversas; `AuditLog` (SEC-22, SEC-37) | Diseñado |
+| T20 | Un cobro se registra dos veces (doble clic, reintento de red) | T | API | `Idempotency-Key`, clave del asiento, bloqueo de cuotas (SEC-27) | Diseñado |
+| T21 | Se usa plata de terceros para pagar gastos propios, o se retira de más | T, E | API | Custodia por tipo de caja, cobertura de terceros, solo `owner` retira (SEC-40) | Diseñado |
+| T22 | Archivo malicioso subido como «contrato» | T | Documentos | Solo PDF, JPEG y PNG verificados por contenido; descarga forzada; sin antivirus en la v1 (decisión abierta O-13) | Parcial |
+| T23 | Inyección de fórmulas en un CSV (`=CMD(...)`) o importación hostil | T, E | Exportación, importación | Prefijo de comilla, entrecomillado, límites de tamaño, sin evaluar fórmulas (SEC-31, SEC-32) | Diseñado |
+| T24 | Un valor de índice falso o equivocado cambia los alquileres | T | Índices | Índices globales que solo escriben el job `system` y el superadmin con auditoría; vista previa y confirmación humana antes de aplicar; el ajuste conserva una copia de lo usado (SEC-33) | Diseñado |
+| T25 | Filtración de datos personales por el outbox, los logs o las alertas | I | Infraestructura | Lista blanca del outbox, `Alert.data` estricto, filtros de logs (SEC-30) | Diseñado |
 
 ---
 
@@ -109,6 +122,10 @@ Por límite de confianza (A04), con el método STRIDE resumido: **S**uplantació
 | Dominio de email del tenant sin verificar | — | Envío desde dominio de SmartProp como respaldo (D17) |
 | Onboarding falla a mitad | Tenant en `provisioning` | Script re-ejecutable (D15) |
 | Despliegue roto | Sitios con error | Canary en pilotos + instant rollback (D4) |
+| Cloudflare R2 caído (gestión) | No se suben ni descargan documentos ni PDF; cobros, asientos y liquidaciones siguen funcionando | El PDF se genera al reintentar; el email de la liquidación se reintenta por outbox; respuesta 503 clara en la pantalla |
+| Proveedor de índices caído o sin el valor del mes (gestión) | Un ajuste queda `pending_index` y su cuota no se emite | Carga manual del superadmin; alerta crítica; nunca se inventa un valor (D47.4) |
+| El job de cuotas estuvo caído (gestión) | Faltan las cuotas del mes | La próxima corrida genera las que faltan, en orden, sin duplicar |
+| Falla una importación a la mitad (gestión) | — | Transacción única: no queda nada a medias; el trabajo queda `failed` y se puede reintentar |
 
 ---
 
@@ -193,6 +210,93 @@ Formato: **Dado / Cuando / Entonces**. Prioridad: 🔴 bloqueante para lanzar ·
 | NF-05 | 🟠 | Navegación completa del panel con teclado; contraste AA en el sitio con los colores de cada tenant (validación al guardar la configuración) |
 | NF-06 | 🟠 | Smoke test de onboarding verde (D1.5) para cada tenant nuevo |
 
+### 6.5 Gestión inmobiliaria (D47): aislamiento y seguridad
+
+Los casos de esta sección y de §6.6 valen **solo para el módulo de gestión** (feature `management`). Los marcados 🔴 son bloqueantes: sin ellos verdes, `feat/gestion` no entra a `main` (D47.8). Los de aislamiento se **suman a la suite** del punto 7 de §2.1 (la suite enumera las rutas del registro y las tablas del `MODEL_REGISTRY`, de modo que una tabla o ruta nueva sin caso falla el CI). Tablas: [`modelo-datos.md`](modelo-datos.md) §8; endpoints: [`arquitectura.md`](arquitectura.md) «Gestión».
+
+#### Aislamiento y acceso fuera de un tenant
+
+| ID | Prioridad | Caso |
+|---|---|---|
+| SEC-19 | 🔴 | **Dado** un superadmin autenticado con 2FA, **cuando** intenta leer cualquier tabla de gestión (`Person`, `PropertyOwner`, `LeaseContract` y sus hijos, `Installment`, `InstallmentLine`, `LeasePayment`, `PaymentAllocation`, `PaymentOwnerShare`, `Receipt`, `OwnerSettlement`, `SettlementLine`, `Expense`, `ExpenseOwnerShare`, `CashAccount`, `CashTransfer`, `LedgerAccount`, `LedgerTransaction`, `LedgerEntry`, `Document`, `Alert`, `ImportJob`, `ImportRow`, `ManagementSettings`), por endpoint o por consulta directa con `app.role = 'superadmin'` (con o sin `app.audit_tenant_id`), **entonces** obtiene 0 filas y ninguna escritura; **y** la única tabla de gestión que lee es `ManagementStats`, que solo tiene conteos (D47.5, ampliación de D20). El endpoint `GET /admin/tenants/:id/management` no devuelve nada más que conteos. |
+| SEC-20 | 🔴 | **Dado** cada tabla de gestión, **cuando** se consulta el catálogo de Postgres, **entonces** tiene `tenantId NOT NULL`, RLS `ENABLE` + `FORCE`, una única política `tenant_isolation` (ni `superadmin` ni `system`, salvo `ManagementStats` e `IndexValue`), los privilegios exactos de `appPrivileges` y está en el `MODEL_REGISTRY`; **y** con el rol `app` sin `app.tenant_id`, o con `app.role = 'system'`, devuelve 0 filas (SEC-10, SEC-12); **y** el guard del ORM lanza si una consulta no lleva `tenantId` o lleva el de otro tenant. |
+| SEC-21 | 🔴 | **Dado** un usuario del tenant A, **cuando** crea cualquier recurso de gestión referenciando por UUID un recurso del tenant B (persona, inmueble, contrato, cuenta de caja, cuenta del libro, proveedor, documento, liquidación, gasto, cuota), por API o por SQL directo con RLS activo, **entonces** la API responde 404 y la base rechaza con `23503` (FK compuesta `(id, tenantId)`): **un asiento nunca puede usar una cuenta de otro tenant**, ni un cobro una caja de otro tenant. |
+| SEC-33 | 🔴 | **Dado** `IndexValue` (global, sin tenant), **cuando** un contexto de tenant intenta `INSERT`, `UPDATE` o `DELETE`, **entonces** falla (`42501`); **y** solo `superadmin` y `system` escriben; **y** todo alta o corrección manual deja `AuditLog` con el valor anterior y el nuevo; **y** el rol `app` no tiene `DELETE`. |
+| SEC-34 | 🔴 | **Dado** un job de gestión (`installments-generate`, `adjustments-prepare`, `management-alerts`, `management-stats`, `management-sweep`, el handler de importación o de email) para el tenant A, **cuando** corre con un segundo tenant con datos, **entonces** solo lee y escribe filas de A y un fallo en B no afecta a A (extiende SEC-09 y SEC-12); **y** un job sobre un tenant sin la feature `management`, `suspended` o `canceled` no hace nada. |
+| SEC-35 | 🔴 | **Dado** un tenant **sin** la feature `management`, **cuando** pide cualquier ruta de `/management/*`, **entonces** recibe 403 `FEATURE_NOT_AVAILABLE`; **y** la suite enumera las rutas del registro y falla si alguna ruta de gestión no pasa por `requireFeature('management')`. |
+
+#### Inmutabilidad y consistencia del libro
+
+| ID | Prioridad | Caso |
+|---|---|---|
+| SEC-22 | 🔴 | **Dado** el libro con datos, **cuando** se intenta `UPDATE`, `DELETE` o `TRUNCATE` sobre `LedgerTransaction`, `LedgerEntry` o `PaymentAllocation` con el rol `app`, **entonces** falla con `42501`; **y** con `migrator` fallan los triggers de inmutabilidad; **y** `SettlementLine` de una liquidación emitida no se puede modificar ni borrar; **y** no existe ningún endpoint que cree, edite o borre asientos. |
+| SEC-23 | 🔴 | **Dado** una transacción cuyos movimientos no balancean **en alguna moneda** (aunque la suma total en pesos y dólares dé cero), tiene un solo movimiento, un monto ≤ 0 o un movimiento cuya moneda no es la de su cuenta, **cuando** se intenta confirmar, **entonces** la base la rechaza (trigger diferido) y el servicio la rechaza antes de insertar; **y** no se pueden agregar movimientos a una transacción ya confirmada (aunque queden balanceados). |
+| SEC-36 | 🔴 | **Dado** una secuencia aleatoria de operaciones (cuotas, cobros totales y parciales, reversas, gastos, liquidaciones, retiros, depósitos, ajustes), **cuando** termina, **entonces** se cumplen los invariantes INV-01 a INV-13 de `modelo-datos.md` §8.9 (balance por moneda, saldos = suma de movimientos, `1.4` = `2.2` sin cobros, cobertura de terceros, honorarios acumulados iguales en uno o varios pagos, `paidAmount` coherente), con muchas semillas (pruebas basadas en propiedades). |
+| SEC-37 | 🔴 | **Dado** una transacción ya revertida, **cuando** se intenta revertir de nuevo (misma o distinta clave), revertir una reversa, o revertir un cobro con partes en una liquidación emitida, **entonces** se rechaza con 409 (`ALREADY_REVERSED`, `REVERSAL_NOT_ALLOWED`, `IN_ISSUED_SETTLEMENT`); **y** una reversa válida deja el saldo neto de esa transacción en cero y conserva ambas (L22). |
+
+#### Idempotencia
+
+| ID | Prioridad | Caso |
+|---|---|---|
+| SEC-27 | 🔴 | **Dado** un cobro con una `Idempotency-Key`, **cuando** se envía dos veces, o dos veces **en paralelo**, **entonces** hay un solo `LeasePayment`, un solo asiento, un solo recibo y un solo número consumido; la segunda respuesta es 200 con el mismo cobro; con la misma clave y otro cuerpo, 409 `IDEMPOTENCY_CONFLICT`. Lo mismo para pagos de liquidación, gastos, traspasos y depósitos. La clave de un tenant no choca con la de otro. |
+| SEC-28 | 🔴 | **Dado** el job `installments-generate`, **cuando** corre dos veces, desde dos réplicas a la vez, o tras una caída de varios meses, **entonces** no hay cuotas ni asientos duplicados; con `FakeClock`, la cuota de un mes se emite al empezar ese mes en la zona horaria del tenant (Córdoba y São Paulo), nunca antes. |
+
+#### Permisos por rol
+
+| ID | Prioridad | Caso |
+|---|---|---|
+| SEC-29 | 🔴 | **Dado** cada rol, **cuando** pide cada ruta de gestión, **entonces** se cumple la matriz de «Permisos por rol» de `arquitectura.md`: un `agent` no activa contratos, no revierte, no emite ni paga liquidaciones, no ve el libro ni la cuenta del propietario, no ve el CBU ni los documentos de identidad, y **solo cobra si `agentsCanCollect = true`**; un `admin` no retira honorarios ni revierte el pago de una liquidación ni cambia la configuración; solo el `owner` hace esas tres cosas. Se verifica por ruta y rol (matriz generada). |
+| SEC-38 | 🟠 | **Dado** un `agent`, **cuando** pide una persona o una lista de personas, **entonces** el CBU y el alias no viajan; para `owner` y `admin` la lista los devuelve enmascarados y el detalle completos; nunca aparecen en logs, `AuditLog` ni outbox. |
+
+#### Documentos privados (R2)
+
+| ID | Prioridad | Caso |
+|---|---|---|
+| SEC-24 | 🔴 | **Dado** un documento, **cuando** se pide su enlace, **entonces** la API emite una URL firmada que vence a los **5 minutos**; usada pasado el vencimiento (con `FakeClock` y la firma de prueba) o con la firma alterada, es rechazada; no existe ninguna URL pública estable del archivo; el enlace fuerza descarga (`Content-Disposition: attachment`) y emitirlo deja `AuditLog` con el id del documento. |
+| SEC-25 | 🔴 | **Dado** un usuario del tenant A, **cuando** pide el enlace o el contenido de un documento del tenant B (por id, o pasando como `ownerId` un contrato de B), **entonces** recibe 404; **y** ninguna ruta acepta una `storageKey` del cliente; **y** la base rechaza un `Document` cuya clave no sea `tenants/<su tenantId>/documents/<id>` (`CHECK`); **y** el worker, al adjuntar un PDF, solo lee claves del tenant del job. |
+| SEC-26 | 🔴 | **Dado** una subida, **cuando** el archivo no es PDF, JPEG o PNG según sus **primeros bytes** (aunque la extensión o el tipo declarado digan otra cosa), supera los 10 MB, o el nombre contiene `../`, barras o caracteres de control, **entonces** se rechaza (422 `DOCUMENT_TYPE_NOT_ALLOWED` o 413 `DOCUMENT_TOO_LARGE`) o el nombre se sanea, y no queda ningún objeto en R2 ni `Document` `available`. |
+| SEC-39 | 🟠 | **Dado** el bucket de documentos, **cuando** se revisa la configuración y el código, **entonces** no hay acceso público, ni dominio personalizado, ni `r2.dev`, y ninguna respuesta de la API incluye la URL base del bucket ni una clave de objeto. |
+
+#### Datos personales, exportación e importación
+
+| ID | Prioridad | Caso |
+|---|---|---|
+| SEC-30 | 🔴 | **Dado** datos de prueba marcados (nombres, DNI, CUIT, CBU, emails, teléfonos, domicilios y nombres de archivo), **cuando** se ejecutan todos los flujos de gestión (alta, cobro, reversa, liquidación con email, importación, error forzado), **entonces** ningún `LedgerTransaction`/`LedgerEntry`, `OutboxJob`, `AuditLog`, `ErrorLog`, `Alert.data` ni línea de log contiene esos valores; el outbox solo guarda IDs y una etiqueta (la validación del outbox rechaza las claves que sugieren datos personales); las ediciones de `Person` auditan solo los **nombres de los campos** cambiados. Extiende SEC-08. |
+| SEC-31 | 🟠 | **Dado** una importación, **cuando** el archivo supera 5 MB o 5.000 filas, es un `.xlsx` con fórmulas, macros, vínculos externos o un zip que se expande de más (*zip bomb*), o una hoja desconocida, **entonces** se rechaza (413 o 422) sin evaluar nada; las filas con error guardan solo códigos, no valores; el mismo archivo no se importa dos veces; y los datos de las filas se vacían a los 7 días. |
+| SEC-32 | 🔴 | **Dado** una exportación CSV (libro, morosidad, contratos vigentes), **cuando** una celda de texto (nombre de persona, descripción de línea, referencia) empieza con `=`, `+`, `-`, `@`, tabulación o retorno de carro, **entonces** se exporta con una comilla simple delante y los campos con comas, comillas o saltos de línea van entrecomillados; **y** abrir el archivo en una planilla no ejecuta nada; **y** la exportación respeta el tope de 5 por hora y deja `AuditLog` con el rango y la cantidad de filas, sin datos personales. |
+
+#### Dinero de terceros
+
+| ID | Prioridad | Caso |
+|---|---|---|
+| SEC-40 | 🔴 | **Dado** una operación que mueve efectivo o banco de terceros (retiro de fondos propios, pago de un gasto, pago de una liquidación, traspaso), **cuando** dejaría los saldos positivos de `2.1`, `2.3`, `2.4` y `2.7` sin cobertura, **entonces** se rechaza con 409 `INSUFFICIENT_THIRD_PARTY_FUNDS` y no cambia nada; **y** un gasto de la inmobiliaria no se paga con una caja de terceros (422 `EXPENSE_CUSTODY_MISMATCH`); **y** un cobro de alquiler no entra a una caja propia (422 `CASH_ACCOUNT_CUSTODY_INVALID`); **y** una reversa que rompe la cobertura levanta `coverage_deficit`. |
+| SEC-41 | 🔴 | **Dado** un cobro, una liquidación o un gasto, **cuando** cambia la moneda, **entonces** un contrato en USD no recibe un cobro en una caja de ARS (422 `CURRENCY_MISMATCH`) y ningún asiento mezcla monedas en una cuenta; un tenant con ARS y USD recibe liquidaciones separadas por moneda. |
+
+### 6.6 Gestión inmobiliaria (D47): casos funcionales y no funcionales
+
+| ID | Prioridad | Caso |
+|---|---|---|
+| FUN-16 | 🔴 | **Generación de cuotas (L15).** Con `FakeClock`, el día 1 a las 00:00 del `Tenant.timezone` se emite la cuota del mes (alquiler vigente + cargos − descuentos, asiento A); un minuto antes no. Línea variable o período parcial → borrador sin asiento. Caída de varios meses → genera los faltantes. Contrato `terminated` → no se generan cuotas posteriores. |
+| FUN-17 | 🔴 | **Ajuste por índice (L16).** ICL anual (Ley 27.551) e IPC trimestral (DNU 70/2023): el nuevo monto es `redondeo(alquiler × nivel final / nivel inicial)`; **tres meses de 2 % dan 6,1208 %, no 6 %**; los ajustes se encadenan sobre el alquiler vigente; el cálculo de los casos de oro CO-01 y CO-02 coincide al centavo; un mes de 28 días no cambia la ventana. |
+| FUN-18 | 🔴 | **Índice faltante.** Sin uno de los valores de la ventana el ajuste queda `pending_index` **sin monto**, la cuota del período no se genera y se alerta; al cargar el valor (manual o del proveedor) el ajuste pasa a `proposed` y se confirma; un valor `manual` no lo pisa el proveedor; si el índice cambia entre la vista previa y la confirmación, 409 `INDEX_CHANGED`. |
+| FUN-19 | 🔴 | **Cobro e imputación (L17).** Cobro total, parcial, que cubre varias cuotas: se imputa a las cuotas más viejas primero, y dentro de cada una, el punitorio primero y luego las líneas por posición; Σ imputaciones = monto; `paidAmount` y estado de cada cuota correctos; deuda cero → 409 `NOTHING_TO_ALLOCATE`; exceso → 422 `PAYMENT_EXCEEDS_DEBT`. |
+| FUN-20 | 🔴 | **Punitorios.** Tasa diaria en bp sobre el saldo vencido, simple, por días desde `interestFromDate`; con cobros parciales los días corren sobre el saldo restante; destino a la inmobiliaria (`4.4`) o al propietario (`2.1`); sin honorarios sobre punitorios; un cobro menor que los punitorios deja `lateFeeUnpaid`. Caso de oro CO-03. |
+| FUN-21 | 🔴 | **Recibos.** Numeración correlativa por tenant sin saltos aun con cobros simultáneos y con reintentos; un cobro cuya transacción se revierte no consume número; un recibo anulado conserva su número y se imprime «ANULADO»; el PDF lleva la leyenda de comprobante interno y los importes coinciden al centavo con el cobro. |
+| FUN-22 | 🔴 | **Liquidación (L18).** Cobrado − honorarios − gastos ± arrastre = neto, por propietario y moneda, con copropietarios (60/40) y un contrato por propietario o varios; borrador → emitida → pagada; los ítems no entran en dos liquidaciones; el PDF coincide al centavo; casos de oro CO-04 y CO-06. |
+| FUN-23 | 🔴 | **Email de la liquidación.** Al emitir se encola **un** `OutboxJob` con solo el id; con el proveedor caído se envía cuando vuelve, **una sola vez**, con el PDF adjunto; sin email del propietario no hay envío y la pantalla avisa; «reenviar» crea otro job. Extiende FUN-02. |
+| FUN-24 | 🔴 | **Honorarios y fondos propios (asiento E).** Los honorarios quedan en `2.7` y se reconocen como ingreso (`4.1`) recién al retirarlos; no se puede retirar más que `2.7` más los fondos propios en la caja, ni dejar sin cobertura a los terceros; solo el `owner` retira. |
+| FUN-25 | 🟠 | **Gastos (L19).** A cargo del propietario (reparto por porcentaje), del inquilino (con cargo de reintegro en la próxima cuota) y de la inmobiliaria (`5.2`); el pago sale de la caja con la custodia correcta; entra a la liquidación como línea negativa. |
+| FUN-26 | 🔴 | **Contrato en USD y depósito.** Cuotas, cobros, honorarios y liquidación en USD con cuentas en USD; el depósito entra a `2.3` en su moneda sin actualizarse (D47.6) y se devuelve (con parte al propietario por daños) con el asiento inverso; caso de oro CO-05. |
+| FUN-27 | 🟠 | **Importación (L20).** Plantilla → vista previa con errores por fila → confirmación atómica; saldos iniciales como asientos de apertura que balancean con `3.1`; dos pasadas del mismo archivo no duplican; una falla a la mitad no deja nada. |
+| FUN-28 | 🟠 | **Alertas (L21).** Mora, ajuste pendiente o propuesto, fin de contrato, propietario sin liquidar, borrador de cuota y cobertura; correr dos veces no duplica; se resuelven solas al cumplirse; el resumen por email es uno por día local y no lleva nombres. |
+| FUN-29 | 🔴 | **Corrección por reversa (L22).** Cargar un cobro de 50.000 en vez de 500.000 → revertir y volver a cargar deja el historial completo, las cuotas y el recibo correctos y los saldos del propietario y de `2.7` sin diferencias; revertir un cobro ya liquidado crea una parte negativa para la próxima liquidación. |
+| FUN-30 | 🔴 | **Casos de oro.** Los seis casos de [`gestion-casos-de-oro.md`](gestion-casos-de-oro.md) se ejecutan de punta a punta (API, worker y PDF) y coinciden **al centavo** con los saldos esperados; **validados por el contador antes de liberar** (D47.8b). |
+| FUN-31 | 🟠 | **Reportes y exportación.** Morosidad y contratos vigentes coinciden con el libro; el CSV del libro diario suma débitos = créditos por moneda y se puede reconstruir el balance de comprobación. |
+| FUN-32 | 🟠 | **Cuenta corriente.** El saldo de `1.4` por contrato y de `2.1` por propietario coincide con la suma de sus movimientos y con la deuda y el saldo a pagar de la interfaz. |
+| FUN-33 | 🟠 | **Contratos.** Solo uno activo por inmueble y fechas (409 `CONTRACT_OVERLAP`); propietarios al firmar inmutables tras activar; el régimen condiciona índice y periodicidad; un borrador se puede borrar y uno activado no. |
+| NF-07 | 🟠 | **Rendimiento de gestión.** Un tenant de 500 contratos y 5 años de historia: generación mensual en < 30 s, saldo de una cuenta y cuenta corriente con p95 < 300 ms, liquidación y su PDF en < 2 s, exportación del libro de un año por *streaming* sin cargar todo en memoria, importación de 5.000 filas en < 60 s. |
+| NF-08 | 🟠 | **Accesibilidad de gestión.** Las pantallas G1 a G15 se recorren con teclado, con contraste AA y verificadas con axe; los importes se leen con formato local (`$ 1.234.567,89`, `US$ 800,00`). |
+
 ---
 
 ## 7. Riesgos priorizados
@@ -211,6 +315,12 @@ Probabilidad (P) e impacto (I) de 1 a 3. Prioridad = P × I.
 | R8 | Métricas sesgadas por bots no detectados o por tráfico "directo" mal atribuido | 2 | 1 | 2 | 6 capas anti-bots, conteo de rechazos, generador de UTM |
 | R9 | Error humano del superadmin | 2 | 2 | 4 | 2FA, confirmaciones, versiones, auditoría |
 | R10 | Dependencia de un proveedor que cambia condiciones (Vercel, Railway, Mercado Pago) | 1 | 3 | 3 | Contenedores estándar (Node, Postgres), sin funcionalidades propietarias críticas |
+| R11 | Un error contable (supuesto mal tomado) rompe la confianza de una inmobiliaria | 2 | 3 | **6** | Libro inmutable, invariantes con pruebas de propiedades, casos de oro validados por contador, entorno de validación separado de staging (D47.8) |
+| R12 | Fuga de datos personales sensibles (DNI, CBU, contratos) | 2 | 3 | **6** | RLS, sin acceso del superadmin, R2 privado, sin PII en outbox ni logs, revisión de seguridad con el circuito estricto de pagos |
+| R13 | La fuente de índices cambia o se cae | 2 | 2 | 4 | Interfaz con fake, carga manual de respaldo, alerta si falta el valor, el ajuste nunca inventa un valor |
+| R14 | Los pilotos no migran desde su planilla | 2 | 2 | 4 | Importador con vista previa (I15) y migración asistida en GM6 |
+| R15 | Cambia la ley de alquileres | 2 | 2 | 4 | Régimen como dato del contrato; reglas por régimen en un solo lugar de `packages/shared` |
+| R16 | Concurrencia: dos cobros o liquidaciones simultáneas sobre lo mismo | 2 | 3 | **6** | Bloqueo de filas, claves idempotentes, ítems de liquidación con una sola pertenencia (INV-12), pruebas con transacciones concurrentes |
 
 ---
 
@@ -219,3 +329,4 @@ Probabilidad (P) e impacto (I) de 1 a 3. Prioridad = P × I.
 - **Aviso de incidentes:** verificar si la AAIP exige notificar brechas y en qué plazo.
 - **RLS:** su costo en Sequelize (fijar `app.tenant_id` en cada transacción, mediante una transacción por request) se valida al implementar; el diseño lo asume como obligatorio.
 - **Contraste AA con colores del tenant:** la validación al guardar puede obligar a ajustar colores de marca; se acuerda con el cliente en el onboarding.
+- **Gestión (D47):** la validación contable (D47.6) y la fuente de índices son provisionales; el antivirus de documentos, el cierre de período y la retención de datos de gestión tras la baja (D11) son decisiones abiertas de `desarrollo/plan-gestion.md`.

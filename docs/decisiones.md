@@ -38,6 +38,7 @@
 | D20 | Acceso fuera de un tenant (superadmin, jobs y consultas previas al tenant) | Cerrada (ampliada el 2026-11-10) |
 | D21 | Políticas de autenticación, de límites y de pruebas | Cerrada (2026-11-12) |
 | D47 | Gestión inmobiliaria, versión 1 (alquileres) | Aprobada (2026-11-27; supuestos contables a validar) |
+| D48 | Decisiones de diseño de la gestión v1 (O-1 a O-18) | Provisional (2026-11-27; adoptadas por recomendación, revisables por el humano) |
 
 ---
 
@@ -1231,3 +1232,29 @@ Además: el rol `owner` en `Invitation` solo lo crea `migrator` (script de onboa
 8. **Validación antes de `main`.** La versión 1 se considera validada cuando: (a) todos los hitos GM1–GM6 cierran con sus compuertas; (b) los casos de oro (liquidaciones calculadas a mano) coinciden al centavo; (c) la suite de aislamiento y la revisión de seguridad con el circuito estricto de pagos están en verde; (d) el humano la prueba en un entorno de validación separado de staging y la aprueba.
 
 **Motivo.** Entregar el ciclo completo de administración de alquileres sin exponer a los clientes de staging a algo incompleto, con dinero de terceros tratado con el mismo rigor que los pagos.
+
+## D48 — Decisiones de diseño de la gestión v1 (O-1 a O-18) · Provisional (2026-11-27)
+
+**Contexto.** El diseño detallado de la gestión v1 (Fase 1 de D47) encontró 18 huecos que el diseño previo no resolvía. Están descriptos con opciones en [`desarrollo/plan-gestion.md`](desarrollo/plan-gestion.md) §7. El humano pidió avanzar sin esperar y documentar todo; por la regla de autonomía del orquestador se adopta la **recomendación** de cada una, aislada en un solo lugar del código para poder cambiarla sin migrar datos.
+
+**Decisión (provisional, revisable por el humano antes de GM7).**
+1. **O-1** Ventana de índices configurable por contrato (por defecto, IPC con 2 meses de desfase e ICL con 0 días). A validar con un abogado y los pilotos.
+2. **O-2** Los ajustes se aplican **a mano** con vista previa; sin confirmar, la cuota no se emite y hay alerta crítica.
+3. **O-3** Un cobro mayor que la deuda se **rechaza** (sin saldos a favor en la v1).
+4. **O-4** Un cobro en otra moneda que la del contrato se **rechaza** (sin tipo de cambio en la v1).
+5. **O-5** Todas las líneas de la cuota se acreditan al propietario; los gastos se pagan desde su cuenta y el inquilino los reintegra.
+6. **O-6** Honorarios de colocación (cuenta 4.3) fuera de la v1.
+7. **O-7** Una sola cuenta 1.1 de efectivo; la custodia la indica la caja (`CashAccount`).
+8. **O-8** Los propietarios de un contrato firmado no cambian: se rescinde y se firma uno nuevo.
+9. **O-9** Imputación dentro de la cuota: punitorio, alquiler, expensas, servicios, cargos; los punitorios se reconocen al cobrarlos. A confirmar por el contador.
+10. **O-10** A los 180 días de la baja de un tenant se anonimizan las personas, se borran sus documentos e importaciones y se conserva el libro sin personas; la exportación previa incluye la gestión.
+11. **O-11** Sin fotos de saldos (`BalanceSnapshot`) en la v1; se agregan si el p95 de un saldo supera 100 ms.
+12. **O-12** Una importación no se deshace entera: se corrige con reversas.
+13. **O-13** Sin antivirus en la v1: solo PDF, JPEG y PNG verificados por contenido y descarga forzada.
+14. **O-14** La lista bloqueante de `CLAUDE.md` se amplía con los casos de gestión al integrar (GM7-06), con aprobación del humano.
+15. **O-15** Sin cierre de período: un asiento admite hasta 62 días hacia atrás, solo el `owner`, con `AuditLog`.
+16. **O-16** La importación crea inmuebles mínimos (sin publicación) cuando no existen.
+17. **O-17** Regla del régimen `law27737` (ICL cada 4 meses) en un solo lugar de `packages/shared`, a validar por un abogado.
+18. **O-18** Cobros sin identificar y conciliación de tres vías fuera de la v1; el control propio es la cobertura de fondos de terceros.
+
+**Motivo.** Avanzar con el criterio más conservador para el dinero de terceros (rechazar antes que adivinar) y dejar cada supuesto en un único lugar para revisarlo con el contador, el abogado y los pilotos.
