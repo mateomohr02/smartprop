@@ -11,6 +11,10 @@ const DEFAULT_RETRY_AFTER = 15 * 60;
 export interface ServerCallOptions {
   method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE" | undefined;
   body?: unknown;
+  /** Cuerpo `multipart/form-data` (subida de archivos). Excluyente con `body`; el `Content-Type` lo arma `fetch`. */
+  formData?: FormData | undefined;
+  /** Cabeceras extra (p. ej. `Idempotency-Key`). No pisan `Authorization` ni `Accept`. */
+  headers?: Record<string, string> | undefined;
   /** Access token: va en `Authorization: Bearer` (nunca en cookie, contrato de la API). */
   bearer?: string | undefined;
   /** Cookies a reenviar. Solo las rutas /auth/* las usan (`sp_refresh`, `sp_2fa`). */
@@ -47,11 +51,20 @@ export async function callApi(
   endpoint: string,
   options: ServerCallOptions = {},
 ): Promise<ServerApiResponse> {
-  const { method = "GET", body, bearer, cookies, clientIp, signal } = options;
+  const {
+    method = "GET",
+    body,
+    formData,
+    headers: extra,
+    bearer,
+    cookies,
+    clientIp,
+    signal,
+  } = options;
   const url = `${getEnv().NEXT_PUBLIC_API_URL.replace(/\/+$/, "")}/${endpoint.replace(/^\/+/, "")}`;
 
-  const headers: Record<string, string> = { Accept: "application/json", ...clientIp };
-  if (body !== undefined) headers["Content-Type"] = "application/json";
+  const headers: Record<string, string> = { ...extra, Accept: "application/json", ...clientIp };
+  if (body !== undefined && formData === undefined) headers["Content-Type"] = "application/json";
   if (bearer) headers.Authorization = `Bearer ${bearer}`;
   if (cookies) {
     const pairs = Object.entries(cookies).filter(([, v]) => typeof v === "string" && v !== "");
@@ -66,7 +79,8 @@ export async function callApi(
     redirect: "manual",
     signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
   };
-  if (body !== undefined) init.body = JSON.stringify(body);
+  if (formData !== undefined) init.body = formData;
+  else if (body !== undefined) init.body = JSON.stringify(body);
 
   let response: Response;
   try {

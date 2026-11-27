@@ -26,6 +26,10 @@ export type SessionContext = "render" | "action";
 export interface AuthedOptions<T> {
   method?: ServerCallOptions["method"];
   body?: unknown;
+  /** Subida `multipart/form-data` (excluyente con `body`). */
+  formData?: FormData;
+  /** Cabeceras extra, p. ej. `Idempotency-Key` en los endpoints que mueven dinero. */
+  headers?: Record<string, string>;
   schema: ZodType<T>;
   context: SessionContext;
   /** Ruta (sin basePath) a la que volver tras renovar la sesion en `render`. */
@@ -70,7 +74,12 @@ export async function authedRequest<T>(endpoint: string, options: AuthedOptions<
   const jar = await cookies();
   let access = jar.get(COOKIE.access)?.value;
   const refresh = jar.get(COOKIE.refresh)?.value;
-  const base: ServerCallOptions = { method: options.method, body: options.body };
+  const base: ServerCallOptions = {
+    method: options.method,
+    body: options.body,
+    formData: options.formData,
+    headers: options.headers,
+  };
 
   let response = access ? await callApi(endpoint, { ...base, bearer: access }) : null;
 
@@ -110,7 +119,8 @@ export async function authedRequest<T>(endpoint: string, options: AuthedOptions<
   }
   if (response.status < 200 || response.status >= 300) throw failure(response);
 
-  const parsed = options.schema.safeParse(envelopeData(response));
+  // 204 (borrados): no hay cuerpo, el dato es `null`.
+  const parsed = options.schema.safeParse(response.status === 204 ? null : envelopeData(response));
   if (!parsed.success) {
     throw new ApiError("El servidor respondio con un formato inesperado.", {
       kind: "invalid-response",
