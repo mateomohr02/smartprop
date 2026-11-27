@@ -578,6 +578,15 @@ export function createLedgerService({ repository, clock, subjectLabels }: Ledger
       return dto;
     },
 
+    /**
+     * Toma el bloqueo por moneda del libro (el mismo que `postTransaction`, reentrante dentro de la transaccion). Quien
+     * chequea fondos de terceros (saldo de una caja) y luego postea DEBE llamarlo ANTES de leer el saldo: si no, dos
+     * devoluciones concurrentes leen el mismo saldo y las dos pasan (revision de seguridad de GM2, H1).
+     */
+    async lockCurrency(rawCtx: TenancyContext, currency: ManagementCurrency): Promise<void> {
+      await repository.lockCurrency(tenantContext(rawCtx), currency);
+    },
+
     /** Saldos actuales de las cuentas (vista `LedgerBalance`, INV-04), por cuenta y moneda. Sin ids, todas. */
     async balances(
       rawCtx: TenancyContext,

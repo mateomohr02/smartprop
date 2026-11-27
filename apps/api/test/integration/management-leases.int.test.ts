@@ -1535,6 +1535,74 @@ describe("gestion · contratos de locacion (GM2-05)", () => {
       ).toBe("CASH_ACCOUNT_CUSTODY_INVALID");
     });
 
+    it("H1 · dos devoluciones concurrentes de contratos distintos contra la misma caja con saldo justo: una pasa, la otra 409, la caja no queda negativa", async () => {
+      const bank = await cash("a", "bank", "third_party", "ARS");
+      const other = await cash("a", "bank", "third_party", "ARS");
+      const first = await active({ depositAmount: 100_000 });
+      const second = await active({ depositAmount: 100_000 });
+      // El saldo justo de `bank` es el deposito de uno solo; el otro se recibio en una caja distinta.
+      await post(
+        "ownerA",
+        `${CONTRACTS}/${first.id}/deposit/receive`,
+        { cashAccountId: bank, receivedOn: "2026-11-10" },
+        KEY,
+      ).expect(200);
+      await post(
+        "ownerA",
+        `${CONTRACTS}/${second.id}/deposit/receive`,
+        { cashAccountId: other, receivedOn: "2026-11-10" },
+        KEY,
+      ).expect(200);
+      const body = {
+        cashAccountId: bank,
+        returnedOn: "2026-11-11",
+        toLesseeAmount: 100_000,
+        toOwnersAmount: 0,
+      };
+      // Interleaving DETERMINISTA: se retiene el bloqueo por moneda del libro desde otra conexion, se disparan las dos devoluciones
+      // y se espera a que AMBAS esten detenidas en el bloqueo (sin la correccion ya leyeron el mismo saldo); recien ahi se libera.
+      await h.migrator.query("BEGIN");
+      let pending: Promise<request.Response[]> | undefined;
+      try {
+        await h.migrator.query(`SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))`, [
+          `ledger:${h.seed.a.id}:ARS`,
+        ]);
+        pending = Promise.all([
+          post("ownerA", `${CONTRACTS}/${first.id}/deposit/return`, body, "h1-clave-contrato-uno"),
+          post("ownerA", `${CONTRACTS}/${second.id}/deposit/return`, body, "h1-clave-contrato-dos"),
+        ]);
+        await expect
+          .poll(
+            async () =>
+              Number(
+                (
+                  await one<{ n: number }>(
+                    `SELECT count(DISTINCT pid)::int AS n FROM pg_locks WHERE NOT granted AND locktype = 'advisory'`,
+                  )
+                ).n,
+              ),
+            { timeout: 30_000 },
+          )
+          .toBe(2);
+      } finally {
+        await h.migrator.query("COMMIT");
+      }
+      const results = await pending!;
+      const statuses = results.map((res) => res.status);
+      const codes = results
+        .filter((res) => res.status !== 200)
+        .map((res) => res.body.code as string);
+      expect(statuses.sort()).toEqual([200, 409]);
+      expect(codes).toEqual(["INSUFFICIENT_THIRD_PARTY_FUNDS"]);
+      const balance = await one<{ balance: string }>(
+        `SELECT COALESCE(sum(b."balance"), 0)::text AS "balance"
+           FROM "LedgerBalance" b JOIN "LedgerAccount" a ON a."id" = b."accountId"
+          WHERE a."cashAccountId" = $1`,
+        [bank],
+      );
+      expect(Number(balance.balance)).toBeGreaterThanOrEqual(0);
+    });
+
     it("CO-05 · contrato en USD con deposito: saldos al centavo (F recibido, A, B, D, F devuelto con danos, D de los danos)", async () => {
       const bankUsd = await cash("a", "bank", "third_party", "USD");
       const bankArs = await cash("a", "bank", "third_party", "ARS");

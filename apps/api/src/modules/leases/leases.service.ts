@@ -764,6 +764,8 @@ export function createLeasesService(deps: LeasesServiceDeps): LeasesService {
         // La caja debe tener los fondos de terceros que salen hacia el inquilino (409). Una repeticion no lo vuelve a pedir:
         // esos fondos ya salieron.
         if (input.toLesseeAmount > 0) {
+          // Bloqueo por moneda ANTES de leer el saldo: dos devoluciones concurrentes contra la misma caja se serializan.
+          await ledger.lockCurrency(ctx, currency);
           const [balance] = await ledger.balances(ctx, [cashAccountId]);
           if ((balance?.balance ?? 0) < input.toLesseeAmount) throw insufficientThirdPartyFunds();
         }
