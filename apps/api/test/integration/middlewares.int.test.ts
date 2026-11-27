@@ -646,7 +646,9 @@ describe("middlewares de L01 con Postgres real, rol app y RLS", () => {
       // `GET /management/ledger/transactions/:id` y `GET /management/ledger/trial-balance`) + 10 de personas y titulares (GM2-04:
       // `GET`/`POST /management/people`, `GET`/`PUT /management/people/:id`, `POST /management/people/:id/archive` y `/unarchive`,
       // `POST /management/people/from-contact/:contactId`, `GET /management/properties/managed` y `GET`/`PUT
-      // /management/properties/:propertyId/owners`).
+      // /management/properties/:propertyId/owners`) + 12 de contratos de locacion (GM2-05: `GET`/`POST /management/contracts`,
+      // `GET`/`PUT`/`DELETE /management/contracts/:id`, `PUT` de `/owners`, `/guarantors` y `/line-templates`, y `POST` de
+      // `/activate`, `/terminate`, `/deposit/receive` y `/deposit/return`).
       expect(find("put", "/api/v1/management/settings")).toMatchObject({
         surface: "panel",
         roles: ["owner"],
@@ -654,7 +656,7 @@ describe("middlewares de L01 con Postgres real, rol app y RLS", () => {
       expect(find("get", "/api/v1/management/ledger/trial-balance")).toMatchObject({
         surface: "panel",
       });
-      expect(routes).toHaveLength(101);
+      expect(routes).toHaveLength(113);
       // Cada ruta de panel con :param tiene su recurso declarado.
       for (const route of routes.filter((r) => r.surface === "panel" && r.path.includes(":"))) {
         expect(route.resources.length).toBeGreaterThan(0);

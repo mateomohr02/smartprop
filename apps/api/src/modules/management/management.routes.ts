@@ -7,6 +7,10 @@ import { registerLedgerRoutes } from "../ledger/ledger.routes.js";
 import { createPeopleRepository } from "../../db/repositories/management/people.repository.js";
 import { registerPeopleRoutes } from "../people/people.routes.js";
 import { createPeopleService } from "../people/people.service.js";
+import { createLeasesRepository } from "../../db/repositories/management/leases.repository.js";
+import { createManagementSettingsRepository } from "../../db/repositories/management/management-settings.repository.js";
+import { registerLeasesRoutes } from "../leases/leases.routes.js";
+import { createLeasesService } from "../leases/leases.service.js";
 import { registerManagementSettingsRoutes } from "../management-settings/management-settings.routes.js";
 import { createManagementRouteRegistry } from "./management.registry.js";
 
@@ -39,6 +43,15 @@ export function registerManagementRoutes(
   registerPeopleRoutes(routes, {
     people: createPeopleService({
       repository: createPeopleRepository(deps.sequelize),
+      clock: deps.clock,
+    }),
+  });
+  // leases (GM2-05): contratos de locacion; el deposito se asienta por el libro.
+  registerLeasesRoutes(routes, {
+    leases: createLeasesService({
+      repository: createLeasesRepository(deps.sequelize),
+      numbering: createManagementSettingsRepository(deps.sequelize),
+      ledger,
       clock: deps.clock,
     }),
   });

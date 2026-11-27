@@ -60,6 +60,14 @@ export const MANAGEMENT_AGENT_ROUTES: ReadonlySet<string> = new Set<string>([
   `PUT ${MANAGEMENT_BASE_PATH}/people/:id`,
   `GET ${MANAGEMENT_BASE_PATH}/properties/managed`,
   `GET ${MANAGEMENT_BASE_PATH}/properties/:propertyId/owners`,
+  // leases (GM2-05): el agente ve contratos y arma borradores (la API devuelve 403 si el contrato ya no es borrador).
+  `GET ${MANAGEMENT_BASE_PATH}/contracts`,
+  `POST ${MANAGEMENT_BASE_PATH}/contracts`,
+  `GET ${MANAGEMENT_BASE_PATH}/contracts/:id`,
+  `PUT ${MANAGEMENT_BASE_PATH}/contracts/:id`,
+  `PUT ${MANAGEMENT_BASE_PATH}/contracts/:id/owners`,
+  `PUT ${MANAGEMENT_BASE_PATH}/contracts/:id/guarantors`,
+  `PUT ${MANAGEMENT_BASE_PATH}/contracts/:id/line-templates`,
 ]);
 
 export class ManagementRouteError extends Error {

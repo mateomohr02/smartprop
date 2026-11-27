@@ -191,6 +191,172 @@ const freshContacts = async (world: IsolationWorld): Promise<ParamFixtures> => (
   },
 });
 
+// --- contratos de locacion (GM2-05) ---------------------------------------------------------------------------------------
+/** Ids fijos: el body de un caso es estatico. Inmueble y personas de A que el alta y los reemplazos nombran en su cuerpo. */
+const LEASE_PROPERTY_A_ID = "5a5a0000-0000-4000-8000-0000000000d1";
+const LEASE_LESSEE_A_ID = "5a5a0000-0000-4000-8000-0000000000d2";
+const LEASE_OWNER_A_ID = "5a5a0000-0000-4000-8000-0000000000d3";
+const LEASE_GUARANTOR_A_ID = "5a5a0000-0000-4000-8000-0000000000d4";
+const LEASE_CASH_A_ID = "5a5a0000-0000-4000-8000-0000000000d5";
+const LEASE_MARKER_A = "Inquilino Contrato Propio Iso A";
+const LEASE_MARKER_B = "Inquilino Contrato Ajeno Iso B";
+
+async function insertLease(
+  world: IsolationWorld,
+  tenantId: string,
+  property: string,
+  owner: string,
+  lessee: string,
+  status: "draft" | "active",
+): Promise<string> {
+  const { migrator } = world;
+  await migrator.query("BEGIN");
+  try {
+    await migrator.query(
+      `INSERT INTO "PropertyOwner" ("tenantId","propertyId","personId","shareBp") VALUES ($1,$2,$3,10000)
+       ON CONFLICT DO NOTHING`,
+      [tenantId, property, owner],
+    );
+    // El numero sale de la misma numeracion que usa la API (si no, el alta por la API chocaria con los sembrados).
+    const number = (
+      await migrator.query<{ lastValue: number }>(
+        `INSERT INTO "ManagementSequence" ("tenantId","name","lastValue") VALUES ($1,'contract',1)
+         ON CONFLICT ("tenantId","name") DO UPDATE SET "lastValue" = "ManagementSequence"."lastValue" + 1
+         RETURNING "lastValue"`,
+        [tenantId],
+      )
+    ).rows[0]!.lastValue;
+    const activation =
+      status === "active"
+        ? `'active', '2027-01-01'::date, '2027-01-01'::date, now()`
+        : `'draft', NULL::date, NULL::date, NULL::timestamptz`;
+    const contract = (
+      await migrator.query<{ id: string }>(
+        `INSERT INTO "LeaseContract"
+           ("tenantId","number","propertyId","lesseeId","regime","startDate","endDate","currency","baseRentAmount","currentRentAmount",
+            "indexType","adjustEveryMonths","dueDay","lateFeeDailyBp","lateFeeDestination","adminFeeBp","adminFeeBase",
+            "status","firstInstallmentPeriod","adjustmentAnchor","activatedAt")
+         VALUES ($1, $4, $2::uuid, $3::uuid, 'dnu70_2023', '2027-01-01', '2029-01-01', 'ARS', 100000, 100000,
+                'icl', 6, 10, 0, 'owner', 0, 'rent', ${activation})
+         RETURNING "id"`,
+        [tenantId, property, lessee, number],
+      )
+    ).rows[0]!.id;
+    await migrator.query(
+      `INSERT INTO "LeaseContractOwner" ("tenantId","contractId","personId","shareBp") VALUES ($1,$2,$3,10000)`,
+      [tenantId, contract, owner],
+    );
+    await migrator.query("COMMIT");
+    return contract;
+  } catch (error) {
+    await migrator.query("ROLLBACK").catch(() => undefined);
+    throw error;
+  }
+}
+
+/** Siembra un contrato (borrador o activo) con su inmueble, titular unico al 100 %, inquilino y propietarios al firmar. */
+async function seedLeaseRow(
+  world: IsolationWorld,
+  tenant: TenantKey,
+  options: { status?: "draft" | "active"; lesseeName?: string } = {},
+): Promise<string> {
+  const property = await seedPropertyRow(
+    world,
+    tenant,
+    `Calle Contrato ${randomUUID().slice(0, 8)}`,
+  );
+  const owner = await seedPersonRow(
+    world,
+    tenant,
+    `Titular Contrato ${tenant}`,
+    ["owner"],
+    randomUUID(),
+  );
+  const lessee = await seedPersonRow(
+    world,
+    tenant,
+    options.lesseeName ?? `Inquilino Contrato ${tenant}`,
+    ["lessee"],
+    randomUUID(),
+  );
+  return insertLease(
+    world,
+    world.seed[tenant].id,
+    property,
+    owner,
+    lessee,
+    options.status ?? "draft",
+  );
+}
+
+/** Un contrato en borrador propio y uno ajeno por cada pedido (el caso los consume: editar, borrar, activar). */
+const freshDraftLeases = async (world: IsolationWorld): Promise<ParamFixtures> => ({
+  id: { own: await seedLeaseRow(world, "a"), foreign: await seedLeaseRow(world, "b") },
+});
+
+/** Un contrato activo propio y uno ajeno (rescindir, depositos). */
+const freshActiveLeases = async (world: IsolationWorld): Promise<ParamFixtures> => ({
+  id: {
+    own: await seedLeaseRow(world, "a", { status: "active" }),
+    foreign: await seedLeaseRow(world, "b", { status: "active" }),
+  },
+});
+
+/** Listado: un contrato de A y uno de B con marcas fijas (el parametro `marker` solo transporta el texto ajeno al escaneo). */
+const leaseListing = async (world: IsolationWorld): Promise<ParamFixtures> => {
+  for (const [tenant, name] of [
+    ["a", LEASE_MARKER_A],
+    ["b", LEASE_MARKER_B],
+  ] as const) {
+    const exists = await world.migrator.query(
+      `SELECT 1 FROM "Person" WHERE "tenantId" = $1 AND "name" = $2`,
+      [world.seed[tenant].id, name],
+    );
+    if (!exists.rowCount) await seedLeaseRow(world, tenant, { lesseeName: name });
+  }
+  return { marker: { own: LEASE_MARKER_A, foreign: LEASE_MARKER_B } };
+};
+
+/** Inmueble de A con titular, inquilino y garante de ids fijos: lo que nombran los cuerpos del alta y de los reemplazos. */
+async function leaseBase(world: IsolationWorld): Promise<void> {
+  const tenantId = world.seed.a.id;
+  await seedPersonRow(world, "a", "Titular Base Contrato A", ["owner"], LEASE_OWNER_A_ID);
+  await seedPersonRow(world, "a", "Inquilino Base Contrato A", ["lessee"], LEASE_LESSEE_A_ID);
+  await seedPersonRow(world, "a", "Garante Base Contrato A", ["guarantor"], LEASE_GUARANTOR_A_ID);
+  const exists = await world.migrator.query(`SELECT 1 FROM "Property" WHERE "id" = $1`, [
+    LEASE_PROPERTY_A_ID,
+  ]);
+  if (exists.rowCount) return;
+  await seedPropertyRow(world, "a", "Calle Base Contrato 1"); // asegura el tipo de inmueble
+  await world.migrator.query(
+    `INSERT INTO "Property" ("id","tenantId","propertyTypeId","address") VALUES ($1,$2,$3,'Calle Base Contrato 2')`,
+    [LEASE_PROPERTY_A_ID, tenantId, PEOPLE_PROPERTY_TYPE_ID],
+  );
+  await world.migrator.query("BEGIN");
+  try {
+    await world.migrator.query(
+      `INSERT INTO "PropertyOwner" ("tenantId","propertyId","personId","shareBp") VALUES ($1,$2,$3,10000)`,
+      [tenantId, LEASE_PROPERTY_A_ID, LEASE_OWNER_A_ID],
+    );
+    await world.migrator.query("COMMIT");
+  } catch (error) {
+    await world.migrator.query("ROLLBACK").catch(() => undefined);
+    throw error;
+  }
+}
+
+/** Solo el inmueble y las personas de ids fijos que el cuerpo del alta nombra. */
+const leaseCreateBase = async (world: IsolationWorld): Promise<ParamFixtures> => {
+  await leaseBase(world);
+  return {};
+};
+
+/** Un borrador propio y uno ajeno, mas las personas de ids fijos que el cuerpo del caso nombra. */
+const draftLeasesWithBase = async (world: IsolationWorld): Promise<ParamFixtures> => {
+  await leaseBase(world);
+  return freshDraftLeases(world);
+};
+
 /**
  * GESTION (D47, GM1-04): SEC-01 con las rutas REALES de `/api/v1/management`. El mundo de aislamiento habilita todas las
  * features (incluida `management`) y siembra los ajustes de A y B. El motor pide cada ruta con un usuario de A: la edicion
@@ -264,5 +430,97 @@ export const MANAGEMENT_CASES: Record<string, RouteCase> = {
     params: freshProperties,
     body: { owners: [{ personId: OWNER_PERSON_A_ID, shareBp: 10000 }] },
     ownStatus: [200],
+  },
+  // Contratos de locacion (GM2-05). El agente tambien lista, ve, crea y edita borradores. La llamada de control corre una vez por rol
+  // con el mismo contrato: la segunda ya lo encuentra activado, rescindido o borrado (409/404). Las dos rutas de deposito exigen
+  // `Idempotency-Key` y el motor no manda cabeceras propias: su control responde 422 (la ruta existe y valida); el 404 del recurso
+  // ajeno se comprueba antes (el registro resuelve el recurso antes que la cabecera) y la integracion cubre el resto.
+  "GET /api/v1/management/contracts": {
+    kind: "panel",
+    params: leaseListing,
+    ownStatus: [200],
+    expectOwnMarkers: () => [LEASE_MARKER_A],
+  },
+  "POST /api/v1/management/contracts": {
+    kind: "panel",
+    params: leaseCreateBase,
+    body: {
+      propertyId: LEASE_PROPERTY_A_ID,
+      lesseeId: LEASE_LESSEE_A_ID,
+      regime: "dnu70_2023",
+      startDate: "2027-01-01",
+      endDate: "2029-01-01",
+      currency: "ARS",
+      baseRentAmount: 100000,
+      indexType: "icl",
+      adjustEveryMonths: 6,
+      dueDay: 10,
+    },
+    ownStatus: [201],
+  },
+  "GET /api/v1/management/contracts/:id": {
+    kind: "panel",
+    params: freshDraftLeases,
+    ownStatus: [200],
+  },
+  "PUT /api/v1/management/contracts/:id": {
+    kind: "panel",
+    params: freshDraftLeases,
+    body: { dueDay: 12 },
+    ownStatus: [200],
+  },
+  "DELETE /api/v1/management/contracts/:id": {
+    kind: "panel",
+    params: freshDraftLeases,
+    ownStatus: [204, 404],
+  },
+  "PUT /api/v1/management/contracts/:id/owners": {
+    kind: "panel",
+    params: draftLeasesWithBase,
+    body: { owners: [{ personId: LEASE_OWNER_A_ID, shareBp: 10000 }] },
+    ownStatus: [200],
+  },
+  "PUT /api/v1/management/contracts/:id/guarantors": {
+    kind: "panel",
+    params: draftLeasesWithBase,
+    body: { guarantors: [{ personId: LEASE_GUARANTOR_A_ID }] },
+    ownStatus: [200],
+  },
+  "PUT /api/v1/management/contracts/:id/line-templates": {
+    kind: "panel",
+    params: freshDraftLeases,
+    body: {
+      lineTemplates: [{ kind: "expenses", description: "Expensas", fromPeriod: "2027-01-01" }],
+    },
+    ownStatus: [200],
+  },
+  "POST /api/v1/management/contracts/:id/activate": {
+    kind: "panel",
+    params: freshDraftLeases,
+    body: {},
+    ownStatus: [200, 409],
+  },
+  "POST /api/v1/management/contracts/:id/terminate": {
+    kind: "panel",
+    params: freshActiveLeases,
+    body: { terminatedOn: "2027-06-01", reason: "other" },
+    ownStatus: [200, 409],
+  },
+  "POST /api/v1/management/contracts/:id/deposit/receive": {
+    kind: "panel",
+    params: freshActiveLeases,
+    body: { cashAccountId: LEASE_CASH_A_ID, receivedOn: "2027-01-01" },
+    ownStatus: [422],
+  },
+  "POST /api/v1/management/contracts/:id/deposit/return": {
+    kind: "panel",
+    params: freshActiveLeases,
+    body: {
+      cashAccountId: LEASE_CASH_A_ID,
+      returnedOn: "2027-01-01",
+      toLesseeAmount: 100,
+      toOwnersAmount: 0,
+    },
+    ownStatus: [422],
   },
 };
