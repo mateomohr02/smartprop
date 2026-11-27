@@ -6,6 +6,7 @@ import {
   LedgerEntriesInputSchema,
   LedgerIdempotencyKeySchema,
   LedgerMovementsQuerySchema,
+  MAX_LEDGER_ENTRIES,
   LedgerTransactionDtoSchema,
   LedgerTransactionListQuerySchema,
   OwnerStatementQuerySchema,
@@ -110,6 +111,20 @@ describe("LedgerEntriesInputSchema", () => {
     expect(
       LedgerEntriesInputSchema.safeParse([entry("debit", 500n), entry("credit", 500n)]).success,
     ).toBe(true);
+  });
+
+  it("tope de movimientos: hasta MAX_LEDGER_ENTRIES pasa; uno más se rechaza", () => {
+    const pairs = (count: number) =>
+      Array.from({ length: count }, (_, i) => entry(i % 2 === 0 ? "debit" : "credit", 10n));
+    expect(MAX_LEDGER_ENTRIES).toBe(100);
+    expect(LedgerEntriesInputSchema.safeParse(pairs(MAX_LEDGER_ENTRIES)).success).toBe(true);
+    const over = LedgerEntriesInputSchema.safeParse(pairs(MAX_LEDGER_ENTRIES + 2));
+    expect(over.success).toBe(false);
+    if (!over.success) {
+      expect(over.error.issues[0]?.message).toBe(
+        "El asiento no puede tener más de 100 movimientos",
+      );
+    }
   });
 
   it("inválido: menos de dos movimientos, desbalanceado, monto 0 o negativo", () => {
