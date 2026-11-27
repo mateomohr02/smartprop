@@ -51,6 +51,7 @@ export * from "./export-status.enum.js";
 export * from "./billing-notice-code.enum.js";
 // Backoffice, editor del sitio, onboarding y liberación (M9-01): una sola definición de cada enum.
 export * from "./site-version-status.enum.js";
+export * from "./brand-asset-kind.enum.js";
 export * from "./deployment.enum.js";
 export * from "./onboarding.enum.js";
 export * from "./smoke-check.enum.js";

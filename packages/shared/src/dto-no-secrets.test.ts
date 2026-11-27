@@ -9,6 +9,7 @@ import {
   ListingStatusHistoryDtoSchema,
   ListingTranslationDtoSchema,
   MediaSignResponseDtoSchema,
+  BrandAssetSignResponseSchema,
   ListingDetailDtoSchema,
   PropertyDtoSchema,
   PropertyListItemDtoSchema,
@@ -147,6 +148,7 @@ describe("DTOs de inventario no exponen campos prohibidos", () => {
     ["ListingDetailDto", ListingDetailDtoSchema],
     ["PropertyMediaDto", PropertyMediaDtoSchema],
     ["MediaSignResponseDto", MediaSignResponseDtoSchema],
+    ["BrandAssetSignResponse", BrandAssetSignResponseSchema],
     ["Paginated<PropertyListItemDto>", paginatedSchema(PropertyListItemDtoSchema)],
     ["Paginated<ListingListItemDto>", paginatedSchema(ListingListItemDtoSchema)],
   ] as const)("%s", (_name, schema) => {

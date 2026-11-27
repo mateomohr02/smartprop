@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   getCoverMedia,
+  listingDescriptionOrTitle,
   validatePublishable,
   type PublishableListing,
   type PublishableMedia,
@@ -97,18 +98,25 @@ describe("validatePublishable (L02: Publicar valida campos obligatorios)", () =>
     expect(codes(withTitle("a".repeat(9)))).toEqual(["TITLE_TOO_SHORT"]);
   });
 
-  it("descripción: ausente, corta y con la longitud mínima exacta", () => {
-    const withDesc = (description: string | null) => ({
+  it("descripción opcional (D46): vacía, ausente, corta o larga no bloquean", () => {
+    const withDesc = (description: string | null | undefined) => ({
       ...listing,
       translations: [{ ...listing.translations[0]!, description }],
     });
-    expect(codes(withDesc(""))).toEqual(["DESCRIPTION_REQUIRED"]);
-    expect(codes(withDesc("Linda casa."))).toEqual(["DESCRIPTION_TOO_SHORT"]);
-    expect(codes(withDesc("a".repeat(50)))).toEqual([]);
-    expect(codes(withDesc("a".repeat(49)))).toEqual(["DESCRIPTION_TOO_SHORT"]);
+    for (const d of ["", "   ", null, undefined, "Linda casa.", "a".repeat(49), "a".repeat(50)]) {
+      expect(codes(withDesc(d))).toEqual([]);
+    }
   });
 
-  it("sin traducción en el idioma por defecto: faltan título y descripción en es", () => {
+  it("sigue fallando sin título aunque haya descripción", () => {
+    const noTitle = {
+      ...listing,
+      translations: [{ ...listing.translations[0]!, title: "" }],
+    };
+    expect(codes(noTitle)).toEqual(["TITLE_REQUIRED"]);
+  });
+
+  it("sin traducción en el idioma por defecto: falta el título en es (la descripción ya no)", () => {
     const onlyPt: PublishableListing = {
       ...listing,
       translations: [{ locale: "pt", title: "Casa com piscina", description: "x".repeat(60) }],
@@ -116,7 +124,6 @@ describe("validatePublishable (L02: Publicar valida campos obligatorios)", () =>
     const errors = validatePublishable(onlyPt, property, media, tenant);
     expect(errors.map((e) => [e.field, e.code])).toEqual([
       ["listing.translations.es.title", "TITLE_REQUIRED"],
-      ["listing.translations.es.description", "DESCRIPTION_REQUIRED"],
     ]);
   });
 
@@ -133,19 +140,27 @@ describe("validatePublishable (L02: Publicar valida campos obligatorios)", () =>
     );
   });
 
-  it("traducción aprobada a medias en otro idioma; en borrador no bloquea", () => {
-    const approved: PublishableListing = {
+  it("traducción aprobada en otro idioma: solo exige título (D46); en borrador no bloquea", () => {
+    const withoutDescription: PublishableListing = {
       ...listing,
       translations: [
         ...listing.translations,
         { locale: "en", title: "House", description: "", status: "approved" },
       ],
     };
+    expect(validatePublishable(withoutDescription, property, media, tenant)).toEqual([]);
+    const approved: PublishableListing = {
+      ...listing,
+      translations: [
+        ...listing.translations,
+        { locale: "en", title: " ", description: "A fine house by the lake.", status: "approved" },
+      ],
+    };
     expect(validatePublishable(approved, property, media, tenant)).toEqual([
       {
         field: "listing.translations.en",
         code: "TRANSLATION_INCOMPLETE",
-        message: "La traducción aprobada (en) necesita título y descripción",
+        message: "La traducción aprobada (en) necesita título",
       },
     ]);
     const draft: PublishableListing = {
@@ -215,8 +230,29 @@ describe("validatePublishable (L02: Publicar valida campos obligatorios)", () =>
       "LOCALITY_REQUIRED",
       "PRICE_REQUIRED",
       "TITLE_REQUIRED",
-      "DESCRIPTION_REQUIRED",
       "IMAGE_REQUIRED",
     ]);
+  });
+});
+
+describe("listingDescriptionOrTitle (D46)", () => {
+  it("devuelve la descripción recortada si no está vacía", () => {
+    expect(
+      listingDescriptionOrTitle({
+        title: "Casa con pileta",
+        description: "  Amplia y luminosa.  ",
+      }),
+    ).toBe("Amplia y luminosa.");
+  });
+  it("si la descripción falta o está en blanco, devuelve el título recortado", () => {
+    for (const description of [undefined, null, "", "  \t "]) {
+      expect(listingDescriptionOrTitle({ title: "  Casa con pileta ", description })).toBe(
+        "Casa con pileta",
+      );
+    }
+  });
+  it("sin descripción ni título devuelve cadena vacía", () => {
+    expect(listingDescriptionOrTitle({})).toBe("");
+    expect(listingDescriptionOrTitle({ title: null, description: " " })).toBe("");
   });
 });

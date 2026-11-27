@@ -29,6 +29,7 @@ export const TITLE_MIN_TO_PUBLISH = 10;
 export const DESCRIPTION_MAX = 5000;
 /** D32: detalle de financiación de una publicación (texto plano). */
 export const FINANCING_DETAIL_MAX = 500;
+/** @deprecated D46: la descripción es opcional para publicar; ya no se exige un mínimo. Sin uso en shared. */
 export const DESCRIPTION_MIN_TO_PUBLISH = 50;
 
 export const ALT_TEXT_MAX = 200;
@@ -60,4 +61,22 @@ export const MEDIA_MIME_TYPES = {
   image: ["image/jpeg", "image/png", "image/webp"],
   floorplan: ["image/jpeg", "image/png", "image/webp"],
   video: ["video/mp4"],
+} as const;
+
+/** D46: tamaños máximos de los recursos de marca que sube el superadmin (logos y favicon), en bytes. */
+export const BRAND_ASSET_MAX_BYTES = {
+  logoLight: 2 * 1024 * 1024,
+  logoDark: 2 * 1024 * 1024,
+  favicon: 512 * 1024,
+} as const;
+
+/**
+ * D46: tipos MIME aceptados por recurso de marca. Logos: SVG (vectorial, habitual en marcas), PNG, WebP y JPEG.
+ * Favicon: PNG, SVG e ICO (los dos tipos MIME que los navegadores usan para `.ico`); sin WebP/JPEG porque no
+ * son formatos de favicon universales.
+ */
+export const BRAND_ASSET_MIME_TYPES = {
+  logoLight: ["image/svg+xml", "image/png", "image/webp", "image/jpeg"],
+  logoDark: ["image/svg+xml", "image/png", "image/webp", "image/jpeg"],
+  favicon: ["image/png", "image/svg+xml", "image/x-icon", "image/vnd.microsoft.icon"],
 } as const;
