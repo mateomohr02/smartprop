@@ -33,11 +33,18 @@ import { PlanModel } from "./plan.model.js";
 import { PlanPriceModel } from "./plan-price.model.js";
 import { CashAccountModel } from "./cash-account.model.js";
 import { ChargeModel } from "./charge.model.js";
+import { ContractLineTemplateModel } from "./contract-line-template.model.js";
+import { DocumentModel } from "./document.model.js";
+import { LeaseContractGuarantorModel } from "./lease-contract-guarantor.model.js";
+import { LeaseContractModel } from "./lease-contract.model.js";
+import { LeaseContractOwnerModel } from "./lease-contract-owner.model.js";
 import { LedgerAccountModel } from "./ledger-account.model.js";
 import { LedgerEntryModel } from "./ledger-entry.model.js";
 import { LedgerTransactionModel } from "./ledger-transaction.model.js";
 import { ManagementSequenceModel } from "./management-sequence.model.js";
 import { ManagementSettingsModel } from "./management-settings.model.js";
+import { PersonModel } from "./person.model.js";
+import { PropertyOwnerModel } from "./property-owner.model.js";
 import { PostListingModel } from "./post-listing.model.js";
 import { PostModel } from "./post.model.js";
 import { PostTranslationModel } from "./post-translation.model.js";
@@ -65,11 +72,18 @@ import { VisitModel } from "./visit.model.js";
 export {
   AmenityModel,
   CashAccountModel,
+  ContractLineTemplateModel,
+  DocumentModel,
+  LeaseContractGuarantorModel,
+  LeaseContractModel,
+  LeaseContractOwnerModel,
   LedgerAccountModel,
   LedgerEntryModel,
   LedgerTransactionModel,
   ManagementSequenceModel,
   ManagementSettingsModel,
+  PersonModel,
+  PropertyOwnerModel,
   AuditLogModel,
   CommercialInquiryModel,
   ConsentModel,
@@ -191,6 +205,14 @@ export function initModels(sequelize: Sequelize) {
     LedgerEntryModel,
     ManagementSettingsModel,
     ManagementSequenceModel,
+    // Gestion inmobiliaria (D47, GM2, migracion 064): personas, titulares, contratos y documentos; de tenant con guard y RLS.
+    PersonModel,
+    PropertyOwnerModel,
+    LeaseContractModel,
+    LeaseContractOwnerModel,
+    LeaseContractGuarantorModel,
+    ContractLineTemplateModel,
+    DocumentModel,
     // Consultas comerciales a SmartProp (M10-02): GLOBAL, sin tenant ni RLS (migracion 040); el guard no aplica.
     CommercialInquiryModel,
     // Sal diaria del visitante (global, sin RLS): ver tenant-models.ts.

@@ -83,6 +83,27 @@ export interface SeededTenant {
   ledgerTransactionId: string;
   ledgerAmount: number;
   /**
+   * Personas y contratos sembrados (D47, GM2-02): un propietario, un inquilino y un garante, el titular del inmueble sembrado, un
+   * contrato ACTIVO sobre ese inmueble con su propietario al firmar, su garante y un cargo programado, y un documento disponible del
+   * contrato. Nombre, documento, CBU y nombre de archivo son UNICOS por tenant (marcadores de fuga).
+   */
+  ownerPersonId: string;
+  ownerPersonName: string;
+  ownerPersonDocument: string;
+  ownerPersonCbu: string;
+  lesseePersonId: string;
+  lesseePersonName: string;
+  guarantorPersonId: string;
+  guarantorPersonName: string;
+  propertyOwnerId: string;
+  contractId: string;
+  contractOwnerId: string;
+  contractGuarantorId: string;
+  lineTemplateId: string;
+  lineTemplateDescription: string;
+  documentId: string;
+  documentFileName: string;
+  /**
    * Blog sembrado (M7-02): una nota PUBLICADA con su traduccion en espanol y una mencion a la publicacion sembrada. Titulo y
    * slug son UNICOS por tenant y largos: `tenantMarkers` los busca como marcadores de fuga entre tenants.
    */
@@ -550,9 +571,17 @@ async function seedTenant(
   );
   const blog = await seedBlog(client, key, tenantId, ownerId, inventory.listingId);
   const management = await seedManagement(client, tenantId, key);
+  const peopleContracts = await seedPeopleContracts(
+    client,
+    tenantId,
+    key,
+    inventory.propertyId,
+    ownerId,
+  );
   return {
     ...inventory,
     ...management,
+    ...peopleContracts,
     ...metrics,
     ...crm,
     ...billing,
@@ -691,6 +720,133 @@ async function seedManagement(
     );
     await client.query("COMMIT");
     return { cashAccountId, ledgerAccountId, ledgerTransactionId, ledgerAmount };
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  }
+}
+
+/**
+ * Personas, titular del inmueble, contrato activo con sus hijos y un documento de un tenant (D47, migracion 064). Todo en UNA
+ * transaccion: las sumas de porcentajes y los roles se validan al COMMIT (triggers diferidos). Los valores de texto llevan la
+ * clave del tenant: son marcadores de fuga para la suite de aislamiento. Tambien deja la numeracion de contratos en 1, como si el
+ * servicio hubiera asignado el numero 1.
+ */
+async function seedPeopleContracts(
+  client: Client,
+  tenantId: string,
+  key: string,
+  propertyId: string,
+  userId: string,
+): Promise<
+  Pick<
+    SeededTenant,
+    | "ownerPersonId"
+    | "ownerPersonName"
+    | "ownerPersonDocument"
+    | "ownerPersonCbu"
+    | "lesseePersonId"
+    | "lesseePersonName"
+    | "guarantorPersonId"
+    | "guarantorPersonName"
+    | "propertyOwnerId"
+    | "contractId"
+    | "contractOwnerId"
+    | "contractGuarantorId"
+    | "lineTemplateId"
+    | "lineTemplateDescription"
+    | "documentId"
+    | "documentFileName"
+  >
+> {
+  const ownerPersonName = `Propietario Aislamiento ${key.toUpperCase()}`;
+  const lesseePersonName = `Inquilino Aislamiento ${key.toUpperCase()}`;
+  const guarantorPersonName = `Garante Aislamiento ${key.toUpperCase()}`;
+  const ownerPersonDocument = key === "a" ? "30111111" : "30222222";
+  const ownerPersonCbu = key === "a" ? "1".repeat(22) : "2".repeat(22);
+  const lineTemplateDescription = `Expensas ordinarias aislamiento ${key}`;
+  const documentFileName = `contrato-firmado-aislamiento-${key}.pdf`;
+  const documentId = randomUUID();
+  await client.query("BEGIN");
+  try {
+    const person = (name: string, role: string, extra = ""): Promise<string> =>
+      id(
+        client,
+        `INSERT INTO "Person" ("tenantId","kind","name","roles"${extra ? ',"documentType","documentNumber","cbu"' : ""})
+         VALUES ($1,'natural',$2,ARRAY['${role}']${extra ? ",'dni',$3,$4" : ""}) RETURNING "id"`,
+        extra ? [tenantId, name, ownerPersonDocument, ownerPersonCbu] : [tenantId, name],
+      );
+    const ownerPersonId = await person(ownerPersonName, "owner", "doc");
+    const lesseePersonId = await person(lesseePersonName, "lessee");
+    const guarantorPersonId = await person(guarantorPersonName, "guarantor");
+    const propertyOwnerId = await id(
+      client,
+      `INSERT INTO "PropertyOwner" ("tenantId","propertyId","personId","shareBp") VALUES ($1,$2,$3,10000) RETURNING "id"`,
+      [tenantId, propertyId, ownerPersonId],
+    );
+    const contractId = await id(
+      client,
+      `INSERT INTO "LeaseContract"
+         ("tenantId","number","propertyId","lesseeId","status","regime","startDate","endDate","currency","baseRentAmount",
+          "currentRentAmount","indexType","adjustEveryMonths","dueDay","lateFeeDailyBp","lateFeeDestination","adminFeeBp",
+          "adminFeeBase","firstInstallmentPeriod","adjustmentAnchor","activatedAt","activatedBy")
+       VALUES ($1,1,$2,$3,'active','law27551','2026-01-01','2028-01-01','ARS',250000,250000,'icl',12,10,10,'owner',500,
+               'rent','2026-01-01','2026-01-01',now(),$4) RETURNING "id"`,
+      [tenantId, propertyId, lesseePersonId, userId],
+    );
+    const contractOwnerId = await id(
+      client,
+      `INSERT INTO "LeaseContractOwner" ("tenantId","contractId","personId","shareBp") VALUES ($1,$2,$3,10000) RETURNING "id"`,
+      [tenantId, contractId, ownerPersonId],
+    );
+    const contractGuarantorId = await id(
+      client,
+      `INSERT INTO "LeaseContractGuarantor" ("tenantId","contractId","personId") VALUES ($1,$2,$3) RETURNING "id"`,
+      [tenantId, contractId, guarantorPersonId],
+    );
+    const lineTemplateId = await id(
+      client,
+      `INSERT INTO "ContractLineTemplate" ("tenantId","contractId","kind","description","amount","fromPeriod")
+       VALUES ($1,$2,'expenses',$3,null,'2026-01-01') RETURNING "id"`,
+      [tenantId, contractId, lineTemplateDescription],
+    );
+    await client.query(
+      `INSERT INTO "Document"
+         ("id","tenantId","kind","ownerType","ownerId","fileName","mimeType","sizeBytes","storageKey","sha256","status","uploadedBy")
+       VALUES ($1,$2,'contract','lease_contract',$3,$4,'application/pdf',1024,$5,$6,'available',$7)`,
+      [
+        documentId,
+        tenantId,
+        contractId,
+        documentFileName,
+        `tenants/${tenantId}/documents/${documentId}`,
+        createHash("sha256").update(`seed-document-${key}`).digest("hex"),
+        userId,
+      ],
+    );
+    await client.query(
+      `INSERT INTO "ManagementSequence" ("tenantId","name","lastValue") VALUES ($1,'contract',1)`,
+      [tenantId],
+    );
+    await client.query("COMMIT");
+    return {
+      ownerPersonId,
+      ownerPersonName,
+      ownerPersonDocument,
+      ownerPersonCbu,
+      lesseePersonId,
+      lesseePersonName,
+      guarantorPersonId,
+      guarantorPersonName,
+      propertyOwnerId,
+      contractId,
+      contractOwnerId,
+      contractGuarantorId,
+      lineTemplateId,
+      lineTemplateDescription,
+      documentId,
+      documentFileName,
+    };
   } catch (error) {
     await client.query("ROLLBACK");
     throw error;

@@ -24,6 +24,7 @@ import { CodedError } from "../../src/shared/http/errors.js";
 import { withTenantContext, type TenancyContext } from "../../src/shared/tenancy/index.js";
 import { connectSequelize } from "../../test-utils/migrations.js";
 import { startPostgres, type TestPostgres } from "../../test-utils/postgres.js";
+import { seedDraftContract, seedPerson } from "../../test-utils/management-fixtures.js";
 import { createPrng, prngUuid, type Prng } from "../../test-utils/prng.js";
 
 /**
@@ -406,8 +407,11 @@ describe("libro · propiedades sobre secuencias aleatorias (Postgres real)", () 
   async function runScenario(seed: number): Promise<void> {
     const prng: Prng = createPrng(seed);
     const { tenantId, cash } = await newTenant(String(seed));
+    // Desde la 064 las cuentas de persona y de contrato llevan FK compuesta: se siembran con los ids de la semilla (reproducible).
     const people = Array.from({ length: 4 }, () => prngUuid(prng));
     const contracts = Array.from({ length: 4 }, () => prngUuid(prng));
+    for (const id of people) await seedPerson(migrator, tenantId, ["owner"], id);
+    for (const id of contracts) await seedDraftContract(migrator, tenantId, id);
     const accounts = new Map<string, AccountInfo>(); // por id
     const accountKey = new Map<string, string>(); // clave logica -> id
     const oracle = new Map<string, OracleTx>(); // por id de asiento

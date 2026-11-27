@@ -19,6 +19,7 @@ import { CodedError } from "../../src/shared/http/errors.js";
 import { withTenantContext } from "../../src/shared/tenancy/index.js";
 import { connectSequelize } from "../../test-utils/migrations.js";
 import { startPostgres, type TestPostgres } from "../../test-utils/postgres.js";
+import { seedPerson } from "../../test-utils/management-fixtures.js";
 import { createPrng, prngUuid } from "../../test-utils/prng.js";
 
 /**
@@ -255,7 +256,7 @@ describe("libro · propiedades bajo concurrencia (Postgres real)", () => {
       it("ensureAccount en paralelo: UNA cuenta por clave logica y un solo `created: true`", async () => {
         const prng = createPrng(seed + 4);
         const tenantId = await newTenant();
-        const person = prngUuid(prng);
+        const person = await seedPerson(migrator, tenantId, ["owner"], prngUuid(prng));
         const callers = prng.int(3, 8);
         const results = await Promise.all(
           Array.from({ length: callers }, () =>

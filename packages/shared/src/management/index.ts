@@ -4,3 +4,6 @@ export * from "./common/index.js";
 export * from "./money/index.js";
 export * from "./ledger/index.js";
 export * from "./settings/index.js";
+export * from "./people/index.js";
+export * from "./leases/index.js";
+export * from "./documents/index.js";

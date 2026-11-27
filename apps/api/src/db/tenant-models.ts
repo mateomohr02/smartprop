@@ -199,6 +199,16 @@ export const MODEL_REGISTRY = {
   CashAccount: { scope: "tenant-column", appPrivileges: ["SELECT", "INSERT", "UPDATE"] },
   ManagementSettings: { scope: "tenant-column", appPrivileges: ["SELECT", "INSERT", "UPDATE"] },
   ManagementSequence: { scope: "tenant-column", appPrivileges: ["SELECT", "INSERT", "UPDATE"] },
+  // Gestion inmobiliaria v1 (D47, GM2, migracion 064). Sin acceso de superadmin ni de system (D47.5, SEC-19/SEC-20). `Person` es dato
+  // personal y no se borra (se archiva o se anonimiza); `Document` no se borra (borrado logico). Los hijos del contrato y los titulares
+  // del inmueble admiten DELETE (reemplazo atomico del conjunto; en el contrato, solo en borrador: lo exige un trigger).
+  Person: { scope: "tenant-column", appPrivileges: ["SELECT", "INSERT", "UPDATE"] },
+  PropertyOwner: { scope: "tenant-column" },
+  LeaseContract: { scope: "tenant-column" },
+  LeaseContractOwner: { scope: "tenant-column" },
+  LeaseContractGuarantor: { scope: "tenant-column" },
+  ContractLineTemplate: { scope: "tenant-column" },
+  Document: { scope: "tenant-column", appPrivileges: ["SELECT", "INSERT", "UPDATE"] },
   LoginRateLimit: { scope: "global" },
   Country: { scope: "global", globalRls: "read-all" },
   Province: { scope: "global", globalRls: "read-all" },
