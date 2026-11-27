@@ -82,7 +82,7 @@ function signature(html: string) {
   };
 }
 
-function pages(t: TemplateViews): Record<string, ReactNode> {
+function pages(t: TemplateViews, detailListing = listing): Record<string, ReactNode> {
   const hero = (
     <t.sections.hero
       props={{ headline: text("Tu proxima casa"), showSearch: true }}
@@ -207,17 +207,17 @@ function pages(t: TemplateViews): Record<string, ReactNode> {
         site={site}
         locale="es"
         defaultLocale="es"
-        listing={listing}
+        listing={detailListing}
         pageUrl="https://www.ejemplo.com.ar/venta/casa"
         backHref="/propiedades"
         images={[{ src: IMG, alt: "Frente" }]}
         priceText="USD 145.000"
         where="Crespo"
         address={null}
-        map={{ ...TILES, point: detailMapPoint(listing, "USD 145.000", "es")! }}
+        map={{ ...TILES, point: detailMapPoint(detailListing, "USD 145.000", "es")! }}
         otherLanguages={[{ locale: "pt", href: "/pt/venda/casa-3-quartos" }]}
         inquiry={{
-          listingId: listing.id,
+          listingId: detailListing.id,
           locale: "es",
           consentTextVersion: 1,
           privacyHref: "/privacidad",
@@ -331,4 +331,22 @@ describe("variantes de plantilla: tracking y filtros iguales (D44)", () => {
       for (const html of Object.values(out)) expect(html).not.toMatch(/tenantId|x-sp-/i);
     },
   );
+});
+
+describe("D46: publicacion sin descripcion", () => {
+  it.each(SITE_TEMPLATES)(
+    "%s: la ficha muestra el titulo donde iria la descripcion",
+    async (id) => {
+      const empty = makeListingDetail({ description: "  \n  ", title: "Titulo unico de prueba" });
+      const html = renderIntl(pages(await loadTemplate(id), empty).detail as ReactNode);
+      const block = html.slice(html.indexOf('id="description-title"'));
+      expect(block).toMatch(/<p[^>]*>[^<]*Titulo unico de prueba/);
+      expect(html).not.toContain("undefined");
+    },
+  );
+
+  it.each(SITE_TEMPLATES)("%s: con descripcion presente no se reemplaza", async (id) => {
+    const html = renderIntl(pages(await loadTemplate(id)).detail as ReactNode);
+    expect(html).toContain("Casa amplia en barrio tranquilo.");
+  });
 });

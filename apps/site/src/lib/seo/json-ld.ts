@@ -4,6 +4,7 @@ import {
   type PublicListingDetailDto,
   type PublicSiteDto,
 } from "@smartprop/shared/site";
+import { listingDescriptionOrTitle } from "@/modules/property/lib/description";
 
 export interface PostJsonLdInput {
   post: PublicPostDetailDto;
@@ -77,6 +78,14 @@ export function plainSummary(text: string, max = 160): string {
   return `${(lastSpace > max * 0.6 ? cut.slice(0, lastSpace) : cut).replace(/[\s,.;:]+$/, "")}…`;
 }
 
+/** Meta description, Open Graph y Twitter de una publicacion (D46: sin descripcion, el titulo). */
+export function listingMetaDescription(listing: {
+  title: string;
+  description?: string | null;
+}): string {
+  return plainSummary(listingDescriptionOrTitle(listing));
+}
+
 const BUSINESS_FUNCTION = {
   sale: "http://purl.org/goodrelations/v1#Sell",
   rent: "http://purl.org/goodrelations/v1#LeaseOut",
@@ -113,7 +122,7 @@ export function buildListingJsonLd({ listing, url, images }: ListingJsonLdInput)
     "@context": "https://schema.org",
     "@type": "RealEstateListing",
     name: listing.title,
-    description: plainSummary(listing.description, 500),
+    description: plainSummary(listingDescriptionOrTitle(listing), 500),
     url,
     inLanguage: LOCALE_HREFLANG[listing.locale],
     datePosted: listing.publishedAt,

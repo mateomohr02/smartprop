@@ -4,6 +4,7 @@ import { makePostDetail } from "@/test-utils/post-dto";
 import { makePublicSite } from "@/test-utils/site-dto";
 import {
   buildListingJsonLd,
+  listingMetaDescription,
   buildPostJsonLd,
   buildOrganizationJsonLd,
   minorToDecimal,
@@ -51,6 +52,17 @@ describe("minorToDecimal / plainSummary", () => {
   });
 });
 
+describe("listingMetaDescription (D46)", () => {
+  it("meta/OG/Twitter: con descripcion vacia usa el titulo; con descripcion, el resumen", () => {
+    expect(
+      listingMetaDescription(makeListingDetail({ description: "   ", title: "Casa en Crespo" })),
+    ).toBe("Casa en Crespo");
+    expect(listingMetaDescription(makeListingDetail())).toBe(
+      "Casa amplia en barrio tranquilo. Con pileta y quincho.",
+    );
+  });
+});
+
 describe("RealEstateListing", () => {
   const url = "https://inmo.example/venta/casa";
 
@@ -69,6 +81,26 @@ describe("RealEstateListing", () => {
     });
     expect(ld.image).toEqual(["https://x/1.jpg"]);
     expect(ld.inLanguage).toBe("es-AR");
+  });
+
+  it("D46: con descripcion vacia o de espacios usa el titulo", () => {
+    for (const description of ["", "  \n "]) {
+      const ld = buildListingJsonLd({
+        listing: makeListingDetail({ description, title: "Casa 3 dormitorios con pileta" }),
+        url,
+        images: [],
+      }) as Record<string, unknown>;
+      expect(ld.description).toBe("Casa 3 dormitorios con pileta");
+    }
+  });
+
+  it("con descripcion presente la usa tal cual (resumida)", () => {
+    const ld = buildListingJsonLd({
+      listing: makeListingDetail(),
+      url,
+      images: [],
+    }) as Record<string, unknown>;
+    expect(ld.description).toBe("Casa amplia en barrio tranquilo. Con pileta y quincho.");
   });
 
   it("con precio oculto NO hay Offer: ni monto ni moneda", () => {

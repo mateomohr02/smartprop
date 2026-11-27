@@ -16,7 +16,7 @@ import {
   parseDetailParams,
 } from "@/lib/routes/site-routes";
 import { buildPageAlternates } from "@/lib/seo/hreflang";
-import { buildListingJsonLd, plainSummary } from "@/lib/seo/json-ld";
+import { buildListingJsonLd, listingMetaDescription } from "@/lib/seo/json-ld";
 import { NOINDEX, openGraphLocale } from "@/lib/seo/page-metadata";
 import { loadRouteSite } from "@/lib/site/route-site";
 import { metricsBeaconEnabled } from "@/config/metrics-beacon";
@@ -61,7 +61,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   );
   const cover = listing.media.find((m) => m.type !== "video");
   const base = cover ? mediaBaseUrl(cover.cloudinaryId) : null;
-  const description = plainSummary(listing.description);
+  const description = listingMetaDescription(listing);
   const title = listing.title;
   return {
     title,
