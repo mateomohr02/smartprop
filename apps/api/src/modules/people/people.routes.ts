@@ -15,6 +15,8 @@ import {
 import type { Request, RequestHandler } from "express";
 import { CodedError, validationError } from "../../shared/http/errors.js";
 import { requireSession } from "../../shared/http/locals.js";
+import type { RateLimiter } from "../../shared/ratelimit/rate-limiter.js";
+import { rateLimit } from "../../shared/ratelimit/rateLimit.middleware.js";
 import { sendResponse } from "../../shared/http/sendResponse.js";
 import { requireContext } from "../../shared/tenancy/index.js";
 import { catchAsync } from "../../shared/utils/catchAsync.js";
@@ -26,7 +28,12 @@ import { ManagedPropertyListQuerySchema } from "./people.schema.js";
 
 export interface PeopleRoutesDeps {
   people: PeopleService;
+  /** Limitador de altas del `agent` (O-25). */
+  limiter: RateLimiter;
 }
+
+/** Altas de personas que un `agent` puede hacer por hora (O-25, ampliacion de D48): frena la enumeracion de documentos por 409. */
+export const PEOPLE_CREATES_PER_AGENT_PER_HOUR = 30;
 
 const ALL_ROLES: readonly UserRole[] = ["owner", "admin", "agent"];
 const MANAGER_ROLES: readonly UserRole[] = ["owner", "admin"];
@@ -92,7 +99,7 @@ export function registerPeopleRoutes(
   routes: ManagementRouteRegistry,
   deps: PeopleRoutesDeps,
 ): void {
-  const { people } = deps;
+  const { people, limiter } = deps;
 
   routes
     .defineRoute({
@@ -114,6 +121,23 @@ export function registerPeopleRoutes(
       path: "/people",
       roles: ALL_ROLES,
       body: PersonCreateSchema,
+      middlewares: [
+        // Solo el agente (O-25): owner y admin no tienen tope (sin valor, la clave no se limita).
+        rateLimit({
+          limiter,
+          limit: PEOPLE_CREATES_PER_AGENT_PER_HOUR,
+          windowMs: 3_600_000,
+          keys: (req) => {
+            const session = req.res?.locals.session;
+            return [
+              {
+                scope: "management:person-create:agent",
+                value: session?.role === "agent" ? session.userId : undefined,
+              },
+            ];
+          },
+        }),
+      ],
       handler: catchAsync(async (req, res) => {
         sendResponse(
           res,

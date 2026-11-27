@@ -10,6 +10,7 @@ import {
 } from "@smartprop/shared";
 import request from "supertest";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { PEOPLE_CREATES_PER_AGENT_PER_HOUR } from "../../src/modules/people/index.js";
 import { startAuthHarness, type AuthHarness } from "../../test-utils/auth-harness.js";
 import {
   prepareInventoryWorld,
@@ -462,6 +463,97 @@ describe("gestion · personas y titulares (GM2-04)", () => {
         documentNumber: "28.999.888",
         name: "Misma",
       }).expect(200);
+    });
+  });
+
+  // -----------------------------------------------------------------------------------------------------------------------
+  describe("el agente no enumera documentos (O-25, ampliacion de D48, SEC-38)", () => {
+    it("alta del agente con un documento ya cargado: 409 PERSON_DUPLICATE SIN existingId ni id de la existente", async () => {
+      const first = await createPerson("ownerA", {
+        name: "Titular del DNI",
+        documentType: "dni",
+        documentNumber: "30111222",
+      });
+      const res = await post("agentA", PEOPLE, {
+        kind: "natural",
+        name: "Prueba del agente",
+        roles: ["lessee"],
+        documentType: "dni",
+        documentNumber: "30111222",
+      }).expect(409);
+      expect(res.body.code).toBe("PERSON_DUPLICATE");
+      expect(Object.keys(res.body)).not.toContain("existingId");
+      expect(res.text).not.toContain(first.id);
+      expect(res.text).not.toContain("30111222");
+      // Control: owner y admin SI reciben el existingId.
+      for (const as of ["ownerA", "adminA"] as const) {
+        const manager = await post(as, PEOPLE, {
+          kind: "natural",
+          name: "Prueba del titular",
+          roles: ["lessee"],
+          documentType: "dni",
+          documentNumber: "30111222",
+        }).expect(409);
+        expect(manager.body.existingId, as).toBe(first.id);
+      }
+    });
+
+    it("el agente no cambia el tipo ni el numero de documento (403, tambien con null) y la persona no cambia; el resto si", async () => {
+      const person = await createPerson("ownerA", {
+        name: "Con documento",
+        documentType: "dni",
+        documentNumber: "30111222",
+      });
+      const other = await createPerson("ownerA", {
+        name: "Otra con documento",
+        documentType: "dni",
+        documentNumber: "28999888",
+      });
+      // Con el schema de `packages/shared` el tipo y el numero van juntos (o ambos `null`).
+      const bodies = [
+        { documentType: "dni", documentNumber: "28999888", name: "Con documento" },
+        { documentType: "other", documentNumber: "30111222" },
+        { documentType: null, documentNumber: null },
+      ];
+      for (const body of bodies) {
+        const res = await put("agentA", `${PEOPLE}/${person.id}`, body);
+        expect(res.status, JSON.stringify(body)).toBe(403);
+        expect(res.text).not.toContain(other.id);
+      }
+      const [row] = await rows(
+        `SELECT "name", "documentType", "documentNumber" FROM "Person" WHERE "id" = $1`,
+        [person.id],
+      );
+      expect(row).toEqual({
+        name: "Con documento",
+        documentType: "dni",
+        documentNumber: "30111222",
+      });
+      await put("agentA", `${PEOPLE}/${person.id}`, { name: "Nombre editado" }).expect(200);
+      // Control: el owner SI cambia el documento (y recibe el 409 con existingId si choca).
+      await put("ownerA", `${PEOPLE}/${person.id}`, {
+        documentType: "dni",
+        documentNumber: "30111223",
+      }).expect(200);
+    });
+
+    it("el agente puede dar de alta 30 personas por hora; la 31 da 429 con Retry-After; owner y admin no tienen tope", async () => {
+      for (let i = 0; i < PEOPLE_CREATES_PER_AGENT_PER_HOUR; i += 1) {
+        await post("agentA", PEOPLE, {
+          kind: "natural",
+          name: `Alta ${i}`,
+          roles: ["lessee"],
+        }).expect(201);
+      }
+      const blocked = await post("agentA", PEOPLE, {
+        kind: "natural",
+        name: "Alta de mas",
+        roles: ["lessee"],
+      }).expect(429);
+      expect(blocked.body.code).toBe("RATE_LIMITED");
+      expect(Number(blocked.headers["retry-after"])).toBeGreaterThanOrEqual(1);
+      // El tope es por usuario: el owner de A sigue pudiendo.
+      await createPerson("ownerA", { name: "Del owner" });
     });
   });
 

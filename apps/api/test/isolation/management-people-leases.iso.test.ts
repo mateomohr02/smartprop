@@ -1490,6 +1490,49 @@ describe("SEC-38 · el agente no ve el CBU ni el alias; owner y admin lo ven enm
     expect(Object.keys(ok.body.data)).not.toContain("cbu");
   });
 
+  it("SEC-38 · O-25 · el agente no enumera documentos: no cambia el documento (403) y el 409 de un alta no revela a la persona existente", async () => {
+    const owner = bearer(world.panelToken("a", "owner"));
+    const agent = bearer(world.panelToken("a", "agent"));
+    const created = await send(world.app, "post", `${MGMT}/people`, owner, {
+      kind: "natural",
+      name: "Titular Sec38 Documento",
+      roles: ["owner"],
+      documentType: "dni",
+      documentNumber: "31222333",
+    });
+    expect(created.status, created.text).toBe(201);
+    const existingId = created.body.data.id as string;
+    const before = await bothSnapshots(world);
+    const probe = await send(world.app, "post", `${MGMT}/people`, agent, {
+      kind: "natural",
+      name: "Sondeo Del Agente",
+      roles: ["lessee"],
+      documentType: "dni",
+      documentNumber: "31222333",
+    });
+    expect(probe.status, probe.text).toBe(409);
+    expect(probe.body.code).toBe("PERSON_DUPLICATE");
+    expect(Object.keys(probe.body)).not.toContain("existingId");
+    expect(probe.text).not.toContain(existingId);
+    const change = await send(world.app, "put", `${MGMT}/people/${seed.a.ownerPersonId}`, agent, {
+      documentType: "dni",
+      documentNumber: "31222333",
+    });
+    expect(change.status, change.text).toBe(403);
+    expect(change.text).not.toContain(existingId);
+    await expectUnchanged(world, before, "agente y documento");
+    // Control: owner recibe el existingId en el mismo sondeo.
+    const manager = await send(world.app, "post", `${MGMT}/people`, owner, {
+      kind: "natural",
+      name: "Sondeo Del Titular",
+      roles: ["lessee"],
+      documentType: "dni",
+      documentNumber: "31222333",
+    });
+    expect(manager.status).toBe(409);
+    expect(manager.body.existingId).toBe(existingId);
+  });
+
   it("el agente no ve el CBU por SQL del servicio: el contexto del tenant lo ve (es dato del tenant), el de superadmin y system no", async () => {
     await inContext(appClient, { tenantId: seed.a.id }, async (c) => {
       expect(await countRows(c, "Person", `"cbu" = '${CBU}'`)).toBe(1);

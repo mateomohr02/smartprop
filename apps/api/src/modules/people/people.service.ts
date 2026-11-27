@@ -21,7 +21,7 @@ import type {
   PersonRow,
 } from "../../db/repositories/management/people.repository.js";
 import { localDay, type Clock } from "../../shared/clock/index.js";
-import { forbidden, notFound } from "../../shared/http/errors.js";
+import { CodedError, forbidden, notFound } from "../../shared/http/errors.js";
 import type { TenancyContext } from "../../shared/tenancy/index.js";
 import { normalizePhoneE164 } from "../leads/leads.phone.js";
 import { MANAGEMENT_AUDIT_ACTIONS, writeManagementAudit } from "../management/management.audit.js";
@@ -109,6 +109,13 @@ function changedFields(before: PersonRow, after: PersonRow): string[] {
   return pairs.filter(([, a, b]) => a !== b).map(([field]) => field);
 }
 
+/** Campos que un `agent` no puede cambiar en `PUT /people/:id` (O-25): el documento, para que no pruebe valores. */
+const AGENT_LOCKED_UPDATE_FIELDS = ["documentType", "documentNumber"] as const;
+
+function touchesAgentLockedUpdateFields(input: Record<string, unknown>): boolean {
+  return AGENT_LOCKED_UPDATE_FIELDS.some((field) => input[field] !== undefined);
+}
+
 /** Telefono E.164 de lo que escribio la persona; 422 por campo si no puede ser un telefono. */
 function phoneToE164(raw: string | null | undefined): string | null | undefined {
   if (raw === undefined || raw === null) return raw;
@@ -131,6 +138,23 @@ export function createPeopleService(deps: PeopleServiceDeps): PeopleService {
     if (actor.role === "agent" && touchesPersonFinancialFields(input as Record<string, unknown>)) {
       throw forbidden();
     }
+  }
+
+  /** O-25 (ampliacion de D48): un `agent` ve el documento enmascarado y no lo puede cambiar: sino probaria valores (409). */
+  function assertCanChangeDocument(actor: PeopleActor, input: object): void {
+    if (
+      actor.role === "agent" &&
+      touchesAgentLockedUpdateFields(input as Record<string, unknown>)
+    ) {
+      throw forbidden();
+    }
+  }
+
+  /** O-25: el `409 PERSON_DUPLICATE` lleva `existingId` solo para owner y admin; el agente no se entera de a quien pertenece. */
+  function duplicateError(actor: PeopleActor, existingId: string): Error {
+    return actor.role === "agent"
+      ? new CodedError("Ya existe una persona con ese documento", 409, "PERSON_DUPLICATE")
+      : new PersonDuplicateError(existingId);
   }
 
   return {
@@ -171,7 +195,7 @@ export function createPeopleService(deps: PeopleServiceDeps): PeopleService {
         contactId: null,
       };
       const result = await repository.insertPerson(ctx, person);
-      if ("duplicateOf" in result) throw new PersonDuplicateError(result.duplicateOf);
+      if ("duplicateOf" in result) throw duplicateError(actor, result.duplicateOf);
       await writeManagementAudit({
         action: MANAGEMENT_AUDIT_ACTIONS.personCreated,
         userId: actor.userId,
@@ -191,6 +215,7 @@ export function createPeopleService(deps: PeopleServiceDeps): PeopleService {
 
     async update(ctx, actor, id, input) {
       assertCanWriteFinancial(actor, input);
+      assertCanChangeDocument(actor, input);
       const before = await requirePerson(ctx, id);
       if (before.anonymizedAt !== null) throw invalidPersonTransition("anonymized");
 
@@ -217,7 +242,7 @@ export function createPeopleService(deps: PeopleServiceDeps): PeopleService {
       if (input.cbuAlias !== undefined) changes.cbuAlias = input.cbuAlias;
 
       const result = await repository.updatePerson(ctx, id, changes);
-      if ("duplicateOf" in result) throw new PersonDuplicateError(result.duplicateOf);
+      if ("duplicateOf" in result) throw duplicateError(actor, result.duplicateOf);
       const fields = changedFields(before, result.row);
       if (fields.length > 0) {
         await writeManagementAudit({

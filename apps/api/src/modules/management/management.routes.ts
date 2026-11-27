@@ -57,6 +57,7 @@ export function registerManagementRoutes(
       repository: createPeopleRepository(deps.sequelize),
       clock: deps.clock,
     }),
+    limiter: deps.rateLimiter,
   });
   // leases (GM2-05): contratos de locacion; el deposito se asienta por el libro.
   registerLeasesRoutes(routes, {

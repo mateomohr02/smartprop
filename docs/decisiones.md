@@ -1266,3 +1266,6 @@ Además: el rol `owner` en `Invitation` solo lo crea `migrator` (script de onboa
 - **O-22** Tope de volumen: los débitos acumulados por tenant y moneda (sin reversas) no superan la mitad de `MAX_MANAGEMENT_AMOUNT` (`AMOUNT_LIMIT_EXCEEDED`), para que ningún saldo pueda pasar el entero seguro y bloquear las lecturas. Un asiento tiene como máximo 100 movimientos.
 - **O-23** Toda ruta de gestión declara sus roles; ninguna admite `agent` salvo que figure en una lista explícita de excepciones (vacía en GM1).
 - **O-24** La numeración de recibos y liquidaciones solo avanza de a uno (lo impone la base).
+
+**Ampliación de D48 (2026-11-27, revisión de seguridad de GM2).** El `agent` ve el documento de una persona enmascarado, pero podría probar valores y deducir, por el 409, quién existe:
+- **O-25** Un `agent` **no cambia** `documentType` ni `documentNumber` en `PUT /people/:id` (403, como el CBU). En `POST /people` el `409 PERSON_DUPLICATE` **no incluye `existingId`** para un `agent` (owner y admin sí). Las altas del `agent` tienen un tope de 30 por hora y por usuario.
