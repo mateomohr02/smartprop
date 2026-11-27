@@ -25,6 +25,20 @@ const AppBaseUrlSchema = z.url().refine((value) => {
   );
 }, "debe ser un origen http(s) sin ruta, consulta ni credenciales (ej. https://smartbusiness.ar)");
 
+/** Variables de R2 (GM2-03/GM2-06): las comparten la API y el worker. */
+const R2EnvFields = {
+  R2_ACCOUNT_ID: z
+    .string()
+    .regex(/^[0-9a-zA-Z]{8,64}$/, "debe ser el id de cuenta de Cloudflare (letras y numeros)")
+    .optional(),
+  R2_ACCESS_KEY_ID: z.string().min(1).optional(),
+  R2_SECRET_ACCESS_KEY: z.string().min(1).optional(),
+  R2_DOCUMENTS_BUCKET: z
+    .string()
+    .regex(/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/, "debe ser un nombre de bucket valido de R2")
+    .optional(),
+};
+
 const EnvSchema = z.object({
   NODE_ENV: z.enum(["development", "production", "test"]),
   PORT: z.coerce.number().int().min(1).max(65535),
@@ -222,16 +236,7 @@ const EnvSchema = z.object({
    * documentos responden 503 `STORAGE_NOT_CONFIGURED` y el resto de la API arranca igual (en `NODE_ENV=test` se usa el
    * falso en memoria). La clave secreta solo firma pedidos del servidor: nunca sale en respuestas, logs ni errores.
    */
-  R2_ACCOUNT_ID: z
-    .string()
-    .regex(/^[0-9a-zA-Z]{8,64}$/, "debe ser el id de cuenta de Cloudflare (letras y numeros)")
-    .optional(),
-  R2_ACCESS_KEY_ID: z.string().min(1).optional(),
-  R2_SECRET_ACCESS_KEY: z.string().min(1).optional(),
-  R2_DOCUMENTS_BUCKET: z
-    .string()
-    .regex(/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/, "debe ser un nombre de bucket valido de R2")
-    .optional(),
+  ...R2EnvFields,
   /**
    * `fake`: almacen de medios en memoria, sin Cloudinary. Solo con una base de datos de loopback y NUNCA en
    * produccion. Es la unica forma (junto con `NODE_ENV=test`) de arrancar sin las claves de Cloudinary.
@@ -458,7 +463,12 @@ export function loadEnv(source: Record<string, string | undefined> = process.env
  * variables, nunca valores.
  */
 /** R2 (GM2-03): las cuatro variables van juntas o ninguna. El error nombra variables, nunca valores. */
-function assertR2Env(env: Env): void {
+function assertR2Env(
+  env: Pick<
+    Env,
+    "R2_ACCOUNT_ID" | "R2_ACCESS_KEY_ID" | "R2_SECRET_ACCESS_KEY" | "R2_DOCUMENTS_BUCKET"
+  >,
+): void {
   const r2 = [
     env.R2_ACCOUNT_ID,
     env.R2_ACCESS_KEY_ID,
@@ -481,7 +491,12 @@ export interface R2Settings {
 }
 
 /** Credenciales de R2 para `createDocumentStorage`; `undefined` si no estan configuradas (almacen "no configurado"). */
-export function r2Settings(env: Env): R2Settings | undefined {
+export function r2Settings(
+  env: Pick<
+    Env,
+    "R2_ACCOUNT_ID" | "R2_ACCESS_KEY_ID" | "R2_SECRET_ACCESS_KEY" | "R2_DOCUMENTS_BUCKET"
+  >,
+): R2Settings | undefined {
   if (
     !env.R2_ACCOUNT_ID ||
     !env.R2_ACCESS_KEY_ID ||
@@ -871,6 +886,13 @@ const WorkerEnvSchema = z
     CLOUDINARY_API_SECRET: z.string().min(1).optional(),
     CLOUDINARY_API_BASE_URL: z.url().optional(),
     /**
+     * R2 (GM2-06): las mismas cuatro variables de la API, juntas o ninguna. El barrido `management-sweep` borra con ellas los
+     * objetos de los documentos borrados; sin ellas, el almacen queda "no configurado" y solo se descartan los `pending`.
+     */
+    ...R2EnvFields,
+    /** Barrido de la gestion (D47, `management-sweep`): cada cuanto corre (ms). Por defecto, cada hora. */
+    WORKER_MANAGEMENT_SWEEP_INTERVAL_MS: PositiveInt(3_600_000),
+    /**
      * Emails (M5-03). `RESEND_API_KEY` y `RESEND_API_BASE_URL` (el servidor de fakes en E2E) eligen el proveedor real;
      * sin clave, fuera de produccion, el worker usa el envio FALSO en memoria (o con `EMAIL_SENDER=fake`). En
      * produccion la clave, el remitente de respaldo y el destinatario de las alertas son obligatorios.
@@ -1117,7 +1139,9 @@ export type WorkerEnv = z.infer<typeof WorkerEnvSchema>;
 
 /** Entorno del proceso `worker` (no exige PORT: no abre puerto HTTP). */
 export function loadWorkerEnv(source: Record<string, string | undefined> = process.env): WorkerEnv {
-  return parseOrThrow(WorkerEnvSchema, source);
+  const env = parseOrThrow(WorkerEnvSchema, source);
+  assertR2Env(env);
+  return env;
 }
 
 const RolePassword = z.string().min(16, "debe tener al menos 16 caracteres");
