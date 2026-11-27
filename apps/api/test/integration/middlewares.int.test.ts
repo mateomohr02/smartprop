@@ -641,8 +641,13 @@ describe("middlewares de L01 con Postgres real, rol app y RLS", () => {
       // inmobiliarias, 6 de errores y envios fallidos, 8 del editor y del canje de la vista previa, 1 de lectura de su
       // sesion) + 4 de auth de Google (D28: `providers`, `google/start`, `google/callback` y `google/exchange`)
       // + 1 de usuarios (D29: `POST /users/invitations/:id/resend`) + 2 del backoffice de la marca de bonificada (D45:
-      // `PUT` y `DELETE /admin/tenants/:id/complimentary`).
-      expect(routes).toHaveLength(86);
+      // `PUT` y `DELETE /admin/tenants/:id/complimentary`) + 2 de los ajustes de la gestion (D47, GM1-04:
+      // `GET` y `PUT /management/settings`).
+      expect(find("put", "/api/v1/management/settings")).toMatchObject({
+        surface: "panel",
+        roles: ["owner"],
+      });
+      expect(routes).toHaveLength(88);
       // Cada ruta de panel con :param tiene su recurso declarado.
       for (const route of routes.filter((r) => r.surface === "panel" && r.path.includes(":"))) {
         expect(route.resources.length).toBeGreaterThan(0);

@@ -1,0 +1,47 @@
+import { AuditLogModel } from "../../db/models/audit-log.model.js";
+import { requireContext } from "../../shared/tenancy/index.js";
+
+/**
+ * Acciones del `AuditLog` de la gestion (D47; `AuditLog.action` es texto libre en la base: estas constantes fijan los nombres).
+ * `entity` es el nombre del modelo y `entityId` su id (los ajustes, el id del tenant). SIN datos personales: solo IDs, la accion
+ * y valores tecnicos (numeros, banderas, rangos).
+ */
+export const MANAGEMENT_AUDIT_ACTIONS = {
+  settingsUpdated: "management.settings.updated",
+  documentLinkIssued: "management.document.link_issued",
+  ledgerExported: "management.ledger.exported",
+  leaseActivated: "management.lease.activated",
+} as const;
+export type ManagementAuditAction =
+  (typeof MANAGEMENT_AUDIT_ACTIONS)[keyof typeof MANAGEMENT_AUDIT_ACTIONS];
+
+export interface ManagementAuditInput {
+  action: ManagementAuditAction;
+  /** Usuario de la sesion que ejecuta la accion. */
+  userId: string;
+  /** Nombre del modelo afectado (`ManagementSettings`, `LeaseContract`...). */
+  entity: string;
+  entityId: string;
+  before?: Record<string, unknown>;
+  after?: Record<string, unknown>;
+}
+
+/**
+ * Escribe una fila de `AuditLog` en la transaccion del contexto (la misma del dato que audita: se confirman juntos o ninguno).
+ * El `tenantId` sale del contexto, nunca del llamador.
+ */
+export async function writeManagementAudit(input: ManagementAuditInput): Promise<void> {
+  const context = requireContext();
+  await AuditLogModel.create(
+    {
+      tenantId: context.tenantId,
+      userId: input.userId,
+      entity: input.entity,
+      entityId: input.entityId,
+      action: input.action,
+      before: input.before ?? null,
+      after: input.after ?? null,
+    },
+    { transaction: context.transaction, returning: false },
+  );
+}
