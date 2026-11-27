@@ -6,6 +6,12 @@
       "runtimeExecutable": "python",
       "runtimeArgs": ["-m", "http.server", "4321", "--directory", "docs/prototipo"],
       "port": 4321
+    },
+    {
+      "name": "smartprop-app",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["--filter", "@smartprop/smartprop", "dev"],
+      "port": 3001
     }
   ]
 }

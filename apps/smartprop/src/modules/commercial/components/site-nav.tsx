@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { clsx } from "clsx";
 import { Icon } from "./icons";
 import { pill } from "./pill";
@@ -19,6 +20,7 @@ const linkClass =
 /**
  * Navegacion del sitio comercial. En movil el menu se abre con un boton (estado local, sin storage) que informa su
  * estado con `aria-expanded`; Escape lo cierra y devuelve el foco al boton. Desde 1024 px los enlaces van en linea.
+ * Abierto, la pagina no scrollea y un fondo desenfocado cubre el resto: tocarlo cierra el menu.
  */
 export function SiteNav({ items, login, cta }: SiteNavProps) {
   const [open, setOpen] = useState(false);
@@ -37,13 +39,37 @@ export function SiteNav({ items, login, cta }: SiteNavProps) {
     return () => document.removeEventListener("keydown", onKey);
   }, [open]);
 
+  useLandingScrollLock(open);
+
+  // Si la ventana pasa a escritorio con el menu abierto, se cierra para no dejar la pagina bloqueada.
+  useEffect(() => {
+    if (!open || typeof window.matchMedia !== "function") return;
+    const desktop = window.matchMedia("(min-width: 1024px)");
+    const onChange = () => {
+      if (desktop.matches) setOpen(false);
+    };
+    desktop.addEventListener("change", onChange);
+    return () => desktop.removeEventListener("change", onChange);
+  }, [open]);
+
   return (
     <>
+      {open
+        ? createPortal(
+            <div
+              aria-hidden="true"
+              data-testid="menu-backdrop"
+              onClick={() => setOpen(false)}
+              className="fixed inset-0 z-20 touch-none bg-brand-900/20 backdrop-blur-sm lg:hidden"
+            />,
+            document.body,
+          )
+        : null}
       <nav aria-label="Principal" className="lg:flex lg:flex-1 lg:justify-center">
         <ul
           id="menu-principal"
           className={clsx(
-            "absolute inset-x-0 top-full flex-col gap-1 bg-white px-5 pb-6 pt-3 shadow-raised sm:px-8 lg:static lg:flex lg:flex-row lg:gap-1 lg:bg-transparent lg:p-0 lg:shadow-none",
+            "absolute inset-x-0 top-full max-h-[calc(100dvh-4.5rem)] flex-col gap-1 overflow-y-auto overscroll-contain bg-white px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-3 shadow-raised sm:px-8 lg:static lg:max-h-none lg:overflow-visible lg:flex lg:flex-row lg:gap-1 lg:bg-transparent lg:p-0 lg:shadow-none",
             open ? "flex" : "hidden",
           )}
         >
@@ -102,4 +128,21 @@ export function SiteNav({ items, login, cta }: SiteNavProps) {
       </button>
     </>
   );
+}
+
+/**
+ * Bloquea el scroll del documento mientras el menu esta abierto. No fija el body (como hace el panel) porque la
+ * cabecera es `sticky` y se iria de la pantalla. Corta solo el overflow de `html` (que pasa al viewport): si tambien
+ * se cortara el del body, el body se volveria contenedor de scroll y la cabecera dejaria de quedar fija.
+ */
+function useLandingScrollLock(active: boolean) {
+  useEffect(() => {
+    if (!active) return;
+    const root = document.documentElement;
+    const previous = root.style.overflow;
+    root.style.overflow = "hidden";
+    return () => {
+      root.style.overflow = previous;
+    };
+  }, [active]);
 }
