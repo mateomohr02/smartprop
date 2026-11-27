@@ -526,3 +526,12 @@
 | **Decisión del orquestador** | Circuito estricto de pagos: dos revisiones de seguridad. Se corrigieron todos los hallazgos (INV-03 en la base, triggers `ENABLE ALWAYS`, roles obligatorios, topes, cuentas inactivas, numeración de a uno, orden de bloqueo de monedas) y se registraron como D48 O-19 a O-24. |
 | **Verificación** | CI completo en verde en cada PR contra `feat/gestion` (#5 a #9). Ningún cambio llegó a `main` ni a staging. |
 | **Pendiente** | Demo y aprobación del hito por el humano; deuda menor en `estado.md`. |
+
+### Entrada 13.3 — GM2 personas, contratos y documentos (2026-11-27)
+
+| Campo | Registro |
+|---|---|
+| **Propuesta de IA** | GM2 en tareas paralelas: contratos de shared, migración 064, `DocumentStorage` para R2 con firma propia, módulos `people`, `leases` y `documents`, panel G2–G5 (mobile primero, cámara para documentos), suites de aislamiento y E2E-14b. |
+| **Decisión del orquestador** | Se siguió el diseño para el agente en documentos (corrigiendo una decisión propia anterior). Tres pasadas de seguridad con el circuito estricto; todos los hallazgos corregidos con su prueba. Criterios nuevos en D48 O-25 a O-30. |
+| **Verificación** | Unitarias, integración, aislamiento y E2E del hito en verde; el panel se recorrió a 375 px contra la API real y se corrigieron dos errores del alta de contratos. |
+| **Pendiente** | Demo y aprobación del humano; deuda menor en `estado.md` (bytes de descarga contra R2 real, depósito desde el panel cuando existan las cajas). |

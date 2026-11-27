@@ -1270,3 +1270,10 @@ Además: el rol `owner` en `Invitation` solo lo crea `migrator` (script de onboa
 **Ampliación de D48 (2026-11-27, revisión de seguridad de GM2).** El `agent` ve el documento de una persona enmascarado, pero podría probar valores y deducir, por el 409, quién existe:
 - **O-25** Un `agent` **no cambia** `documentType` ni `documentNumber` en `PUT /people/:id` (403, como el CBU). En `POST /people` el `409 PERSON_DUPLICATE` **no incluye `existingId`** para un `agent` (owner y admin sí). Las altas del `agent` tienen un tope de 30 por hora y por usuario.
 - **O-25 (residuo aceptado, 2026-11-27, 2.ª verificación de seguridad de GM2)** el `agent` sigue distinguiendo un `409` de un `201` al dar de alta una persona, lo que revela que ese documento ya existe en el tenant, sin decir de quién (sin `existingId`, y con el documento enmascarado al leer). La fuga queda acotada por el tope de 30 altas por hora y por usuario; no se cierra porque ocultar el duplicado impediría al agente corregir el alta.
+
+**Ampliación de D48 (2026-11-27, cierre de GM2).** Criterios adoptados por el orquestador durante GM2, a revisar por el humano:
+- **O-26** Los garantes de un contrato se pueden quitar mientras esté en borrador o activo; los propietarios al firmar y los cargos programados solo cambian en borrador (un cargo activo se cierra con `toPeriod`).
+- **O-27** Al activar un contrato se conservan los propietarios del borrador (copiados del inmueble al crearlo); solo se copian de nuevo si el borrador no tiene ninguno.
+- **O-28** Un documento borrado se purga de R2 a los 7 días en todo tenant, tenga o no la feature; cada borrado queda en `AuditLog` (solo IDs). El enlace de descarga usa un nombre genérico (`documento-<id>.<ext>`).
+- **O-29** El agente ve, sube y descarga solo documentos de tipo contrato de un contrato; no borra ni ve los de identidad.
+- **O-30** Subidas de documentos: 20 por hora por usuario y como máximo 2 simultáneas por usuario y 2 por tenant, con 30 s para recibir el archivo.

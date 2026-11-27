@@ -21,7 +21,8 @@
 | M11 | 🔄 en curso: Lighthouse medido, resto pendiente (k6, restauración de backup, revisión de seguridad completa) | — |
 | GM0 | 🔄 preparación de la gestión v1 (D47): diseño detallado integrado en `feat/gestion`; pendientes del humano (R2, contador, planilla de un piloto) | — |
 | GM1 | ✅ integrado en `feat/gestion` (PR #5 a #9): libro, ajustes, router con la feature, pruebas y revisión de seguridad (dos pasadas) | pendiente (demo) |
-| GM2–GM6 | ⏳ pendientes (plan en `plan-gestion.md`); se integran en `feat/gestion`, **no en `main`** | — |
+| GM2 | ✅ cerrado en `feat/gm2-modulos` (PR #10 y #11): personas, titulares, contratos, depósito, documentos en R2, panel, aislamiento, E2E-14b y tres pasadas de seguridad | pendiente (demo) |
+| GM3–GM6 | ⏳ pendientes (plan en `plan-gestion.md`); se integran en `feat/gestion`, **no en `main`** | — |
 | GM7 | ⏳ validación y PR único `feat/gestion` → `main` (D47.8) | — |
 
 Fuera del plan de hitos y ya integrado: decisiones D28 a D37 (login con Google, token de emails, cuentas reales en la demo, emails HTML, filtros y financiación, visitas, métricas por publicación, Inicio, tema de once colores y demo de SmartProp). El detalle está en «Estado actual (2026-11-23)».
@@ -43,7 +44,16 @@ Fuera del plan de hitos y ya integrado: decisiones D28 a D37 (login con Google, 
 - FK compuestas de `LedgerAccount.personId` y `contractId`: criterio de aceptación de GM2-02 (migración 064), con su prueba en SEC-21.
 - Localmente la suite de integración completa satura Docker en esta máquina: los agentes corren sus archivos y la suite completa la corre el CI del PR.
 
-**Siguiente:** GM2 (personas, propietarios, contratos y documentos en R2 con el almacenamiento falso hasta tener la cuenta).
+**GM2 (personas, contratos y documentos) — 2026-11-27.** PR #10 (contratos de shared, migración 064 con `purgedAt`, `DocumentStorage` con SigV4 propia) y PR #11 (módulos `people`, `leases`, `documents`, barrido, `GET /session` con `tenant.features`, panel G2–G5 con documentos por cámara, suites de aislamiento de personas, contratos y documentos, E2E-14b con 11 casos). Seguridad con el circuito estricto: revisión (3 importantes y 6 menores, corregidos), verificación (N1 importante y 2 menores, corregidos) y re-verificación aprobada; los menores finales también corregidos. Decisión nueva: D48 O-25 (el agente no enumera documentos de personas).
+
+**Deuda registrada de GM2 (no bloquea):**
+- La conexión de la transacción del request queda retenida mientras se recibe una subida (se abre en `authenticate`); está acotada por el cupo de subidas (por usuario 2, por tenant 2, por proceso ≤ mitad del pool) y el plazo de 30 s.
+- La prueba E2E no verifica los bytes descargados: el almacenamiento de prueba vive en la memoria de la API. Se verifica contra R2 real en GM7 (o con un `R2_ENDPOINT` de prueba y un S3 falso en `infra/fakes`).
+- El depósito desde el panel necesita cajas, que llegan en GM4: hasta entonces la pantalla avisa y no deja enviar (nada va a `main` antes de GM7).
+- La ficha de una persona enlaza solo sus contratos como inquilina (la API no filtra por titular ni por garante).
+- `LeaseContractUpdateSchema` admite `currency` aunque la base la declara inmutable (la API responde 422): quitarla del schema en un *contract* posterior.
+
+**Siguiente:** GM3 (cuotas mensuales, índices con `IndexProvider` y carga manual, ajustes encadenados con vista previa, avisos por outbox y alertas).
 
 **Pendiente del humano (no bloquea GM1):**
 1. GM0-01: cuenta de Cloudflare R2 con un bucket privado y un token limitado a ese bucket (hasta entonces se usa el almacenamiento falso).
