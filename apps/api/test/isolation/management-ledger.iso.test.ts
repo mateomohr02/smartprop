@@ -23,6 +23,7 @@ import { createLedgerService } from "../../src/modules/ledger/index.js";
 import {
   findUngatedManagementRoutes,
   listManagementRoutes,
+  MANAGEMENT_AGENT_ROUTES,
   MANAGEMENT_BASE_PATH,
   MANAGEMENT_FEATURE,
 } from "../../src/modules/management/management.registry.js";
@@ -327,7 +328,7 @@ describe("SEC-10 / SEC-20 · el tenant B no lee ni escribe filas de A por SQL co
     CashAccount: `UPDATE "CashAccount" SET "isActive" = false WHERE "tenantId" = $1`,
     LedgerAccount: `UPDATE "LedgerAccount" SET "isActive" = false WHERE "tenantId" = $1`,
     ManagementSettings: `UPDATE "ManagementSettings" SET "agentsCanCollect" = true WHERE "tenantId" = $1`,
-    ManagementSequence: `UPDATE "ManagementSequence" SET "lastValue" = 99 WHERE "tenantId" = $1`,
+    ManagementSequence: `UPDATE "ManagementSequence" SET "lastValue" = "lastValue" + 1 WHERE "tenantId" = $1`,
   };
 
   for (const [mine, theirs] of [
@@ -1305,6 +1306,14 @@ describe("SEC-35 · toda ruta de gestion exige `requireFeature('management')`", 
     expect(outside.map(routeKey)).toEqual([]);
   });
 
+  it("ninguna ruta de gestion admite al rol agent (lista de excepciones vacia) y todas declaran sus roles", () => {
+    expect(MANAGEMENT_AGENT_ROUTES.size).toBe(0);
+    for (const route of managementRoutes) {
+      expect(route.roles.length, routeKey(route)).toBeGreaterThan(0);
+      expect(route.roles, routeKey(route)).not.toContain("agent");
+    }
+  });
+
   it("cada ruta de gestion tiene su caso en el motor de aislamiento (ninguna queda fuera de SEC-01)", () => {
     for (const route of managementRoutes) {
       expect(ROUTE_CASES[routeKey(route)], routeKey(route)).toBeDefined();
@@ -1317,6 +1326,17 @@ describe("SEC-35 · toda ruta de gestion exige `requireFeature('management')`", 
         method: "get",
         path: `${MGMT}/rogue-sin-feature`,
         surface: "panel",
+        handler: (_req, res) => {
+          res.json({ status: "success", data: null });
+        },
+      });
+      extra.defineRoute({
+        method: "get",
+        path: `${MGMT}/rogue-con-agente`,
+        surface: "panel",
+        feature: MANAGEMENT_FEATURE,
+        subscription: "required",
+        roles: ["owner", "admin", "agent"],
         handler: (_req, res) => {
           res.json({ status: "success", data: null });
         },
@@ -1337,6 +1357,10 @@ describe("SEC-35 · toda ruta de gestion exige `requireFeature('management')`", 
       problems.some((p) => p.includes("rogue-sin-feature") && p.includes("requireFeature")),
     ).toBe(true);
     expect(problems.some((p) => p.includes("rogue-con-feature") && p.includes("fuera de"))).toBe(
+      true,
+    );
+    // El rol agent no entra a la gestion por omision: una ruta que lo incluye sin estar en la lista de excepciones se marca.
+    expect(problems.some((p) => p.includes("rogue-con-agente") && p.includes("rol agent"))).toBe(
       true,
     );
     // Y el registro real sigue limpio: la app con la ruta rebelde es otra instancia.

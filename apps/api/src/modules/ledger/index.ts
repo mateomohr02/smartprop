@@ -2,6 +2,7 @@
 export {
   createLedgerService,
   LEDGER_BACKDATED_AUDIT_ACTION,
+  LEDGER_VOLUME_LIMIT,
   ledgerCodeForCashAccount,
   type EnsureAccountInput,
   type LedgerService,

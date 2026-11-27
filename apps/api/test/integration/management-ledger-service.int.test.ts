@@ -22,6 +22,7 @@ import {
   alreadyReversed,
   createLedgerService,
   IdempotencyConflictError,
+  LEDGER_VOLUME_LIMIT,
   LedgerInputError,
   LedgerUnbalancedError,
   registerLedgerRoutes,
@@ -1134,6 +1135,202 @@ describe("modulo ledger · servicio y lectura (Postgres real)", () => {
     });
   });
 
+  describe("revision de seguridad de GM1: tope acumulado, cuentas inactivas y fecha de la reversa", () => {
+    it("tope acumulado: llegar justo a LEDGER_VOLUME_LIMIT se acepta, un centavo mas -> 422 AMOUNT_LIMIT_EXCEEDED y nada se inserta", async () => {
+      const w = await newWorld("cap");
+      const [cash, income] = await Promise.all([cashAccount(w), incomeAccount(w)]);
+      const half = LEDGER_VOLUME_LIMIT / 2n;
+      await post(w, pair(cash, income, half));
+      await post(w, pair(cash, income, half));
+      const rejected = key();
+      expect(await codeOf(post(w, pair(cash, income, 1n), { idempotencyKey: rejected }))).toBe(
+        "AMOUNT_LIMIT_EXCEEDED",
+      );
+      expect(await countTransactions(rejected)).toBe(0);
+      // Otra moneda lleva su propia cuenta.
+      const [cashUsd, incomeUsd] = await Promise.all([
+        cashAccount(w, "USD"),
+        incomeAccount(w, "USD"),
+      ]);
+      await expect(post(w, pair(cashUsd, incomeUsd, 1n, "USD"))).resolves.toMatchObject({
+        replayed: false,
+      });
+    });
+
+    it("con el libro al tope, los saldos y el balance de comprobacion se leen sin error (nunca un 500 permanente)", async () => {
+      const w = await newWorld("cap-reads");
+      const [cash, income] = await Promise.all([cashAccount(w), incomeAccount(w)]);
+      const first = await post(w, pair(cash, income, LEDGER_VOLUME_LIMIT));
+      // Una reversa del asiento al tope: no cuenta contra el tope y duplica el volumen (el peor caso).
+      await inTenant(w, (ctx) =>
+        ledger.reverseTransaction(ctx, {
+          transactionId: first.transactionId,
+          reasonCode: "wrong_amount",
+          createdBy: null,
+        }),
+      );
+      const balances = await inTenant(w, (ctx) => ledger.balances(ctx));
+      for (const balance of balances) {
+        expect(balance.debitTotal).toBe(Number(LEDGER_VOLUME_LIMIT));
+        expect(balance.creditTotal).toBe(Number(LEDGER_VOLUME_LIMIT));
+        expect(Number.isSafeInteger(balance.debitTotal + balance.creditTotal)).toBe(true);
+      }
+      const trial = await inTenant(w, (ctx) => ledger.trialBalance(ctx, {}));
+      expect(trial.currencies.every((c) => c.balanced)).toBe(true);
+      // Aun asi, el tope de los asientos nuevos sigue vigente: el libro ya esta al limite.
+      expect(await codeOf(post(w, pair(cash, income, 1n)))).toBe("AMOUNT_LIMIT_EXCEEDED");
+    });
+
+    it("dos asientos EN PARALELO que juntos pasan el tope: uno entra y el otro es 422 (bloqueo por moneda)", async () => {
+      const w = await newWorld("cap-race");
+      const [cash, income] = await Promise.all([cashAccount(w), incomeAccount(w)]);
+      const results = await Promise.all(
+        [1, 2].map(() => codeOf(post(w, pair(cash, income, (LEDGER_VOLUME_LIMIT * 3n) / 4n)))),
+      );
+      expect(results.sort()).toEqual(["AMOUNT_LIMIT_EXCEEDED", "OK"]);
+    });
+
+    describe("cuentas y cajas inactivas", () => {
+      let w: World;
+      let cash: string;
+      let income: string;
+      let original: string;
+      beforeAll(async () => {
+        w = await newWorld("inactive");
+        [cash, income] = await Promise.all([cashAccount(w), incomeAccount(w)]);
+        original = (await post(w, pair(cash, income, 700n))).transactionId;
+      });
+
+      it("una caja inactiva: un asiento comun sobre su cuenta -> 422 ACCOUNT_INACTIVE; una reversa si; reactivar lo habilita", async () => {
+        await migrator.query(`UPDATE "CashAccount" SET "isActive" = false WHERE "id" = $1`, [
+          w.cashArs,
+        ]);
+        const rejected = key();
+        expect(await codeOf(post(w, pair(cash, income, 5n), { idempotencyKey: rejected }))).toBe(
+          "ACCOUNT_INACTIVE",
+        );
+        expect(await countTransactions(rejected)).toBe(0);
+        // La reversa de algo ya asentado en esa caja SI pasa (y la base tambien la acepta).
+        const reversal = await inTenant(w, (ctx) =>
+          ledger.reverseTransaction(ctx, {
+            transactionId: original,
+            reasonCode: "wrong_amount",
+            createdBy: null,
+          }),
+        );
+        expect(reversal.replayed).toBe(false);
+        await migrator.query(`UPDATE "CashAccount" SET "isActive" = true WHERE "id" = $1`, [
+          w.cashArs,
+        ]);
+        await expect(post(w, pair(cash, income, 5n))).resolves.toMatchObject({ replayed: false });
+      });
+
+      it("una cuenta contable inactiva: asiento comun -> 422; reversa -> pasa", async () => {
+        const w2 = await newWorld("inactive-account");
+        const [c2, i2] = await Promise.all([cashAccount(w2), incomeAccount(w2)]);
+        const o2 = (await post(w2, pair(c2, i2, 90n))).transactionId;
+        await migrator.query(`UPDATE "LedgerAccount" SET "isActive" = false WHERE "id" = $1`, [i2]);
+        expect(await codeOf(post(w2, pair(c2, i2, 1n)))).toBe("ACCOUNT_INACTIVE");
+        await expect(
+          inTenant(w2, (ctx) =>
+            ledger.reverseTransaction(ctx, {
+              transactionId: o2,
+              reasonCode: "duplicate",
+              createdBy: null,
+            }),
+          ),
+        ).resolves.toMatchObject({ replayed: false });
+      });
+
+      it("ensureAccount no crea sub-cuentas de una caja inactiva (422); las que ya existen se devuelven", async () => {
+        const w3 = await newWorld("inactive-ensure");
+        const existing = await account(w3, "1.1", "ARS", { cashAccountId: w3.cashArs });
+        await migrator.query(`UPDATE "CashAccount" SET "isActive" = false WHERE "id" = $1`, [
+          w3.cashArs,
+        ]);
+        await migrator.query(`UPDATE "CashAccount" SET "isActive" = false WHERE "id" = $1`, [
+          w3.bankOwnArs,
+        ]);
+        expect(
+          await codeOf(
+            inTenant(w3, (ctx) =>
+              ledger.ensureAccount(ctx, {
+                code: "1.3",
+                currency: "ARS",
+                cashAccountId: w3.bankOwnArs,
+              }),
+            ),
+          ),
+        ).toBe("ACCOUNT_INACTIVE");
+        expect(
+          await scalar<string>(
+            `SELECT count(*) AS v FROM "LedgerAccount" WHERE "cashAccountId" = $1`,
+            [w3.bankOwnArs],
+          ),
+        ).toBe("0");
+        expect(
+          await inTenant(w3, (ctx) =>
+            ledger.ensureAccount(ctx, {
+              code: "1.1",
+              currency: "ARS",
+              cashAccountId: w3.cashArs,
+            }),
+          ),
+        ).toEqual({ accountId: existing, created: false });
+      });
+    });
+
+    it("fecha de la reversa: anterior a la original -> 422 BACKDATE_NOT_ALLOWED; el mismo dia y despues, bien", async () => {
+      const w = await newWorld("reversal-date");
+      const [cash, income] = await Promise.all([cashAccount(w), incomeAccount(w)]);
+      const early = await post(w, pair(cash, income, 12n), { occurredOn: "2026-11-10" });
+      const reverse = (transactionId: string, occurredOn: string) =>
+        inTenant(w, (ctx) =>
+          ledger.reverseTransaction(ctx, {
+            transactionId,
+            reasonCode: "wrong_amount",
+            createdBy: null,
+            occurredOn,
+          }),
+        );
+      expect(await codeOf(reverse(early.transactionId, "2026-11-09"))).toBe("BACKDATE_NOT_ALLOWED");
+      expect(
+        await scalar<string>(
+          `SELECT count(*) AS v FROM "LedgerTransaction" WHERE "reversesTransactionId" = $1`,
+          [early.transactionId],
+        ),
+      ).toBe("0");
+      await expect(reverse(early.transactionId, "2026-11-10")).resolves.toMatchObject({
+        replayed: false,
+      });
+      const later = await post(w, pair(cash, income, 13n), { occurredOn: "2026-11-10" });
+      await expect(reverse(later.transactionId, "2026-11-20")).resolves.toMatchObject({
+        replayed: false,
+      });
+    });
+
+    it("una reversa escrita a mano con fecha anterior a la original tampoco pasa (servicio)", async () => {
+      const w = await newWorld("reversal-date-manual");
+      const [cash, income] = await Promise.all([cashAccount(w), incomeAccount(w)]);
+      const sourceId = randomUUID();
+      const original = await post(w, pair(cash, income, 40n), {
+        occurredOn: "2026-11-10",
+        source: { type: "lease_payment", id: sourceId },
+      });
+      expect(
+        await codeOf(
+          post(w, pair(income, cash, 40n), {
+            kind: "reversal",
+            occurredOn: "2026-11-01",
+            source: { type: "lease_payment", id: sourceId },
+            reversesTransactionId: original.transactionId,
+            reasonCode: "duplicate",
+          }),
+        ),
+      ).toBe("BACKDATE_NOT_ALLOWED");
+    });
+  });
+
   describe("aislamiento basico entre tenants", () => {
     let a: World;
     let b: World;
@@ -1295,6 +1492,13 @@ describe("modulo ledger · servicio y lectura (Postgres real)", () => {
       const trial = Envelope(TrialBalanceDtoSchema).parse(res.body).data!;
       expect(trial.currencies.every((c) => c.balanced)).toBe(true);
       await get(a, "/api/v1/management/ledger/trial-balance?asOf=2026-02-31").expect(422);
+    });
+
+    it("page por encima del tope (MAX_PAGE) -> 422, sin llegar a la base; el tope mismo es valido", async () => {
+      await get(a, "/api/v1/management/ledger/transactions?page=100001").expect(422);
+      await get(a, "/api/v1/management/ledger/transactions?page=9007199254740993").expect(422);
+      const last = await get(a, "/api/v1/management/ledger/transactions?page=100000").expect(200);
+      expect(last.body.data).toMatchObject({ page: 100000, items: [] });
     });
 
     it("filtros invalidos del libro diario -> 422 (rango al reves, tipo inexistente)", async () => {

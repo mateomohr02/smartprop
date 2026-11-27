@@ -5,6 +5,7 @@ import {
   LEDGER_ACCOUNT_META,
   LEDGER_V1_ACCOUNT_CODES,
   localDaysBetween,
+  MAX_MANAGEMENT_AMOUNT_BIGINT,
   PostTransactionInputSchema,
   trialBalanceColumns,
   type AccountStatementDto,
@@ -41,7 +42,9 @@ import { notFound } from "../../shared/http/errors.js";
 import { TenancyError, type TenancyContext } from "../../shared/tenancy/index.js";
 import { writeAudit } from "../auth/audit.js";
 import {
+  accountInactive,
   alreadyReversed,
+  amountLimitExceeded,
   backdateNotAllowed,
   currencyMismatch,
   IdempotencyConflictError,
@@ -124,6 +127,13 @@ export function ledgerCodeForCashAccount(
   if (kind === "cash") return "1.1";
   return custody === "third_party" ? "1.2" : "1.3";
 }
+
+/**
+ * Tope del volumen acumulado de debitos (sin reversas) por moneda y tenant: la mitad de `MAX_MANAGEMENT_AMOUNT` (4.500.000.000.000.000
+ * unidades minimas). Con las reversas (a lo sumo el mismo volumen) el total nunca pasa de `MAX_MANAGEMENT_AMOUNT`, que cabe en un
+ * entero seguro de JavaScript.
+ */
+export const LEDGER_VOLUME_LIMIT = MAX_MANAGEMENT_AMOUNT_BIGINT / 2n;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const V1_CODES: ReadonlySet<string> = new Set(LEDGER_V1_ACCOUNT_CODES);
@@ -253,6 +263,7 @@ export function createLedgerService({ repository, clock, subjectLabels }: Ledger
     const original = await repository.findTransactionById(ctx, input.reversesTransactionId ?? "");
     if (!original) throw notFound();
     if (original.kind === "reversal") throw reversalNotAllowed();
+    if (input.occurredOn < original.occurredOn) throw backdateNotAllowed("before_original");
     if (await repository.findReversalOf(ctx, original.id)) throw alreadyReversed();
     const expected = invertEntries(entriesOf(await repository.findEntries(ctx, [original.id])));
     const asContent = (entries: readonly EntryShape[]): ContentShape => ({
@@ -326,7 +337,8 @@ export function createLedgerService({ repository, clock, subjectLabels }: Ledger
         throw backdateNotAllowed("too_old");
       }
 
-      // 3. Cuentas: del tenant (404 si no se ven) y con la moneda de cada movimiento.
+      // 3. Cuentas: del tenant (404 si no se ven) y con la moneda de cada movimiento. Una cuenta o una caja inactiva solo se
+      //    mueve con una reversa (revierte algo ya asentado); cualquier otro asiento es 422.
       const accountIds = [...new Set(post.entries.map((entry) => entry.accountId))];
       const accounts = new Map(
         (await repository.findAccountsByIds(ctx, accountIds)).map((row) => [row.id, row]),
@@ -336,11 +348,42 @@ export function createLedgerService({ repository, clock, subjectLabels }: Ledger
         if (!account) throw notFound();
         if (account.currency !== entry.currency) throw currencyMismatch();
       }
+      if (post.kind !== "reversal") {
+        const cashIds = [...accounts.values()].flatMap((a) =>
+          a.cashAccountId ? [a.cashAccountId] : [],
+        );
+        const inactiveCash = await repository.findInactiveCashAccountIds(ctx, cashIds);
+        for (const account of accounts.values()) {
+          if (
+            !account.isActive ||
+            (account.cashAccountId && inactiveCash.has(account.cashAccountId))
+          ) {
+            throw accountInactive();
+          }
+        }
+      }
 
-      // 4. Reversa: la original existe, no es reversa, no esta revertida y se invierte exactamente.
+      // 4. Reversa: la original existe, no es reversa, no esta revertida, no es anterior a ella y se invierte exactamente.
       if (post.kind === "reversal") await assertValidReversal(ctx, post, post.entries);
 
-      // 5. Escritura. `null` = otra transaccion registro la misma clave mientras tanto: se resuelve como repeticion.
+      // 5. Tope acumulado (revision de seguridad de GM1). El volumen de debitos de los asientos que NO son reversa, por moneda
+      //    y tenant (= el de creditos, INV-01), no pasa de `LEDGER_VOLUME_LIMIT` (la mitad del tope de la gestion). Cada reversa
+      //    espeja exactamente a UNA original (INV-03, la base lo exige), asi que sumar las reversas duplica el volumen como
+      //    mucho: todo saldo, total o balance de comprobacion queda <= `MAX_MANAGEMENT_AMOUNT` < `Number.MAX_SAFE_INTEGER`, y
+      //    las lecturas nunca dan un 500 permanente. Las reversas NO cuentan contra el tope: corregir nunca se bloquea. El
+      //    bloqueo por moneda serializa los asientos concurrentes (el chequeo y la escritura ven el mismo volumen).
+      if (post.kind !== "reversal") {
+        for (const currency of new Set(post.entries.map((entry) => entry.currency))) {
+          const incoming = post.entries
+            .filter((entry) => entry.currency === currency && entry.direction === "debit")
+            .reduce((sum, entry) => sum + entry.amount, 0n);
+          await repository.lockCurrency(ctx, currency);
+          const current = BigInt(await repository.debitVolume(ctx, currency));
+          if (current + incoming > LEDGER_VOLUME_LIMIT) throw amountLimitExceeded();
+        }
+      }
+
+      // 6. Escritura. `null` = otra transaccion registro la misma clave mientras tanto: se resuelve como repeticion.
       let transactionId: string | null;
       try {
         transactionId = await repository.insertTransaction(ctx, {
@@ -416,6 +459,19 @@ export function createLedgerService({ repository, clock, subjectLabels }: Ledger
         const cash = await repository.findCashAccount(ctx, cashAccountId);
         if (!cash) throw notFound();
         if (cash.currency !== input.currency) throw currencyMismatch();
+        // Una caja inactiva no suma sub-cuentas nuevas; las que ya tiene se devuelven (una reversa las necesita).
+        if (
+          !cash.isActive &&
+          !(await repository.findAccount(ctx, {
+            code: input.code,
+            currency: input.currency,
+            personId,
+            contractId,
+            cashAccountId,
+          }))
+        ) {
+          throw accountInactive();
+        }
         if (ledgerCodeForCashAccount(cash.kind, cash.custody) !== input.code) {
           throw new LedgerInputError(
             "el codigo de la cuenta no corresponde a la clase y la custodia de la caja",

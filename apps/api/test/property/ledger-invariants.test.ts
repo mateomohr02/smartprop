@@ -99,6 +99,16 @@ function dayOffset(days: number): string {
   return base.toISOString().slice(0, 10);
 }
 
+function shiftDay(day: string, days: number): string {
+  const base = new Date(`${day}T00:00:00Z`);
+  base.setUTCDate(base.getUTCDate() + days);
+  return base.toISOString().slice(0, 10);
+}
+
+/** Dia de una reversa: nunca anterior a la fecha de la original (regla de la revision de seguridad de GM1). */
+const reversalDay = (originalDay: string, candidate: string): string =>
+  candidate < originalDay ? originalDay : candidate;
+
 describe("libro · propiedades sobre secuencias aleatorias (Postgres real)", () => {
   let pg: TestPostgres;
   let migrator: Client;
@@ -543,6 +553,7 @@ describe("libro · propiedades sobre secuencias aleatorias (Postgres real)", () 
         conflict: 5,
         reverse: 16,
         reverseAgain: 5,
+        reverseTooEarly: 3,
         reverseOfReversal: 3,
         reverseUnknown: 1,
         directReversal: 5,
@@ -620,7 +631,7 @@ describe("libro · propiedades sobre secuencias aleatorias (Postgres real)", () 
                 reasonCode,
                 createdBy: null,
                 idempotencyKey: customKey,
-                occurredOn: dayOffset(-prng.int(0, 2)),
+                occurredOn: reversalDay(original.input.occurredOn, dayOffset(-prng.int(0, 2))),
               }),
             );
           const result = await reverseOnce();
@@ -695,6 +706,32 @@ describe("libro · propiedades sobre secuencias aleatorias (Postgres real)", () 
           hit("reverse.of-reversal");
           break;
         }
+        case "reverseTooEarly": {
+          // Revision de seguridad de GM1: una reversa nunca lleva fecha anterior a la de su original (ni la base la acepta).
+          const pool = reversible().filter(
+            (t) =>
+              t.input.occurredOn >= dayOffset(-61) &&
+              ![...oracle.values()].some((r) => r.reverses === t.id),
+          );
+          if (pool.length === 0) break;
+          const original = prng.pick(pool);
+          const error = await rejected(
+            inTenant(tenantId, (c) =>
+              ledger.reverseTransaction(c, {
+                transactionId: original.id,
+                reasonCode: "wrong_amount",
+                createdBy: null,
+                idempotencyKey: freshKey(),
+                occurredOn: shiftDay(original.input.occurredOn, -1),
+              }),
+            ),
+          );
+          expect(codeOf(error), `seed ${String(seed)}: reversa anterior a la original`).toBe(
+            "BACKDATE_NOT_ALLOWED",
+          );
+          hit("reverse.before-original");
+          break;
+        }
         case "reverseUnknown": {
           const error = await rejected(
             inTenant(tenantId, (c) =>
@@ -731,7 +768,7 @@ describe("libro · propiedades sobre secuencias aleatorias (Postgres real)", () 
               post({
                 ...original.input,
                 kind: "reversal",
-                occurredOn: dayOffset(-prng.int(0, 2)),
+                occurredOn: reversalDay(original.input.occurredOn, dayOffset(-prng.int(0, 2))),
                 idempotencyKey: freshKey(),
                 entries: tampered,
                 reversesTransactionId: original.id,
@@ -746,7 +783,7 @@ describe("libro · propiedades sobre secuencias aleatorias (Postgres real)", () 
             const input: PostTransactionInput = {
               ...original.input,
               kind: "reversal",
-              occurredOn: dayOffset(-prng.int(0, 2)),
+              occurredOn: reversalDay(original.input.occurredOn, dayOffset(-prng.int(0, 2))),
               idempotencyKey: freshKey(),
               entries: prng.shuffle(inverted),
               reversesTransactionId: original.id,
@@ -892,6 +929,7 @@ describe("libro · propiedades sobre secuencias aleatorias (Postgres real)", () 
       "reverse.already-reversed",
       "reverse.of-reversal",
       "reverse.not-found",
+      "reverse.before-original",
       "reverse.direct-exact",
       "reverse.direct-tampered",
       "reject.unbalanced",

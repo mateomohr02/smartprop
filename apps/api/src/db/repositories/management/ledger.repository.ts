@@ -64,6 +64,7 @@ export interface CashAccountRow {
   kind: CashAccountKind;
   custody: CashCustody;
   currency: ManagementCurrency;
+  isActive: boolean;
 }
 
 export interface NewTransaction {
@@ -271,6 +272,32 @@ export function createLedgerRepository(sequelize: Sequelize) {
       return rows[0]?.id ?? null;
     },
 
+    /**
+     * Serializa a los que registran asientos de la misma moneda en este tenant (`pg_advisory_xact_lock`, se libera al terminar
+     * la transaccion del llamador). Sin esto, dos asientos en paralelo podrian pasar juntos el tope acumulado.
+     */
+    async lockCurrency(ctx: TenancyContext, currency: ManagementCurrency): Promise<void> {
+      await select(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))`, [
+        `ledger:${tenantOf(ctx)}:${currency}`,
+      ]);
+    },
+
+    /**
+     * Suma de los debitos del tenant en `currency` de los asientos que NO son reversa (= la de los creditos, INV-01), como
+     * texto. Es el volumen bruto que acota cualquier saldo, total o balance de comprobacion (ver `LEDGER_VOLUME_LIMIT`).
+     */
+    async debitVolume(ctx: TenancyContext, currency: ManagementCurrency): Promise<string> {
+      const rows = await select<{ total: string }>(
+        ctx,
+        `SELECT COALESCE(sum(e."amount"), 0)::text AS "total"
+           FROM "LedgerEntry" e
+           JOIN "LedgerTransaction" t ON t."id" = e."transactionId" AND t."tenantId" = e."tenantId"
+          WHERE e."tenantId" = $1 AND e."currency" = $2 AND e."direction" = 'debit' AND t."kind" <> 'reversal'`,
+        [tenantOf(ctx), currency],
+      );
+      return rows[0]?.total ?? "0";
+    },
+
     /** Inserta todos los movimientos del asiento (numerados desde 1, en el orden recibido) en una sola sentencia. */
     async insertEntries(
       ctx: TenancyContext,
@@ -348,11 +375,26 @@ export function createLedgerRepository(sequelize: Sequelize) {
     async findCashAccount(ctx: TenancyContext, id: string): Promise<CashAccountRow | null> {
       const rows = await select<CashAccountRow>(
         ctx,
-        `SELECT c."id", c."name", c."kind", c."custody", c."currency" FROM "CashAccount" c
+        `SELECT c."id", c."name", c."kind", c."custody", c."currency", c."isActive" FROM "CashAccount" c
           WHERE c."tenantId" = $1 AND c."id" = $2`,
         [tenantOf(ctx), id],
       );
       return rows[0] ?? null;
+    },
+
+    /** Cajas de `ids` que estan inactivas (las que no se ven, por otro tenant, no aparecen). */
+    async findInactiveCashAccountIds(
+      ctx: TenancyContext,
+      ids: readonly string[],
+    ): Promise<Set<string>> {
+      if (ids.length === 0) return new Set();
+      const rows = await select<{ id: string }>(
+        ctx,
+        `SELECT c."id" FROM "CashAccount" c
+          WHERE c."tenantId" = $1 AND c."id" = ANY($2::uuid[]) AND NOT c."isActive"`,
+        [tenantOf(ctx), [...ids]],
+      );
+      return new Set(rows.map((row) => row.id));
     },
 
     async findCashAccountNames(

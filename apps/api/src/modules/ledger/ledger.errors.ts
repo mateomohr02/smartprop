@@ -14,12 +14,16 @@ export class IdempotencyConflictError extends CodedError {
   }
 }
 
-/** 422: fecha futura, o mas antigua de lo que permite el rol (D48 O-15). */
-export const backdateNotAllowed = (reason: "future" | "too_old"): CodedError =>
+/**
+ * 422: fecha futura, mas antigua de lo que permite el rol (D48 O-15), o una reversa anterior a la fecha del asiento que revierte.
+ */
+export const backdateNotAllowed = (reason: "future" | "too_old" | "before_original"): CodedError =>
   new CodedError(
     reason === "future"
       ? "La fecha del asiento no puede ser futura"
-      : "La fecha del asiento es demasiado antigua: solo el dueño puede registrarla",
+      : reason === "too_old"
+        ? "La fecha del asiento es demasiado antigua: solo el dueño puede registrarla"
+        : "La fecha de la reversa no puede ser anterior a la del asiento que revierte",
     422,
     "BACKDATE_NOT_ALLOWED",
   );
@@ -27,6 +31,14 @@ export const backdateNotAllowed = (reason: "future" | "too_old"): CodedError =>
 /** 422: la moneda del movimiento no es la de su cuenta, o la de la caja no es la de la cuenta que se pide. */
 export const currencyMismatch = (): CodedError =>
   new CodedError("La moneda no coincide con la de la cuenta", 422, "CURRENCY_MISMATCH");
+
+/** 422: la cuenta o la caja esta inactiva; solo una reversa puede moverla (revierte lo que ya estaba asentado). */
+export const accountInactive = (): CodedError =>
+  new CodedError("La cuenta o la caja está inactiva", 422, "ACCOUNT_INACTIVE");
+
+/** 422: el asiento haria pasar el volumen acumulado de la moneda del tope de la gestion (`MAX_MANAGEMENT_AMOUNT`). */
+export const amountLimitExceeded = (): CodedError =>
+  new CodedError("El importe acumulado supera el máximo permitido", 422, "AMOUNT_LIMIT_EXCEEDED");
 
 /** 409: la transaccion ya tiene su reversa (a lo sumo una, INV-03). */
 export const alreadyReversed = (): CodedError =>

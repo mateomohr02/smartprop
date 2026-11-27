@@ -23,8 +23,11 @@ export interface ManagementRouteSpec {
   method: HttpMethod;
   /** Relativo a `/api/v1/management`; empieza con `/`. */
   path: string;
-  /** Roles que pueden usar la ruta (por defecto, los tres del panel). */
-  roles?: readonly UserRole[];
+  /**
+   * Roles que pueden usar la ruta. OBLIGATORIO y explicito: no hay un valor por defecto (el del registro general abriria toda
+   * ruta nueva de gestion al `agent`). Un `agent` solo entra si la ruta figura en `MANAGEMENT_AGENT_ROUTES`.
+   */
+  roles: readonly UserRole[];
   resource?: RouteResource | readonly RouteResource[];
   lists?: string;
   body?: z.ZodType;
@@ -44,6 +47,13 @@ export interface ManagementRouteRegistry {
   defineRoute(spec: ManagementRouteSpec): ManagementRouteRegistry;
 }
 
+/**
+ * Rutas de gestion (`"METHOD /api/v1/management/..."`, metodo en mayusculas) en las que el rol `agent` esta permitido. Hoy
+ * ninguna: la gestion es de `owner` y `admin` (D47; el cobro del `agent` depende de `agentsCanCollect` y lo decide GM3 con una
+ * decision nueva). Sumar una ruta aca es una decision de diseño: SEC-35 marca cualquier otra que incluya a `agent`.
+ */
+export const MANAGEMENT_AGENT_ROUTES: ReadonlySet<string> = new Set<string>();
+
 export class ManagementRouteError extends Error {
   constructor(message: string) {
     super(message);
@@ -54,6 +64,12 @@ export class ManagementRouteError extends Error {
 export function createManagementRouteRegistry(registry: RouteRegistry): ManagementRouteRegistry {
   const routes: ManagementRouteRegistry = {
     defineRoute(spec) {
+      // En tiempo de registro (ademas del tipo): un `any` o un JS no puede dejar la ruta sin roles y heredar el valor por defecto.
+      if (!Array.isArray(spec.roles) || spec.roles.length === 0) {
+        throw new ManagementRouteError(
+          `${spec.method.toUpperCase()} ${spec.path}: toda ruta de gestion declara sus roles de forma explicita`,
+        );
+      }
       // El path es relativo: uno absoluto (`/api/v1/...`) duplicaria el prefijo sin querer. El registro valida el resto
       // (solo literales y `:parametros`).
       if (!spec.path.startsWith("/") || spec.path.startsWith(`${MANAGEMENT_BASE_PATH}/`)) {
@@ -87,9 +103,13 @@ export function listManagementRoutes(registry: RouteRegistry): RouteMeta[] {
  * SEC-35 (esqueleto): rutas que rompen la regla de que TODO lo de gestion pasa por `requireFeature('management')`:
  *  - una ruta bajo `/api/v1/management` que no es de panel, no exige suscripcion o no declara la feature `management`;
  *  - una ruta fuera de ese prefijo que declara la feature `management` (gestion montada fuera del router raiz).
+ *  - una ruta de gestion que incluye al rol `agent` sin figurar en `agentRoutes` (por defecto `MANAGEMENT_AGENT_ROUTES`, vacia).
  * Devuelve la descripcion de cada violacion; la suite de aislamiento (GM1-05) exige que sea vacia.
  */
-export function findUngatedManagementRoutes(registry: RouteRegistry): string[] {
+export function findUngatedManagementRoutes(
+  registry: RouteRegistry,
+  agentRoutes: ReadonlySet<string> = MANAGEMENT_AGENT_ROUTES,
+): string[] {
   const problems: string[] = [];
   for (const route of registry.list()) {
     const where = `${route.method.toUpperCase()} ${route.path}`;
@@ -99,6 +119,9 @@ export function findUngatedManagementRoutes(registry: RouteRegistry): string[] {
         problems.push(`${where}: no exige requireFeature('${MANAGEMENT_FEATURE}')`);
       }
       if (route.subscription !== "required") problems.push(`${where}: no exige suscripcion`);
+      if (route.roles.includes("agent") && !agentRoutes.has(where)) {
+        problems.push(`${where}: incluye al rol agent sin estar en la lista de excepciones`);
+      }
     } else if (route.feature === MANAGEMENT_FEATURE) {
       problems.push(`${where}: usa la feature de gestion fuera de ${MANAGEMENT_BASE_PATH}`);
     }

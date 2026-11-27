@@ -80,6 +80,9 @@ function stubRepository(over: Record<string, unknown> = {}): LedgerRepository {
     findReversalOf: () => Promise.resolve(null),
     findEntries: () => Promise.resolve([]),
     findAccountsByIds: () => Promise.resolve([account(CASH), account(INCOME)]),
+    findInactiveCashAccountIds: () => Promise.resolve(new Set<string>()),
+    lockCurrency: () => Promise.resolve(),
+    debitVolume: () => Promise.resolve("0"),
     insertTransaction: () => Promise.resolve("ffffffff-ffff-4fff-8fff-ffffffffffff"),
     insertEntries: () => Promise.resolve(),
   };
@@ -218,6 +221,107 @@ describe("ledger.service · postTransaction (sin base de datos)", () => {
     expect(await codeOf(service.postTransaction(ctx, input()))).toBe("CURRENCY_MISMATCH");
   });
 
+  it("cuenta inactiva: un asiento comun -> 422 ACCOUNT_INACTIVE y no escribe nada", async () => {
+    const insertTransaction = vi.fn();
+    const repository = stubRepository({
+      findAccountsByIds: () =>
+        Promise.resolve([account(CASH), { ...account(INCOME), isActive: false }]),
+      insertTransaction,
+    });
+    const service = createLedgerService({ repository, clock });
+    expect(await codeOf(service.postTransaction(ctx, input()))).toBe("ACCOUNT_INACTIVE");
+    expect(insertTransaction).not.toHaveBeenCalled();
+  });
+
+  it("caja inactiva: un asiento comun sobre una cuenta de esa caja -> 422 ACCOUNT_INACTIVE", async () => {
+    const CASH_BOX = "99999999-9999-4999-8999-999999999999";
+    const repository = stubRepository({
+      findAccountsByIds: () =>
+        Promise.resolve([{ ...account(CASH), cashAccountId: CASH_BOX }, account(INCOME)]),
+      findInactiveCashAccountIds: () => Promise.resolve(new Set([CASH_BOX])),
+    });
+    const service = createLedgerService({ repository, clock });
+    expect(await codeOf(service.postTransaction(ctx, input()))).toBe("ACCOUNT_INACTIVE");
+  });
+
+  it("una reversa SI puede mover cuentas y cajas inactivas (revierte algo ya asentado)", async () => {
+    const CASH_BOX = "99999999-9999-4999-8999-999999999999";
+    const insertTransaction = vi.fn(() => Promise.resolve("ffffffff-ffff-4fff-8fff-ffffffffffff"));
+    const repository = stubRepository({
+      findTransactionById: () => Promise.resolve(header()),
+      findEntries: () => Promise.resolve(entryRows()),
+      findAccountsByIds: () =>
+        Promise.resolve([
+          { ...account(CASH), cashAccountId: CASH_BOX, isActive: false },
+          { ...account(INCOME), isActive: false },
+        ]),
+      findInactiveCashAccountIds: () => Promise.resolve(new Set([CASH_BOX])),
+      insertTransaction,
+    });
+    const service = createLedgerService({ repository, clock });
+    const result = await service.reverseTransaction(ctx, {
+      transactionId: ORIGINAL,
+      reasonCode: "duplicate",
+      createdBy: null,
+    });
+    expect(result.replayed).toBe(false);
+    expect(insertTransaction).toHaveBeenCalledTimes(1);
+  });
+
+  it("tope acumulado: el volumen de debitos de la moneda no pasa de LEDGER_VOLUME_LIMIT (422 AMOUNT_LIMIT_EXCEEDED)", async () => {
+    const insertTransaction = vi.fn(() => Promise.resolve("ffffffff-ffff-4fff-8fff-ffffffffffff"));
+    const lockCurrency = vi.fn(() => Promise.resolve());
+    // El libro ya suma 4.500.000.000.000.000 - 5.000 en pesos: el asiento de 5.000 llega justo al tope; uno de 5.001, no.
+    const repository = stubRepository({
+      debitVolume: () => Promise.resolve("4499999999995000"),
+      insertTransaction,
+      lockCurrency,
+    });
+    const service = createLedgerService({ repository, clock });
+    expect((await service.postTransaction(ctx, input())).replayed).toBe(false);
+    const over = input({
+      idempotencyKey: "lease_payment:y",
+      entries: [
+        { accountId: CASH, direction: "debit", amount: 5001n, currency: "ARS" },
+        { accountId: INCOME, direction: "credit", amount: 5001n, currency: "ARS" },
+      ],
+    });
+    expect(await codeOf(service.postTransaction(ctx, over))).toBe("AMOUNT_LIMIT_EXCEEDED");
+    expect(insertTransaction).toHaveBeenCalledTimes(1);
+    expect(lockCurrency).toHaveBeenCalledWith(ctx, "ARS");
+  });
+
+  it("tope acumulado: cada moneda se mide por separado (el volumen en dolares no cuenta contra los pesos)", async () => {
+    const repository = stubRepository({
+      debitVolume: (_ctx: unknown, currency: string) =>
+        Promise.resolve(currency === "USD" ? "4500000000000000" : "0"),
+    });
+    const service = createLedgerService({ repository, clock });
+    expect((await service.postTransaction(ctx, input())).replayed).toBe(false);
+  });
+
+  it("tope acumulado: un asiento con muchos movimientos que suma mas que el tope se rechaza; justo en el tope pasa", async () => {
+    const service = createLedgerService({ repository: stubRepository(), clock });
+    const atLimit = input({
+      entries: [
+        { accountId: CASH, direction: "debit", amount: 4_500_000_000_000_000n, currency: "ARS" },
+        { accountId: INCOME, direction: "credit", amount: 2_250_000_000_000_000n, currency: "ARS" },
+        { accountId: INCOME, direction: "credit", amount: 2_250_000_000_000_000n, currency: "ARS" },
+      ],
+    });
+    expect((await service.postTransaction(ctx, atLimit)).replayed).toBe(false);
+    const beyond = input({
+      idempotencyKey: "lease_payment:z",
+      entries: [
+        { accountId: CASH, direction: "debit", amount: 4_500_000_000_000_000n, currency: "ARS" },
+        { accountId: CASH, direction: "debit", amount: 1n, currency: "ARS" },
+        { accountId: INCOME, direction: "credit", amount: 4_500_000_000_000_000n, currency: "ARS" },
+        { accountId: INCOME, direction: "credit", amount: 1n, currency: "ARS" },
+      ],
+    });
+    expect(await codeOf(service.postTransaction(ctx, beyond))).toBe("AMOUNT_LIMIT_EXCEEDED");
+  });
+
   it("misma clave y mismo contenido (en otro orden y otro dia) -> repeticion, sin revalidar fecha ni cuentas", async () => {
     const repository = stubRepository({
       findTransactionByKey: () => Promise.resolve(header({ occurredOn: "2026-01-01" })),
@@ -325,6 +429,47 @@ describe("ledger.service · reversas (sin base de datos)", () => {
     ).toBe("ALREADY_REVERSED");
   });
 
+  it("una reversa no cuenta contra el tope acumulado (corregir nunca se bloquea): ni bloquea ni mide el volumen", async () => {
+    const lockCurrency = vi.fn(() => Promise.resolve());
+    const debitVolume = vi.fn(() => Promise.resolve("4500000000000000"));
+    const repository = stubRepository({
+      findTransactionById: () => Promise.resolve(header()),
+      findEntries: () => Promise.resolve(entryRows()),
+      lockCurrency,
+      debitVolume,
+    });
+    const service = createLedgerService({ repository, clock });
+    const result = await service.reverseTransaction(ctx, {
+      transactionId: ORIGINAL,
+      reasonCode: "duplicate",
+      createdBy: null,
+    });
+    expect(result.replayed).toBe(false);
+    expect(lockCurrency).not.toHaveBeenCalled();
+    expect(debitVolume).not.toHaveBeenCalled();
+  });
+
+  it("la fecha de la reversa no puede ser anterior a la de la original -> 422 BACKDATE_NOT_ALLOWED", async () => {
+    const insertTransaction = vi.fn(() => Promise.resolve("ffffffff-ffff-4fff-8fff-ffffffffffff"));
+    const repository = stubRepository({
+      findTransactionById: () => Promise.resolve(header({ occurredOn: "2026-11-20" })),
+      findEntries: () => Promise.resolve(entryRows()),
+      insertTransaction,
+    });
+    const service = createLedgerService({ repository, clock });
+    const reverse = (occurredOn: string) =>
+      service.reverseTransaction(ctx, {
+        transactionId: ORIGINAL,
+        reasonCode: "duplicate",
+        createdBy: null,
+        occurredOn,
+      });
+    expect(await codeOf(reverse("2026-11-19"))).toBe("BACKDATE_NOT_ALLOWED");
+    expect(insertTransaction).not.toHaveBeenCalled();
+    // El mismo dia y un dia posterior si.
+    expect((await reverse("2026-11-20")).replayed).toBe(false);
+  });
+
   it("la reversa invierte cada movimiento y referencia la original; reintentar la misma clave devuelve la existente", async () => {
     const insertTransaction = vi.fn(() => Promise.resolve("ffffffff-ffff-4fff-8fff-ffffffffffff"));
     const insertEntries = vi.fn(() => Promise.resolve());
@@ -391,6 +536,41 @@ describe("ledger.service · ensureAccount (validaciones, sin base de datos)", ()
     await expect(
       service.ensureAccount(ctx, { code: "2.1", currency: "ARS", personId: "no-es-uuid" }),
     ).rejects.toBeInstanceOf(LedgerInputError);
+  });
+});
+
+describe("ledger.service · cajas inactivas (sin base de datos)", () => {
+  it("una caja inactiva no suma sub-cuentas nuevas (422 ACCOUNT_INACTIVE) pero devuelve las que ya tiene", async () => {
+    const BOX = "99999999-9999-4999-8999-999999999999";
+    const insertAccount = vi.fn(() => Promise.resolve("77777777-7777-4777-8777-777777777777"));
+    const existing = { ...account(CASH), cashAccountId: BOX };
+    const base = {
+      findCashAccount: () =>
+        Promise.resolve({
+          id: BOX,
+          name: "Caja",
+          kind: "cash",
+          custody: "third_party",
+          currency: "ARS",
+          isActive: false,
+        }),
+      insertAccount,
+    };
+    const request = { code: "1.1", currency: "ARS", cashAccountId: BOX } as const;
+    const withoutAccount = createLedgerService({
+      repository: stubRepository({ ...base, findAccount: () => Promise.resolve(null) }),
+      clock,
+    });
+    expect(await codeOf(withoutAccount.ensureAccount(ctx, request))).toBe("ACCOUNT_INACTIVE");
+    expect(insertAccount).not.toHaveBeenCalled();
+    const withAccount = createLedgerService({
+      repository: stubRepository({ ...base, findAccount: () => Promise.resolve(existing) }),
+      clock,
+    });
+    expect(await withAccount.ensureAccount(ctx, request)).toEqual({
+      accountId: CASH,
+      created: false,
+    });
   });
 });
 
