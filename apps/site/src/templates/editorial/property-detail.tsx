@@ -2,6 +2,7 @@ import type { PublicListingDetailDto } from "@smartprop/shared/site";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { formatExpenses } from "@/lib/format/price";
+import { listingDescriptionOrTitle } from "@/modules/property/lib/description";
 import { ArrowLeftIcon, BankIcon, CheckIcon, MapPinIcon } from "@/modules/ui/icons";
 import { ContactBar, ContactPanel, LazyMap, PropertyGallery } from "../behavior";
 import type { PropertyDetailViewProps } from "../types";
@@ -76,7 +77,7 @@ export function EditorialPropertyDetail({
   const t = useTranslations("property");
   const to = useTranslations("operation");
   const tp = useTranslations("card");
-  const paragraphs = splitParagraphs(listing.description);
+  const paragraphs = splitParagraphs(listingDescriptionOrTitle(listing));
   const price = priceText ?? t("consultPrice");
   const expenses =
     listing.expensesAmountArs !== null

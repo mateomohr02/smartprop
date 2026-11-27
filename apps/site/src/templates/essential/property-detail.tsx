@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { splitParagraphs } from "@/modules/legal/components/legal-page";
+import { listingDescriptionOrTitle } from "@/modules/property/lib/description";
 import { ArrowLeftIcon } from "@/modules/ui/icons";
 import { ContactBar, ContactPanel, formatExpenses, LazyMap, PropertyGallery } from "../behavior";
 import type { PropertyDetailViewProps } from "../types";
@@ -169,7 +170,7 @@ export function EssentialPropertyDetail({
           <section aria-labelledby="description-title">
             <BlockTitle id="description-title">{t("description")}</BlockTitle>
             <div className="mt-4 max-w-[68ch] space-y-4 text-[1.0625rem] leading-relaxed">
-              {splitParagraphs(listing.description).map((paragraph, index) => (
+              {splitParagraphs(listingDescriptionOrTitle(listing)).map((paragraph, index) => (
                 <p key={index} className="whitespace-pre-line">
                   {paragraph}
                 </p>
