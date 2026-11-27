@@ -81,3 +81,4 @@ export * from "./tenant-admin.dto.js";
 export * from "./error-log.js";
 export * from "./outbox.js";
 export * from "./audit.js";
+export * from "./brand-asset.js";

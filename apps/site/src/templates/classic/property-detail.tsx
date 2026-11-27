@@ -2,6 +2,7 @@ import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { formatExpenses } from "@/lib/format/price";
 import { splitParagraphs } from "@/modules/legal/components/legal-page";
+import { listingDescriptionOrTitle } from "@/modules/property/lib/description";
 import { LazyMap } from "@/modules/map/components/lazy-map";
 import { ContactBar } from "@/modules/property/components/contact-bar";
 import { ContactPanel } from "@/modules/property/components/contact-panel";
@@ -113,7 +114,7 @@ export function ClassicPropertyDetail({
               {t("description")}
             </h2>
             <div className="text-muted mt-3 max-w-prose space-y-3 leading-relaxed">
-              {splitParagraphs(listing.description).map((paragraph, index) => (
+              {splitParagraphs(listingDescriptionOrTitle(listing)).map((paragraph, index) => (
                 <p key={index} className="whitespace-pre-line">
                   {paragraph}
                 </p>

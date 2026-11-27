@@ -1,3 +1,6 @@
+"use client";
+
+import { useEffect, useState } from "react";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -25,15 +28,59 @@ function GoogleLogo() {
   );
 }
 
+/** Spinner decorativo mientras se espera a Google. */
+function Spinner() {
+  return (
+    <svg
+      aria-hidden="true"
+      focusable="false"
+      viewBox="0 0 24 24"
+      fill="none"
+      className="size-5 shrink-0 animate-spin motion-reduce:animate-none"
+    >
+      <circle cx="12" cy="12" r="9" stroke="currentColor" strokeOpacity="0.25" strokeWidth="3" />
+      <path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
+    </svg>
+  );
+}
+
 /**
- * D28 · «Continuar con Google». Es un enlace (navegacion completa a la API, que redirige a Google): no hay JavaScript ni
- * formulario de por medio. Solo se renderiza si la API confirmo que Google esta habilitado.
+ * D28 · «Continuar con Google». Sigue siendo un enlace de navegacion completa a la API (que redirige a Google), no un fetch.
+ * El unico JavaScript es el feedback: al tocarlo pasa a estado pendiente al instante (spinner + texto, `aria-busy`) y ignora
+ * un segundo toque. Si el navegador restaura la pagina desde bfcache (boton Atras), vuelve a su estado normal. Solo se
+ * renderiza si la API confirmo que Google esta habilitado.
  */
 export function GoogleButton({ href }: { href: string }) {
+  const [pending, setPending] = useState(false);
+
+  useEffect(() => {
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) setPending(false);
+    };
+    window.addEventListener("pageshow", onPageShow);
+    return () => window.removeEventListener("pageshow", onPageShow);
+  }, []);
+
   return (
-    <a href={href} className={cn(buttonVariants({ variant: "outline" }), "w-full gap-3")}>
-      <GoogleLogo />
-      Continuar con Google
+    <a
+      href={href}
+      aria-busy={pending}
+      aria-disabled={pending || undefined}
+      onClick={(event) => {
+        if (pending) {
+          event.preventDefault();
+          return;
+        }
+        setPending(true);
+      }}
+      className={cn(
+        buttonVariants({ variant: "outline" }),
+        "w-full gap-3",
+        pending && "opacity-80",
+      )}
+    >
+      {pending ? <Spinner /> : <GoogleLogo />}
+      {pending ? "Conectando con Google…" : "Continuar con Google"}
     </a>
   );
 }

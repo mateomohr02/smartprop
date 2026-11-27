@@ -6,6 +6,7 @@ import { adminSitePath, adminTenantPath } from "@/config/routes";
 import { cn } from "@/lib/utils";
 import { LoadError } from "@/modules/admin/components/load-error";
 import { SiteEditor } from "@/modules/admin/components/site-editor";
+import { parseCloudName } from "@/modules/admin/lib/brand-assets";
 import { isUuid } from "@/modules/admin/lib/list-query";
 import { MESSAGES } from "@/modules/admin/messages";
 import { loadSiteDraft, loadSiteVersions, loadTenant } from "@/modules/admin/server/loaders";
@@ -81,6 +82,7 @@ export default async function AdminSiteEditorPage({
       versions={versions.data}
       features={tenant.data.features.effective}
       versionsBasePath={adminSitePath(id)}
+      cloudName={parseCloudName(process.env.CLOUDINARY_CLOUD_NAME)}
     />
   );
 }

@@ -608,7 +608,7 @@ export const MESSAGES = {
       moveDown: "Bajar",
       planLocked: "No incluida en el plan",
       imagesNote:
-        "Las imágenes (logo, fondo y fotos de las secciones) se conservan; se cargan con el onboarding.",
+        "Las imágenes de las secciones (fondo y fotos) se conservan; se cargan con el onboarding.",
     },
     colors: {
       primary: "Primario",

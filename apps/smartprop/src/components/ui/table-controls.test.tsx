@@ -181,3 +181,108 @@ describe("D40 · chips de filtros activos", () => {
     expect(screen.getByRole("list", { name: "Ordenar y filtrar por columna" })).toBeTruthy();
   });
 });
+
+describe("STG-02 · barra compacta de pantallas angostas", () => {
+  const updated: ColumnSpec = { name: "updatedAt", label: "Actualizada el" };
+  // La tabla `listing` se ordena por defecto por `updatedAt` descendente.
+  const columns = [title, status, created, updated];
+  const bar = () => screen.getByTestId("table-toolbar-mobile");
+
+  it("una sola fila con «Filtros» y «Ordenar» que muestra la columna y el sentido actuales", () => {
+    render(<TableToolbar table="listing" columns={columns} />);
+    expect(within(bar()).getAllByRole("button")).toHaveLength(2);
+    expect(within(bar()).getByRole("button", { name: "Filtros" })).toBeTruthy();
+    const sort = within(bar()).getByRole("button", { name: /^Ordenar/ });
+    expect(sort.textContent).toContain("Actualizada el ↓");
+    expect(sort.getAttribute("aria-haspopup")).toBe("dialog");
+  });
+
+  it("«Ordenar» abre una hoja con las columnas, aplica el orden en la URL y cierra devolviendo el foco", async () => {
+    nav.search = "q=casa&pagina=3";
+    const user = userEvent.setup();
+    render(<TableToolbar table="listing" columns={columns} />);
+    const trigger = within(bar()).getByRole("button", { name: /^Ordenar/ });
+    await user.click(trigger);
+    const sheet = screen.getByRole("dialog", { name: "Ordenar por" });
+    expect(within(sheet).getByText("Estado")).toBeTruthy();
+    await user.click(within(sheet).getByRole("button", { name: "Propiedad: Ordenar de A a Z" }));
+    expect(pushed()).toBe("/panel/propiedades?q=casa&sort=title:asc");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it("la hoja de orden marca el orden activo y elegirlo de nuevo lo quita; Escape cierra", async () => {
+    nav.search = "sort=createdAt:desc";
+    const user = userEvent.setup();
+    render(<TableToolbar table="listing" columns={columns} />);
+    const name = "Creada el: Ordenar de la más reciente a la más antigua";
+    await user.click(within(bar()).getByRole("button", { name: /^Ordenar/ }));
+    const active = within(screen.getByRole("dialog", { name: "Ordenar por" })).getByRole("button", {
+      name,
+    });
+    expect(active.getAttribute("aria-pressed")).toBe("true");
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await user.click(within(bar()).getByRole("button", { name: /^Ordenar/ }));
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name }));
+    expect(pushed()).toBe("/panel/propiedades");
+  });
+
+  it("«Filtros» agrupa los filtros por columna en la hoja, muestra el valor activo y aplica f.<columna>", async () => {
+    nav.search = "f.title=contains:pileta";
+    const user = userEvent.setup();
+    render(<TableToolbar table="listing" columns={columns} />);
+    const trigger = within(bar()).getByRole("button", { name: /^Filtros/ });
+    expect(trigger.textContent).toContain("1");
+    await user.click(trigger);
+    const sheet = screen.getByRole("dialog", { name: "Filtros" });
+    expect(within(sheet).getByRole("button", { name: /^Propiedad/ }).textContent).toContain(
+      "contiene «pileta»",
+    );
+    await user.click(within(sheet).getByRole("button", { name: /^Estado/ }));
+    await user.click(within(sheet).getByRole("checkbox", { name: "Borrador" }));
+    await user.click(within(sheet).getByRole("button", { name: "Aplicar" }));
+    expect(pushed()).toBe("/panel/propiedades?f.title=contains:pileta&f.status=in:draft");
+  });
+
+  it("los filtros generales de la pantalla van en línea y pasan a la hoja «Filtros» sin duplicarse", async () => {
+    const user = userEvent.setup();
+    render(
+      <TableToolbar
+        table="listing"
+        columns={columns}
+        pageFilters={<form aria-label="Buscar propiedades" />}
+        pageFiltersActive
+      />,
+    );
+    expect(screen.getAllByRole("form", { name: "Buscar propiedades" })).toHaveLength(1);
+    await user.click(within(bar()).getByRole("button", { name: /^Filtros/ }));
+    const sheet = screen.getByRole("dialog", { name: "Filtros" });
+    expect(within(sheet).getByRole("form", { name: "Buscar propiedades" })).toBeTruthy();
+    expect(screen.getAllByRole("form", { name: "Buscar propiedades" })).toHaveLength(1);
+    await user.click(within(sheet).getByRole("button", { name: "Listo" }));
+    expect(screen.getAllByRole("form", { name: "Buscar propiedades" })).toHaveLength(1);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("los filtros activos se quitan de a uno desde la fila de chips y «Limpiar todo» los quita todos", async () => {
+    nav.search = "f.status=in:draft&f.title=contains:pileta";
+    const user = userEvent.setup();
+    render(<TableToolbar table="listing" columns={columns} />);
+    await user.click(screen.getByRole("button", { name: "Quitar el filtro de Propiedad" }));
+    expect(pushed()).toBe("/panel/propiedades?f.status=in:draft");
+    await user.click(screen.getByRole("button", { name: "Limpiar todo" }));
+    expect(pushed()).toBe("/panel/propiedades");
+  });
+
+  it("sin accesibilidad grave con cada hoja abierta", async () => {
+    const user = userEvent.setup();
+    render(<TableToolbar table="listing" columns={columns} />);
+    await user.click(within(bar()).getByRole("button", { name: /^Filtros/ }));
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: /^Estado/ }));
+    expect(await seriousViolations(document.body)).toEqual([]);
+    await user.keyboard("{Escape}");
+    await user.click(within(bar()).getByRole("button", { name: /^Ordenar/ }));
+    expect(await seriousViolations(document.body)).toEqual([]);
+  });
+});

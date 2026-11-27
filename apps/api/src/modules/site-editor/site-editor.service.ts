@@ -9,6 +9,8 @@ import {
   checkTenantSiteFeatures,
   resolveEffectiveFeatures,
   siteConfigIssuesToFieldErrors,
+  type BrandAssetSignRequest,
+  type BrandAssetSignResponse,
   type PublishSiteRequest,
   type RollbackSiteRequest,
   type SaveSiteDraft,
@@ -32,6 +34,8 @@ import { CodedError, notFound } from "../../shared/http/errors.js";
 import type { SessionLocals } from "../../shared/http/locals.js";
 import { requireContext } from "../../shared/tenancy/index.js";
 import { auditAdmin } from "../admin/admin.audit.js";
+import type { MediaStorage } from "../../integrations/cloudinary/index.js";
+import { brandImageIssues, signBrandUpload, verifyBrandUploads } from "./site-editor.brand.js";
 import { enqueueSiteRevalidation } from "./site-editor.revalidation.js";
 import { issuePreviewToken } from "./site-preview.token.js";
 
@@ -41,6 +45,8 @@ export interface SiteEditorServiceDeps {
   clock: Clock;
   /** Clave con que se firma la vista previa (derivada; ver `site-preview.token.ts`). */
   previewKey: Buffer;
+  /** Cloudinary real o falso: solo para firmar la subida de logos y favicon (D46.3). */
+  storage?: MediaStorage | undefined;
 }
 
 /** Ruta del sitio que canjea el token de la vista previa y abre el draft mode (M9-05 la implementa). */
@@ -62,6 +68,7 @@ export function createSiteEditorService({
   billing,
   clock,
   previewKey,
+  storage,
 }: SiteEditorServiceDeps) {
   async function findTenant(tenantId: string): Promise<TenantModel> {
     const tenant = await TenantModel.findOne({
@@ -224,6 +231,17 @@ export function createSiteEditorService({
       const features = await effectiveFeatures(tenantId);
       assertPlanAllows(input.config, features);
       const site = await findSite(tenantId, true);
+      // D46.3: logos y favicon nuevos o cambiados deben ser de la carpeta de marca de ESTE tenant (422 por campo).
+      const brandIssues = brandImageIssues(
+        input.config,
+        site?.draftConfig ?? site?.publishedConfig,
+        tenantId,
+      );
+      if (brandIssues.length > 0) {
+        throw new CodedError("Datos invalidos", 422, "VALIDATION_ERROR", brandIssues);
+      }
+      // Y el archivo debe existir en Cloudinary con formato y tamano validos para ese recurso (422 + borrado si no).
+      await verifyBrandUploads(storage, input.config, site?.draftConfig ?? site?.publishedConfig);
       // Con un borrador ya guardado, `expectedUpdatedAt` es OBLIGATORIO: sin el, dos superadmins se pisarian a ciegas.
       if (site?.draftConfig && input.expectedUpdatedAt === undefined) {
         throw new CodedError("Datos invalidos", 422, "VALIDATION_ERROR", [
@@ -273,6 +291,24 @@ export function createSiteEditorService({
         after: { basedOnVersion: saved.draftBasedOnVersion },
       });
       return toDraftDto(saved, features);
+    },
+
+    /**
+     * D46.3 · firma una subida directa a Cloudinary de un logo o el favicon. No cambia datos (sin `AuditLog`): el
+     * archivo recien cuenta al guardar su `cloudinaryId` en el borrador. 404 si el tenant no existe.
+     */
+    async signBrandAsset(
+      tenantId: string,
+      input: BrandAssetSignRequest,
+    ): Promise<BrandAssetSignResponse> {
+      await findTenant(tenantId);
+      if (!storage) throw notFound();
+      return signBrandUpload({
+        storage,
+        tenantId,
+        request: input,
+        timestamp: Math.floor(clock.now().getTime() / 1000),
+      });
     },
 
     /** L07 paso 9-10 · `publishedConfig = draftConfig`, version N+1, auditoria y `OutboxJob(revalidate)` en una transaccion. */
