@@ -517,3 +517,12 @@
 | **Decisión humana** | Avanzar con los 16 imprescindibles; Cloudflare R2 para documentos; no subir nada a staging hasta validarlo; sin funcionalidades a medias (D47). |
 | **Decisión del orquestador** | D48: adoptar la recomendación de las 18 decisiones abiertas del diseño (las más conservadoras para el dinero de terceros), provisionales y revisables. Integración en la rama `feat/gestion`, que entra a `main` en un solo PR en GM7. |
 | **Pendiente** | Cuenta de R2, contador, abogado y planilla de un piloto (GM0-01, GM0-02); revisión de D48 por el humano; entorno de validación (GM7-01). |
+
+### Entrada 13.2 — GM1 núcleo del libro contable (2026-11-27)
+
+| Campo | Registro |
+|---|---|
+| **Propuesta de IA** | GM1 en tareas paralelas sin archivos en común: contratos del libro, migración 063 con triggers de inmutabilidad, sellado y balance por moneda, servicio `ledger` idempotente, router de gestión con la feature obligatoria, pruebas basadas en propiedades, suite de aislamiento y E2E-14a. |
+| **Decisión del orquestador** | Circuito estricto de pagos: dos revisiones de seguridad. Se corrigieron todos los hallazgos (INV-03 en la base, triggers `ENABLE ALWAYS`, roles obligatorios, topes, cuentas inactivas, numeración de a uno, orden de bloqueo de monedas) y se registraron como D48 O-19 a O-24. |
+| **Verificación** | CI completo en verde en cada PR contra `feat/gestion` (#5 a #9). Ningún cambio llegó a `main` ni a staging. |
+| **Pendiente** | Demo y aprobación del hito por el humano; deuda menor en `estado.md`. |

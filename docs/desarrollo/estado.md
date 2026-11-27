@@ -20,7 +20,8 @@
 | M10 | ✅ integrado en `main` (QA de cierre `90c1b26`) | pendiente de registrar |
 | M11 | 🔄 en curso: Lighthouse medido, resto pendiente (k6, restauración de backup, revisión de seguridad completa) | — |
 | GM0 | 🔄 preparación de la gestión v1 (D47): diseño detallado integrado en `feat/gestion`; pendientes del humano (R2, contador, planilla de un piloto) | — |
-| GM1–GM6 | ⏳ pendientes (plan en `plan-gestion.md`); se integran en `feat/gestion`, **no en `main`** | — |
+| GM1 | ✅ integrado en `feat/gestion` (PR #5 a #9): libro, ajustes, router con la feature, pruebas y revisión de seguridad (dos pasadas) | pendiente (demo) |
+| GM2–GM6 | ⏳ pendientes (plan en `plan-gestion.md`); se integran en `feat/gestion`, **no en `main`** | — |
 | GM7 | ⏳ validación y PR único `feat/gestion` → `main` (D47.8) | — |
 
 Fuera del plan de hitos y ya integrado: decisiones D28 a D37 (login con Google, token de emails, cuentas reales en la demo, emails HTML, filtros y financiación, visitas, métricas por publicación, Inicio, tema de once colores y demo de SmartProp). El detalle está en «Estado actual (2026-11-23)».
@@ -34,7 +35,15 @@ Fuera del plan de hitos y ya integrado: decisiones D28 a D37 (login con Google, 
 - Informe de mercado: [`../gestion-informe-plan.md`](../gestion-informe-plan.md).
 - Diseño detallado (Fase 1): `modelo-datos.md` §8 (31 tablas, INV-01 a INV-14, migraciones 063 a 068), `diagramas.md` L14 a L22, `arquitectura.md` «Gestión», `seguridad-validacion.md` SEC-19 a SEC-41 y FUN-16 a FUN-33, `gestion-casos-de-oro.md` (CO-01 a CO-06), `matriz-trazabilidad.md` §7 y el plan de tareas `plan-gestion.md`.
 
-**Siguiente:** GM0-03 (extensión `btree_gist` y variables) y GM1 (núcleo del libro).
+**GM1 (núcleo del libro) — 2026-11-27.** PR #5 (GM0-03 `btree_gist`), #6 (contratos), #7 (migración 063), #8 (router y ajustes), #9 (módulo `ledger`, propiedades, aislamiento, E2E-14a y correcciones de seguridad). Revisión de seguridad con el circuito estricto: primera pasada APPROVED WITH OBSERVATIONS (1 importante y 8 menores), corregidas; verificación final APPROVED WITH OBSERVATIONS con un interbloqueo posible entre monedas, corregido. Políticas nuevas en D48 (O-19 a O-24).
+
+**Deuda registrada de GM1 (no bloquea):**
+- El tope de volumen del libro suma todos los débitos del tenant en cada asiento: agregar un índice o un acumulado por tenant y moneda si la prueba de carga (GM6-09) lo muestra lento.
+- El tope solo lo aplica `ledger.service`: todo módulo de GM2 en adelante escribe en el libro **solo** por `postTransaction()` (regla ya en `plan-gestion.md` §6.4).
+- FK compuestas de `LedgerAccount.personId` y `contractId`: criterio de aceptación de GM2-02 (migración 064), con su prueba en SEC-21.
+- Localmente la suite de integración completa satura Docker en esta máquina: los agentes corren sus archivos y la suite completa la corre el CI del PR.
+
+**Siguiente:** GM2 (personas, propietarios, contratos y documentos en R2 con el almacenamiento falso hasta tener la cuenta).
 
 **Pendiente del humano (no bloquea GM1):**
 1. GM0-01: cuenta de Cloudflare R2 con un bucket privado y un token limitado a ese bucket (hasta entonces se usa el almacenamiento falso).
