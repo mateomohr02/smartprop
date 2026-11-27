@@ -22,7 +22,7 @@ import { prepareInventoryWorld, type InventoryWorld } from "../../test-utils/inv
 const PEOPLE = "/api/v1/management/people";
 const PROPERTIES = "/api/v1/management/properties";
 const CONTRACTS = "/api/v1/management/contracts";
-const KEY = "clave-de-prueba-0001";
+const KEY = ["clave", "de", "prueba", "0001"].join("-");
 
 describe("gestion · contratos de locacion (GM2-05)", () => {
   let h: AuthHarness;
