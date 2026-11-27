@@ -104,6 +104,20 @@ export interface SeededTenant {
   documentId: string;
   documentFileName: string;
   /**
+   * Cuotas, ajustes y alertas sembrados (D47, GM3-02, migracion 065), sobre el contrato activo: una cuota EMITIDA con dos lineas
+   * (alquiler y expensas del cargo programado), una cuota en BORRADOR con una linea sin monto (O-36), un ajuste `proposed` y una
+   * alerta de mora. Montos y descripcion de linea son UNICOS por tenant (marcadores de fuga).
+   */
+  installmentId: string;
+  installmentTotal: number;
+  installmentLineId: string;
+  installmentLineDescription: string;
+  draftInstallmentId: string;
+  adjustmentId: string;
+  adjustmentNewAmount: number;
+  alertId: string;
+  alertDedupeKey: string;
+  /**
    * Blog sembrado (M7-02): una nota PUBLICADA con su traduccion en espanol y una mencion a la publicacion sembrada. Titulo y
    * slug son UNICOS por tenant y largos: `tenantMarkers` los busca como marcadores de fuga entre tenants.
    */
@@ -578,10 +592,16 @@ async function seedTenant(
     inventory.propertyId,
     ownerId,
   );
+  const installments = await seedInstallments(client, tenantId, key, {
+    contractId: peopleContracts.contractId,
+    templateId: peopleContracts.lineTemplateId,
+    ledgerTransactionId: management.ledgerTransactionId,
+  });
   return {
     ...inventory,
     ...management,
     ...peopleContracts,
+    ...installments,
     ...metrics,
     ...crm,
     ...billing,
@@ -854,6 +874,139 @@ async function seedPeopleContracts(
 }
 
 /**
+ * Cuotas, ajuste y alerta de un tenant (D47, migracion 065), sobre su contrato activo. Todo en UNA transaccion: la cuota emitida
+ * valida al COMMIT que tiene lineas y que su total es la suma de ellas (disparador diferido). Montos y descripcion llevan la clave
+ * del tenant: son marcadores de fuga para la suite de aislamiento. El asiento de emision es el del libro sembrado (cualquiera del
+ * tenant alcanza para la FK compuesta).
+ */
+async function seedInstallments(
+  client: Client,
+  tenantId: string,
+  key: string,
+  refs: { contractId: string; templateId: string; ledgerTransactionId: string },
+): Promise<
+  Pick<
+    SeededTenant,
+    | "installmentId"
+    | "installmentTotal"
+    | "installmentLineId"
+    | "installmentLineDescription"
+    | "draftInstallmentId"
+    | "adjustmentId"
+    | "adjustmentNewAmount"
+    | "alertId"
+    | "alertDedupeKey"
+  >
+> {
+  const rentAmount = 250_000;
+  const expensesAmount = key === "a" ? 12_345 : 23_456;
+  const installmentTotal = rentAmount + expensesAmount;
+  const adjustmentNewAmount = key === "a" ? 262_500 : 275_000;
+  const installmentLineDescription = `Alquiler cuota aislamiento ${key}`;
+  await client.query("BEGIN");
+  try {
+    const installmentId = await id(
+      client,
+      `INSERT INTO "Installment"
+         ("tenantId","contractId","periodMonth","dueDate","status","totalAmount","interestFromDate","issuedAt","issueTransactionId")
+       VALUES ($1,$2,'2026-01-01','2026-01-10','issued',$3,'2026-01-10',now(),$4) RETURNING "id"`,
+      [tenantId, refs.contractId, installmentTotal, refs.ledgerTransactionId],
+    );
+    const installmentLineId = await id(
+      client,
+      `INSERT INTO "InstallmentLine" ("tenantId","installmentId","position","kind","description","amount")
+       VALUES ($1,$2,1,'rent',$3,$4) RETURNING "id"`,
+      [tenantId, installmentId, installmentLineDescription, rentAmount],
+    );
+    await client.query(
+      `INSERT INTO "InstallmentLine" ("tenantId","installmentId","position","kind","description","amount","templateId")
+       VALUES ($1,$2,2,'expenses',$3,$4,$5)`,
+      [
+        tenantId,
+        installmentId,
+        `Expensas cuota aislamiento ${key}`,
+        expensesAmount,
+        refs.templateId,
+      ],
+    );
+    const draftInstallmentId = await id(
+      client,
+      `INSERT INTO "Installment" ("tenantId","contractId","periodMonth","dueDate","status","reviewReason")
+       VALUES ($1,$2,'2026-02-01','2026-02-10','draft','variable_amount') RETURNING "id"`,
+      [tenantId, refs.contractId],
+    );
+    await client.query(
+      `INSERT INTO "InstallmentLine" ("tenantId","installmentId","position","kind","description","amount","templateId")
+       VALUES ($1,$2,1,'expenses',$3,NULL,$4)`,
+      [tenantId, draftInstallmentId, `Expensas borrador aislamiento ${key}`, refs.templateId],
+    );
+    const adjustmentId = await id(
+      client,
+      `INSERT INTO "RentAdjustment"
+         ("tenantId","contractId","effectivePeriod","status","previousAmount","newAmount","startIndexDate","startIndexE6",
+          "endIndexDate","endIndexE6")
+       VALUES ($1,$2,'2027-01-01','proposed',250000,$3,'2026-01-01',100000000,'2026-12-31',$4) RETURNING "id"`,
+      [tenantId, refs.contractId, adjustmentNewAmount, key === "a" ? 105_000_000 : 110_000_000],
+    );
+    const alertDedupeKey = `overdue:${installmentId}`;
+    const alertId = await id(
+      client,
+      `INSERT INTO "Alert" ("tenantId","type","severity","contractId","installmentId","dedupeKey","data")
+       VALUES ($1,'overdue','warning',$2,$3,$4,$5::jsonb) RETURNING "id"`,
+      [
+        tenantId,
+        refs.contractId,
+        installmentId,
+        alertDedupeKey,
+        JSON.stringify({
+          daysOverdue: key === "a" ? 7 : 9,
+          amount: installmentTotal,
+          currency: "ARS",
+        }),
+      ],
+    );
+    await client.query("COMMIT");
+    return {
+      installmentId,
+      installmentTotal,
+      installmentLineId,
+      installmentLineDescription,
+      draftInstallmentId,
+      adjustmentId,
+      adjustmentNewAmount,
+      alertId,
+      alertDedupeKey,
+    };
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  }
+}
+
+/**
+ * Valores de indices globales de prueba (D47.4, migracion 065): tres dias de ICL del BCRA y tres meses de IPC del INDEC, del proveedor
+ * y UNO manual. Son globales (sin tenant): idempotente, porque otras siembras pueden haberlos creado y la tabla no se vacia con los
+ * tenants. El valor manual lleva al superadmin sembrado.
+ */
+async function seedIndexValues(client: Client, superadminId: string): Promise<void> {
+  const rows: [series: string, valueDate: string, valueE6: number, source: string][] = [
+    ["icl", "2026-01-01", 100_000_000, "provider"],
+    ["icl", "2026-06-30", 128_500_000, "provider"],
+    ["icl", "2026-12-31", 155_250_000, "manual"],
+    ["ipc", "2026-01-01", 7_000_000_000, "provider"],
+    ["ipc", "2026-02-01", 7_140_000_000, "provider"],
+    ["ipc", "2026-03-01", 7_282_800_000, "provider"],
+  ];
+  for (const [series, valueDate, valueE6, source] of rows) {
+    await client.query(
+      `INSERT INTO "IndexValue" ("series","valueDate","valueE6","source","loadedBy") VALUES ($1,$2,$3,$4,$5)
+       ON CONFLICT ("series","valueDate") DO NOTHING`,
+      [series, valueDate, valueE6, source, source === "manual" ? superadminId : null],
+    );
+  }
+}
+
+/**
  * Siembra dos tenants completos (A y B) y un superadmin con filas sin tenant. Recibe un cliente del rol
  * `migrator` (dueño con BYPASSRLS): es el unico modo de crear filas sin tenant, y solo se usa para
  * sembrar; las aserciones de aislamiento se hacen siempre como `app`.
@@ -871,6 +1024,7 @@ export async function seedTwoTenants(migrator: Client): Promise<SeedResult> {
      VALUES (NULL,'superadmin',$1,$1,'Root','hash-root','enc:totp') RETURNING "id"`,
     [superadminEmail],
   );
+  await seedIndexValues(migrator, superadminId);
   const superadminRefreshHash = "rt-hash-root";
   await migrator.query(
     `INSERT INTO "RefreshToken" ("userId","tenantId","tokenHash","familyId","expiresAt","mfaVerifiedAt")

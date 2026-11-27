@@ -31,6 +31,7 @@ import { withSuperadminContext, withTenantContext } from "../../src/shared/tenan
 import { startPostgres, type TestPostgres } from "../../test-utils/postgres.js";
 
 const EXPECTED_TABLES = [
+  "Alert",
   "Amenity",
   "AuditLog",
   "CashAccount",
@@ -46,6 +47,9 @@ const EXPECTED_TABLES = [
   "Deployment",
   "Document",
   "ErrorLog",
+  "IndexValue",
+  "Installment",
+  "InstallmentLine",
   "Invitation",
   "Lead",
   "LeadActivity",
@@ -87,6 +91,7 @@ const EXPECTED_TABLES = [
   "PropertyType",
   "Province",
   "RefreshToken",
+  "RentAdjustment",
   "RoomType",
   "SearchEvent",
   "SearchSummary",
@@ -106,6 +111,7 @@ const EXPECTED_TABLES = [
  * (`test/isolation`) exige que toda tabla con esta columna tenga RLS habilitado y forzado.
  */
 const EXPECTED_TENANT_ID_TABLES: Record<string, "NOT NULL" | "NULLABLE"> = {
+  Alert: "NOT NULL",
   AuditLog: "NULLABLE",
   CashAccount: "NOT NULL",
   Charge: "NOT NULL",
@@ -116,6 +122,8 @@ const EXPECTED_TENANT_ID_TABLES: Record<string, "NOT NULL" | "NULLABLE"> = {
   Deployment: "NOT NULL",
   Document: "NOT NULL",
   ErrorLog: "NULLABLE",
+  Installment: "NOT NULL",
+  InstallmentLine: "NOT NULL",
   Invitation: "NOT NULL",
   Lead: "NOT NULL",
   LeadActivity: "NOT NULL",
@@ -150,6 +158,7 @@ const EXPECTED_TENANT_ID_TABLES: Record<string, "NOT NULL" | "NULLABLE"> = {
   PropertyOwner: "NOT NULL",
   PropertyRoom: "NOT NULL",
   RefreshToken: "NULLABLE",
+  RentAdjustment: "NOT NULL",
   SearchEvent: "NOT NULL",
   SearchSummary: "NOT NULL",
   SitePreviewSession: "NOT NULL",
