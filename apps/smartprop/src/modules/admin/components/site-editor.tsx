@@ -35,6 +35,7 @@ import {
 import { MESSAGES, failureText } from "../messages";
 import { NoteDialog } from "./note-dialog";
 import { LocalizedField, SelectField, TextField, sitePath } from "./site-fields";
+import { SiteBrandAssets } from "./site-brand-assets";
 import { SiteSections } from "./site-sections";
 import { SiteThemeFields } from "./site-theme-fields";
 import { SiteVersions, type VersionsNotice } from "./site-versions";
@@ -58,6 +59,8 @@ export interface SiteEditorProps {
   features: readonly FeatureKey[];
   /** Ruta de esta pantalla: las paginas de versiones se piden con `?versiones=N`. */
   versionsBasePath: string;
+  /** Cuenta de Cloudinary para ver los logos ya cargados (`null`/ausente: solo se ven los que se suben en esta sesion). */
+  cloudName?: string | null;
 }
 
 type Banner = { kind: "success" | "error" | "warning" | "info"; text: string };
@@ -67,7 +70,8 @@ type Banner = { kind: "success" | "error" | "warning" | "info"; text: string };
  * protegida, publicacion con version e historial con rollback. Solo lo usa el superadmin (D1.7) y la API decide el
  * permiso en cada llamada. La configuracion se valida campo por campo con `TenantSiteSchema` de `packages/shared`
  * (la misma que usa la API) y el guardado manda `expectedUpdatedAt` para no pisar el trabajo de otra persona.
- * Las imagenes (logo, fondo, fotos) se conservan sin tocar; las carga el onboarding.
+ * El logo claro, el oscuro y el favicon se suben desde la seccion Marca (D46.3); las demas imagenes (fondo, fotos de
+ * las secciones) se conservan sin tocar y las carga el onboarding.
  */
 export function SiteEditor(props: SiteEditorProps) {
   // El aviso vive afuera del formulario: cuando el servidor entrega otro borrador (recarga, publicacion, rollback,
@@ -95,6 +99,7 @@ function SiteEditorForm({
   versions,
   features,
   versionsBasePath,
+  cloudName,
   banner,
   setBanner,
   versionsNotice,
@@ -302,6 +307,11 @@ function SiteEditorForm({
 
           <Group id="grp-marca" title={t.sections.brand}>
             <TextField name="brand.name" label={t.sections.brandName} maxLength={120} />
+            <SiteBrandAssets
+              tenantId={tenantId}
+              cloudName={cloudName ?? null}
+              disabled={isPending || conflict}
+            />
             <p className="text-xs text-muted-foreground">{t.fields.imagesNote}</p>
           </Group>
 

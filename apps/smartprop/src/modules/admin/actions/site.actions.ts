@@ -1,6 +1,8 @@
 "use server";
 
 import {
+  BrandAssetSignRequestSchema,
+  BrandAssetSignResponseSchema,
   CreateSitePreviewRequestSchema,
   PublishSiteRequestSchema,
   RollbackSiteRequestSchema,
@@ -9,6 +11,7 @@ import {
   SitePreviewDtoSchema,
   SitePublishResultDtoSchema,
   SiteVersionNumberSchema,
+  type BrandAssetSignResponse,
   type SiteDraftDto,
   type SitePreviewDto,
   type SitePublishResultDto,
@@ -84,5 +87,24 @@ export async function createSitePreviewAction(
     method: "POST",
     body: parsed.data,
     schema: SitePreviewDtoSchema,
+  });
+}
+
+/**
+ * `POST /admin/tenants/:id/site/brand/sign` (D46.3): firma de subida directa a Cloudinary de un recurso de marca (logo
+ * claro, logo oscuro o favicon). El tenant viaja en la ruta; la carpeta (`smartprop/<tenantId>/brand`) la fija la API.
+ * El pedido se vuelve a validar con el schema compartido (tipo y tamano por recurso): el navegador no es confiable.
+ */
+export async function signBrandAssetAction(
+  tenantId: string,
+  input: unknown,
+): Promise<ActionResult<BrandAssetSignResponse>> {
+  if (!Id.safeParse(tenantId).success) return invalidInput();
+  const parsed = BrandAssetSignRequestSchema.safeParse(input);
+  if (!parsed.success) return invalidInput();
+  return callAction(`/admin/tenants/${tenantId}/site/brand/sign`, {
+    method: "POST",
+    body: parsed.data,
+    schema: BrandAssetSignResponseSchema,
   });
 }
