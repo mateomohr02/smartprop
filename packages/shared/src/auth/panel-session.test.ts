@@ -45,4 +45,24 @@ describe("PanelSessionDtoSchema (GET /session)", () => {
       }).success,
     ).toBe(false);
   });
+
+  it("acepta tenant.features opcional y valida cada clave", () => {
+    const withFeatures = {
+      ...owner,
+      tenant: { ...owner.tenant, features: ["management", "blog"] },
+    };
+    expect(PanelSessionDtoSchema.parse(withFeatures).tenant?.features).toEqual([
+      "management",
+      "blog",
+    ]);
+    expect(
+      PanelSessionDtoSchema.safeParse({ ...owner, tenant: { ...owner.tenant, features: [] } })
+        .success,
+    ).toBe(true);
+    expect(PanelSessionDtoSchema.safeParse(owner).success).toBe(true);
+    expect(
+      PanelSessionDtoSchema.safeParse({ ...owner, tenant: { ...owner.tenant, features: ["nope"] } })
+        .success,
+    ).toBe(false);
+  });
 });
