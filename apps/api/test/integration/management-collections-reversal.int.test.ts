@@ -424,6 +424,67 @@ describe("gestion · reversa de cobros (GM4-04, L22)", () => {
     });
   });
 
+  describe("reversa y cobro nuevo del mismo contrato (GM4-12e)", () => {
+    it("GM4-12e · la reversa de un cobro y un cobro nuevo del mismo contrato, a la vez (varias rondas): sin 500, el libro balancea y la cuota refleja solo el cobro vigente", async () => {
+      for (let round = 0; round < 8; round += 1) {
+        const c = await co06();
+        h.clock.set("2026-10-06T15:00:00Z");
+        const first = parse(
+          await pay("ownerA", bodyFor(c, { amount: 5_000_000, receivedOn: "2026-10-06" })).expect(
+            201,
+          ),
+        );
+        const [reversal, payment] = await Promise.all([
+          reverse("ownerA", first.id),
+          pay("adminA", bodyFor(c, { amount: 7_000_000, receivedOn: "2026-10-06" })),
+        ]);
+        // Ninguno de los dos termina en 500: la reversa y el cobro nuevo son compatibles en cualquier orden.
+        expect(reversal.status).toBe(200);
+        expect(payment.status).toBe(201);
+        const second = parse(payment);
+
+        // Estado final igual en los dos ordenes posibles: el cobro 1 revertido, el 2 vigente, la cuota con 7.000.000.
+        const states = await rows<{ id: string; status: string }>(
+          `SELECT "id", "status" FROM "LeasePayment" WHERE "contractId" = $1`,
+          [c.contract.id],
+        );
+        expect(Object.fromEntries(states.map((r) => [r.id, r.status]))).toEqual({
+          [first.id]: "reversed",
+          [second.id]: "posted",
+        });
+        expect(await installmentRow(c.installmentIds[0]!)).toMatchObject({
+          status: "partial",
+          paidAmount: "7000000",
+        });
+        const lines = await rows<{ paid: string }>(
+          `SELECT COALESCE(sum(a."amount"), 0)::text AS paid FROM "PaymentAllocation" a
+            JOIN "LeasePayment" p ON p."id" = a."paymentId"
+           WHERE a."installmentId" = $1 AND a."kind" = 'line' AND p."status" = 'posted'`,
+          [c.installmentIds[0]],
+        );
+        expect(lines[0]!.paid).toBe("7000000");
+        expect(await countOf("LedgerTransaction", `"kind" = 'reversal'`)).toBe(round + 1);
+
+        // El libro balancea: debitos y creditos de todo el tenant son iguales, sea cual sea el orden en que se serializaron.
+        const [sums] = await rows<{ debit: string; credit: string }>(
+          `SELECT COALESCE(sum("amount") FILTER (WHERE "direction" = 'debit'), 0)::text AS debit,
+                  COALESCE(sum("amount") FILTER (WHERE "direction" = 'credit'), 0)::text AS credit
+             FROM "LedgerEntry" WHERE "tenantId" = $1`,
+          [h.seed.a.id],
+        );
+        expect(sums!.debit).toBe(sums!.credit);
+        // La caja de terceros de este contrato solo conserva el cobro vigente.
+        const [cashBalance] = await rows<{ balance: string }>(
+          `SELECT COALESCE(sum(CASE e."direction" WHEN 'debit' THEN e."amount" ELSE -e."amount" END), 0)::text AS balance
+             FROM "LedgerEntry" e JOIN "LedgerAccount" la ON la."id" = e."accountId"
+            WHERE la."cashAccountId" = $1`,
+          [c.cashId],
+        );
+        expect(cashBalance!.balance).toBe("7000000");
+      }
+    });
+  });
+
   // =====================================================================================================================
   describe("liquidaciones (L22-06, L22-07, CO-06b)", () => {
     it("L22-06: una parte en una liquidacion emitida frena la reversa (409 IN_ISSUED_SETTLEMENT) sin tocar nada", async () => {
