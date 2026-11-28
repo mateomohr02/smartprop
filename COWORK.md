@@ -545,3 +545,13 @@
 | **Decisión humana** | Ante el fin de los minutos de GitHub Actions: runner propio en la PC hasta el próximo ciclo y, desde ese ciclo, un tope de gasto chico en Actions. |
 | **Verificación** | Unitarias, integración, aislamiento con dos zonas horarias, casos de oro CO-01/CO-02 de punta a punta y E2E-14c en verde localmente; el CI del PR corre en el runner propio. |
 | **Pendiente** | PR de GM3 contra `feat/gestion` con el CI verde; demo del hito; fuentes reales de índices (GM0-02). |
+
+### Entrada 13.5 — GM4 cobranzas, recibos, cajas y cuentas corrientes (2026-11-28)
+
+| Campo | Registro |
+|---|---|
+| **Propuesta de IA** | GM4 en tareas paralelas: contrato con imputación, punitorios y honorarios; migración 066; módulos de cajas, cobranzas, recibos PDF, anulación de cuotas, deuda, mora y cuentas corrientes; panel G6, G10 y G11. |
+| **Decisión del orquestador** | Huecos resueltos por recomendación (D48 O-42 a O-56), el más importante: el agente nunca ve el libro (O-53). Las pruebas de propiedades encontraron dos errores de centavos en el reparto por propietario (H1, H2): se rediseñó el reparto por acumulado (O-56) sin relajar las pruebas. La revisión de seguridad encontró una carrera entre dar de baja una caja y cobrar: corregida con bloqueos y pruebas deterministas. |
+| **Decisión humana** | Encadenar GM4 a GM6 sin demos intermedias y avisar al final para ver la demo. |
+| **Verificación** | Aislamiento 880/880, integración, golden CO-03/05/06, propiedades, concurrencia, E2E-14d (38) y E2E-14e (10); verificación final de seguridad APROBADO. CI del PR en el runner propio. |
+| **Pendiente** | PR de GM4 contra `feat/gestion` con el CI verde; validación contable de O-43/O-44/O-50/O-56; demo al final. |
