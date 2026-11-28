@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { collectKeys } from "../../collect-keys.fixtures.js";
 import {
+  MAX_MANAGEMENT_AMOUNT,
   CONTRACT_LINE_KINDS,
   INSTALLMENT_LINE_KINDS,
   InstallmentDetailDtoSchema,
@@ -560,6 +561,45 @@ describe("consultas y DTOs de cuotas", () => {
       InstallmentSummaryDtoSchema.safeParse({ ...summary, periodMonth: "2026-04-02" }).success,
     ).toBe(false);
     expect(InstallmentLineDtoSchema.safeParse({ ...detail.lines[0], position: 0 }).success).toBe(
+      false,
+    );
+  });
+
+  it("totalAmount negativo: solo un borrador (O-37); los demás estados lo rechazan y el tope se respeta", () => {
+    const draft = {
+      ...summary,
+      status: "draft",
+      reviewReason: "negative_total",
+      totalAmount: -150_000,
+      balanceAmount: 0,
+    };
+    expect(InstallmentSummaryDtoSchema.safeParse(draft).success).toBe(true);
+    expect(InstallmentDetailDtoSchema.safeParse({ ...detail, ...draft }).success).toBe(true);
+    for (const status of ["issued", "partial", "paid", "void"]) {
+      expect(
+        InstallmentSummaryDtoSchema.safeParse({ ...draft, status, reviewReason: null }).success,
+      ).toBe(false);
+      expect(
+        InstallmentDetailDtoSchema.safeParse({ ...detail, ...draft, status, reviewReason: null })
+          .success,
+      ).toBe(false);
+    }
+    expect(InstallmentSummaryDtoSchema.safeParse({ ...summary, totalAmount: 0 }).success).toBe(
+      true,
+    );
+    expect(
+      InstallmentSummaryDtoSchema.safeParse({ ...draft, totalAmount: -MAX_MANAGEMENT_AMOUNT })
+        .success,
+    ).toBe(true);
+    expect(
+      InstallmentSummaryDtoSchema.safeParse({ ...draft, totalAmount: -MAX_MANAGEMENT_AMOUNT - 1 })
+        .success,
+    ).toBe(false);
+    expect(InstallmentSummaryDtoSchema.safeParse({ ...draft, totalAmount: -1.5 }).success).toBe(
+      false,
+    );
+    // El saldo sigue sin admitir negativos, ni siquiera en un borrador.
+    expect(InstallmentSummaryDtoSchema.safeParse({ ...draft, balanceAmount: -1 }).success).toBe(
       false,
     );
   });
