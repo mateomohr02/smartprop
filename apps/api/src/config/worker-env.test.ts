@@ -40,6 +40,7 @@ describe("loadWorkerEnv", () => {
       // --- GM3-04 ---
       WORKER_INSTALLMENTS_GENERATE_INTERVAL_MS: 900_000,
       // --- fin GM3-04 ---
+      WORKER_INDEX_SYNC_INTERVAL_MS: 21_600_000, // GM3-03
     });
   });
 
