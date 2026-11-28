@@ -11,7 +11,7 @@ import {
   type UserRole,
 } from "@smartprop/shared";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -64,6 +64,11 @@ export interface PaymentFormProps {
   /** Hoy en la zona de la inmobiliaria (`AAAA-MM-DD`). */
   today: string;
   role: UserRole;
+  /**
+   * Que se muestra cuando el contrato no tiene deuda (y no se acaba de cobrar). Lo arma la pagina; vive aca para que el
+   * formulario siga montado cuando el `router.refresh()` deja la deuda en cero y la confirmacion no desaparezca (L17-23).
+   */
+  emptyState?: ReactNode;
 }
 
 /**
@@ -73,7 +78,14 @@ export interface PaymentFormProps {
  * clic o un reintento tras un corte no crea dos cobros. Un 200 de reintento identico se trata como exito. La API decide
  * siempre (rol, caja, fechas): lo de aca solo ahorra idas y vueltas.
  */
-export function PaymentForm({ leaseId, debt, cashAccounts, today, role }: PaymentFormProps) {
+export function PaymentForm({
+  leaseId,
+  debt,
+  cashAccounts,
+  today,
+  role,
+  emptyState = null,
+}: PaymentFormProps) {
   const router = useRouter();
   const keys = useAttemptKeys();
   const sending = useRef(false);
@@ -166,6 +178,10 @@ export function PaymentForm({ leaseId, debt, cashAccounts, today, role }: Paymen
         placed = true;
       }
       if (!placed || isRetryable(result.kind)) setBanner({ text, retry: isRetryable(result.kind) });
+    } catch {
+      // La respuesta no llego (corte de red): el servidor pudo registrar el cobro. Se conserva la clave: reintentar es seguro.
+      setPending(null);
+      setBanner({ text: t.unconfirmed, retry: false });
     } finally {
       sending.current = false;
       setIsSending(false);
@@ -179,6 +195,7 @@ export function PaymentForm({ leaseId, debt, cashAccounts, today, role }: Paymen
   }
 
   if (done) return <PaymentDone payment={done} onAnother={another} />;
+  if (debt.installments.length === 0) return <>{emptyState}</>;
 
   return (
     <>
