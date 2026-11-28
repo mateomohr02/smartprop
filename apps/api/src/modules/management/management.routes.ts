@@ -59,6 +59,10 @@ import { createInstallmentsCollectionRepository } from "../../db/repositories/ma
 import { createInstallmentDebtService } from "../installments/installments.debt.js";
 import { createInstallmentVoidService } from "../installments/installments.void.js";
 // --- fin GM4-06 ---
+// --- GM4-07 ---
+import { createStatementsRepository } from "../../db/repositories/management/statements.repository.js";
+import { createStatementsService } from "../ledger/statements.service.js";
+// --- fin GM4-07 ---
 
 export interface ManagementRoutesDeps {
   /** Conexion del rol `app`: las consultas corren en la transaccion del contexto del request. */
@@ -93,7 +97,16 @@ export function registerManagementRoutes(
     repository: createLedgerRepository(deps.sequelize),
     clock: deps.clock,
   });
-  registerLedgerRoutes(routes, { ledger });
+  // --- GM4-07 --- cuentas corrientes del inquilino y del propietario (lectura del libro con una etiqueta por fila)
+  registerLedgerRoutes(routes, {
+    ledger,
+    statements: createStatementsService({
+      ledger,
+      repository: createStatementsRepository(deps.sequelize),
+      clock: deps.clock,
+    }),
+  });
+  // --- fin GM4-07 ---
   registerPeopleRoutes(routes, {
     people: createPeopleService({
       repository: createPeopleRepository(deps.sequelize),

@@ -22,6 +22,14 @@ export {
   reversalNotAllowed,
 } from "./ledger.errors.js";
 export { registerLedgerRoutes, type LedgerRoutesDeps } from "./ledger.routes.js";
+// --- GM4-07 ---
+export {
+  createStatementsService,
+  type StatementsService,
+  type StatementsServiceDeps,
+} from "./statements.service.js";
+export { statementLineLabel, type StatementLabelContext } from "./statements.labels.js";
+// --- fin GM4-07 ---
 export {
   createLedgerRepository,
   type LedgerRepository,
