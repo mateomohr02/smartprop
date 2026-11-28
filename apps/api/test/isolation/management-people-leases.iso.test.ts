@@ -851,6 +851,9 @@ function resourceId(model: string, key: TenantKey): string {
     // --- GM3-11 ---
     Installment: t.draftInstallmentId,
     // --- fin GM3-11 ---
+    // --- GM4-03 ---
+    CashAccount: t.cashAccountId,
+    // --- fin GM4-03 ---
   };
   const id = ids[model];
   if (!id)
@@ -910,6 +913,9 @@ const ROUTE_BODIES: Record<string, unknown> = {
   "POST /installments/:id/issue": undefined,
   "POST /installments/:id/void": { reasonCode: "other" },
   // --- fin GM3-11 ---
+  // --- GM4-03 --- cajas: un renombrado valido por su forma
+  "PUT /cash-accounts/:id": { name: "Nombre Cruzado" },
+  // --- fin GM4-03 ---
 };
 
 // ---------------------------------------------------------------------------------------------------------------------------
@@ -1202,6 +1208,12 @@ const DESIGN_ROLES: Record<string, readonly Role[]> = {
   [`POST ${MGMT}/installments/:id/issue`]: [O, A],
   [`POST ${MGMT}/installments/:id/void`]: [O, A],
   // --- fin GM3-11 ---
+  // --- GM4-03 --- Cajas y bancos: arquitectura «Caja y bancos, y libro»; solo O y A
+  [`GET ${MGMT}/cash-accounts`]: [O, A],
+  [`POST ${MGMT}/cash-accounts`]: [O, A],
+  [`PUT ${MGMT}/cash-accounts/:id`]: [O, A],
+  [`GET ${MGMT}/cash-accounts/:id/movements`]: [O, A],
+  // --- fin GM4-03 ---
 };
 
 describe("SEC-29 · matriz de permisos por rol GENERADA del registro de rutas de gestion (cada ruta × owner, admin, agent)", () => {
