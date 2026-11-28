@@ -170,21 +170,23 @@ function describeRoute(spec: RouteSpec): RouteMeta {
   if (!spec.path.startsWith("/")) fail("la ruta debe empezar con /");
   // Solo segmentos literales (`a-z0-9-`) o `:parametro`. El PRIMER segmento es siempre literal: una ruta
   // como `/:x/...` o `/*` capturaria rutas ajenas antes que ellas. Comodines, grupos, opcionales y
-  // expresiones regulares quedan fuera.
-  spec.path
-    .split("/")
-    .slice(1)
-    .forEach((segment, index) => {
-      const isLiteral = /^[a-z0-9][a-z0-9-]*$/.test(segment);
-      const isParam = /^:[A-Za-z_][A-Za-z0-9_]*$/.test(segment);
-      if (!isLiteral && !(isParam && index > 0)) {
-        fail(
-          index === 0
-            ? "el primer segmento de la ruta debe ser un literal (sin comodines ni parametros)"
-            : `segmento de ruta no permitido: "${segment}" (solo literales a-z0-9- o :parametro)`,
-        );
-      }
-    });
+  // expresiones regulares quedan fuera. El ULTIMO segmento puede llevar una extension de archivo
+  // (`ledger.csv`, GM5-06): el punto es un caracter literal en Express 5, no un comodin.
+  const segments = spec.path.split("/").slice(1);
+  segments.forEach((segment, index) => {
+    const isLiteral =
+      index === segments.length - 1
+        ? /^[a-z0-9][a-z0-9-]*(\.[a-z0-9]+)?$/.test(segment)
+        : /^[a-z0-9][a-z0-9-]*$/.test(segment);
+    const isParam = /^:[A-Za-z_][A-Za-z0-9_]*$/.test(segment);
+    if (!isLiteral && !(isParam && index > 0)) {
+      fail(
+        index === 0
+          ? "el primer segmento de la ruta debe ser un literal (sin comodines ni parametros)"
+          : `segmento de ruta no permitido: "${segment}" (solo literales a-z0-9- o :parametro)`,
+      );
+    }
+  });
 
   // El prefijo debe coincidir con la superficie: una ruta de panel no puede quedar bajo /public.
   const isPublicPath = spec.path.startsWith(PREFIX.public);
