@@ -13,3 +13,7 @@ export * from "./installments/index.js";
 export * from "./adjustments/index.js";
 export * from "./alerts/index.js";
 export * from "./emails/index.js";
+// GM4: cobranzas, cajas y bancos, cuentas corrientes.
+export * from "./payments/index.js";
+export * from "./cash/index.js";
+export * from "./statements/index.js";
