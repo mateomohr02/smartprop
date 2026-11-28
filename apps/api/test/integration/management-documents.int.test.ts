@@ -952,14 +952,22 @@ describe("gestion · documentos (GM2-06)", () => {
 
     it("el cupo se libera cuando el cliente aborta la subida", async () => {
       await listen(app);
-      const first = slowUpload("ownerA");
-      const second = slowUpload("ownerA");
-      // Con las dos en curso, una tercera del mismo usuario no tiene cupo.
+      const slows = [slowUpload("ownerA"), slowUpload("ownerA")];
+      // Con las dos en curso, una tercera del mismo usuario no tiene cupo. La subida de sondeo puede
+      // llegar al cupo antes que una lenta (la lenta recibe 429): esa lenta se relanza y se vuelve a sondear.
       await expect
-        .poll(async () => (await upload("ownerA", contractFields(), tinyPdf())).status, {
-          timeout: 15_000,
-        })
-        .toBe(429);
+        .poll(
+          async () => {
+            slows.forEach((slow, i) => {
+              if (slow.status() !== undefined) slows[i] = slowUpload("ownerA");
+            });
+            const probe = (await upload("ownerA", contractFields(), tinyPdf())).status;
+            return probe === 429 && slows.every((slow) => slow.status() === undefined);
+          },
+          { timeout: 15_000 },
+        )
+        .toBe(true);
+      const [first, second] = slows as [Slow, Slow];
       expect(first.status()).toBeUndefined();
       expect(second.status()).toBeUndefined();
       // El cliente aborta una: su cupo vuelve y la otra sigue ocupando el suyo.
