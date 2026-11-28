@@ -37,7 +37,13 @@ Todos los jobs usan `runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}`. Mientras
 
 - `push` solo dispara CI en `main` (staging lo necesita: Railway espera ese CI). El resto de las ramas se cubre con el pull request.
 - El job de integración ya no declara `services: postgres` ni `TEST_DATABASE_URL`: nada del repo los lee (las pruebas usan Testcontainers) y publicar el 5432 chocaba con dos runners y con un Postgres local.
-- Los runners comparten el Docker y los 8 GB de la VM de WSL2 con todo lo demás que corra en la PC (incluidos los Testcontainers de otras tareas): con más de un runner, los jobs pesados (E2E, integración) compiten. Por eso el valor por defecto es 1.
+- Los runners comparten el Docker y los 8 GB de la VM de WSL2 con todo lo demás que corra en la PC (incluidos los Testcontainers de otras tareas): con más de un runner, los jobs pesados (E2E, integración) compiten. Por eso el valor por defecto es 1: con `-Count 2` el E2E falló por tiempos (axe y un `ECONNRESET`) en la única corrida probada, mientras que con 1 runner pasó (453 pruebas, 8 min). Una corrida completa con 1 runner tarda unos 33 min (quality 7, aislamiento 5, integración 9-12, E2E 10, contrato 2, builds 3 en total). Usar 2 solo si la PC está libre.
+
+## Problemas conocidos
+
+- `down.ps1` detiene el runner de forma ordenada (`docker stop`) para que cierre su sesión en GitHub; con `docker rm -f` la sesión queda colgada unos minutos y el runner nuevo con el mismo nombre queda _offline_ con «A session for this runner already exists» hasta que expire.
+- El token de registro queda en el entorno del contenedor (`docker inspect`), pero vence a la hora y solo sirve para registrar runners.
+- Si GitHub no resuelve (`codeload.github.com`) en medio de un job, es un corte de red de la PC: reintentar el job.
 
 ## Volver a GitHub
 
