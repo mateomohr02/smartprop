@@ -9,6 +9,7 @@ Corre el CI de `.github/workflows` en esta PC cuando se agotan los minutos de Gi
 - El socket de Docker del host está montado: Testcontainers crea los contenedores de prueba como hermanos del runner. `TESTCONTAINERS_HOST_OVERRIDE=host.docker.internal` hace que el runner alcance los puertos que publican (todo el código usa `container.getHost()`).
 - Volúmenes: `smartprop-ci-work-<i>` (copia de trabajo y cache de herramientas por runner) y `smartprop-ci-cache` (navegadores de Playwright).
 - `--cpu-shares 4096` (cuatro veces el peso por defecto): cuando la PC está ocupada con otras tareas, el CI tiene prioridad de CPU. Hay pruebas unitarias sensibles al tiempo (límites de 5 s y de 50 ms) que fallan si el runner compite con otros procesos.
+- `VITEST_MAX_WORKERS=4` en el entorno del runner (`turbo.json` lo deja pasar a las tareas) y `pnpm test --concurrency=1` en `ci.yml`: sin esos topes, las suites de Vitest de todos los paquetes compiten por los 12 núcleos y fallan por tiempo pruebas que solas pasan en 1-2 s. En los runners de GitHub no cambia nada.
 - No se cambia ninguna configuración de Docker Desktop ni del sistema.
 
 ## Levantar y bajar

@@ -7,6 +7,8 @@
   `--restart unless-stopped`. Re-ejecutarlo no duplica nada: un contenedor que ya corre se deja como esta,
   uno detenido se arranca, y solo los que faltan se crean (con un token de registro nuevo).
   El token de registro es un secreto: sale de `gh`, viaja por variable de entorno del proceso y nunca se imprime.
+.PARAMETER VitestWorkers
+  Tope de workers de Vitest en los jobs (la PC es compartida; con todos los nucleos las pruebas con limite de tiempo fallan).
 .PARAMETER Count
   Cantidad de runners (por defecto 1; ver README.md para elegir).
 #>
@@ -15,7 +17,8 @@ param(
   [int]$Count = 1,
   [string]$Repo = 'mateomohr02/smartprop',
   [string]$RunnerVersion = '2.338.2',
-  [string]$Label = 'smartprop-local'
+  [string]$Label = 'smartprop-local',
+  [int]$VitestWorkers = 4
 )
 $ErrorActionPreference = 'Stop'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -57,6 +60,7 @@ for ($i = 1; $i -le $Count; $i++) {
       -e "RUNNER_LABELS=$Label" `
       -e 'TESTCONTAINERS_HOST_OVERRIDE=host.docker.internal' `
       -e 'RUNNER_TOOL_CACHE=/home/runner/_work/_tool' `
+      -e "VITEST_MAX_WORKERS=$VitestWorkers" `
       $image | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "Fallo docker run de $name." }
   } finally {
