@@ -28,6 +28,13 @@ export const MANAGEMENT_AUDIT_ACTIONS = {
   leaseLineTemplatesReplaced: "management.lease_line_templates.replaced",
   leaseDepositReceived: "management.lease.deposit_received",
   leaseDepositReturned: "management.lease.deposit_returned",
+  // --- GM3-04 installments ---
+  installmentDraftCreated: "management.installment.draft_created",
+  installmentLinesReplaced: "management.installment.lines_replaced",
+  installmentIssued: "management.installment.issued",
+  installmentVoided: "management.installment.voided",
+  leaseEnded: "management.lease.ended",
+  // --- fin GM3-04 ---
 } as const;
 export type ManagementAuditAction =
   (typeof MANAGEMENT_AUDIT_ACTIONS)[keyof typeof MANAGEMENT_AUDIT_ACTIONS];

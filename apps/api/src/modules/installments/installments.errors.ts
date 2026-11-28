@@ -1,0 +1,28 @@
+import { CodedError, validationError } from "../../shared/http/errors.js";
+
+/**
+ * Errores de las cuotas (D47). `CodedError` con el codigo estable de `ERROR_CODES`. Ningun mensaje lleva datos personales ni
+ * importes de un tercero.
+ */
+
+const TRANSITION_MESSAGES = {
+  not_draft: "La cuota ya no está en borrador",
+} as const;
+export type InstallmentTransitionReason = keyof typeof TRANSITION_MESSAGES;
+
+/** 409 `INVALID_TRANSITION`: la accion no corresponde en el estado actual de la cuota. */
+export const invalidInstallmentTransition = (reason: InstallmentTransitionReason): CodedError =>
+  new CodedError(TRANSITION_MESSAGES[reason], 409, "INVALID_TRANSITION");
+
+/** 422 por campo: la cuota no se puede emitir (lineas sin monto o total que no llega a 1). */
+export const installmentNotIssuable = (message: string): CodedError =>
+  validationError([{ field: "lines", message }]);
+
+/** 422 por campo: una linea nombra un cargo programado o un gasto que no corresponde a la cuota. */
+export const installmentLineReferenceInvalid = (index: number, field: string): CodedError =>
+  validationError([
+    {
+      field: `lines.${index}.${field}`,
+      message: "La referencia no corresponde a esta cuota",
+    },
+  ]);

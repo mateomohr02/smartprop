@@ -31,6 +31,9 @@ import { runBillingPendingPoll } from "./jobs/billing-pending-poll.js";
 import { reconcilePayments } from "./jobs/reconcile-payments.js";
 import { summarizeMetrics } from "./jobs/summarize-metrics.js";
 import { runManagementSweep } from "./jobs/management-sweep.js";
+// --- GM3-04 installments-generate ---
+import { generateInstallments } from "./jobs/installments-generate.js";
+// --- fin GM3-04 ---
 import { sweepMediaOrphans } from "./jobs/sweep-media-orphans.js";
 import { sweepPreviewSessions } from "./jobs/sweep-preview-sessions.js";
 import { cronTask, createScheduler, type ScheduledTask } from "./scheduler.js";
@@ -430,6 +433,33 @@ async function main(): Promise<void> {
     ),
   );
   // --- fin GM2-06 ---
+  // --- GM3-04 installments-generate ---
+  // D47, L15: genera y emite las cuotas mensuales de cada contrato (zona horaria del tenant, `Clock`). Idempotente; `system` solo
+  // lista los tenants y cada cuota se escribe en una transaccion con el `app.tenant_id` de su tenant. Solo tenants con la feature.
+  tasks.push(
+    cronTask(
+      "installments-generate",
+      env.WORKER_INSTALLMENTS_GENERATE_INTERVAL_MS,
+      clock,
+      async (now) => {
+        const summary = await generateInstallments({ sequelize, errorLog, logger }, now);
+        if (
+          summary.issued > 0 ||
+          summary.blocked > 0 ||
+          summary.ended > 0 ||
+          summary.discarded > 0 ||
+          summary.drafts.partial_period > 0 ||
+          summary.drafts.variable_amount > 0 ||
+          summary.drafts.negative_total > 0 ||
+          summary.contractErrors > 0 ||
+          summary.tenantErrors > 0
+        )
+          logger.info(summary, "installments generate pass");
+      },
+      { locker, logger },
+    ),
+  );
+  // --- fin GM3-04 ---
   const scheduler = createScheduler(tasks, logger);
   scheduler.start();
   logger.info({ tasks: tasks.map((task) => task.name) }, "worker started");

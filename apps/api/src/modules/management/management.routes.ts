@@ -13,6 +13,11 @@ import { registerLeasesRoutes } from "../leases/leases.routes.js";
 import { createLeasesService } from "../leases/leases.service.js";
 import { registerManagementSettingsRoutes } from "../management-settings/management-settings.routes.js";
 import { createManagementRouteRegistry } from "./management.registry.js";
+// --- GM3-04 installments ---
+import { createInstallmentsRepository } from "../../db/repositories/management/installments.repository.js";
+import { registerInstallmentsRoutes } from "../installments/installments.routes.js";
+import { createInstallmentsService } from "../installments/installments.service.js";
+// --- fin GM3-04 ---
 // --- GM2-06 documents (bloque aislado) ---
 import { createDocumentsService } from "../documents/documents.service.js";
 import { registerDocumentsRoutes } from "../documents/documents.routes.js";
@@ -74,6 +79,15 @@ export function registerManagementRoutes(
       clock: deps.clock,
     }),
   });
+  // --- GM3-04 installments ---
+  registerInstallmentsRoutes(routes, {
+    installments: createInstallmentsService({
+      repository: createInstallmentsRepository(deps.sequelize),
+      ledger,
+      clock: deps.clock,
+    }),
+  });
+  // --- fin GM3-04 ---
   // --- GM2-06 documents (bloque aislado) ---
   registerDocumentsRoutes(routes, {
     documents: createDocumentsService({

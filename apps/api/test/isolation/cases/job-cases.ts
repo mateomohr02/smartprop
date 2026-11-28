@@ -22,6 +22,9 @@ import { runBillingPendingPoll } from "../../../src/worker/jobs/billing-pending-
 import { readZip } from "../../../test-utils/zip.js";
 import { sweepMediaOrphans } from "../../../src/worker/jobs/sweep-media-orphans.js";
 import { runManagementSweep } from "../../../src/worker/jobs/management-sweep.js";
+// --- GM3-04 installments-generate ---
+import { generateInstallments } from "../../../src/worker/jobs/installments-generate.js";
+// --- fin GM3-04 ---
 import { sweepPreviewSessions } from "../../../src/worker/jobs/sweep-preview-sessions.js";
 import { tenantColumnTables } from "../../../src/db/tenant-models.js";
 import type { JobContext, JobHandler } from "../../../src/shared/outbox/index.js";
@@ -1087,3 +1090,82 @@ CRON_CASES["management-sweep"] = {
     }
   },
 };
+
+// ---------------------------------------------------------------------------------------------------------------------
+// --- GM3-04 installments-generate (bloque aislado): generacion mensual de cuotas (L15, SEC-09 / SEC-12 / SEC-28).
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** Cuotas (todas) del contrato sembrado del tenant: las 2 de la siembra comun (una emitida y un borrador) mas las que genere el cron. */
+async function installmentCount(world: IsolationWorld, key: "a" | "b"): Promise<number> {
+  const { rows } = await world.migrator.query<{ n: number }>(
+    `SELECT count(*)::int AS n FROM "Installment" WHERE "contractId" = $1`,
+    [world.seed[key].contractId],
+  );
+  return rows[0]!.n;
+}
+
+/**
+ * El contrato sembrado de cada tenant (activo desde 2026-01, cargo de expensas variable) tiene la cuota de enero emitida y la de
+ * febrero en borrador; al reloj de la suite (2026-11-11) el cron genera marzo a noviembre: 9 borradores `variable_amount` (sin
+ * asiento). Con A solo cambia A; con los dos, cada uno se procesa en SU transaccion.
+ */
+const GENERATED_PERIODS = 9;
+const SEEDED_INSTALLMENTS = 2;
+
+CRON_CASES["installments-generate"] = {
+  description:
+    "Generacion mensual de cuotas (GM3-04, L15): `system` solo lista tenants; cada uno con la feature `management` se procesa en SU transaccion con SU `app.tenant_id`. Con A solo se generan las cuotas de A; las de B quedan hasta que le toque.",
+  async prepare(world) {
+    // La suite corre `prepare` dos veces (SEC-09 con A, SEC-12 con A y B): se vuelve a dejar solo la siembra comun.
+    const keep = [
+      world.seed.a.installmentId,
+      world.seed.a.draftInstallmentId,
+      world.seed.b.installmentId,
+      world.seed.b.draftInstallmentId,
+    ];
+    const contracts = [world.seed.a.contractId, world.seed.b.contractId];
+    await world.migrator.query(
+      `DELETE FROM "InstallmentLine" WHERE "installmentId" IN
+         (SELECT "id" FROM "Installment" WHERE "contractId" = ANY($1::uuid[]) AND "id" <> ALL($2::uuid[]))`,
+      [contracts, keep],
+    );
+    await world.migrator.query(
+      `DELETE FROM "Installment" WHERE "contractId" = ANY($1::uuid[]) AND "id" <> ALL($2::uuid[])`,
+      [contracts, keep],
+    );
+    for (const key of ["a", "b"] as const) {
+      await world.migrator.query(
+        `INSERT INTO "TenantFeature" ("tenantId","featureKey","enabled","source")
+         VALUES ($1,'management',true,'addon') ON CONFLICT DO NOTHING`,
+        [world.seed[key].id],
+      );
+    }
+  },
+  async run(world, clock, tenantIds) {
+    const summary = await generateInstallments({ sequelize: world.sequelize }, clock, {
+      tenantIds,
+    });
+    if (summary.tenantErrors > 0 || summary.contractErrors > 0) {
+      throw new Error("installments-generate fallo");
+    }
+  },
+  async verify(world) {
+    expect(await installmentCount(world, "a")).toBe(SEEDED_INSTALLMENTS + GENERATED_PERIODS);
+    expect(await installmentCount(world, "b")).toBe(SEEDED_INSTALLMENTS);
+  },
+  async verifyAll(world) {
+    for (const key of ["a", "b"] as const) {
+      expect(
+        await installmentCount(world, key),
+        `el tenant ${key} se procesa en SU transaccion`,
+      ).toBe(SEEDED_INSTALLMENTS + GENERATED_PERIODS);
+      const { rows } = await world.migrator.query<{ foreign: number }>(
+        `SELECT count(*)::int AS foreign FROM "Installment" i
+           JOIN "LeaseContract" c ON c."id" = i."contractId" WHERE i."tenantId" = $1 AND c."tenantId" <> $1`,
+        [world.seed[key].id],
+      );
+      expect(rows[0]!.foreign).toBe(0);
+    }
+  },
+};
+// --- fin GM3-04 ---

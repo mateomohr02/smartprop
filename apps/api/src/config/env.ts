@@ -892,6 +892,10 @@ const WorkerEnvSchema = z
     ...R2EnvFields,
     /** Barrido de la gestion (D47, `management-sweep`): cada cuanto corre (ms). Por defecto, cada hora. */
     WORKER_MANAGEMENT_SWEEP_INTERVAL_MS: PositiveInt(3_600_000),
+    // --- GM3-04 installments-generate ---
+    /** Generacion mensual de cuotas (D47, L15, `installments-generate`): cada cuanto corre (ms). Por defecto, cada 15 minutos. */
+    WORKER_INSTALLMENTS_GENERATE_INTERVAL_MS: PositiveInt(900_000),
+    // --- fin GM3-04 ---
     /**
      * Emails (M5-03). `RESEND_API_KEY` y `RESEND_API_BASE_URL` (el servidor de fakes en E2E) eligen el proveedor real;
      * sin clave, fuera de produccion, el worker usa el envio FALSO en memoria (o con `EMAIL_SENDER=fake`). En

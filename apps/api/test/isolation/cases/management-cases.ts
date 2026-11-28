@@ -657,3 +657,78 @@ Object.assign(MANAGEMENT_CASES, {
   "GET /api/v1/management/documents/:id/link": documentLink,
   "DELETE /api/v1/management/documents/:id": documentDelete,
 } satisfies Record<string, RouteCase>);
+
+// ---------------------------------------------------------------------------------------------------------------------
+// --- GM3-04 installments (bloque aislado). SEC-01 / SEC-28 con las rutas REALES de `/api/v1/management/installments`.
+// ---------------------------------------------------------------------------------------------------------------------
+
+let installmentCaseSeq = 0;
+
+/**
+ * Borrador NUEVO y completo (una linea de alquiler) sobre el contrato sembrado del tenant, en un periodo que ninguna otra cuota usa
+ * (desde 2040): lo consume cada caso (editar lineas, emitir, descartar) y la llamada de control de cada rol lo encuentra todavia
+ * borrador o ya emitido/descartado (200 o 409).
+ */
+async function seedFreshDraftInstallment(
+  world: IsolationWorld,
+  tenant: TenantKey,
+): Promise<string> {
+  const tenantId = world.seed[tenant].id;
+  const first = new Date(Date.UTC(2040, installmentCaseSeq, 1));
+  installmentCaseSeq += 1;
+  const period = first.toISOString().slice(0, 10);
+  const due = new Date(Date.UTC(2040, installmentCaseSeq - 1, 10)).toISOString().slice(0, 10);
+  const id = (
+    await world.migrator.query<{ id: string }>(
+      `INSERT INTO "Installment" ("tenantId","contractId","periodMonth","dueDate","status","totalAmount")
+       VALUES ($1,$2,$3,$4,'draft',100000) RETURNING "id"`,
+      [tenantId, world.seed[tenant].contractId, period, due],
+    )
+  ).rows[0]!.id;
+  await world.migrator.query(
+    `INSERT INTO "InstallmentLine" ("tenantId","installmentId","position","kind","description","amount")
+     VALUES ($1,$2,1,'rent','Alquiler caso aislamiento',100000)`,
+    [tenantId, id],
+  );
+  return id;
+}
+
+const freshDraftInstallments = async (world: IsolationWorld): Promise<ParamFixtures> => ({
+  id: {
+    own: await seedFreshDraftInstallment(world, "a"),
+    foreign: await seedFreshDraftInstallment(world, "b"),
+  },
+});
+
+Object.assign(MANAGEMENT_CASES, {
+  "GET /api/v1/management/installments": {
+    kind: "panel",
+    ownStatus: [200],
+    expectOwnMarkers: (world) => [world.seed.a.lesseePersonName],
+  },
+  "GET /api/v1/management/installments/:id": {
+    kind: "panel",
+    params: (world) => ({
+      id: { own: world.seed.a.installmentId, foreign: world.seed.b.installmentId },
+    }),
+    ownStatus: [200],
+  },
+  "PUT /api/v1/management/installments/:id/lines": {
+    kind: "panel",
+    params: freshDraftInstallments,
+    body: { lines: [{ kind: "rent", description: "Alquiler", amount: 120000 }] },
+    ownStatus: [200],
+  },
+  "POST /api/v1/management/installments/:id/issue": {
+    kind: "panel",
+    params: freshDraftInstallments,
+    ownStatus: [200, 409],
+  },
+  "POST /api/v1/management/installments/:id/void": {
+    kind: "panel",
+    params: freshDraftInstallments,
+    body: { reasonCode: "entered_in_error" },
+    ownStatus: [200, 409],
+  },
+} satisfies Record<string, RouteCase>);
+// --- fin GM3-04 ---

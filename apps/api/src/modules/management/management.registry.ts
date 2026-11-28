@@ -72,6 +72,11 @@ export const MANAGEMENT_AGENT_ROUTES: ReadonlySet<string> = new Set<string>([
   `GET ${MANAGEMENT_BASE_PATH}/documents`,
   `POST ${MANAGEMENT_BASE_PATH}/documents`,
   `GET ${MANAGEMENT_BASE_PATH}/documents/:id/link`,
+  // --- GM3-04 installments: el agente ve las cuotas y completa los borradores; emitir y descartar son de owner y admin. ---
+  `GET ${MANAGEMENT_BASE_PATH}/installments`,
+  `GET ${MANAGEMENT_BASE_PATH}/installments/:id`,
+  `PUT ${MANAGEMENT_BASE_PATH}/installments/:id/lines`,
+  // --- fin GM3-04 ---
 ]);
 
 export class ManagementRouteError extends Error {

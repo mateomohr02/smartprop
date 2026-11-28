@@ -81,6 +81,13 @@ describe("gestion · router raiz y ajustes (GM1-04)", () => {
           "POST /api/v1/management/documents",
           "DELETE /api/v1/management/documents/:id",
           "GET /api/v1/management/documents/:id/link",
+          // --- GM3-04 installments ---
+          "GET /api/v1/management/installments",
+          "GET /api/v1/management/installments/:id",
+          "PUT /api/v1/management/installments/:id/lines",
+          "POST /api/v1/management/installments/:id/issue",
+          "POST /api/v1/management/installments/:id/void",
+          // --- fin GM3-04 ---
           "GET /api/v1/management/ledger/transactions",
           "GET /api/v1/management/ledger/transactions/:id",
           "GET /api/v1/management/ledger/trial-balance",
