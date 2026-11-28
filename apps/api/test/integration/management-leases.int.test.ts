@@ -1210,6 +1210,37 @@ describe("gestion · contratos de locacion (GM2-05)", () => {
 
   // =====================================================================================================================
   describe("deposito en garantia (asiento F, FUN-26, L14-15, L14-16)", () => {
+    it("GM4-12c · recibir el deposito en una caja inactiva (por receive o al activar): 422 ACCOUNT_INACTIVE, sin asiento ni cambios", async () => {
+      const bank = await cash("a", "bank", "third_party", "ARS");
+      await h.migrator.query(`UPDATE "CashAccount" SET "isActive" = false WHERE "id" = $1`, [bank]);
+      const pending = await active({ depositAmount: 500_000 });
+      const draftLease = await draft({ depositAmount: 500_000 });
+      const before = await one<{ n: string }>(
+        `SELECT count(*)::text AS n FROM "LedgerTransaction"`,
+      );
+
+      const received = await post(
+        "ownerA",
+        `${CONTRACTS}/${pending.id}/deposit/receive`,
+        { cashAccountId: bank, receivedOn: "2026-11-10" },
+        KEY,
+      ).expect(422);
+      expect(received.body.code).toBe("ACCOUNT_INACTIVE");
+      const activated = await post("ownerA", `${CONTRACTS}/${draftLease.id}/activate`, {
+        deposit: { cashAccountId: bank, receivedOn: "2026-11-10" },
+      }).expect(422);
+      expect(activated.body.code).toBe("ACCOUNT_INACTIVE");
+
+      expect((await get("ownerA", `${CONTRACTS}/${pending.id}`)).body.data.depositStatus).toBe(
+        "pending",
+      );
+      expect((await get("ownerA", `${CONTRACTS}/${draftLease.id}`)).body.data.status).toBe("draft");
+      expect(await depositTransactions(pending.id, "deposit_received")).toHaveLength(0);
+      expect(
+        await one<{ n: string }>(`SELECT count(*)::text AS n FROM "LedgerTransaction"`),
+      ).toEqual(before);
+    });
+
     it("activar con el deposito recibido: asiento F `deposit_received`, depositStatus held y AuditLog (L14-15)", async () => {
       const bank = await cash("a", "bank", "third_party", "ARS");
       const lease = await draft({ depositAmount: 2_000_000 });
