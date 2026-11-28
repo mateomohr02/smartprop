@@ -289,10 +289,81 @@ describe("gestion · cajas y bancos (GM4-03)", () => {
       expect(list.at(-1)?.name).toBe("Aaa");
     });
 
-    it("403 para el agente y 401 sin sesion", async () => {
-      expect((await get("agentA", CASH)).status).toBe(403);
+    it("401 sin sesion", async () => {
       expect((await request(app).get(CASH)).status).toBe(401);
     });
+
+    // --- GM4-03b (D48 O-47) ---
+    const setAgentsCanCollect = async (tenant: "a" | "b", value: boolean) => {
+      await h.migrator.query(
+        `INSERT INTO "ManagementSettings" ("tenantId","agentsCanCollect") VALUES ($1, $2)
+         ON CONFLICT ("tenantId") DO UPDATE SET "agentsCanCollect" = $2`,
+        [h.seed[tenant].id, value],
+      );
+    };
+
+    it("O-47: el agente sin `agentsCanCollect` recibe 403 FORBIDDEN (con o sin fila de ajustes), no las cajas", async () => {
+      const cash = await create("ownerA", { name: "Efectivo" });
+      let res = await get("agentA", CASH);
+      expect(res.status).toBe(403);
+      expect(ApiErrorResponseSchema.parse(res.body).code).toBe("FORBIDDEN");
+      expect(JSON.stringify(res.body)).not.toContain(cash.id);
+      await setAgentsCanCollect("a", false);
+      res = await get("agentA", CASH);
+      expect(res.status).toBe(403);
+      expect(JSON.stringify(res.body)).not.toContain(cash.id);
+    });
+
+    it("O-47: el agente con `agentsCanCollect` recibe 200 solo con las cajas activas (contrato validado) y de su tenant", async () => {
+      const act = await create("ownerA", { name: "Efectivo" });
+      const bank = await create("ownerA", { name: "Banco", kind: "bank" });
+      const off = await create("ownerA", { name: "Vieja" });
+      expect((await put("ownerA", `${CASH}/${off.id}`, { isActive: false })).status).toBe(200);
+      await create("ownerB", { name: "Caja B" });
+      await setAgentsCanCollect("a", true);
+      const res = await get("agentA", CASH);
+      expect(res.status).toBe(200);
+      const list = apiSuccessSchema(CashAccountListDtoSchema).parse(res.body).data;
+      const ids = list.map((c) => c.id);
+      expect(ids).toEqual(expect.arrayContaining([act.id, bank.id]));
+      expect(ids).not.toContain(off.id);
+      expect(list.every((c) => c.isActive)).toBe(true);
+      // las mismas activas que ve el dueño (sin las inactivas)
+      const ownerList = apiSuccessSchema(CashAccountListDtoSchema).parse(
+        (await get("ownerA", CASH)).body,
+      ).data;
+      expect([...ids].sort()).toEqual(
+        ownerList
+          .filter((c) => c.isActive)
+          .map((c) => c.id)
+          .sort(),
+      );
+      expect(JSON.stringify(res.body)).not.toContain("Caja B");
+    });
+
+    it("O-47: con la opcion activa, owner y admin siguen viendo todas (tambien las inactivas) y la opcion de A no abre a B", async () => {
+      const act = await create("ownerA", { name: "Efectivo" });
+      const off = await create("ownerA", { name: "Vieja" });
+      await put("ownerA", `${CASH}/${off.id}`, { isActive: false });
+      await setAgentsCanCollect("a", true);
+      for (const as of ["ownerA", "adminA"] as const) {
+        const res = await get(as, CASH);
+        expect(res.status).toBe(200);
+        const ids = apiSuccessSchema(CashAccountListDtoSchema)
+          .parse(res.body)
+          .data.map((c) => c.id);
+        expect(ids).toEqual(expect.arrayContaining([act.id, off.id]));
+      }
+    });
+
+    it("O-47: el resto de las rutas de cajas sigue siendo de owner y admin aunque el agente pueda cobrar", async () => {
+      const cash = await create("ownerA", { name: "Efectivo" });
+      await setAgentsCanCollect("a", true);
+      expect((await post("agentA", CASH, body())).status).toBe(403);
+      expect((await put("agentA", `${CASH}/${cash.id}`, { name: "Otro" })).status).toBe(403);
+      expect((await get("agentA", `${CASH}/${cash.id}/movements`)).status).toBe(403);
+    });
+    // --- fin GM4-03b ---
   });
 
   describe("PUT /cash-accounts/:id", () => {
