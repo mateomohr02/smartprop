@@ -848,6 +848,9 @@ function resourceId(model: string, key: TenantKey): string {
     // --- GM3-06 ---
     Alert: t.alertId,
     // --- fin GM3-06 ---
+    // --- GM3-11 ---
+    Installment: t.draftInstallmentId,
+    // --- fin GM3-11 ---
   };
   const id = ids[model];
   if (!id)
@@ -900,6 +903,13 @@ const ROUTE_BODIES: Record<string, unknown> = {
   "POST /adjustments/:id/apply": { manualAmount: 150000, note: "Acuerdo cruzado" },
   "POST /adjustments/:id/skip": { reason: "other" },
   // --- fin GM3-05 ---
+  // --- GM3-11 --- cuotas: cuerpos validos por su forma (el registro valida antes de resolver el recurso)
+  "PUT /installments/:id/lines": {
+    lines: [{ kind: "rent", description: "Alquiler cruzado", amount: 100000 }],
+  },
+  "POST /installments/:id/issue": undefined,
+  "POST /installments/:id/void": { reasonCode: "other" },
+  // --- fin GM3-11 ---
 };
 
 // ---------------------------------------------------------------------------------------------------------------------------
@@ -1184,6 +1194,14 @@ const DESIGN_ROLES: Record<string, readonly Role[]> = {
   [`GET ${MGMT}/alerts/summary`]: [O, A],
   [`POST ${MGMT}/alerts/:id/dismiss`]: [O, A],
   // --- fin GM3-06 ---
+  // --- GM3-11 --- Cuotas: arquitectura «Gestion» (tabla de rutas de `installments`): ver y editar lineas de un borrador, tambien el agente;
+  // emitir y descartar, solo O y A.
+  [`GET ${MGMT}/installments`]: [O, A, G],
+  [`GET ${MGMT}/installments/:id`]: [O, A, G],
+  [`PUT ${MGMT}/installments/:id/lines`]: [O, A, G],
+  [`POST ${MGMT}/installments/:id/issue`]: [O, A],
+  [`POST ${MGMT}/installments/:id/void`]: [O, A],
+  // --- fin GM3-11 ---
 };
 
 describe("SEC-29 · matriz de permisos por rol GENERADA del registro de rutas de gestion (cada ruta × owner, admin, agent)", () => {

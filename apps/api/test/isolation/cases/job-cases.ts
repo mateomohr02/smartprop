@@ -31,13 +31,19 @@ import { runAdjustmentsPrepare } from "../../../src/worker/jobs/adjustments-prep
 // --- GM3-06 ---
 import { runManagementAlerts } from "../../../src/worker/jobs/management-alerts.js";
 // --- fin GM3-06 ---
+// --- GM3-11 ---
+import { runIndexSync } from "../../../src/worker/jobs/index-sync.js";
+import { FakeIndexProvider } from "../../../src/integrations/index-provider/index.js";
+import { bothSnapshots } from "../../../test-utils/management-iso.js";
+import { diffSnapshots } from "../../../test-utils/isolation-world.js";
+// --- fin GM3-11 ---
 import { sweepPreviewSessions } from "../../../src/worker/jobs/sweep-preview-sessions.js";
 import { tenantColumnTables } from "../../../src/db/tenant-models.js";
 import type { JobContext, JobHandler } from "../../../src/shared/outbox/index.js";
 import { withTenantContext } from "../../../src/shared/tenancy/index.js";
 import { selectRows } from "../../../test-utils/db-context.js";
 import type { IsolationWorld } from "../../../test-utils/isolation-world.js";
-import type { Clock } from "../../../src/shared/clock/index.js";
+import { FakeClock, type Clock } from "../../../src/shared/clock/index.js";
 
 /**
  * REGISTRO DE COBERTURA DE JOBS (SEC-09 y SEC-12).
@@ -1427,3 +1433,111 @@ CRON_CASES["management-alerts"] = {
   },
 };
 // --- fin GM3-06 ---
+
+// ---------------------------------------------------------------------------------------------------------------------
+// --- GM3-11 index-sync (bloque aislado): cron GLOBAL de indices (SEC-09 / SEC-12 / SEC-33, L16-01..03).
+// ---------------------------------------------------------------------------------------------------------------------
+
+/**
+ * `index-sync` NO tiene tenant: corre con `app.role = 'system'` y solo escribe `IndexValue` (global) con `source = 'provider'`.
+ * Lo que se prueba: (1) no toca NINGUNA fila de ningun tenant (ni A ni B, aunque el cron se corra «para A»); (2) escribe solo
+ * valores del proveedor (sin `loadedBy`); (3) no pisa un valor `manual`; (4) es idempotente. `tenantIds` no tiene efecto: el
+ * cron no recorre tenants, y la suite lo comprueba corriendolo con A y con A y B.
+ */
+const IDX_MANUAL_DATE = "2026-11-04";
+const IDX_MANUAL_E6 = 777_000_000n;
+const IDX_PROVIDER_DATES = ["2026-11-05", "2026-11-06"] as const;
+const IDX_IPC_DATES = ["2026-09-01", "2026-10-01"] as const;
+let indexSyncDiffs: { a: string[]; b: string[] } | null = null;
+let indexSyncProvider: FakeIndexProvider | null = null;
+
+async function indexRows(world: IsolationWorld) {
+  const { rows } = await world.migrator.query<{
+    series: string;
+    valueDate: string;
+    valueE6: string;
+    source: string;
+    loadedBy: string | null;
+  }>(
+    `SELECT "series", "valueDate"::text AS "valueDate", "valueE6"::text AS "valueE6", "source", "loadedBy"
+       FROM "IndexValue" ORDER BY "series", "valueDate"`,
+  );
+  return rows;
+}
+
+CRON_CASES["index-sync"] = {
+  description:
+    "Sincronizacion global de indices (GM3-11, L16-01..03, SEC-33): corre con `system` y SIN tenant, escribe solo `IndexValue` con source provider, no pisa un valor manual, es idempotente y no toca ninguna fila de A ni de B.",
+  async prepare(world) {
+    // La suite corre `prepare` dos veces (SEC-09 con A, SEC-12 con A y B): se parte siempre de la misma tabla global.
+    await world.migrator.query(`DELETE FROM "IndexValue"`);
+    await world.migrator.query(
+      `INSERT INTO "IndexValue" ("series","valueDate","valueE6","source","loadedBy") VALUES ('icl',$1,$2,'manual',$3)`,
+      [IDX_MANUAL_DATE, IDX_MANUAL_E6.toString(), world.seed.superadminId],
+    );
+    const provider = new FakeIndexProvider();
+    // El proveedor trae un valor DISTINTO para la fecha cargada a mano (L16-03): no debe pisarlo.
+    provider.set("icl", IDX_MANUAL_DATE, 999_000_000n);
+    provider.set("icl", IDX_PROVIDER_DATES[0], 1_234_560_000n);
+    provider.set("icl", IDX_PROVIDER_DATES[1], 1_234_570_000n);
+    provider.set("ipc", IDX_IPC_DATES[0], 5_000_000_000n);
+    provider.set("ipc", IDX_IPC_DATES[1], 5_100_000_000n);
+    indexSyncProvider = provider;
+  },
+  async run(world, clock) {
+    const before = await bothSnapshots(world);
+    const summary = await runIndexSync(
+      {
+        sequelize: world.sequelize,
+        providers: { icl: indexSyncProvider!, ipc: indexSyncProvider! },
+      },
+      clock,
+    );
+    expect(summary.series.icl.status).toBe("ok");
+    expect(summary.series.ipc.status).toBe("ok");
+    expect(summary.series.icl.skippedManual, "el valor manual se salta").toBe(1);
+    const after = await bothSnapshots(world);
+    indexSyncDiffs = {
+      a: diffSnapshots(before.a, after.a),
+      b: diffSnapshots(before.b, after.b),
+    };
+  },
+  async verify(world) {
+    expect(indexSyncDiffs, "el cron global no toca ninguna fila de tenant").toEqual({
+      a: [],
+      b: [],
+    });
+    const rows = await indexRows(world);
+    const manual = rows.find((r) => r.series === "icl" && r.valueDate === IDX_MANUAL_DATE);
+    expect(manual, "el valor manual sigue igual").toMatchObject({
+      source: "manual",
+      valueE6: IDX_MANUAL_E6.toString(),
+      loadedBy: world.seed.superadminId,
+    });
+    const fromProvider = rows.filter((r) => r.source === "provider");
+    expect(fromProvider.map((r) => `${r.series}|${r.valueDate}`)).toEqual([
+      ...IDX_PROVIDER_DATES.map((d) => `icl|${d}`),
+      ...IDX_IPC_DATES.map((d) => `ipc|${d}`),
+    ]);
+    for (const row of fromProvider)
+      expect(row.loadedBy, "un valor del proveedor no lleva usuario").toBeNull();
+    expect(rows).toHaveLength(1 + IDX_PROVIDER_DATES.length + IDX_IPC_DATES.length);
+  },
+  async verifyAll(world) {
+    // Una pasada «sobre todos los tenants» da lo mismo que sobre A: el cron no recorre tenants.
+    await CRON_CASES["index-sync"]!.verify!(world);
+    // Idempotencia: una segunda pasada con la misma fuente no escribe nada.
+    const before = await indexRows(world);
+    const again = await runIndexSync(
+      {
+        sequelize: world.sequelize,
+        providers: { icl: indexSyncProvider!, ipc: indexSyncProvider! },
+      },
+      new FakeClock(START_ISO),
+    );
+    expect(again.series.icl.inserted + again.series.icl.updated).toBe(0);
+    expect(again.series.ipc.inserted + again.series.ipc.updated).toBe(0);
+    expect(await indexRows(world)).toEqual(before);
+  },
+};
+// --- fin GM3-11 ---
