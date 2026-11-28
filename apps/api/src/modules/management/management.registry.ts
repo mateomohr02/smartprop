@@ -86,6 +86,9 @@ export const MANAGEMENT_AGENT_ROUTES: ReadonlySet<string> = new Set<string>([
   `GET ${MANAGEMENT_BASE_PATH}/payments`,
   `GET ${MANAGEMENT_BASE_PATH}/payments/:id`,
   // --- fin GM4-04 ---
+  // --- GM4-07 statements: el agente ve la cuenta corriente del INQUILINO (sin honorarios: es la cuenta `1.4`); la del propietario es de owner y admin. ---
+  `GET ${MANAGEMENT_BASE_PATH}/ledger/statements/lessee/:contractId`,
+  // --- fin GM4-07 ---
 ]);
 
 export class ManagementRouteError extends Error {
