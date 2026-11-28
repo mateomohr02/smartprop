@@ -60,6 +60,7 @@ export const PEOPLE_MESSAGES = {
     backToDetail: "Volver a la ficha",
     edit: "Editar",
     leases: "Ver sus contratos como inquilino",
+    statement: "Cuenta corriente como propietario",
     notFoundTitle: "No encontramos a esa persona",
     notFoundText: "Puede que se haya eliminado o que no pertenezca a tu inmobiliaria.",
     sections: { data: "Datos", contact: "Contacto", bank: "Cuenta para transferencias" },

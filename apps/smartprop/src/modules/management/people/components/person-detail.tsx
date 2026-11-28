@@ -6,7 +6,12 @@ import { buttonVariants } from "@/components/ui/button";
 import { ArrowLeftIcon } from "@/components/ui/icons";
 import { cn } from "@/lib/utils";
 import { formatInstantDay } from "../../shared/lib/dates";
-import { MANAGEMENT_ROUTES, leasesOfLesseePath, personEditPath } from "../../shared/routes";
+import {
+  MANAGEMENT_ROUTES,
+  leasesOfLesseePath,
+  ownerStatementPath,
+  personEditPath,
+} from "../../shared/routes";
 import { canSeeBank, displayName, personState } from "../lib/person";
 import { DOCUMENT_TYPE_LABELS, KIND_LABELS, PEOPLE_MESSAGES, ROLE_LABELS } from "../messages";
 import { ArchiveControl } from "./archive-control";
@@ -68,6 +73,14 @@ export function PersonDetail({ person, role, timeZone }: PersonDetailProps) {
             >
               {t.leases}
             </Link>
+            {canManage && person.roles.includes("owner") ? (
+              <Link
+                href={ownerStatementPath(person.id)}
+                className={cn(buttonVariants({ variant: "outline" }))}
+              >
+                {t.statement}
+              </Link>
+            ) : null}
             <Link
               href={personEditPath(person.id)}
               className={cn(buttonVariants({ variant: "outline" }))}

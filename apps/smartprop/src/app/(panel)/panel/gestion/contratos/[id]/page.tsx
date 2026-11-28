@@ -13,6 +13,7 @@ import { DepositPanel } from "@/modules/management/leases/components/deposit-pan
 import { LeaseActions } from "@/modules/management/leases/components/lease-actions";
 import { LeaseSummary } from "@/modules/management/leases/components/lease-summary";
 import { todayIn } from "@/modules/management/shared/lib/dates";
+import { lesseeStatementPath } from "@/modules/management/shared/routes";
 import { LEASES_PATH, leasePath } from "@/modules/management/leases/lib/paths";
 import { MESSAGES, STATUS_LABELS, STATUS_TONES } from "@/modules/management/leases/messages";
 import {
@@ -105,6 +106,16 @@ export default async function LeaseDetailPage({ params }: { params: Promise<{ id
         <p className="text-sm text-muted-foreground">
           {`Contrato N.º ${data.number} · ${data.lessee.name}`}
         </p>
+        {data.status !== "draft" ? (
+          <p className="text-sm">
+            <Link
+              href={lesseeStatementPath(data.id)}
+              className="inline-flex min-h-11 items-center text-primary underline underline-offset-2"
+            >
+              {t.statementLink}
+            </Link>
+          </p>
+        ) : null}
       </div>
 
       <LeaseTabs leaseId={data.id} active="summary" role={role} />
