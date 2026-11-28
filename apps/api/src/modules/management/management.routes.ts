@@ -63,6 +63,11 @@ import { createInstallmentVoidService } from "../installments/installments.void.
 import { createStatementsRepository } from "../../db/repositories/management/statements.repository.js";
 import { createStatementsService } from "../ledger/statements.service.js";
 // --- fin GM4-07 ---
+// --- GM5-06 ---
+import { createReportsRepository } from "../../db/repositories/management/reports.repository.js";
+import { registerManagementReportsRoutes } from "../management-reports/management-reports.routes.js";
+import { createManagementReportsService } from "../management-reports/management-reports.service.js";
+// --- fin GM5-06 ---
 
 export interface ManagementRoutesDeps {
   /** Conexion del rol `app`: las consultas corren en la transaccion del contexto del request. */
@@ -216,4 +221,14 @@ export function registerManagementRoutes(
     }),
   });
   // --- fin GM4-04 ---
+  // --- GM5-06 ---
+  // management-reports: morosidad, contratos vigentes y libro diario en CSV (solo lectura; el libro respeta 5 por hora y tenant).
+  registerManagementReportsRoutes(routes, {
+    reports: createManagementReportsService({
+      repository: createReportsRepository(deps.sequelize),
+      clock: deps.clock,
+    }),
+    limiter: deps.rateLimiter,
+  });
+  // --- fin GM5-06 ---
 }
