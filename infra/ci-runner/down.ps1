@@ -17,7 +17,9 @@ if (-not $gh) { $gh = 'C:\Program Files\GitHub CLI\gh.exe' }
 
 $names = @(docker ps -a --filter 'name=^/smartprop-local-' --format '{{.Names}}')
 foreach ($name in $names) {
-  docker rm -f $name | Out-Null
+  # Parada ordenada: el runner cierra su sesion en GitHub (con `rm -f` la sesion queda colgada unos minutos y un runner nuevo con el mismo nombre choca con ella).
+  docker stop -t 90 $name | Out-Null
+  docker rm $name | Out-Null
   Write-Host "$name eliminado."
 }
 
