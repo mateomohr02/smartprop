@@ -952,10 +952,10 @@ test("E2E-14c · P10 · L21 · a las 07:10 de Cordoba corren las alertas de A, u
   expect(await fullFingerprint(db, B.id)).toBe(S.bBefore);
 });
 
-// Defecto GM3-12: el resumen diario nunca sale. `enqueue` guarda la clave del job con el prefijo `<tenantId>:` y el handler
+// Defecto GM3-12 (corregido): el resumen diario no salia. `enqueue` guarda la clave del job con el prefijo `<tenantId>:` y el handler
 // del email de gestion lee el dia local con `job.idempotencyKey.split(":")[2]` (`management-email.handler.ts`, `alertsDigest`): con el
 // prefijo ese elemento es el tenant y no el dia, el handler lanza «clave del resumen de alertas invalida» y el job reintenta hasta
-// fallar. Se espera (L21-12, D47) que llegue un solo email al dueño, sin nombres. Hoy el job queda `pending`/`failed` y no hay mail.
+// fallar. Corregido (BUG-GM312-1): llega un solo email al dueño, sin nombres (L21-12, D47).
 test("E2E-14c · P10b · L21-12 · el resumen diario llega por mail al dueño (solo conteos, sin nombres)", async ({
   world,
   db,
@@ -970,8 +970,10 @@ test("E2E-14c · P10b · L21-12 · el resumen diario llega por mail al dueño (s
   expect(jobs, JSON.stringify({ sent, jobs })).toEqual([
     { status: "done", attempts: expect.any(Number), lastError: null },
   ]);
+  // El asunto «Resumen diario de alertas de gestión» ya lo exige `expectDigestMail`; el cuerpo lleva conteos y la aclaracion.
   const digest = await expectDigestMail(A.owner.email);
-  expect(digest.text).toContain("Resumen");
+  expect(digest.text).toMatch(/Tenés \d+ alertas abiertas de gestión al \d{2}\/\d{2}\/\d{4}/);
+  expect(digest.text).toContain("este resumen no incluye nombres ni montos");
   for (const forbidden of [U, "Calle", "Inquilino", "Propietario"]) {
     expect(digest.text, `el resumen no lleva «${forbidden}»`).not.toContain(forbidden);
     expect(digest.html).not.toContain(forbidden);
