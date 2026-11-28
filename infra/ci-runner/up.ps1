@@ -49,7 +49,12 @@ for ($i = 1; $i -le $Count; $i++) {
   $env:RUNNER_REG_TOKEN = (& $gh api -X POST "repos/$Repo/actions/runners/registration-token" --jq .token)
   if ($LASTEXITCODE -ne 0 -or -not $env:RUNNER_REG_TOKEN) { throw 'No se pudo obtener el token de registro (permisos de admin del repo).' }
   try {
-    docker run -d --name $name --restart unless-stopped `
+    # --network host: en Docker Desktop (WSL2) es la red de la VM de Docker, donde estan publicados los puertos de los
+    # contenedores hermanos de Testcontainers: asi `127.0.0.1:<puerto>` los alcanza y la API los reconoce como base
+    # local (los fakes de la API lo exigen). No es el ajuste "host networking" de Docker Desktop ni lo toca.
+    # Como los runners comparten esa red, cada uno usa su propia base de puertos del E2E.
+    $portBase = 24100 + ($i - 1) * 1000
+    docker run -d --name $name --restart unless-stopped --network host `
       --group-add $sockGid --shm-size=1g --cpu-shares 4096 `
       -v '/var/run/docker.sock:/var/run/docker.sock' `
       -v "smartprop-ci-work-${i}:/home/runner/_work" `
@@ -58,7 +63,8 @@ for ($i = 1; $i -le $Count; $i++) {
       -e "RUNNER_REPO_URL=https://github.com/$Repo" `
       -e "RUNNER_NAME=$name" `
       -e "RUNNER_LABELS=$Label" `
-      -e 'TESTCONTAINERS_HOST_OVERRIDE=host.docker.internal' `
+      -e 'TESTCONTAINERS_HOST_OVERRIDE=127.0.0.1' `
+      -e "E2E_PORT_BASE=$portBase" `
       -e 'RUNNER_TOOL_CACHE=/home/runner/_work/_tool' `
       -e "VITEST_MAX_WORKERS=$VitestWorkers" `
       $image | Out-Null
