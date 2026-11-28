@@ -367,22 +367,39 @@ describe("G5 · anular una cuota emitida sin cobros (L22-09/10)", () => {
     expect(router.refresh).toHaveBeenCalled();
   });
 
-  it("con cobros (409 INSTALLMENT_HAS_PAYMENTS) explica y refresca el estado", async () => {
+  it("con cobros (409 INSTALLMENT_HAS_PAYMENTS) el motivo queda en pantalla tras el refresh hasta cerrarlo", async () => {
     actions.voidInstallmentAction.mockResolvedValue(failure({ code: "INSTALLMENT_HAS_PAYMENTS" }));
-    const { user, dialog } = await openDialog("admin");
+    const { user, dialog, view } = await openDialog("admin");
     await user.selectOptions(within(dialog).getByLabelText("Motivo"), "duplicate");
     await user.click(within(dialog).getByRole("button", { name: "Anular cuota" }));
-    expect(await within(dialog).findByText(/ya tiene cobros: no se puede anular/)).toBeTruthy();
+    expect(await screen.findByText(/ya tiene cobros: no se puede anular/)).toBeTruthy();
     expect(router.refresh).toHaveBeenCalled();
+    // El refresh trae la cuota con cobros: ya no se ofrece anular, pero el aviso sigue.
+    view.rerender(
+      <InstallmentActions
+        installment={installmentDetail(1, { status: "partial", paidAmount: 500 })}
+        role="admin"
+      />,
+    );
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Anular cuota" })).toBeNull();
+    expect(screen.getByRole("alert").textContent).toMatch(/ya tiene cobros: no se puede anular/);
+    await user.click(screen.getByRole("button", { name: "Cerrar aviso" }));
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
-  it("repetirla (409 ALREADY_REVERSED) avisa que ya estaba anulada", async () => {
+  it("repetirla (409 ALREADY_REVERSED) deja el aviso de que ya estaba anulada tras el refresh", async () => {
     actions.voidInstallmentAction.mockResolvedValue(failure({ code: "ALREADY_REVERSED" }));
-    const { user, dialog } = await openDialog();
+    const { user, dialog, view } = await openDialog();
     await user.selectOptions(within(dialog).getByLabelText("Motivo"), "other");
     await user.click(within(dialog).getByRole("button", { name: "Anular cuota" }));
-    expect(await within(dialog).findByText(/ya estaba anulada/)).toBeTruthy();
+    expect(await screen.findByText(/ya estaba anulada/)).toBeTruthy();
     expect(router.refresh).toHaveBeenCalled();
+    view.rerender(
+      <InstallmentActions installment={installmentDetail(1, { status: "void" })} role="owner" />,
+    );
+    expect(screen.queryByRole("button", { name: "Anular cuota" })).toBeNull();
+    expect(screen.getByRole("alert").textContent).toMatch(/ya estaba anulada/);
   });
 
   it("un 403 se muestra en español y sin violaciones graves de accesibilidad", async () => {

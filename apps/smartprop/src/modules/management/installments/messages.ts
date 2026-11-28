@@ -166,6 +166,7 @@ export const MESSAGES = {
     confirm: "Descartar borrador",
     done: "Descartamos el borrador.",
   },
+  notice: { dismiss: "Cerrar aviso" },
   voidIssued: {
     button: "Anular cuota",
     title: "Anular la cuota",

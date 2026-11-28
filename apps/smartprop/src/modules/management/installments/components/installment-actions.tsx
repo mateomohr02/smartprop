@@ -20,6 +20,15 @@ export interface InstallmentActionsProps {
 
 type Dialog = "issue" | "discard" | null;
 
+/** El aviso queda en pantalla (sobrevive al refresh) hasta que la persona lo cierra. */
+function DismissButton({ onClick }: { onClick: () => void }) {
+  return (
+    <Button type="button" variant="ghost" size="sm" onClick={onClick}>
+      {MESSAGES.notice.dismiss}
+    </Button>
+  );
+}
+
 /**
  * Emitir y descartar un borrador (G5 · Cuotas): solo dueño y admin. Ocultar el boton no es un control: la API responde 403
  * igual y el mensaje se muestra si llegara a pasar. Un 409 `ADJUSTMENT_ORDER` (ajuste sin resolver) lleva a G7.
@@ -74,9 +83,15 @@ export function InstallmentActions({ installment, role }: InstallmentActionsProp
           <VoidInstallment
             installmentId={installment.id}
             onVoided={() => setNotice({ tone: "success", text: MESSAGES.voidIssued.done })}
+            onConflict={(text) => setNotice({ tone: "error", text })}
           />
         ) : null}
-        {notice ? <Alert variant={notice.tone}>{notice.text}</Alert> : null}
+        {notice ? (
+          <Alert variant={notice.tone} className="flex items-start justify-between gap-3">
+            <p>{notice.text}</p>
+            <DismissButton onClick={() => setNotice(null)} />
+          </Alert>
+        ) : null}
       </div>
     );
   }
@@ -107,7 +122,10 @@ export function InstallmentActions({ installment, role }: InstallmentActionsProp
       ) : null}
       {notice ? (
         <Alert variant={notice.tone} className="space-y-1">
-          <p>{notice.text}</p>
+          <div className="flex items-start justify-between gap-3">
+            <p>{notice.text}</p>
+            <DismissButton onClick={() => setNotice(null)} />
+          </div>
           {notice.code === "ADJUSTMENT_ORDER" ? (
             <p>
               <Link
