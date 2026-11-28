@@ -127,6 +127,17 @@ export const NAV: Record<Area, NavItem[]> = {
       roles: ["owner", "admin"],
       activePrefixes: ["/panel/gestion/alertas"],
     },
+    // Liquidaciones a propietarios (G8): dueño y admin (la API también lo exige).
+    {
+      label: "Liquidaciones",
+      href: "/panel/gestion/liquidaciones",
+      screen: "G8",
+      icon: "article",
+      feature: "management",
+      group: "Gestión",
+      roles: ["owner", "admin"],
+      activePrefixes: ["/panel/gestion/liquidaciones"],
+    },
     // Caja y bancos (G10) es de dueño y admin. La cuenta corriente (G11) se abre desde el contrato y la persona.
     {
       label: "Caja y bancos",
