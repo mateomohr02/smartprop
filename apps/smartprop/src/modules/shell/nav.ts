@@ -138,6 +138,17 @@ export const NAV: Record<Area, NavItem[]> = {
       roles: ["owner", "admin"],
       activePrefixes: ["/panel/gestion/liquidaciones"],
     },
+    // Gastos (G9): dueño y admin (la API tambien rechaza al agente).
+    {
+      label: "Gastos",
+      href: "/panel/gestion/gastos",
+      screen: "G9",
+      icon: "list",
+      feature: "management",
+      group: "Gestión",
+      roles: ["owner", "admin"],
+      activePrefixes: ["/panel/gestion/gastos"],
+    },
     // Caja y bancos (G10) es de dueño y admin. La cuenta corriente (G11) se abre desde el contrato y la persona.
     {
       label: "Caja y bancos",

@@ -32,7 +32,7 @@ describe("menú del panel · grupo «Gestión» (D47)", () => {
     }
   });
 
-  it("Ajustes, Alertas, Liquidaciones, Caja y bancos y Reportes (G7, G12, G8, G10, G13) los ven solo el dueño y el admin; el agente no", () => {
+  it("Ajustes, Alertas, Liquidaciones, Gastos, Caja y bancos y Reportes (G7, G12, G8, G9, G10, G13) los ven solo el dueño y el admin; el agente no", () => {
     for (const role of ["owner", "admin"] as const) {
       const items = navFor("panel", role, ["management"]);
       expect(labels(items)).toEqual(
@@ -41,15 +41,17 @@ describe("menú del panel · grupo «Gestión» (D47)", () => {
           "Ajustes",
           "Alertas",
           "Liquidaciones",
+          "Gastos",
           "Caja y bancos",
           "Reportes",
         ]),
       );
-      expect(items.filter((item) => item.feature === "management")).toHaveLength(9);
+      expect(items.filter((item) => item.feature === "management")).toHaveLength(10);
     }
     const agent = navFor("panel", "agent", ["management"]);
     expect(labels(agent)).not.toContain("Ajustes");
     expect(labels(agent)).not.toContain("Alertas");
+    expect(labels(agent)).not.toContain("Gastos");
     expect(labels(agent)).not.toContain("Caja y bancos");
     expect(labels(agent)).not.toContain("Liquidaciones");
     expect(labels(agent)).not.toContain("Reportes");
@@ -92,6 +94,7 @@ describe("menú del panel · grupo «Gestión» (D47)", () => {
       "Ajustes",
       "Alertas",
       "Liquidaciones",
+      "Gastos",
       "Caja y bancos",
       "Reportes",
     ]);
