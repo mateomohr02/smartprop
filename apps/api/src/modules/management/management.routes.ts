@@ -39,6 +39,12 @@ import { registerManagementAlertsRoutes } from "../management-alerts/management-
 import { createManagementAlertsService } from "../management-alerts/management-alerts.service.js";
 // --- fin GM3-06 ---
 
+// --- GM4-03 cash ---
+import { createCashRepository } from "../../db/repositories/management/cash.repository.js";
+import { registerCashRoutes } from "../cash/cash.routes.js";
+import { createCashService } from "../cash/cash.service.js";
+// --- fin GM4-03 ---
+
 export interface ManagementRoutesDeps {
   /** Conexion del rol `app`: las consultas corren en la transaccion del contexto del request. */
   sequelize: Sequelize;
@@ -130,4 +136,13 @@ export function registerManagementRoutes(
     }),
   });
   // --- fin GM3-06 ---
+  // --- GM4-03 cash ---
+  // cash: cajas y bancos con saldo y movimientos (el alta crea la cuenta del libro de cada caja).
+  registerCashRoutes(routes, {
+    cash: createCashService({
+      repository: createCashRepository(deps.sequelize),
+      ledger,
+    }),
+  });
+  // --- fin GM4-03 ---
 }

@@ -915,3 +915,37 @@ Object.assign(MANAGEMENT_CASES, {
   },
 } satisfies Record<string, RouteCase>);
 // --- fin GM3-06 ---
+
+// --- GM4-03 cash (bloque aislado). SEC-01 / SEC-29 con las rutas REALES de `/api/v1/management/cash-accounts`. ---
+// La siembra comun deja una caja con movimientos por tenant (`Caja a`, `Caja b`; saldo `ledgerAmount`).
+Object.assign(MANAGEMENT_CASES, {
+  "GET /api/v1/management/cash-accounts": {
+    kind: "panel",
+    ownStatus: [200],
+    expectOwnMarkers: () => ["Caja a"],
+  },
+  // El segundo rol que llama repite el nombre: 409 es una respuesta valida de la llamada de control.
+  "POST /api/v1/management/cash-accounts": {
+    kind: "panel",
+    body: { name: "Caja de aislamiento", kind: "cash", custody: "own", currency: "ARS" },
+    ownStatus: [201, 409],
+  },
+  // Con el nombre de la caja de A: sin cambios en la propia (200) y, contra la de B, un renombrado que debe frenar el 404.
+  "PUT /api/v1/management/cash-accounts/:id": {
+    kind: "panel",
+    params: (world) => ({
+      id: { own: world.seed.a.cashAccountId, foreign: world.seed.b.cashAccountId },
+    }),
+    body: { name: "Caja a" },
+    ownStatus: [200],
+  },
+  "GET /api/v1/management/cash-accounts/:id/movements": {
+    kind: "panel",
+    params: (world) => ({
+      id: { own: world.seed.a.cashAccountId, foreign: world.seed.b.cashAccountId },
+    }),
+    ownStatus: [200],
+    expectOwnMarkers: (world) => [String(world.seed.a.ledgerAmount)],
+  },
+} satisfies Record<string, RouteCase>);
+// --- fin GM4-03 ---

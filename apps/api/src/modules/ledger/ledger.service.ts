@@ -620,6 +620,42 @@ export function createLedgerService({ repository, clock, subjectLabels }: Ledger
       }));
     },
 
+    /**
+     * Saldo actual de cada caja de `cashAccountIds` (suma de los movimientos de su cuenta del libro, INV-04; 0 si no tiene).
+     * Con `lockCurrency` toma antes el bloqueo por moneda del libro (el de `postTransaction`): quien decide con el saldo
+     * (desactivar una caja) y escribe despues lo usa para que ningun asiento concurrente se cuele entre la lectura y la escritura.
+     */
+    async cashAccountBalances(
+      rawCtx: TenancyContext,
+      cashAccountIds: readonly string[],
+      options: { lockCurrency?: ManagementCurrency } = {},
+    ): Promise<Map<string, number>> {
+      const ctx = tenantContext(rawCtx);
+      if (options.lockCurrency) await repository.lockCurrency(ctx, options.lockCurrency);
+      const rows = await repository.balancesByCashAccount(ctx, cashAccountIds);
+      return new Map(rows.map((row) => [row.cashAccountId, toDtoAmount(row.balance)]));
+    },
+
+    /** Movimientos de una caja (su cuenta del libro), paginados. 404 si la caja no es de este tenant; sin cuenta, pagina vacia. */
+    async cashAccountMovements(
+      rawCtx: TenancyContext,
+      cashAccountId: string,
+      query: LedgerMovementsQuery,
+    ): Promise<LedgerLineListDto> {
+      const ctx = tenantContext(rawCtx);
+      if (!(await repository.findCashAccount(ctx, cashAccountId))) throw notFound();
+      const [accountId] = await repository.findLedgerAccountIdsOfCash(ctx, cashAccountId);
+      if (!accountId) return pageOf([], 0, query.page, query.pageSize);
+      const { rows, total } = await repository.listAccountLines(ctx, accountId, {
+        from: query.from,
+        to: query.to,
+        order: query.order,
+        limit: query.pageSize,
+        offset: (query.page - 1) * query.pageSize,
+      });
+      return pageOf(rows.map(toLineDto), total, query.page, query.pageSize);
+    },
+
     /** Movimientos de una cuenta del libro, paginados (extracto de una caja). 404 si la cuenta no es de este tenant. */
     async accountMovements(
       rawCtx: TenancyContext,
