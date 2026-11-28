@@ -240,7 +240,8 @@ describe("compatibilidad hacia atrás (expand/contract, D4)", () => {
     // Revisión de seguridad de GM1 (expand): suma ACCOUNT_INACTIVE y AMOUNT_LIMIT_EXCEEDED.
     // D47 (GM2-01, expand): suma 10 códigos de personas, contratos y documentos (OWNERS_REQUIRED ... STORAGE_NOT_CONFIGURED).
     // D47 (GM3-01, expand): suma 6 códigos de cuotas, índices y ajustes (INSTALLMENT_HAS_PAYMENTS ... ADJUSTMENT_PERIOD_ISSUED).
-    expect(ERROR_CODES.length).toBe(previous.length + 38);
+    // D47 (GM4-01, expand): suma 3 códigos de cobranzas (PAYMENT_EXCEEDS_DEBT, NOTHING_TO_ALLOCATE, IN_ISSUED_SETTLEMENT).
+    expect(ERROR_CODES.length).toBe(previous.length + 41);
   });
 
   it("el código nuevo viaja en el sobre de error", () => {
