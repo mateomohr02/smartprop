@@ -129,3 +129,12 @@ La prueba de integración crea ese mismo DDL con `IF NOT EXISTS` mientras M9-02 
 - El script va en el paquete `@smartprop/onboard` (`scripts/onboard`) y se invoca desde la raíz (`pnpm onboard`, `pnpm onboard:smoke`, `pnpm release`, `pnpm db:deploy`).
 - Cloudflare y Search Console tienen interfaz y fake, y una implementación "manual" (RT-18): el script no toca esas cuentas. Resend: el cliente real solo **lee** el estado del dominio.
 - `Deployment` se registra por tanda: primero `--wave 0`; la tanda 1 se registra tras `git push origin main:release` (si no, `gate` ya vería el resto y no marcaría `ready_to_promote`).
+
+## 9. CI en un runner propio (temporal) y vuelta a GitHub
+
+Si se agotan los minutos de GitHub Actions del repo privado, el CI corre en un runner propio en la PC del desarrollador (`infra/ci-runner/`, label `smartprop-local`). Se activa con la variable de repo `CI_RUNNER`; los workflows usan `runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}`, así que **sin la variable todo vuelve a los runners de GitHub**. Es infraestructura de CI, no cambia el diseño ni el despliegue (staging y producción siguen igual: Railway espera al CI del commit de `main`).
+
+- Levantar: `pwsh infra/ci-runner/up.ps1` y `gh variable set CI_RUNNER --body smartprop-local`. Detalle, alcance y límites en `infra/ci-runner/README.md`.
+- Mientras tanto, `push` solo dispara CI en `main`; las demás ramas se validan con su pull request.
+- **Volver a GitHub**: (1) poner un tope de gasto bajo en Billing → Budgets and alerts; (2) `gh variable delete CI_RUNNER`; (3) `pwsh infra/ci-runner/down.ps1`; (4) comprobar con un PR chico que los jobs corren en `ubuntu-24.04`.
+
