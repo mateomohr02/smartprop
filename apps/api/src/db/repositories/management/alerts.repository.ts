@@ -266,19 +266,22 @@ export function createAlertsRepository(sequelize: Sequelize) {
       );
     },
 
-    /** Cuotas en borrador del periodo (mes) indicado que tienen un motivo de revision. */
+    /**
+     * Cuotas en borrador con un motivo de revision, del periodo (mes) indicado o de CUALQUIER mes anterior (O-39): una cuota
+     * atrasada sin emitir sigue pidiendo atencion. Las de meses futuros no se listan (todavia no les toca).
+     */
     async listDraftInstallments(
       ctx: TenancyContext,
-      periodMonth: string,
+      currentPeriodMonth: string,
     ): Promise<DraftInstallmentRow[]> {
       return select<DraftInstallmentRow>(
         ctx,
         `SELECT i."id", i."contractId", c."lesseeId", to_char(i."periodMonth", 'YYYY-MM-DD') AS "periodMonth", i."reviewReason"
            FROM "Installment" i
            JOIN "LeaseContract" c ON c."id" = i."contractId" AND c."tenantId" = i."tenantId"
-          WHERE i."tenantId" = $1 AND i."status" = 'draft' AND i."periodMonth" = $2::date AND i."reviewReason" IS NOT NULL
-          ORDER BY i."id" ASC`,
-        [tenantOf(ctx), periodMonth],
+          WHERE i."tenantId" = $1 AND i."status" = 'draft' AND i."periodMonth" <= $2::date AND i."reviewReason" IS NOT NULL
+          ORDER BY i."periodMonth" ASC, i."id" ASC`,
+        [tenantOf(ctx), currentPeriodMonth],
       );
     },
 

@@ -198,7 +198,7 @@ describe("computeDesiredAlerts · contratos por vencer (L21-06)", () => {
   });
 });
 
-describe("computeDesiredAlerts · cuotas en borrador (L21-08, O-37)", () => {
+describe("computeDesiredAlerts · cuotas en borrador (L21-08, O-37, O-39)", () => {
   it("borrador del mes en curso: warning con su motivo, tambien negative_total", () => {
     const drafts = [
       draft({ reviewReason: "partial_period" }),
@@ -220,9 +220,31 @@ describe("computeDesiredAlerts · cuotas en borrador (L21-08, O-37)", () => {
     });
   });
 
-  it("un borrador de otro mes no genera alerta", () => {
-    expect(compute({ drafts: [draft({ periodMonth: "2026-02-01" })] }).desired).toEqual([]);
+  it("O-39 · un borrador de un mes anterior sigue alertando, en critical (cuota atrasada sin emitir)", () => {
+    const old = draft({ periodMonth: "2026-02-01" });
+    const older = draft({ periodMonth: "2025-11-01", reviewReason: "negative_total" });
+    const current = draft({ periodMonth: "2026-03-01" });
+    const result = compute({ drafts: [old, older, current] }).desired;
+    expect(result.map((a) => [a.installmentId, a.severity])).toEqual([
+      [old.id, "critical"],
+      [older.id, "critical"],
+      [current.id, "warning"],
+    ]);
+    expect(result[0]).toMatchObject({
+      data: { periodMonth: "2026-02-01", reviewReason: "variable_amount" },
+    });
+  });
+
+  it("un borrador de un mes futuro no genera alerta (todavia no le toca)", () => {
     expect(compute({ drafts: [draft({ periodMonth: "2026-04-01" })] }).desired).toEqual([]);
+  });
+
+  it("al cambiar de mes, la misma alerta pasa de warning a critical (misma clave)", () => {
+    const d = draft({ periodMonth: "2026-03-01" });
+    const march = compute({ drafts: [d] }).desired;
+    const april = compute({ drafts: [d], today: "2026-04-02" }).desired;
+    expect(march[0]).toMatchObject({ severity: "warning" });
+    expect(april[0]).toMatchObject({ severity: "critical", dedupeKey: march[0]!.dedupeKey });
   });
 });
 

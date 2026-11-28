@@ -118,14 +118,15 @@ export function computeDesiredAlerts(input: ComputeInput): ComputeResult {
     });
   }
 
-  // L21-08 y O-37: cuotas en borrador del mes en curso que requieren revision (tambien `negative_total`).
+  // L21-08, O-37 y O-39: cuotas en borrador que requieren revision (tambien `negative_total`), de cualquier mes hasta el actual.
+  // `warning` en el mes en curso; `critical` en meses anteriores (la cuota esta atrasada sin emitir). Las de meses futuros no.
   const currentMonth = periodMonthOf(input.today);
   for (const draft of input.drafts) {
-    if (draft.periodMonth !== currentMonth) continue;
+    if (draft.periodMonth > currentMonth) continue;
     push({
       type: "installment_draft",
       dedupeKey: alertDedupeKey.installmentDraft(draft.id),
-      severity: "warning",
+      severity: draft.periodMonth < currentMonth ? "critical" : "warning",
       contractId: draft.contractId,
       personId: draft.lesseeId,
       installmentId: draft.id,

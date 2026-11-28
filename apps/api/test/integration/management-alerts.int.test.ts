@@ -73,6 +73,10 @@ describe("gestion · alertas (GM3-06)", () => {
     await enableManagement(h, "b");
     // La siembra comun deja un contrato activo por tenant: se cierran para que cada prueba parta solo con los suyos.
     await h.migrator.query(`UPDATE "LeaseContract" SET "status" = 'ended'`);
+    // La siembra comun deja una cuota en borrador de febrero con motivo de revision: desde O-39 alertaria (critical); se anula.
+    await h.migrator.query(
+      `UPDATE "Installment" SET "status" = 'void', "voidedAt" = now() WHERE "status" = 'draft'`,
+    );
     await h.migrator.query(`DELETE FROM "IndexValue"`);
     // La siembra comun deja una alerta `overdue` por tenant (de GM4): estas pruebas parten sin alertas.
     await h.migrator.query(`DELETE FROM "Alert"`);
@@ -462,11 +466,10 @@ describe("gestion · alertas (GM3-06)", () => {
 
   // =====================================================================================================================
   describe("cuotas en borrador (L21-08, O-37)", () => {
-    it("borrador del mes en curso: warning con su motivo (incluido negative_total); el de otro mes no", async () => {
+    it("borrador del mes en curso: warning con su motivo (incluido negative_total); uno de un mes futuro no", async () => {
       const c = await contract("a");
       const partial = await draft("a", c.id, "2026-03-01", "partial_period");
       const negative = await draft("a", (await contract("a")).id, "2026-03-01", "negative_total");
-      await draft("a", c.id, "2026-02-01", "variable_amount");
       await draft("a", c.id, "2026-04-01", "variable_amount");
       await run({ tenantIds: [h.seed.a.id] });
       const list = await alerts("a", `"type" = 'installment_draft'`);
@@ -481,6 +484,44 @@ describe("gestion · alertas (GM3-06)", () => {
       expect(list.find((a) => a.installmentId === negative)).toMatchObject({
         data: { reviewReason: "negative_total" },
       });
+    });
+
+    it("O-39 · un borrador de un mes anterior sigue alertando en critical, y pasa a resolved al anularse", async () => {
+      const c = await contract("a");
+      const old = await draft("a", c.id, "2026-02-01", "variable_amount");
+      const current = await draft("a", (await contract("a")).id, "2026-03-01", "partial_period");
+      await run({ tenantIds: [h.seed.a.id] });
+      const list = await alerts("a", `"type" = 'installment_draft'`);
+      expect(list).toHaveLength(2);
+      expect(list.find((a) => a.installmentId === old)).toMatchObject({
+        severity: "critical",
+        status: "open",
+        data: { periodMonth: "2026-02-01", reviewReason: "variable_amount" },
+      });
+      expect(list.find((a) => a.installmentId === current)).toMatchObject({ severity: "warning" });
+      await h.migrator.query(
+        `UPDATE "Installment" SET "status" = 'void', "voidedAt" = now() WHERE "id" = $1`,
+        [old],
+      );
+      at("2026-03-16T15:00:00Z");
+      expect(await run({ tenantIds: [h.seed.a.id] })).toMatchObject({ resolved: 1 });
+      const after = await alerts("a", `"type" = 'installment_draft'`);
+      expect(after.find((a) => a.installmentId === old)).toMatchObject({ status: "resolved" });
+      expect(after.find((a) => a.installmentId === current)).toMatchObject({ status: "open" });
+    });
+
+    it("O-39 · al cambiar de mes, la alerta del borrador que sigue sin emitir sube de warning a critical", async () => {
+      const c = await contract("a");
+      const id = await draft("a", c.id, "2026-03-01", "variable_amount");
+      await run({ tenantIds: [h.seed.a.id] });
+      expect(await alerts("a", `"type" = 'installment_draft'`)).toMatchObject([
+        { installmentId: id, severity: "warning" },
+      ]);
+      at("2026-04-02T15:00:00Z");
+      expect(await run({ tenantIds: [h.seed.a.id] })).toMatchObject({ updated: 1, created: 0 });
+      expect(await alerts("a", `"type" = 'installment_draft'`)).toMatchObject([
+        { installmentId: id, severity: "critical", status: "open" },
+      ]);
     });
 
     it("al emitirse, anularse o completarse el borrador, la alerta se resuelve", async () => {
