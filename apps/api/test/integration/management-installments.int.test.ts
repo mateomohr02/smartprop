@@ -740,7 +740,7 @@ describe("gestion · cuotas (GM3-04)", () => {
       ).toBe("INVALID_TRANSITION");
     });
 
-    it("422 sin motivo o con un motivo que no existe; una cuota emitida no se descarta por aca (409)", async () => {
+    it("422 sin motivo o con un motivo que no existe; una cuota emitida SIN cobros se anula con su reversa (GM4-06, L22-09)", async () => {
       const { installmentId } = await contractWithInstallment({ templates: variableExpenses });
       for (const body of [{}, { reasonCode: "porque-si" }, { reasonCode: 7 }]) {
         const res = await post("ownerA", `${INSTALLMENTS}/${installmentId}/void`, body);
@@ -749,12 +749,15 @@ describe("gestion · cuotas (GM3-04)", () => {
       expect((await detail("ownerA", installmentId)).status).toBe("draft");
       const issued = await contractWithInstallment({ templates: [] });
       expect((await detail("ownerA", issued.installmentId)).status).toBe("issued");
-      const res = await post("ownerA", `${INSTALLMENTS}/${issued.installmentId}/void`, {
+      await post("ownerA", `${INSTALLMENTS}/${issued.installmentId}/void`, {
         reasonCode: "entered_in_error",
-      }).expect(409);
-      expect(res.body.code).toBe("INVALID_TRANSITION");
-      expect((await detail("ownerA", issued.installmentId)).status).toBe("issued");
+      }).expect(200);
+      expect((await detail("ownerA", issued.installmentId)).status).toBe("void");
+      // El asiento A sigue en el libro y su reversa lo cancela (el detalle de la anulacion esta en management-installments-void).
       expect(await ledgerOf(issued.installmentId)).not.toEqual([]);
+      expect(
+        await rows(`SELECT 1 FROM "LedgerTransaction" WHERE "kind" = 'reversal'`),
+      ).toHaveLength(1);
     });
 
     it("el periodo descartado vuelve a generarse en la proxima corrida (una anulada se puede volver a emitir) sin tocar a B", async () => {

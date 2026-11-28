@@ -86,6 +86,9 @@ export const MANAGEMENT_AGENT_ROUTES: ReadonlySet<string> = new Set<string>([
   `GET ${MANAGEMENT_BASE_PATH}/payments`,
   `GET ${MANAGEMENT_BASE_PATH}/payments/:id`,
   // --- fin GM4-04 ---
+  // --- GM4-06 installments: el agente lee la deuda del contrato (pantalla de cobro G6) SOLO si el dueño activo `agentsCanCollect` (el servicio responde 403 si no). Anular una cuota es de owner y admin. ---
+  `GET ${MANAGEMENT_BASE_PATH}/contracts/:id/debt`,
+  // --- fin GM4-06 ---
 ]);
 
 export class ManagementRouteError extends Error {

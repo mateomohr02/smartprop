@@ -936,6 +936,10 @@ describe("SEC-01 / SEC-21 · recurso ajeno = 404 identico a uno inexistente, por
     it(`cada ruta con :id: lo de ${theirs.toUpperCase()} pedido por ${mine.toUpperCase()} (owner, admin y agent donde el diseño lo admite) da el MISMO 404 que un ID inexistente y B no cambia`, async () => {
       const routes = idRoutes();
       expect(routes.length).toBeGreaterThanOrEqual(15);
+      // --- GM4-06 --- las rutas de cobranza del agente (`GET /contracts/:id/debt`) piden `agentsCanCollect`: se prueba ACTIVADO
+      // para que llegue al recurso y el ajeno de 404 (el 403 sin la opcion tiene su prueba mas abajo).
+      await setAgentsCanCollect(true);
+      // --- fin GM4-06 ---
       const before = await bothSnapshots(world);
       for (const route of routes) {
         const key = routeKey(route);
@@ -963,6 +967,7 @@ describe("SEC-01 / SEC-21 · recurso ajeno = 404 identico a uno inexistente, por
         }
       }
       await expectUnchanged(world, before, "404 de recurso ajeno");
+      await setAgentsCanCollect(false); // GM4-06
     });
   }
 
@@ -1222,6 +1227,9 @@ const DESIGN_ROLES: Record<string, readonly Role[]> = {
   [`GET ${MGMT}/payments/:id/receipt`]: [O, A, G],
   [`GET ${MGMT}/receipts/:id/pdf`]: [O, A, G],
   // --- fin GM4-05 ---
+  // --- GM4-06 --- Deuda del contrato: O y A; el agente solo con `agentsCanCollect` (sin el, el servicio responde 403)
+  [`GET ${MGMT}/contracts/:id/debt`]: [O, A, G],
+  // --- fin GM4-06 ---
 };
 
 /** Rutas que el agente usa solo si el dueño activo `agentsCanCollect` (D48 O-46/O-47; sin el, 403 sin mirar el recurso). */
@@ -1230,6 +1238,9 @@ const AGENT_COLLECT_ROUTES: readonly string[] = [
   `GET ${MGMT}/payments/:id/receipt`,
   `GET ${MGMT}/receipts/:id/pdf`,
   // --- fin GM4-05 ---
+  // --- GM4-06 ---
+  `GET ${MGMT}/contracts/:id/debt`,
+  // --- fin GM4-06 ---
 ];
 
 async function setAgentsCanCollect(value: boolean): Promise<void> {

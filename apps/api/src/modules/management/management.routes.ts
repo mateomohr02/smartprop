@@ -54,6 +54,11 @@ import { createPaymentsRepository } from "../../db/repositories/management/payme
 import { registerCollectionsRoutes } from "../collections/collections.routes.js";
 import { createCollectionsService } from "../collections/collections.service.js";
 // --- fin GM4-04 ---
+// --- GM4-06 ---
+import { createInstallmentsCollectionRepository } from "../../db/repositories/management/installments-collection.repository.js";
+import { createInstallmentDebtService } from "../installments/installments.debt.js";
+import { createInstallmentVoidService } from "../installments/installments.void.js";
+// --- fin GM4-06 ---
 
 export interface ManagementRoutesDeps {
   /** Conexion del rol `app`: las consultas corren en la transaccion del contexto del request. */
@@ -106,13 +111,33 @@ export function registerManagementRoutes(
     }),
   });
   // --- GM3-04 installments ---
+  // --- GM4-06: deuda del contrato, detalle con lo cobrado y anulacion de cuotas emitidas (L22-09/10) ---
+  const installmentsRepository = createInstallmentsRepository(deps.sequelize);
+  const installmentsCollection = createInstallmentsCollectionRepository(deps.sequelize);
+  const installmentsService = createInstallmentsService({
+    repository: installmentsRepository,
+    ledger,
+    clock: deps.clock,
+  });
+  const installmentsDebt = createInstallmentDebtService({
+    collection: installmentsCollection,
+    installments: installmentsRepository,
+    settings: createManagementSettingsRepository(deps.sequelize),
+    clock: deps.clock,
+  });
   registerInstallmentsRoutes(routes, {
-    installments: createInstallmentsService({
-      repository: createInstallmentsRepository(deps.sequelize),
+    installments: installmentsService,
+    debt: installmentsDebt,
+    voids: createInstallmentVoidService({
+      installments: installmentsRepository,
+      collection: installmentsCollection,
+      drafts: installmentsService,
       ledger,
+      details: installmentsDebt,
       clock: deps.clock,
     }),
   });
+  // --- fin GM4-06 ---
   // --- fin GM3-04 ---
   // --- GM2-06 documents (bloque aislado) ---
   registerDocumentsRoutes(routes, {
