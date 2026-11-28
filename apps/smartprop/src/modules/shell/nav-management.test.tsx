@@ -29,8 +29,21 @@ describe("menú del panel · grupo «Gestión» (D47)", () => {
     for (const role of ["owner", "admin", "agent"] as const) {
       const items = navFor("panel", role, ["management"]);
       expect(labels(items)).toEqual(expect.arrayContaining(["Personas", "Inmuebles", "Contratos"]));
-      expect(items.filter((item) => item.feature === "management")).toHaveLength(3);
     }
+  });
+
+  it("Ajustes y Alertas (G7, G12) las ven solo el dueño y el admin; el agente no", () => {
+    for (const role of ["owner", "admin"] as const) {
+      const items = navFor("panel", role, ["management"]);
+      expect(labels(items)).toEqual(expect.arrayContaining(["Ajustes", "Alertas"]));
+      expect(items.filter((item) => item.feature === "management")).toHaveLength(5);
+    }
+    const agent = navFor("panel", "agent", ["management"]);
+    expect(labels(agent)).not.toContain("Ajustes");
+    expect(labels(agent)).not.toContain("Alertas");
+    expect(agent.filter((item) => item.feature === "management")).toHaveLength(3);
+    // Sin la feature no aparecen para nadie.
+    expect(labels(navFor("panel", "owner", []))).not.toContain("Alertas");
   });
 
   it("otra feature no abre el grupo", () => {
@@ -57,7 +70,7 @@ describe("menú del panel · grupo «Gestión» (D47)", () => {
       within(group)
         .getAllByRole("link")
         .map((a) => a.textContent),
-    ).toEqual(["Personas", "Inmuebles", "Contratos"]);
+    ).toEqual(["Personas", "Inmuebles", "Contratos", "Ajustes", "Alertas"]);
     expect(
       within(group)
         .getAllByRole("link")
@@ -65,6 +78,21 @@ describe("menú del panel · grupo «Gestión» (D47)", () => {
         .map((a) => a.textContent),
     ).toEqual(["Personas"]);
     expect(container.querySelectorAll("nav > ul > li").length).toBeGreaterThan(8);
+  });
+
+  it("ShellNav muestra el contador de alertas abiertas junto a «Alertas»", () => {
+    pathname.current = "/panel/gestion/alertas";
+    render(
+      <ShellNav
+        label="Menú del panel"
+        items={navFor("panel", "owner", ["management"])}
+        badges={{ "/panel/gestion/alertas": 3 }}
+      />,
+    );
+    const link = screen.getByRole("link", { name: /Alertas/ });
+    expect(link.getAttribute("aria-current")).toBe("page");
+    expect(link.textContent).toBe("Alertas3 abiertas");
+    expect(screen.getByRole("link", { name: "Ajustes" })).toBeTruthy();
   });
 
   it("ShellNav sin la feature no dibuja ningún encabezado de grupo", () => {

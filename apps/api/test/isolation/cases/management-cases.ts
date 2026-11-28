@@ -657,3 +657,261 @@ Object.assign(MANAGEMENT_CASES, {
   "GET /api/v1/management/documents/:id/link": documentLink,
   "DELETE /api/v1/management/documents/:id": documentDelete,
 } satisfies Record<string, RouteCase>);
+
+// ---------------------------------------------------------------------------------------------------------------------
+// --- GM3-04 installments (bloque aislado). SEC-01 / SEC-28 con las rutas REALES de `/api/v1/management/installments`.
+// ---------------------------------------------------------------------------------------------------------------------
+
+let installmentCaseSeq = 0;
+
+/**
+ * Borrador NUEVO y completo (una linea de alquiler) sobre el contrato sembrado del tenant, en un periodo que ninguna otra cuota usa
+ * (desde 2040): lo consume cada caso (editar lineas, emitir, descartar) y la llamada de control de cada rol lo encuentra todavia
+ * borrador o ya emitido/descartado (200 o 409).
+ */
+async function seedFreshDraftInstallment(
+  world: IsolationWorld,
+  tenant: TenantKey,
+): Promise<string> {
+  const tenantId = world.seed[tenant].id;
+  const first = new Date(Date.UTC(2040, installmentCaseSeq, 1));
+  installmentCaseSeq += 1;
+  const period = first.toISOString().slice(0, 10);
+  const due = new Date(Date.UTC(2040, installmentCaseSeq - 1, 10)).toISOString().slice(0, 10);
+  const id = (
+    await world.migrator.query<{ id: string }>(
+      `INSERT INTO "Installment" ("tenantId","contractId","periodMonth","dueDate","status","totalAmount")
+       VALUES ($1,$2,$3,$4,'draft',100000) RETURNING "id"`,
+      [tenantId, world.seed[tenant].contractId, period, due],
+    )
+  ).rows[0]!.id;
+  await world.migrator.query(
+    `INSERT INTO "InstallmentLine" ("tenantId","installmentId","position","kind","description","amount")
+     VALUES ($1,$2,1,'rent','Alquiler caso aislamiento',100000)`,
+    [tenantId, id],
+  );
+  return id;
+}
+
+const freshDraftInstallments = async (world: IsolationWorld): Promise<ParamFixtures> => ({
+  id: {
+    own: await seedFreshDraftInstallment(world, "a"),
+    foreign: await seedFreshDraftInstallment(world, "b"),
+  },
+});
+
+Object.assign(MANAGEMENT_CASES, {
+  "GET /api/v1/management/installments": {
+    kind: "panel",
+    ownStatus: [200],
+    expectOwnMarkers: (world) => [world.seed.a.lesseePersonName],
+  },
+  "GET /api/v1/management/installments/:id": {
+    kind: "panel",
+    params: (world) => ({
+      id: { own: world.seed.a.installmentId, foreign: world.seed.b.installmentId },
+    }),
+    ownStatus: [200],
+  },
+  "PUT /api/v1/management/installments/:id/lines": {
+    kind: "panel",
+    params: freshDraftInstallments,
+    body: { lines: [{ kind: "rent", description: "Alquiler", amount: 120000 }] },
+    ownStatus: [200],
+  },
+  "POST /api/v1/management/installments/:id/issue": {
+    kind: "panel",
+    params: freshDraftInstallments,
+    ownStatus: [200, 409],
+  },
+  "POST /api/v1/management/installments/:id/void": {
+    kind: "panel",
+    params: freshDraftInstallments,
+    body: { reasonCode: "entered_in_error" },
+    ownStatus: [200, 409],
+  },
+} satisfies Record<string, RouteCase>);
+// --- fin GM3-04 ---
+// --- GM3-05 rent-adjustments (bloque aislado). SEC-01 con las rutas REALES de `/api/v1/management/adjustments`.
+// ---------------------------------------------------------------------------------------------------------------------
+
+let adjustmentContractSeq = 0;
+
+/**
+ * Contrato activo NUEVO del tenant para un ajuste, sin crear un inmueble por pedido (el listado de inmuebles de otros casos
+ * pagina): comparte inmueble, titular e inquilino del tenant y cada contrato ocupa su propio anio (sin superposicion).
+ */
+async function seedAdjustmentContract(world: IsolationWorld, tenant: TenantKey): Promise<string> {
+  const { migrator } = world;
+  const tenantId = world.seed[tenant].id;
+  const base = async (sql: string, find: string, args: unknown[]): Promise<string> => {
+    const found = await migrator.query<{ id: string }>(find, [tenantId]);
+    return found.rows[0]?.id ?? (await migrator.query<{ id: string }>(sql, args)).rows[0]!.id;
+  };
+  // El inmueble sembrado del tenant: sus contratos de otros anios no se superponen con los de esta prueba.
+  const property = world.seed[tenant].propertyId;
+  const owner = await base(
+    `INSERT INTO "Person" ("tenantId","kind","name","roles") VALUES ($1,'natural','Titular Base Ajustes Iso',ARRAY['owner']) RETURNING "id"`,
+    `SELECT "id" FROM "Person" WHERE "tenantId" = $1 AND "name" = 'Titular Base Ajustes Iso'`,
+    [tenantId],
+  );
+  const lessee = await base(
+    `INSERT INTO "Person" ("tenantId","kind","name","roles") VALUES ($1,'natural','Inquilino Base Ajustes Iso',ARRAY['lessee']) RETURNING "id"`,
+    `SELECT "id" FROM "Person" WHERE "tenantId" = $1 AND "name" = 'Inquilino Base Ajustes Iso'`,
+    [tenantId],
+  );
+  adjustmentContractSeq += 1;
+  const year = 1900 + adjustmentContractSeq;
+  await migrator.query("BEGIN");
+  try {
+    const contract = (
+      await migrator.query<{ id: string }>(
+        `INSERT INTO "LeaseContract"
+           ("tenantId","number","propertyId","lesseeId","status","regime","startDate","endDate","currency","baseRentAmount",
+            "currentRentAmount","indexType","adjustEveryMonths","dueDay","lateFeeDailyBp","lateFeeDestination","adminFeeBp",
+            "adminFeeBase","firstInstallmentPeriod","adjustmentAnchor","activatedAt","activatedBy")
+         VALUES ($1,$2,$3,$4,'active','dnu70_2023',$5::date,$6::date,'ARS',100000,100000,'icl',6,10,0,'owner',0,'rent',$5::date,
+                 $5::date,now(),$7) RETURNING "id"`,
+        [
+          tenantId,
+          50_000 + adjustmentContractSeq,
+          property,
+          lessee,
+          `${String(year)}-01-01`,
+          `${String(year)}-12-31`,
+          world.seed[tenant].ownerId,
+        ],
+      )
+    ).rows[0]!.id;
+    await migrator.query(
+      `INSERT INTO "LeaseContractOwner" ("tenantId","contractId","personId","shareBp") VALUES ($1,$2,$3,10000)`,
+      [tenantId, contract, owner],
+    );
+    await migrator.query("COMMIT");
+    return contract;
+  } catch (error) {
+    await migrator.query("ROLLBACK").catch(() => undefined);
+    throw error;
+  }
+}
+
+/** Ajuste de un contrato activo (propio o ajeno) en el estado pedido; el contrato nace con alquiler 100000. */
+async function seedAdjustmentRow(
+  world: IsolationWorld,
+  tenant: TenantKey,
+  status: "proposed" | "applied",
+  contractId?: string,
+): Promise<string> {
+  const contract = contractId ?? (await seedAdjustmentContract(world, tenant));
+  const { rows } = await world.migrator.query<{ id: string }>(
+    `INSERT INTO "RentAdjustment"
+       ("tenantId","contractId","effectivePeriod","status","previousAmount","newAmount","startIndexDate","startIndexE6",
+        "endIndexDate","endIndexE6")
+     VALUES ($1,$2,'2027-07-01',$3,100000,110000,'2027-01-01',100000000,'2027-06-01',110000000)
+     ON CONFLICT ("contractId","effectivePeriod") DO UPDATE SET "updatedAt" = now() RETURNING "id"`,
+    [world.seed[tenant].id, contract, status],
+  );
+  return rows[0]!.id;
+}
+
+/** Un ajuste propuesto propio y uno ajeno por cada pedido (el caso los consume: aplicar, omitir). */
+const freshProposedAdjustments = async (world: IsolationWorld): Promise<ParamFixtures> => ({
+  id: {
+    own: await seedAdjustmentRow(world, "a", "proposed"),
+    foreign: await seedAdjustmentRow(world, "b", "proposed"),
+  },
+});
+
+/** Un ajuste aplicado propio y uno ajeno (revertir). */
+const freshAppliedAdjustments = async (world: IsolationWorld): Promise<ParamFixtures> => ({
+  id: {
+    own: await seedAdjustmentRow(world, "a", "applied"),
+    foreign: await seedAdjustmentRow(world, "b", "applied"),
+  },
+});
+
+/** Listado: un ajuste de A y uno de B sobre los contratos con las marcas fijas de `leaseListing`. */
+const adjustmentListing = async (world: IsolationWorld): Promise<ParamFixtures> => {
+  const markers = await leaseListing(world);
+  for (const [tenant, name] of [
+    ["a", LEASE_MARKER_A],
+    ["b", LEASE_MARKER_B],
+  ] as const) {
+    const { rows } = await world.migrator.query<{ id: string }>(
+      `SELECT c."id" FROM "LeaseContract" c JOIN "Person" l ON l."id" = c."lesseeId" AND l."tenantId" = c."tenantId"
+        WHERE c."tenantId" = $1 AND l."name" = $2`,
+      [world.seed[tenant].id, name],
+    );
+    if (rows[0]) await seedAdjustmentRow(world, tenant, "proposed", rows[0].id);
+  }
+  return markers;
+};
+
+Object.assign(MANAGEMENT_CASES, {
+  "GET /api/v1/management/adjustments": {
+    kind: "panel",
+    params: adjustmentListing,
+    ownStatus: [200],
+    expectOwnMarkers: () => [LEASE_MARKER_A],
+  },
+  "GET /api/v1/management/adjustments/:id": {
+    kind: "panel",
+    params: freshProposedAdjustments,
+    ownStatus: [200],
+  },
+  // La llamada de control corre una vez por rol con el mismo ajuste: la segunda ya lo encuentra resuelto (409).
+  "POST /api/v1/management/adjustments/:id/apply": {
+    kind: "panel",
+    params: freshProposedAdjustments,
+    body: { manualAmount: 150000, note: "Acuerdo de la prueba" },
+    ownStatus: [200, 409],
+  },
+  "POST /api/v1/management/adjustments/:id/skip": {
+    kind: "panel",
+    params: freshProposedAdjustments,
+    body: { reason: "other" },
+    ownStatus: [200, 409],
+  },
+  "POST /api/v1/management/adjustments/:id/revert": {
+    kind: "panel",
+    params: freshAppliedAdjustments,
+    ownStatus: [200, 409],
+  },
+} satisfies Record<string, RouteCase>);
+// --- fin GM3-05 ---
+
+// --- GM3-06 management-alerts (bloque aislado). SEC-01 con las rutas REALES de `/api/v1/management/alerts`.
+// ---------------------------------------------------------------------------------------------------------------------
+
+/**
+ * Las alertas sembradas (mora de GM3-02) nacen sin persona: se la asigna el inquilino del tenant, asi el listado lleva un texto
+ * propio (el nombre se arma al leer) que ninguna respuesta de B puede contener.
+ */
+const alertListing = async (world: IsolationWorld): Promise<ParamFixtures> => {
+  for (const key of ["a", "b"] as const) {
+    await world.migrator.query(`UPDATE "Alert" SET "personId" = $2 WHERE "id" = $1`, [
+      world.seed[key].alertId,
+      world.seed[key].lesseePersonId,
+    ]);
+  }
+  return {};
+};
+
+Object.assign(MANAGEMENT_CASES, {
+  "GET /api/v1/management/alerts": {
+    kind: "panel",
+    params: alertListing,
+    ownStatus: [200],
+    expectOwnMarkers: (world) => [world.seed.a.lesseePersonName],
+  },
+  "GET /api/v1/management/alerts/summary": { kind: "panel", ownStatus: [200] },
+  // Descartar es idempotente: la llamada de control por cada rol devuelve 200 con la misma alerta.
+  "POST /api/v1/management/alerts/:id/dismiss": {
+    kind: "panel",
+    params: (world) => ({
+      id: { own: world.seed.a.alertId, foreign: world.seed.b.alertId },
+    }),
+    ownStatus: [200],
+  },
+} satisfies Record<string, RouteCase>);
+// --- fin GM3-06 ---

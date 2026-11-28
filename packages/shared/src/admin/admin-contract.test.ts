@@ -239,7 +239,8 @@ describe("compatibilidad hacia atrás (expand/contract, D4)", () => {
     // D47 (GM1-01, expand): suma los 6 códigos del libro (IDEMPOTENCY_CONFLICT ... INSUFFICIENT_THIRD_PARTY_FUNDS).
     // Revisión de seguridad de GM1 (expand): suma ACCOUNT_INACTIVE y AMOUNT_LIMIT_EXCEEDED.
     // D47 (GM2-01, expand): suma 10 códigos de personas, contratos y documentos (OWNERS_REQUIRED ... STORAGE_NOT_CONFIGURED).
-    expect(ERROR_CODES.length).toBe(previous.length + 32);
+    // D47 (GM3-01, expand): suma 6 códigos de cuotas, índices y ajustes (INSTALLMENT_HAS_PAYMENTS ... ADJUSTMENT_PERIOD_ISSUED).
+    expect(ERROR_CODES.length).toBe(previous.length + 38);
   });
 
   it("el código nuevo viaja en el sobre de error", () => {

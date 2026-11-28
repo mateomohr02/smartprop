@@ -22,13 +22,28 @@ import { runBillingPendingPoll } from "../../../src/worker/jobs/billing-pending-
 import { readZip } from "../../../test-utils/zip.js";
 import { sweepMediaOrphans } from "../../../src/worker/jobs/sweep-media-orphans.js";
 import { runManagementSweep } from "../../../src/worker/jobs/management-sweep.js";
+// --- GM3-04 installments-generate ---
+import { generateInstallments } from "../../../src/worker/jobs/installments-generate.js";
+// --- fin GM3-04 ---
+// --- GM3-05 ---
+import { runAdjustmentsPrepare } from "../../../src/worker/jobs/adjustments-prepare.js";
+// --- fin GM3-05 ---
+// --- GM3-06 ---
+import { runManagementAlerts } from "../../../src/worker/jobs/management-alerts.js";
+// --- fin GM3-06 ---
+// --- GM3-11 ---
+import { runIndexSync } from "../../../src/worker/jobs/index-sync.js";
+import { FakeIndexProvider } from "../../../src/integrations/index-provider/index.js";
+import { bothSnapshots } from "../../../test-utils/management-iso.js";
+import { diffSnapshots } from "../../../test-utils/isolation-world.js";
+// --- fin GM3-11 ---
 import { sweepPreviewSessions } from "../../../src/worker/jobs/sweep-preview-sessions.js";
 import { tenantColumnTables } from "../../../src/db/tenant-models.js";
 import type { JobContext, JobHandler } from "../../../src/shared/outbox/index.js";
 import { withTenantContext } from "../../../src/shared/tenancy/index.js";
 import { selectRows } from "../../../test-utils/db-context.js";
 import type { IsolationWorld } from "../../../test-utils/isolation-world.js";
-import type { Clock } from "../../../src/shared/clock/index.js";
+import { FakeClock, type Clock } from "../../../src/shared/clock/index.js";
 
 /**
  * REGISTRO DE COBERTURA DE JOBS (SEC-09 y SEC-12).
@@ -1087,3 +1102,443 @@ CRON_CASES["management-sweep"] = {
     }
   },
 };
+
+// ---------------------------------------------------------------------------------------------------------------------
+// --- GM3-04 installments-generate (bloque aislado): generacion mensual de cuotas (L15, SEC-09 / SEC-12 / SEC-28).
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** Cuotas (todas) del contrato sembrado del tenant: las 2 de la siembra comun (una emitida y un borrador) mas las que genere el cron. */
+async function installmentCount(world: IsolationWorld, key: "a" | "b"): Promise<number> {
+  const { rows } = await world.migrator.query<{ n: number }>(
+    `SELECT count(*)::int AS n FROM "Installment" WHERE "contractId" = $1`,
+    [world.seed[key].contractId],
+  );
+  return rows[0]!.n;
+}
+
+/**
+ * El contrato sembrado de cada tenant (activo desde 2026-01, cargo de expensas variable) tiene la cuota de enero emitida y la de
+ * febrero en borrador; al reloj de la suite (2026-11-11) el cron genera marzo a noviembre: 9 borradores `variable_amount` (sin
+ * asiento). Con A solo cambia A; con los dos, cada uno se procesa en SU transaccion.
+ */
+const GENERATED_PERIODS = 9;
+const SEEDED_INSTALLMENTS = 2;
+
+CRON_CASES["installments-generate"] = {
+  description:
+    "Generacion mensual de cuotas (GM3-04, L15): `system` solo lista tenants; cada uno con la feature `management` se procesa en SU transaccion con SU `app.tenant_id`. Con A solo se generan las cuotas de A; las de B quedan hasta que le toque.",
+  async prepare(world) {
+    // La suite corre `prepare` dos veces (SEC-09 con A, SEC-12 con A y B): se vuelve a dejar solo la siembra comun.
+    const keep = [
+      world.seed.a.installmentId,
+      world.seed.a.draftInstallmentId,
+      world.seed.b.installmentId,
+      world.seed.b.draftInstallmentId,
+    ];
+    const contracts = [world.seed.a.contractId, world.seed.b.contractId];
+    await world.migrator.query(
+      `DELETE FROM "InstallmentLine" WHERE "installmentId" IN
+         (SELECT "id" FROM "Installment" WHERE "contractId" = ANY($1::uuid[]) AND "id" <> ALL($2::uuid[]))`,
+      [contracts, keep],
+    );
+    await world.migrator.query(
+      `DELETE FROM "Installment" WHERE "contractId" = ANY($1::uuid[]) AND "id" <> ALL($2::uuid[])`,
+      [contracts, keep],
+    );
+    for (const key of ["a", "b"] as const) {
+      await world.migrator.query(
+        `INSERT INTO "TenantFeature" ("tenantId","featureKey","enabled","source")
+         VALUES ($1,'management',true,'addon') ON CONFLICT DO NOTHING`,
+        [world.seed[key].id],
+      );
+    }
+  },
+  async run(world, clock, tenantIds) {
+    const summary = await generateInstallments({ sequelize: world.sequelize }, clock, {
+      tenantIds,
+    });
+    if (summary.tenantErrors > 0 || summary.contractErrors > 0) {
+      throw new Error("installments-generate fallo");
+    }
+  },
+  async verify(world) {
+    expect(await installmentCount(world, "a")).toBe(SEEDED_INSTALLMENTS + GENERATED_PERIODS);
+    expect(await installmentCount(world, "b")).toBe(SEEDED_INSTALLMENTS);
+  },
+  async verifyAll(world) {
+    for (const key of ["a", "b"] as const) {
+      expect(
+        await installmentCount(world, key),
+        `el tenant ${key} se procesa en SU transaccion`,
+      ).toBe(SEEDED_INSTALLMENTS + GENERATED_PERIODS);
+      const { rows } = await world.migrator.query<{ foreign: number }>(
+        `SELECT count(*)::int AS foreign FROM "Installment" i
+           JOIN "LeaseContract" c ON c."id" = i."contractId" WHERE i."tenantId" = $1 AND c."tenantId" <> $1`,
+        [world.seed[key].id],
+      );
+      expect(rows[0]!.foreign).toBe(0);
+    }
+  },
+};
+// --- fin GM3-04 ---
+
+// ---------------------------------------------------------------------------------------------------------------------
+// --- GM3-05 adjustments-prepare (bloque aislado): ajustes de alquiler por indice (SEC-09 / SEC-12).
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** Contrato fijo de cada tenant: IPC trimestral con ancla 2026-09-01, asi que el 2026-12-01 esta a 20 dias del reloj de la suite. */
+const ADJ_CONTRACT = {
+  a: "adadadad-0000-4000-8000-0000000000a1",
+  b: "adadadad-0000-4000-8000-0000000000b1",
+} as const;
+
+async function adjustmentsOf(world: IsolationWorld, key: "a" | "b") {
+  const { rows } = await world.migrator.query<{ period: string; status: string; tenantId: string }>(
+    `SELECT to_char("effectivePeriod",'YYYY-MM-DD') AS period, "status", "tenantId" FROM "RentAdjustment" WHERE "contractId" = $1`,
+    [ADJ_CONTRACT[key]],
+  );
+  return rows;
+}
+
+CRON_CASES["adjustments-prepare"] = {
+  description:
+    "Ajustes de alquiler por indice (GM3-05): `system` solo lista tenants; cada uno con la feature `management` se procesa en SU transaccion y crea los ajustes de SUS contratos. Con A solo se crea el de A; el de B espera su turno.",
+  async prepare(world) {
+    const { migrator } = world;
+    const type = (await migrator.query<{ id: string }>(`SELECT "id" FROM "PropertyType" LIMIT 1`))
+      .rows[0]!.id;
+    // Se re-siembra siempre desde cero: la suite corre `prepare` dos veces (SEC-09 con A, SEC-12 con A y B).
+    await migrator.query(`DELETE FROM "RentAdjustment" WHERE "contractId" = ANY($1::uuid[])`, [
+      [ADJ_CONTRACT.a, ADJ_CONTRACT.b],
+    ]);
+    for (const key of ["a", "b"] as const) {
+      const tenantId = world.seed[key].id;
+      await migrator.query(
+        `INSERT INTO "TenantFeature" ("tenantId","featureKey","enabled","source")
+         VALUES ($1,'management',true,'addon') ON CONFLICT DO NOTHING`,
+        [tenantId],
+      );
+      await migrator.query(
+        `INSERT INTO "ManagementSettings" ("tenantId") VALUES ($1) ON CONFLICT ("tenantId") DO UPDATE SET "adjustmentsLastRunOn" = NULL`,
+        [tenantId],
+      );
+      const exists = await migrator.query(`SELECT 1 FROM "LeaseContract" WHERE "id" = $1`, [
+        ADJ_CONTRACT[key],
+      ]);
+      if (exists.rowCount) continue;
+      await migrator.query("BEGIN");
+      try {
+        const property = (
+          await migrator.query<{ id: string }>(
+            `INSERT INTO "Property" ("tenantId","propertyTypeId","address") VALUES ($1,$2,'Calle Ajustes Iso') RETURNING "id"`,
+            [tenantId, type],
+          )
+        ).rows[0]!.id;
+        const owner = (
+          await migrator.query<{ id: string }>(
+            `INSERT INTO "Person" ("tenantId","kind","name","roles") VALUES ($1,'natural','Titular Ajustes Iso',ARRAY['owner']) RETURNING "id"`,
+            [tenantId],
+          )
+        ).rows[0]!.id;
+        const lessee = (
+          await migrator.query<{ id: string }>(
+            `INSERT INTO "Person" ("tenantId","kind","name","roles") VALUES ($1,'natural','Inquilino Ajustes Iso',ARRAY['lessee']) RETURNING "id"`,
+            [tenantId],
+          )
+        ).rows[0]!.id;
+        const userId = world.seed[key].ownerId;
+        await migrator.query(
+          `INSERT INTO "LeaseContract"
+             ("id","tenantId","number","propertyId","lesseeId","status","regime","startDate","endDate","currency","baseRentAmount",
+              "currentRentAmount","indexType","adjustEveryMonths","indexLagMonths","indexLagDays","dueDay","lateFeeDailyBp",
+              "lateFeeDestination","adminFeeBp","adminFeeBase","firstInstallmentPeriod","adjustmentAnchor","activatedAt","activatedBy")
+           VALUES ($1,$2,9001,$3,$4,'active','dnu70_2023','2026-09-01','2028-08-31','ARS',100000,100000,'ipc',3,2,0,10,0,
+                   'owner',0,'rent','2026-09-01','2026-09-01',now(),$5)`,
+          [ADJ_CONTRACT[key], tenantId, property, lessee, userId],
+        );
+        await migrator.query(
+          `INSERT INTO "LeaseContractOwner" ("tenantId","contractId","personId","shareBp") VALUES ($1,$2,$3,10000)`,
+          [tenantId, ADJ_CONTRACT[key], owner],
+        );
+        await migrator.query("COMMIT");
+      } catch (error) {
+        await migrator.query("ROLLBACK").catch(() => undefined);
+        throw error;
+      }
+    }
+  },
+  async run(world, clock, tenantIds) {
+    const summary = await runAdjustmentsPrepare({ sequelize: world.sequelize }, clock, {
+      tenantIds,
+    });
+    if (summary.tenantErrors > 0 || summary.contractErrors > 0) {
+      throw new Error("adjustments-prepare fallo");
+    }
+  },
+  async verify(world) {
+    expect(await adjustmentsOf(world, "a")).toEqual([
+      { period: "2026-12-01", status: "pending_index", tenantId: world.seed.a.id },
+    ]);
+    expect(await adjustmentsOf(world, "b"), "el de B no se procesa con A").toEqual([]);
+  },
+  async verifyAll(world) {
+    for (const key of ["a", "b"] as const) {
+      expect(
+        await adjustmentsOf(world, key),
+        `el tenant ${key} se procesa en SU transaccion`,
+      ).toEqual([{ period: "2026-12-01", status: "pending_index", tenantId: world.seed[key].id }]);
+    }
+  },
+};
+// --- fin GM3-05 ---
+
+// ---------------------------------------------------------------------------------------------------------------------
+// --- GM3-06 management-alerts (bloque aislado): alertas diarias de gestion (L21, SEC-09 / SEC-12).
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** Cuota en borrador del mes del reloj de la suite (2026-11) de cada tenant: la condicion que dispara su alerta. */
+const ALERT_DRAFT = {
+  a: "a1e47a1e-0000-4000-8000-0000000000a1",
+  b: "a1e47a1e-0000-4000-8000-0000000000b1",
+} as const;
+
+const ALERT_CONTRACT = {
+  a: "a1e47a1e-0000-4000-8000-0000000000c1",
+  b: "a1e47a1e-0000-4000-8000-0000000000c2",
+} as const;
+
+async function draftAlertsOf(world: IsolationWorld, key: "a" | "b") {
+  const { rows } = await world.migrator.query<{
+    installmentId: string;
+    tenantId: string;
+    severity: string;
+  }>(
+    `SELECT "installmentId", "tenantId", "severity" FROM "Alert" WHERE "type" = 'installment_draft' AND "installmentId" = $1`,
+    [ALERT_DRAFT[key]],
+  );
+  return rows;
+}
+
+CRON_CASES["management-alerts"] = {
+  description:
+    "Alertas diarias de gestion (GM3-06, L21): `system` solo lista tenants; cada uno con la feature `management` se procesa en SU transaccion y crea las alertas de SUS cuotas y contratos, y su resumen por email. Con A solo se crean las de A; B espera su turno.",
+  async prepare(world) {
+    const { migrator } = world;
+    // Se re-siembra siempre desde cero: la suite corre `prepare` dos veces (SEC-09 con A, SEC-12 con A y B).
+    await migrator.query(
+      `DELETE FROM "Alert" WHERE "type" IN ('adjustment_pending_index','adjustment_proposed','contract_ending','installment_draft')`,
+    );
+    await migrator.query(`DELETE FROM "Installment" WHERE "id" = ANY($1::uuid[])`, [
+      [ALERT_DRAFT.a, ALERT_DRAFT.b],
+    ]);
+    for (const key of ["a", "b"] as const) {
+      const tenantId = world.seed[key].id;
+      await migrator.query(
+        `INSERT INTO "TenantFeature" ("tenantId","featureKey","enabled","source")
+         VALUES ($1,'management',true,'addon') ON CONFLICT DO NOTHING`,
+        [tenantId],
+      );
+      await migrator.query(
+        `INSERT INTO "ManagementSettings" ("tenantId") VALUES ($1) ON CONFLICT ("tenantId") DO UPDATE SET "alertsLastRunOn" = NULL`,
+        [tenantId],
+      );
+      // Contrato propio (el contrato sembrado ya tiene la cuota de ese mes de otros casos): inmueble, titular e inquilino nuevos.
+      const exists = await migrator.query(`SELECT 1 FROM "LeaseContract" WHERE "id" = $1`, [
+        ALERT_CONTRACT[key],
+      ]);
+      if (!exists.rowCount) {
+        const type = (
+          await migrator.query<{ id: string }>(`SELECT "id" FROM "PropertyType" LIMIT 1`)
+        ).rows[0]!.id;
+        await migrator.query("BEGIN");
+        try {
+          const ids: Record<"property" | "owner" | "lessee", string> = {
+            property: (
+              await migrator.query<{ id: string }>(
+                `INSERT INTO "Property" ("tenantId","propertyTypeId","address") VALUES ($1,$2,'Calle Alertas Iso') RETURNING "id"`,
+                [tenantId, type],
+              )
+            ).rows[0]!.id,
+            owner: (
+              await migrator.query<{ id: string }>(
+                `INSERT INTO "Person" ("tenantId","kind","name","roles") VALUES ($1,'natural','Titular Alertas Iso',ARRAY['owner']) RETURNING "id"`,
+                [tenantId],
+              )
+            ).rows[0]!.id,
+            lessee: (
+              await migrator.query<{ id: string }>(
+                `INSERT INTO "Person" ("tenantId","kind","name","roles") VALUES ($1,'natural','Inquilino Alertas Iso',ARRAY['lessee']) RETURNING "id"`,
+                [tenantId],
+              )
+            ).rows[0]!.id,
+          };
+          await migrator.query(
+            `INSERT INTO "LeaseContract"
+               ("id","tenantId","number","propertyId","lesseeId","status","regime","startDate","endDate","currency","baseRentAmount",
+                "currentRentAmount","indexType","dueDay","lateFeeDailyBp","lateFeeDestination","adminFeeBp","adminFeeBase",
+                "firstInstallmentPeriod","adjustmentAnchor","activatedAt","activatedBy")
+             VALUES ($1,$2,9002,$3,$4,'active','dnu70_2023','2026-01-01','2028-12-31','ARS',100000,100000,'none',10,0,'owner',0,'rent',
+                     '2026-01-01','2026-01-01',now(),$5)`,
+            [ALERT_CONTRACT[key], tenantId, ids.property, ids.lessee, world.seed[key].ownerId],
+          );
+          await migrator.query(
+            `INSERT INTO "LeaseContractOwner" ("tenantId","contractId","personId","shareBp") VALUES ($1,$2,$3,10000)`,
+            [tenantId, ALERT_CONTRACT[key], ids.owner],
+          );
+          await migrator.query("COMMIT");
+        } catch (error) {
+          await migrator.query("ROLLBACK").catch(() => undefined);
+          throw error;
+        }
+      }
+      await migrator.query(
+        `INSERT INTO "Installment" ("id","tenantId","contractId","periodMonth","dueDate","status","reviewReason")
+         VALUES ($1,$2,$3,'2026-11-01','2026-11-10','draft','variable_amount')`,
+        [ALERT_DRAFT[key], tenantId, ALERT_CONTRACT[key]],
+      );
+    }
+  },
+  async run(world, clock, tenantIds) {
+    const summary = await runManagementAlerts({ sequelize: world.sequelize }, clock, {
+      tenantIds,
+    });
+    if (summary.tenantErrors > 0 || summary.invalidAlerts > 0) {
+      throw new Error("management-alerts fallo");
+    }
+  },
+  async verify(world) {
+    expect(await draftAlertsOf(world, "a")).toEqual([
+      { installmentId: ALERT_DRAFT.a, tenantId: world.seed.a.id, severity: "warning" },
+    ]);
+    expect(await draftAlertsOf(world, "b"), "las alertas de B no se calculan con A").toEqual([]);
+    expect(
+      (
+        await world.migrator.query(
+          `SELECT 1 FROM "ManagementSettings" WHERE "tenantId" = $1 AND "alertsLastRunOn" IS NOT NULL`,
+          [world.seed.b.id],
+        )
+      ).rowCount,
+      "el dia de B no se marca con A",
+    ).toBe(0);
+  },
+  async verifyAll(world) {
+    for (const key of ["a", "b"] as const) {
+      expect(
+        await draftAlertsOf(world, key),
+        `el tenant ${key} se procesa en SU transaccion`,
+      ).toEqual([
+        { installmentId: ALERT_DRAFT[key], tenantId: world.seed[key].id, severity: "warning" },
+      ]);
+    }
+  },
+};
+// --- fin GM3-06 ---
+
+// ---------------------------------------------------------------------------------------------------------------------
+// --- GM3-11 index-sync (bloque aislado): cron GLOBAL de indices (SEC-09 / SEC-12 / SEC-33, L16-01..03).
+// ---------------------------------------------------------------------------------------------------------------------
+
+/**
+ * `index-sync` NO tiene tenant: corre con `app.role = 'system'` y solo escribe `IndexValue` (global) con `source = 'provider'`.
+ * Lo que se prueba: (1) no toca NINGUNA fila de ningun tenant (ni A ni B, aunque el cron se corra «para A»); (2) escribe solo
+ * valores del proveedor (sin `loadedBy`); (3) no pisa un valor `manual`; (4) es idempotente. `tenantIds` no tiene efecto: el
+ * cron no recorre tenants, y la suite lo comprueba corriendolo con A y con A y B.
+ */
+const IDX_MANUAL_DATE = "2026-11-04";
+// Niveles realistas: O-41 rechaza un lote con un salto del ICL de mas de 2 % contra su vecino anterior.
+const IDX_MANUAL_E6 = 1_234_550_000n;
+const IDX_PROVIDER_DATES = ["2026-11-05", "2026-11-06"] as const;
+const IDX_IPC_DATES = ["2026-09-01", "2026-10-01"] as const;
+let indexSyncDiffs: { a: string[]; b: string[] } | null = null;
+let indexSyncProvider: FakeIndexProvider | null = null;
+
+async function indexRows(world: IsolationWorld) {
+  const { rows } = await world.migrator.query<{
+    series: string;
+    valueDate: string;
+    valueE6: string;
+    source: string;
+    loadedBy: string | null;
+  }>(
+    `SELECT "series", "valueDate"::text AS "valueDate", "valueE6"::text AS "valueE6", "source", "loadedBy"
+       FROM "IndexValue" ORDER BY "series", "valueDate"`,
+  );
+  return rows;
+}
+
+CRON_CASES["index-sync"] = {
+  description:
+    "Sincronizacion global de indices (GM3-11, L16-01..03, SEC-33): corre con `system` y SIN tenant, escribe solo `IndexValue` con source provider, no pisa un valor manual, es idempotente y no toca ninguna fila de A ni de B.",
+  async prepare(world) {
+    // La suite corre `prepare` dos veces (SEC-09 con A, SEC-12 con A y B): se parte siempre de la misma tabla global.
+    await world.migrator.query(`DELETE FROM "IndexValue"`);
+    await world.migrator.query(
+      `INSERT INTO "IndexValue" ("series","valueDate","valueE6","source","loadedBy") VALUES ('icl',$1,$2,'manual',$3)`,
+      [IDX_MANUAL_DATE, IDX_MANUAL_E6.toString(), world.seed.superadminId],
+    );
+    const provider = new FakeIndexProvider();
+    // El proveedor trae un valor DISTINTO para la fecha cargada a mano (L16-03): no debe pisarlo.
+    provider.set("icl", IDX_MANUAL_DATE, 1_234_551_000n);
+    provider.set("icl", IDX_PROVIDER_DATES[0], 1_234_560_000n);
+    provider.set("icl", IDX_PROVIDER_DATES[1], 1_234_570_000n);
+    provider.set("ipc", IDX_IPC_DATES[0], 5_000_000_000n);
+    provider.set("ipc", IDX_IPC_DATES[1], 5_100_000_000n);
+    indexSyncProvider = provider;
+  },
+  async run(world, clock) {
+    const before = await bothSnapshots(world);
+    const summary = await runIndexSync(
+      {
+        sequelize: world.sequelize,
+        providers: { icl: indexSyncProvider!, ipc: indexSyncProvider! },
+      },
+      clock,
+    );
+    expect(summary.series.icl.status).toBe("ok");
+    expect(summary.series.ipc.status).toBe("ok");
+    expect(summary.series.icl.skippedManual, "el valor manual se salta").toBe(1);
+    const after = await bothSnapshots(world);
+    indexSyncDiffs = {
+      a: diffSnapshots(before.a, after.a),
+      b: diffSnapshots(before.b, after.b),
+    };
+  },
+  async verify(world) {
+    expect(indexSyncDiffs, "el cron global no toca ninguna fila de tenant").toEqual({
+      a: [],
+      b: [],
+    });
+    const rows = await indexRows(world);
+    const manual = rows.find((r) => r.series === "icl" && r.valueDate === IDX_MANUAL_DATE);
+    expect(manual, "el valor manual sigue igual").toMatchObject({
+      source: "manual",
+      valueE6: IDX_MANUAL_E6.toString(),
+      loadedBy: world.seed.superadminId,
+    });
+    const fromProvider = rows.filter((r) => r.source === "provider");
+    expect(fromProvider.map((r) => `${r.series}|${r.valueDate}`)).toEqual([
+      ...IDX_PROVIDER_DATES.map((d) => `icl|${d}`),
+      ...IDX_IPC_DATES.map((d) => `ipc|${d}`),
+    ]);
+    for (const row of fromProvider)
+      expect(row.loadedBy, "un valor del proveedor no lleva usuario").toBeNull();
+    expect(rows).toHaveLength(1 + IDX_PROVIDER_DATES.length + IDX_IPC_DATES.length);
+  },
+  async verifyAll(world) {
+    // Una pasada «sobre todos los tenants» da lo mismo que sobre A: el cron no recorre tenants.
+    await CRON_CASES["index-sync"]!.verify!(world);
+    // Idempotencia: una segunda pasada con la misma fuente no escribe nada.
+    const before = await indexRows(world);
+    const again = await runIndexSync(
+      {
+        sequelize: world.sequelize,
+        providers: { icl: indexSyncProvider!, ipc: indexSyncProvider! },
+      },
+      new FakeClock(START_ISO),
+    );
+    expect(again.series.icl.inserted + again.series.icl.updated).toBe(0);
+    expect(again.series.ipc.inserted + again.series.ipc.updated).toBe(0);
+    expect(await indexRows(world)).toEqual(before);
+  },
+};
+// --- fin GM3-11 ---

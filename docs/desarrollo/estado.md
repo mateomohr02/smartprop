@@ -22,7 +22,8 @@
 | GM0 | 🔄 preparación de la gestión v1 (D47): diseño detallado integrado en `feat/gestion`; pendientes del humano (R2, contador, planilla de un piloto) | — |
 | GM1 | ✅ integrado en `feat/gestion` (PR #5 a #9): libro, ajustes, router con la feature, pruebas y revisión de seguridad (dos pasadas) | pendiente (demo) |
 | GM2 | ✅ cerrado en `feat/gm2-modulos` (PR #10 y #11): personas, titulares, contratos, depósito, documentos en R2, panel, aislamiento, E2E-14b y tres pasadas de seguridad | pendiente (demo) |
-| GM3–GM6 | ⏳ pendientes (plan en `plan-gestion.md`); se integran en `feat/gestion`, **no en `main`** | — |
+| GM3 | ✅ cerrado en `feat/gm3-modulos` (PR pendiente del CI en el runner propio): cuotas, índices, ajustes, alertas, emails, backoffice de índices, panel G5/G7/G12/B5, aislamiento, casos de oro, E2E-14c y dos pasadas de seguridad | pendiente (demo) |
+| GM4–GM6 | ⏳ pendientes (plan en `plan-gestion.md`); se integran en `feat/gestion`, **no en `main`** | — |
 | GM7 | ⏳ validación y PR único `feat/gestion` → `main` (D47.8) | — |
 
 Fuera del plan de hitos y ya integrado: decisiones D28 a D37 (login con Google, token de emails, cuentas reales en la demo, emails HTML, filtros y financiación, visitas, métricas por publicación, Inicio, tema de once colores y demo de SmartProp). El detalle está en «Estado actual (2026-11-23)».
@@ -53,7 +54,17 @@ Fuera del plan de hitos y ya integrado: decisiones D28 a D37 (login con Google, 
 - La ficha de una persona enlaza solo sus contratos como inquilina (la API no filtra por titular ni por garante).
 - `LeaseContractUpdateSchema` admite `currency` aunque la base la declara inmutable (la API responde 422): quitarla del schema en un *contract* posterior.
 
-**Siguiente:** GM3 (cuotas mensuales, índices con `IndexProvider` y carga manual, ajustes encadenados con vista previa, avisos por outbox y alertas).
+**GM3 (cuotas, índices, ajustes y alertas) — 2026-11-28.** Rama `feat/gm3-modulos`: contratos de shared (`computeAdjustment` encadenado, ventanas IPC/ICL, CO-01 y CO-02 al centavo), migración 065 (`IndexValue` global con la receta `globalRls: "index"`), `IndexProvider` (BCRA e INDEC por API JSON/CSV, sin dependencias, con plausibilidad O-41), jobs `index-sync`, `installments-generate`, `adjustments-prepare` y `management-alerts`, emails de ajuste y resumen diario, adjuntos en `EmailMessage`, backoffice de índices (B5) y panel G5 cuotas, G7 ajustes y G12 alertas. Calidad: aislamiento con dos zonas horarias, casos de oro de punta a punta, propiedades INV-06/INV-09 y E2E-14c (21 pruebas). Seguridad: revisión con un bloqueante (revertir un ajuste con cuotas posteriores emitidas: sobrecobro), corregido con O-40; verificación final aprobada. Dos defectos del E2E corregidos (resumen diario por mail; texto de descartar borrador). Decisiones nuevas: D48 O-31 a O-41.
+
+**Deuda registrada de GM3 (no bloquea):**
+- Fuentes reales de índices sin verificar (id de serie del BCRA y del INDEC, formato, si el ICL se publica en fin de semana): GM0-02.
+- Plausibilidad de índices: sin tope acumulado dentro de un lote; un hueco largo del ICL puede rechazar un lote legítimo (falla segura con aviso).
+- El aviso de índice faltante no corre si ningún tenant tiene la feature.
+- El asiento A se fecha el día de emisión (a validar con el contador).
+
+**CI (2026-11-28):** se agotaron los minutos de GitHub Actions del ciclo. Hasta que se renueve, el CI corre en un runner propio en la PC del humano (variable `CI_RUNNER`); el CI al subir ramas corre solo en `main`. **Al renovarse el ciclo:** el humano pone un tope de gasto de USD 10–20 en Billing → Budgets, el orquestador borra `CI_RUNNER` y baja el runner (pasos en la documentación del runner).
+
+**Siguiente:** GM4 (cajas, cobranzas con imputación y punitorios, recibo PDF, cuentas corrientes y mora).
 
 **Pendiente del humano (no bloquea GM1):**
 1. GM0-01: cuenta de Cloudflare R2 con un bucket privado y un token limitado a ese bucket (hasta entonces se usa el almacenamiento falso).

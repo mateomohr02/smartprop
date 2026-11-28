@@ -8,6 +8,12 @@ import { createExportHandler } from "./export.handler.js";
 import type { ExportStorage } from "../../integrations/export-storage/index.js";
 import { createEmailHandler } from "./email.handler.js";
 import { AuthEmailPayloadSchema, createAuthEmailHandler } from "./auth-email.handler.js";
+// --- GM3-07 ---
+import {
+  createManagementEmailHandler,
+  isManagementEmailPayload,
+} from "./management-email/index.js";
+// --- /GM3-07 ---
 
 export interface EmailHandlersDeps {
   sequelize: Sequelize;
@@ -67,6 +73,17 @@ export function registerEmailHandlers(registry: HandlerRegistry, deps: EmailHand
     ...(deps.authTokenTtlMs !== undefined ? { tokenTtlMs: deps.authTokenTtlMs } : {}),
     ...(deps.logoCloudName ? { logoCloudName: deps.logoCloudName } : {}),
   });
+  // --- GM3-07 ---
+  // Emails de gestion (aviso de ajuste al inquilino, resumen diario de alertas): mismo job `email`, forma propia del payload.
+  const managementEmail = createManagementEmailHandler({
+    sequelize: deps.sequelize,
+    sender: deps.sender,
+    logger: deps.logger,
+    fallbackFromAddress: deps.fallbackFromAddress,
+    appBaseUrl: deps.appBaseUrl,
+    logoCloudName: deps.logoCloudName,
+  });
+  // --- /GM3-07 ---
   const adminAlert = createAdminAlertHandler({
     sequelize: deps.sequelize,
     sender: deps.sender,
@@ -76,6 +93,9 @@ export function registerEmailHandlers(registry: HandlerRegistry, deps: EmailHand
   });
   registry.register("email", (job) =>
     runWithEmailJob({ jobId: job.id, type: job.type }, () => {
+      // --- GM3-07 ---
+      if (isManagementEmailPayload(job.payload)) return managementEmail(job);
+      // --- /GM3-07 ---
       if (AuthEmailPayloadSchema.safeParse(job.payload).success) return authEmail(job);
       return BillingEmailPayloadSchema.safeParse(job.payload).success
         ? billingEmail(job)

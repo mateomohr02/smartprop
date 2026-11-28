@@ -16,6 +16,7 @@ const TENANT = "7e7e0000-0000-4000-8000-0000000000aa";
 const clock = new FakeClock("2026-11-12T12:00:00Z");
 const NEIGHBORHOOD = { neighborhoodId: ID, event: "neighborhood.pending_review" };
 const EMAIL_FAILED = { leadId: ID, template: "lead_new", event: "email.delivery_failed" };
+const INDEX_MISSING = { template: "index_value_missing", kind: "icl" };
 const LOCKED = { template: "superadmin_2fa_locked", userId: ID, kind: "lock_first" };
 
 const job = (payload: Record<string, unknown>, tenantId: string | null = TENANT): JobContext => ({
@@ -44,6 +45,22 @@ describe("describeAdminAlert", () => {
         ids: { userId: ID, kind },
       });
     }
+  });
+
+  it("reconoce el aviso de indice faltante (O-38) de un job global, con las dos series, y lo rechaza con tenant", () => {
+    for (const kind of ["icl", "ipc"]) {
+      expect(describeAdminAlert({ ...INDEX_MISSING, kind }, null)).toEqual({
+        alert: "index_value_missing",
+        ids: { kind },
+      });
+    }
+    expect(() => describeAdminAlert(INDEX_MISSING, TENANT)).toThrow(/tenantId nulo/);
+    expect(() => describeAdminAlert({ ...INDEX_MISSING, kind: "dolar" }, null)).toThrow(
+      AdminAlertPayloadError,
+    );
+    expect(() => describeAdminAlert({ ...INDEX_MISSING, extraId: ID }, null)).toThrow(
+      AdminAlertPayloadError,
+    );
   });
 
   it("reconoce el aviso de email agotado (M5-03) de un job de tenant y lo rechaza sin tenant", () => {
@@ -134,6 +151,17 @@ describe("handler de admin_alert", () => {
     });
     // Ni el log ni el mensaje llevan direcciones.
     expect(JSON.stringify(logger.info.mock.calls)).not.toContain(TO);
+  });
+
+  it("el aviso de indice faltante (job global) envia un email a SmartProp solo con la serie, sin tenant", async () => {
+    const { sender, handler } = make();
+    await expect(handler(job(INDEX_MISSING, null))).resolves.toBeUndefined();
+    expect(sender.sent).toHaveLength(1);
+    const [mail] = sender.sent;
+    expect(mail).toMatchObject({ to: [TO], from: { address: FROM, name: "SmartProp" } });
+    expect(mail!.subject).toContain("índice");
+    expect(mail!.text).toContain("kind: icl");
+    expect(mail!.text).not.toContain("Inmobiliaria");
   });
 
   it("un reintento con la misma clave no duplica el envio (idempotencia por destinatario)", async () => {

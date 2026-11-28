@@ -13,6 +13,11 @@ import { registerLeasesRoutes } from "../leases/leases.routes.js";
 import { createLeasesService } from "../leases/leases.service.js";
 import { registerManagementSettingsRoutes } from "../management-settings/management-settings.routes.js";
 import { createManagementRouteRegistry } from "./management.registry.js";
+// --- GM3-04 installments ---
+import { createInstallmentsRepository } from "../../db/repositories/management/installments.repository.js";
+import { registerInstallmentsRoutes } from "../installments/installments.routes.js";
+import { createInstallmentsService } from "../installments/installments.service.js";
+// --- fin GM3-04 ---
 // --- GM2-06 documents (bloque aislado) ---
 import { createDocumentsService } from "../documents/documents.service.js";
 import { registerDocumentsRoutes } from "../documents/documents.routes.js";
@@ -23,6 +28,16 @@ import {
 import type { DocumentStorage } from "../../integrations/document-storage/index.js";
 import type { RateLimiter } from "../../shared/ratelimit/rate-limiter.js";
 // --- fin GM2-06 ---
+// --- GM3-05 ---
+import { createRentAdjustmentsRepository } from "../../db/repositories/management/rent-adjustments.repository.js";
+import { registerRentAdjustmentsRoutes } from "../rent-adjustments/rent-adjustments.routes.js";
+import { createRentAdjustmentsService } from "../rent-adjustments/rent-adjustments.service.js";
+// --- fin GM3-05 ---
+// --- GM3-06 ---
+import { createAlertsRepository } from "../../db/repositories/management/alerts.repository.js";
+import { registerManagementAlertsRoutes } from "../management-alerts/management-alerts.routes.js";
+import { createManagementAlertsService } from "../management-alerts/management-alerts.service.js";
+// --- fin GM3-06 ---
 
 export interface ManagementRoutesDeps {
   /** Conexion del rol `app`: las consultas corren en la transaccion del contexto del request. */
@@ -74,6 +89,15 @@ export function registerManagementRoutes(
       clock: deps.clock,
     }),
   });
+  // --- GM3-04 installments ---
+  registerInstallmentsRoutes(routes, {
+    installments: createInstallmentsService({
+      repository: createInstallmentsRepository(deps.sequelize),
+      ledger,
+      clock: deps.clock,
+    }),
+  });
+  // --- fin GM3-04 ---
   // --- GM2-06 documents (bloque aislado) ---
   registerDocumentsRoutes(routes, {
     documents: createDocumentsService({
@@ -88,4 +112,22 @@ export function registerManagementRoutes(
     },
   });
   // --- fin GM2-06 ---
+  // --- GM3-05 ---
+  // rent-adjustments: ajustes de alquiler por indice (los crea el job `adjustments-prepare`; aca se ven, aplican, omiten y revierten).
+  registerRentAdjustmentsRoutes(routes, {
+    adjustments: createRentAdjustmentsService({
+      repository: createRentAdjustmentsRepository(deps.sequelize),
+      clock: deps.clock,
+    }),
+  });
+  // --- fin GM3-05 ---
+  // --- GM3-06 ---
+  // management-alerts: bandeja de alertas (las calcula el job `management-alerts`; aca se ven y se descartan).
+  registerManagementAlertsRoutes(routes, {
+    alerts: createManagementAlertsService({
+      repository: createAlertsRepository(deps.sequelize),
+      clock: deps.clock,
+    }),
+  });
+  // --- fin GM3-06 ---
 }

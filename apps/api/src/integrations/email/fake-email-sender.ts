@@ -1,6 +1,7 @@
 import {
   assertSafeMessage,
   EmailSendError,
+  sanitizeAttachmentFilename,
   type EmailMessage,
   type EmailSender,
 } from "./email-sender.js";
@@ -50,6 +51,16 @@ export class FakeEmailSender implements EmailSender {
       text: message.text,
       ...(message.html ? { html: message.html } : {}),
       idempotencyKey: message.idempotencyKey,
+      // Copia con el nombre ya saneado: lo que veria el destinatario.
+      ...(message.attachments?.length
+        ? {
+            attachments: message.attachments.map((attachment) => ({
+              filename: sanitizeAttachmentFilename(attachment.filename),
+              contentType: attachment.contentType,
+              content: Buffer.from(attachment.content),
+            })),
+          }
+        : {}),
     });
     return Promise.resolve();
   }

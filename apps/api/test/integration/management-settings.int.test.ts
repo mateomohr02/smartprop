@@ -76,11 +76,30 @@ describe("gestion · router raiz y ajustes (GM1-04)", () => {
           "POST /api/v1/management/contracts/:id/terminate",
           "POST /api/v1/management/contracts/:id/deposit/receive",
           "POST /api/v1/management/contracts/:id/deposit/return",
+          // --- GM3-05 rent-adjustments ---
+          "GET /api/v1/management/adjustments",
+          "GET /api/v1/management/adjustments/:id",
+          "POST /api/v1/management/adjustments/:id/apply",
+          "POST /api/v1/management/adjustments/:id/skip",
+          "POST /api/v1/management/adjustments/:id/revert",
+          // --- fin GM3-05 ---
+          // --- GM3-06 management-alerts ---
+          "GET /api/v1/management/alerts",
+          "GET /api/v1/management/alerts/summary",
+          "POST /api/v1/management/alerts/:id/dismiss",
+          // --- fin GM3-06 ---
           // GM2-06 documents
           "GET /api/v1/management/documents",
           "POST /api/v1/management/documents",
           "DELETE /api/v1/management/documents/:id",
           "GET /api/v1/management/documents/:id/link",
+          // --- GM3-04 installments ---
+          "GET /api/v1/management/installments",
+          "GET /api/v1/management/installments/:id",
+          "PUT /api/v1/management/installments/:id/lines",
+          "POST /api/v1/management/installments/:id/issue",
+          "POST /api/v1/management/installments/:id/void",
+          // --- fin GM3-04 ---
           "GET /api/v1/management/ledger/transactions",
           "GET /api/v1/management/ledger/transactions/:id",
           "GET /api/v1/management/ledger/trial-balance",

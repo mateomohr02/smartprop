@@ -217,6 +217,7 @@ describe("aislamiento · roles, RLS y privilegios (Postgres real, rol app)", () 
     it("la lista generada desde pg_class incluye las tablas de tenant conocidas", () => {
       expect(rlsTables.filter((table) => !isPartition(table))).toEqual(
         [
+          "Alert",
           "AuditLog",
           "CashAccount",
           "Charge",
@@ -227,6 +228,8 @@ describe("aislamiento · roles, RLS y privilegios (Postgres real, rol app)", () 
           "Deployment",
           "Document",
           "ErrorLog",
+          "Installment",
+          "InstallmentLine",
           "Invitation",
           "Lead",
           "LeadActivity",
@@ -261,6 +264,7 @@ describe("aislamiento · roles, RLS y privilegios (Postgres real, rol app)", () 
           "PropertyOwner",
           "PropertyRoom",
           "RefreshToken",
+          "RentAdjustment",
           "SearchEvent",
           "SearchSummary",
           "SitePreviewSession",
@@ -490,6 +494,7 @@ describe("aislamiento · roles, RLS y privilegios (Postgres real, rol app)", () 
           "User",
           ...CATALOG_ADMIN_TABLES,
           "CommercialInquiry", // RLS por rol (050): el backoffice gestiona las consultas comerciales (global, sin datos de tenant)
+          "IndexValue", // receta RLS `index` (065, SEC-33): indices globales publicos; el superadmin los carga a mano (INSERT y UPDATE), sin leer datos de ningun tenant
         ].sort(),
       );
       for (const table of ["User", "RefreshToken"]) {

@@ -11,6 +11,9 @@
  *   - `read-all`: SELECT para todos los roles; escritura solo del superadmin.
  *   - `commercial`: `CommercialInquiry` (M10-02, migracion 050): SELECT/UPDATE solo `system` y `superadmin`, INSERT solo `system`; un
  *     contexto de tenant lee 0 filas.
+ *   - `index`: `IndexValue` (D47.4, GM3-02, migracion 065, receta `globalIndexPolicy` de `db/rls.ts`): SELECT para todos los roles (un
+ *     tenant lee los indices para calcular su ajuste); INSERT y UPDATE solo `system` (job `index-sync`) y `superadmin` (carga
+ *     manual); sin DELETE. Valores publicos del BCRA y el INDEC; sin funciones SECURITY DEFINER.
  *   - `neighborhood`: `Neighborhood`; aprobados para todos, pendientes solo para su creador y el
  *     superadmin (D9, ampliacion del 2026-11-12); el tenant solo inserta como `pending_review`.
  *   Son las UNICAS tablas globales con datos de negocio.
@@ -45,7 +48,7 @@ export interface ModelRegistration {
   readonly superadminRowUpdate?: true;
   readonly superadminAuditUpdate?: true;
   readonly superadminSelf?: { readonly column: "id" | "userId"; readonly create: boolean };
-  readonly globalRls?: "read-all" | "neighborhood" | "commercial";
+  readonly globalRls?: "read-all" | "neighborhood" | "commercial" | "index";
   /**
    * Privilegios del rol `app` si no son los cuatro (SELECT, INSERT, UPDATE, DELETE): tablas append-only
    * (`AuditLog`, `ListingStatusHistory`) o que no se actualizan (`PropertyAmenity`). La suite de
@@ -209,6 +212,19 @@ export const MODEL_REGISTRY = {
   LeaseContractGuarantor: { scope: "tenant-column" },
   ContractLineTemplate: { scope: "tenant-column" },
   Document: { scope: "tenant-column", appPrivileges: ["SELECT", "INSERT", "UPDATE"] },
+  // Gestion inmobiliaria v1 (D47, GM3-02, migracion 065). Sin acceso de superadmin ni de system a los datos de un tenant (D47.5,
+  // SEC-19/SEC-20). Ninguna admite DELETE salvo `InstallmentLine`, y solo con la cuota en borrador (lo exige un trigger).
+  // `IndexValue` es la UNICA tabla global de gestion: sin `tenantId`, con RLS `index` (SELECT para todos; INSERT y UPDATE solo
+  // `system` y `superadmin`) y sin DELETE (SEC-33).
+  RentAdjustment: { scope: "tenant-column", appPrivileges: ["SELECT", "INSERT", "UPDATE"] },
+  Installment: { scope: "tenant-column", appPrivileges: ["SELECT", "INSERT", "UPDATE"] },
+  InstallmentLine: { scope: "tenant-column" },
+  Alert: { scope: "tenant-column", appPrivileges: ["SELECT", "INSERT", "UPDATE"] },
+  IndexValue: {
+    scope: "global",
+    globalRls: "index",
+    appPrivileges: ["SELECT", "INSERT", "UPDATE"],
+  },
   LoginRateLimit: { scope: "global" },
   Country: { scope: "global", globalRls: "read-all" },
   Province: { scope: "global", globalRls: "read-all" },

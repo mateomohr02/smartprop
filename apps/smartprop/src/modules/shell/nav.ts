@@ -96,6 +96,27 @@ export const NAV: Record<Area, NavItem[]> = {
       group: "Gestión",
       activePrefixes: ["/panel/gestion/contratos"],
     },
+    // Ajustes y alertas las resuelven dueño y admin: el agente no ve estos items (la API tambien lo rechaza).
+    {
+      label: "Ajustes",
+      href: "/panel/gestion/ajustes",
+      screen: "G7",
+      icon: "chart",
+      feature: "management",
+      group: "Gestión",
+      roles: ["owner", "admin"],
+      activePrefixes: ["/panel/gestion/ajustes"],
+    },
+    {
+      label: "Alertas",
+      href: "/panel/gestion/alertas",
+      screen: "G12",
+      icon: "alert",
+      feature: "management",
+      group: "Gestión",
+      roles: ["owner", "admin"],
+      activePrefixes: ["/panel/gestion/alertas"],
+    },
   ],
   admin: [
     {
@@ -113,6 +134,15 @@ export const NAV: Record<Area, NavItem[]> = {
       icon: "alert",
       primary: true,
       activePrefixes: ["/admin/revision"],
+    },
+    // B5 · Índices de ajuste (ICL e IPC): valores del proveedor y carga manual.
+    {
+      label: "Índices",
+      href: "/admin/indices",
+      screen: "B5",
+      icon: "chart",
+      primary: true,
+      activePrefixes: ["/admin/indices"],
     },
     { label: "Despliegues", screen: "B1", icon: "server" },
     { label: "Auditoría", screen: "B1", icon: "list" },

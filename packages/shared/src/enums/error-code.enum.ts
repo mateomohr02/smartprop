@@ -60,7 +60,12 @@ import { z } from "zod";
  * que no corresponde a la operación (el depósito en garantía entra a una caja de terceros); `DOCUMENT_TYPE_NOT_ALLOWED`
  * (422), `DOCUMENT_TOO_LARGE` (413) y `DOCUMENT_NOT_AVAILABLE` (409) los documentos; `STORAGE_NOT_CONFIGURED` (503) no
  * hay credenciales de R2 (solo fuera de test).
- * Los demás códigos de la gestión los agrega cada hito de contratos (GM3 a GM6).
+ * Cuotas, índices y ajustes de la gestión (D47, GM3-01, expand): `INSTALLMENT_HAS_PAYMENTS` (409) no se anula una cuota con
+ * cobros imputados; `INDEX_MISSING` (409) falta un valor de la ventana del ajuste (no se inventa); `INDEX_CHANGED` (409) el
+ * índice cambió entre la vista previa y la confirmación (se recalcula y se muestra de nuevo); `INDEX_VALUE_INVALID` (422)
+ * valor de índice inválido (≤ 0, fecha de IPC que no es día 1, fuera de rango); `ADJUSTMENT_ORDER` (409) hay un ajuste
+ * anterior sin resolver; `ADJUSTMENT_PERIOD_ISSUED` (409) la cuota de ese período ya se emitió (se anula antes, L22).
+ * Los demás códigos de la gestión los agrega cada hito de contratos (GM4 a GM6).
  *
  * Regla de aislamiento: un recurso de otro tenant responde 404 `NOT_FOUND`, nunca 403 (D15 punto 3).
  * Por eso no existe un código "recurso de otro tenant".
@@ -115,6 +120,12 @@ export const ERROR_CODES = [
   "DOCUMENT_TOO_LARGE",
   "DOCUMENT_NOT_AVAILABLE",
   "STORAGE_NOT_CONFIGURED",
+  "INSTALLMENT_HAS_PAYMENTS",
+  "INDEX_MISSING",
+  "INDEX_CHANGED",
+  "INDEX_VALUE_INVALID",
+  "ADJUSTMENT_ORDER",
+  "ADJUSTMENT_PERIOD_ISSUED",
   "INTERNAL_ERROR",
 ] as const;
 export const ErrorCodeSchema = z.enum(ERROR_CODES, "El código de error no es válido");

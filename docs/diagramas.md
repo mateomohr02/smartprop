@@ -1033,7 +1033,7 @@ flowchart TD
 | L21-05 | Ajuste `proposed` sin confirmar | `info`; `warning` a 7 días; `critical` si bloquea la cuota |
 | L21-06 | Contrato que termina dentro de `contractEndAlertDays` | `info`; `warning` a 30 días |
 | L21-07 | Propietario con saldo `2.1` positivo y sin liquidación hace más de N días | `owner_unsettled` `warning` |
-| L21-08 | Cuota en borrador del mes en curso | `installment_draft` `warning` |
+| L21-08 | Cuota en borrador con motivo de revisión (O-39) | `installment_draft` `warning` en el mes en curso; `critical` en meses anteriores |
 | L21-09 | Cobertura de fondos de terceros negativa | `coverage_deficit` `critical` |
 | L21-10 | Correr el job dos veces el mismo día | mismas alertas (sin duplicados) |
 | L21-11 | Un usuario descarta una alerta | `dismissed`; reaparece solo si sube la severidad |

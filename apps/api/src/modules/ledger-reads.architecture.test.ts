@@ -40,6 +40,19 @@ function findForbiddenLedgerReads(source: string): string[] {
   return found;
 }
 
+/** Timeout holgado: la prueba parsea con el AST de TypeScript todo `src` y, bajo carga (otras suites en paralelo), supera los 5 s por defecto. */
+const SCAN_TIMEOUT_MS = 60_000;
+/** El contenido de cada archivo se lee una sola vez para todas las pruebas de este archivo. */
+const contents = new Map<string, string>();
+function read(file: string): string {
+  let text = contents.get(file);
+  if (text === undefined) {
+    text = readFileSync(file, "utf8");
+    contents.set(file, text);
+  }
+  return text;
+}
+
 function tsFiles(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
     const path = join(dir, name);
@@ -64,24 +77,32 @@ describe("lecturas de saldos del libro (N3)", () => {
   const relOf = (file: string): string => relative(srcDir, file).split(sep).join("/");
   const sources = tsFiles(srcDir).filter((file) => file !== here);
 
-  it("nada fuera de `db/`, `modules/ledger` y `modules/reports` llama a `balances` ni a `lockCurrency`", () => {
-    const offenders: string[] = [];
-    for (const file of sources) {
-      const rel = relOf(file);
-      if (ALLOWED_PREFIXES.some((prefix) => rel.startsWith(prefix))) continue;
-      const hits = findForbiddenLedgerReads(readFileSync(file, "utf8"));
-      if (hits.length > 0) offenders.push(`${rel}: ${hits.join(", ")}`);
-    }
-    expect(offenders).toEqual([]);
-  });
+  it(
+    "nada fuera de `db/`, `modules/ledger` y `modules/reports` llama a `balances` ni a `lockCurrency`",
+    () => {
+      const offenders: string[] = [];
+      for (const file of sources) {
+        const rel = relOf(file);
+        if (ALLOWED_PREFIXES.some((prefix) => rel.startsWith(prefix))) continue;
+        const hits = findForbiddenLedgerReads(read(file));
+        if (hits.length > 0) offenders.push(`${rel}: ${hits.join(", ")}`);
+      }
+      expect(offenders).toEqual([]);
+    },
+    SCAN_TIMEOUT_MS,
+  );
 
-  it("la vista `LedgerBalance` no aparece fuera de `db/` y `modules/ledger`", () => {
-    const offenders = sources
-      .filter((file) => !BALANCE_VIEW_PREFIXES.some((prefix) => relOf(file).startsWith(prefix)))
-      .filter((file) => readFileSync(file, "utf8").includes("LedgerBalance"))
-      .map(relOf);
-    expect(offenders).toEqual([]);
-  });
+  it(
+    "la vista `LedgerBalance` no aparece fuera de `db/` y `modules/ledger`",
+    () => {
+      const offenders = sources
+        .filter((file) => !BALANCE_VIEW_PREFIXES.some((prefix) => relOf(file).startsWith(prefix)))
+        .filter((file) => read(file).includes("LedgerBalance"))
+        .map(relOf);
+      expect(offenders).toEqual([]);
+    },
+    SCAN_TIMEOUT_MS,
+  );
 
   it("el recorrido ve archivos de todo `src` (no solo de `modules`)", () => {
     const rels = sources.map(relOf);

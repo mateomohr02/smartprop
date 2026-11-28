@@ -7,3 +7,9 @@ export * from "./settings/index.js";
 export * from "./people/index.js";
 export * from "./leases/index.js";
 export * from "./documents/index.js";
+// GM3: cuotas, índices, ajustes, alertas y emails de gestión.
+export * from "./indexes/index.js";
+export * from "./installments/index.js";
+export * from "./adjustments/index.js";
+export * from "./alerts/index.js";
+export * from "./emails/index.js";

@@ -27,9 +27,11 @@ const GLOBAL_TABLES: Record<string, string> = {
   RoomType: "catalogo global (filtros coherentes); lo administra el superadmin",
   CommercialInquiry:
     "consultas comerciales dirigidas a SmartProp desde smartbusiness.ar (M10-02): NO son datos de ningun tenant (sin tenantId) y llevan datos personales (anonimizados a los 90 dias); RLS por ROL (050): solo `system` inserta, lee y anonimiza y solo el superadmin gestiona; un tenant lee 0 filas",
+  IndexValue:
+    "indices de ajuste del BCRA y el INDEC (D47.4, GM3-02, migracion 065): valores publicos sin tenantId ni datos personales; receta RLS `index`: SELECT para todos los roles, INSERT y UPDATE solo `system` (job index-sync) y `superadmin` (carga manual), sin DELETE (SEC-33)",
 };
 const READ_ALL_TABLES = Object.keys(GLOBAL_TABLES).filter(
-  (table) => table !== "Neighborhood" && table !== "CommercialInquiry",
+  (table) => table !== "Neighborhood" && table !== "CommercialInquiry" && table !== "IndexValue",
 );
 /**
  * Tablas globales SIN RLS: excepcion explicita y justificada del catalogo de aislamiento. Una tabla global nueva sin

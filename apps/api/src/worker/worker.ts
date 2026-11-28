@@ -31,8 +31,24 @@ import { runBillingPendingPoll } from "./jobs/billing-pending-poll.js";
 import { reconcilePayments } from "./jobs/reconcile-payments.js";
 import { summarizeMetrics } from "./jobs/summarize-metrics.js";
 import { runManagementSweep } from "./jobs/management-sweep.js";
+// --- GM3-04 installments-generate ---
+import { generateInstallments } from "./jobs/installments-generate.js";
+// --- fin GM3-04 ---
+// --- GM3-03 ---
+import { createIndexProviders } from "../integrations/index-provider/index.js";
+import { runIndexSync } from "./jobs/index-sync.js";
+// --- fin GM3-03 ---
 import { sweepMediaOrphans } from "./jobs/sweep-media-orphans.js";
 import { sweepPreviewSessions } from "./jobs/sweep-preview-sessions.js";
+// --- GM3-05 ---
+import {
+  ADJUSTMENTS_PREPARE_INTERVAL_MS,
+  runAdjustmentsPrepare,
+} from "./jobs/adjustments-prepare.js";
+// --- fin GM3-05 ---
+// --- GM3-06 ---
+import { MANAGEMENT_ALERTS_INTERVAL_MS, runManagementAlerts } from "./jobs/management-alerts.js";
+// --- fin GM3-06 ---
 import { cronTask, createScheduler, type ScheduledTask } from "./scheduler.js";
 
 /** Solo desarrollo y pruebas: `apps/smartprop` en local (en produccion `APP_BASE_URL` es obligatoria). */
@@ -430,6 +446,110 @@ async function main(): Promise<void> {
     ),
   );
   // --- fin GM2-06 ---
+  // --- GM3-04 installments-generate ---
+  // D47, L15: genera y emite las cuotas mensuales de cada contrato (zona horaria del tenant, `Clock`). Idempotente; `system` solo
+  // lista los tenants y cada cuota se escribe en una transaccion con el `app.tenant_id` de su tenant. Solo tenants con la feature.
+  tasks.push(
+    cronTask(
+      "installments-generate",
+      env.WORKER_INSTALLMENTS_GENERATE_INTERVAL_MS,
+      clock,
+      async (now) => {
+        const summary = await generateInstallments({ sequelize, errorLog, logger }, now);
+        if (
+          summary.issued > 0 ||
+          summary.blocked > 0 ||
+          summary.ended > 0 ||
+          summary.discarded > 0 ||
+          summary.drafts.partial_period > 0 ||
+          summary.drafts.variable_amount > 0 ||
+          summary.drafts.negative_total > 0 ||
+          summary.contractErrors > 0 ||
+          summary.tenantErrors > 0
+        )
+          logger.info(summary, "installments generate pass");
+      },
+      { locker, logger },
+    ),
+  );
+  // --- fin GM3-04 ---
+  // --- GM3-05 adjustments-prepare (bloque aislado) ---
+  // L16 (D47): prepara los ajustes de alquiler por indice (`pending_index` / `proposed`). Cada 30 minutos; actua una vez por dia
+  // local y tenant, una transaccion por tenant, solo con la feature `management`. Idempotente.
+  tasks.push(
+    cronTask(
+      "adjustments-prepare",
+      ADJUSTMENTS_PREPARE_INTERVAL_MS,
+      clock,
+      async (now) => {
+        const summary = await runAdjustmentsPrepare({ sequelize, errorLog, logger }, now);
+        if (
+          summary.created > 0 ||
+          summary.promoted > 0 ||
+          summary.contractErrors > 0 ||
+          summary.tenantErrors > 0
+        )
+          logger.info(summary, "adjustments prepare pass");
+      },
+      { locker, logger },
+    ),
+  );
+  // --- fin GM3-05 ---
+  // --- GM3-06 management-alerts (bloque aislado) ---
+  // L21 (D47): alertas de gestion y resumen diario por email. Cada 30 minutos; actua a partir de las 07:00 locales de cada tenant y
+  // una vez por dia local, una transaccion por tenant, solo con la feature `management`. Idempotente.
+  tasks.push(
+    cronTask(
+      "management-alerts",
+      MANAGEMENT_ALERTS_INTERVAL_MS,
+      clock,
+      async (now) => {
+        const summary = await runManagementAlerts({ sequelize, errorLog, logger }, now);
+        if (
+          summary.created > 0 ||
+          summary.reopened > 0 ||
+          summary.resolved > 0 ||
+          summary.invalidAlerts > 0 ||
+          summary.tenantErrors > 0
+        )
+          logger.info(summary, "management alerts pass");
+      },
+      { locker, logger },
+    ),
+  );
+  // --- fin GM3-06 ---
+  // --- GM3-03 ---
+  // D47.4 (L16-01..03): `index-sync` trae el ICL (BCRA) y el IPC (INDEC) y hace UPSERT de lo `provider` (no pisa un `manual`). Sin ninguna
+  // de las dos URLs el job NO se programa (se registra una vez y los indices se cargan a mano); con una sola, solo esa serie.
+  const indexProviders = createIndexProviders({
+    icl: env.INDEX_ICL_SOURCE_URL,
+    ipc: env.INDEX_IPC_SOURCE_URL,
+  });
+  if (Object.keys(indexProviders).length === 0) {
+    logger.info({}, "fuentes de indices no configuradas: index-sync no se programa");
+  } else {
+    tasks.push(
+      cronTask(
+        "index-sync",
+        env.WORKER_INDEX_SYNC_INTERVAL_MS,
+        clock,
+        async (now) => {
+          const summary = await runIndexSync({ sequelize, providers: indexProviders, logger }, now);
+          logger.info(
+            {
+              today: summary.today,
+              icl: summary.series.icl.status,
+              ipc: summary.series.ipc.status,
+              missing: summary.missing.length,
+            },
+            "index sync pass",
+          );
+        },
+        { locker, logger },
+      ),
+    );
+  }
+  // --- fin GM3-03 ---
   const scheduler = createScheduler(tasks, logger);
   scheduler.start();
   logger.info({ tasks: tasks.map((task) => task.name) }, "worker started");
