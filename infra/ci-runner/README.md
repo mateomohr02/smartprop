@@ -1,0 +1,50 @@
+# Runner propio de CI (temporal)
+
+Corre el CI de `.github/workflows` en esta PC cuando se agotan los minutos de GitHub Actions del repo privado. Es transitorio: se vuelve a los runners de GitHub con los pasos de [Volver a GitHub](#volver-a-github).
+
+## Qué es
+
+- Imagen: `smartprop-ci-runner:<versión>`, derivada de la oficial `ghcr.io/actions/actions-runner` (versión fijada en `Dockerfile` y `up.ps1`) más las librerías de sistema de Chromium. Node, pnpm y Playwright los instalan los workflows como siempre.
+- Contenedores `smartprop-local-1` (y `-2` con `-Count 2`), `--restart unless-stopped`, registrados **solo** en `mateomohr02/smartprop`, label `smartprop-local` (además de los de fábrica `self-hosted`, `Linux`, `X64`).
+- El socket de Docker del host está montado: Testcontainers crea los contenedores de prueba como hermanos del runner. `TESTCONTAINERS_HOST_OVERRIDE=host.docker.internal` hace que el runner alcance los puertos que publican (todo el código usa `container.getHost()`).
+- Volúmenes: `smartprop-ci-work-<i>` (copia de trabajo y cache de herramientas por runner) y `smartprop-ci-cache` (navegadores de Playwright).
+- No se cambia ninguna configuración de Docker Desktop ni del sistema.
+
+## Levantar y bajar
+
+Requisitos: Docker Desktop andando y `gh` autenticado con permisos de administrador del repo.
+
+```powershell
+pwsh infra/ci-runner/up.ps1            # 1 runner; -Count 2 para dos
+pwsh infra/ci-runner/down.ps1          # baja y desregistra; -PurgeVolumes borra también los volúmenes
+```
+
+Ambos son idempotentes. `up.ps1` no toca un runner que ya corre, arranca uno detenido y crea los que faltan con un token de registro nuevo (sale de `gh`, viaja por variable de entorno y no se imprime ni se guarda). El runner sobrevive a reinicios de Docker/Windows (`unless-stopped`); la configuración queda en el contenedor, así que `docker restart` no re-registra.
+
+Estado: `gh api repos/mateomohr02/smartprop/actions/runners --jq '.runners[] | [.name,.status] | @tsv'`.
+
+## Activar
+
+```powershell
+gh variable set CI_RUNNER --body smartprop-local --repo mateomohr02/smartprop
+```
+
+Todos los jobs usan `runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}`. Mientras esté puesta, corren acá.
+
+## Qué cambia mientras se usa el runner propio
+
+- `push` solo dispara CI en `main` (staging lo necesita: Railway espera ese CI). El resto de las ramas se cubre con el pull request.
+- El job de integración ya no declara `services: postgres` ni `TEST_DATABASE_URL`: nada del repo los lee (las pruebas usan Testcontainers) y publicar el 5432 chocaba con dos runners y con un Postgres local.
+- Los runners comparten el Docker y los 8 GB de la VM de WSL2 con todo lo demás que corra en la PC (incluidos los Testcontainers de otras tareas): con más de un runner, los jobs pesados (E2E, integración) compiten. Por eso el valor por defecto es 1.
+
+## Volver a GitHub
+
+Cuando se renueve el ciclo de facturación:
+
+1. En GitHub: **Settings → Billing and licensing → Budgets and alerts**, crear un presupuesto de Actions con tope bajo (el gasto extra queda acotado).
+2. Borrar la variable: `gh variable delete CI_RUNNER --repo mateomohr02/smartprop` (Settings → Secrets and variables → Actions → Variables). Desde ese momento todos los jobs vuelven a `ubuntu-24.04`.
+3. Bajar y desregistrar el runner: `pwsh infra/ci-runner/down.ps1` (agregar `-PurgeVolumes` para liberar disco).
+4. Si se quiere que el CI vuelva a correr en cada push de rama: en `ci.yml`, `on.push.branches: [main]` → quitar `branches` (opcional; los PR ya lo cubren).
+5. Verificar con un PR chico que los jobs corren en `ubuntu-24.04`.
+
+Para dejar la infraestructura lista y reversible no hace falta borrar `infra/ci-runner`: queda como respaldo.
