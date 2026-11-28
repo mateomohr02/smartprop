@@ -12,8 +12,21 @@ export interface ShellNavProps {
   items: readonly NavItem[];
   /** Solo estas rutas quedan activas (panel bloqueado por falta de pago). */
   onlyHref?: string;
+  /** Contador por ruta (p. ej. alertas abiertas en «Alertas»). Es informativo: ausente o 0 no muestra nada. */
+  badges?: Readonly<Record<string, number>>;
   /** `sidebar`: lista vertical oscura (escritorio y cajon). `bottom`: barra inferior del movil. */
   variant?: "sidebar" | "bottom";
+}
+
+/** Contador de un item del menu: «12» a la vista y «12 abiertas» para lectores de pantalla; tope visual 99+. */
+function NavBadge({ count }: { count: number | undefined }) {
+  if (!count || count < 1) return null;
+  return (
+    <span className="ml-auto inline-flex min-w-6 items-center justify-center rounded-full bg-white/20 px-1.5 py-0.5 text-xs leading-none font-semibold">
+      <span aria-hidden="true">{count > 99 ? "99+" : count}</span>
+      <span className="sr-only">{count === 1 ? " abierta" : ` abiertas`}</span>
+    </span>
+  );
 }
 
 function useActive(onlyHref: string | undefined) {
@@ -31,7 +44,7 @@ function useActive(onlyHref: string | undefined) {
 }
 
 /** Navegacion del shell: lista de datos. Lo que aun no existe o esta bloqueado se muestra deshabilitado. */
-export function ShellNav({ label, items, onlyHref, variant = "sidebar" }: ShellNavProps) {
+export function ShellNav({ label, items, onlyHref, badges, variant = "sidebar" }: ShellNavProps) {
   const resolve = useActive(onlyHref);
   const groupId = useId();
 
@@ -120,6 +133,7 @@ export function ShellNav({ label, items, onlyHref, variant = "sidebar" }: ShellN
           >
             <NavIcon name={item.icon} />
             {item.label}
+            <NavBadge count={item.href ? badges?.[item.href] : undefined} />
           </Link>
         ) : (
           <span aria-disabled="true" className={cn(base, "text-sidebar-muted")}>

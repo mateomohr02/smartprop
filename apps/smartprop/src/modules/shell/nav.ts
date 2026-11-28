@@ -96,6 +96,27 @@ export const NAV: Record<Area, NavItem[]> = {
       group: "Gestión",
       activePrefixes: ["/panel/gestion/contratos"],
     },
+    // Ajustes y alertas las resuelven dueño y admin: el agente no ve estos items (la API tambien lo rechaza).
+    {
+      label: "Ajustes",
+      href: "/panel/gestion/ajustes",
+      screen: "G7",
+      icon: "chart",
+      feature: "management",
+      group: "Gestión",
+      roles: ["owner", "admin"],
+      activePrefixes: ["/panel/gestion/ajustes"],
+    },
+    {
+      label: "Alertas",
+      href: "/panel/gestion/alertas",
+      screen: "G12",
+      icon: "alert",
+      feature: "management",
+      group: "Gestión",
+      roles: ["owner", "admin"],
+      activePrefixes: ["/panel/gestion/alertas"],
+    },
   ],
   admin: [
     {

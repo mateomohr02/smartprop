@@ -11,6 +11,8 @@ export interface MobileMenuProps {
   navLabel: string;
   items: readonly NavItem[];
   onlyHref?: string;
+  /** Contadores del menu por ruta (ver `ShellNav`). */
+  badges?: Readonly<Record<string, number>>;
   /** Marca (logo + area) del encabezado del cajon. */
   brand: React.ReactNode;
   /** Usuario y cierre de sesion; se renderiza solo con el cajon abierto. */
@@ -22,7 +24,7 @@ export interface MobileMenuProps {
  * queda inerte). Se cierra al navegar. El contenido solo existe mientras esta abierto, asi no duplica la navegacion
  * ni el cierre de sesion del resto del shell.
  */
-export function MobileMenu({ navLabel, items, onlyHref, brand, account }: MobileMenuProps) {
+export function MobileMenu({ navLabel, items, onlyHref, badges, brand, account }: MobileMenuProps) {
   const pathname = usePathname();
   // Se guarda la ruta en la que se abrio: al navegar deja de coincidir y el cajon se cierra solo.
   const [openedAt, setOpenedAt] = React.useState<string | null>(null);
@@ -83,7 +85,12 @@ export function MobileMenu({ navLabel, items, onlyHref, brand, account }: Mobile
                 <span className="sr-only">Cerrar menú</span>
               </button>
             </div>
-            <ShellNav label={navLabel} items={items} {...(onlyHref ? { onlyHref } : {})} />
+            <ShellNav
+              label={navLabel}
+              items={items}
+              {...(onlyHref ? { onlyHref } : {})}
+              {...(badges ? { badges } : {})}
+            />
             <div className="mt-auto border-t border-sidebar-border pt-4">{account}</div>
           </div>
         ) : null}

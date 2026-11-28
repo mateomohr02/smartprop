@@ -24,6 +24,8 @@ export interface AppShellProps {
   billingNotices?: readonly NoticeView[] | null;
   /** Features del tenant que habilitan items del menu (`management`). Sin esto, el menu no muestra los items con feature. */
   features?: readonly FeatureKey[];
+  /** Contadores del menu por ruta (alertas abiertas en «Alertas»). Informativos: la API decide el acceso. */
+  navBadges?: Readonly<Record<string, number>>;
 }
 
 /**
@@ -37,6 +39,7 @@ export function AppShell({
   children,
   billingNotices = null,
   features = [],
+  navBadges,
 }: AppShellProps) {
   const status = area === "panel" ? profile.tenant?.status : undefined;
   const blocked = status !== undefined && isPanelBlocked(status);
@@ -46,6 +49,7 @@ export function AppShell({
   const items = navFor(area, profile.role, features);
   const navLabel = area === "panel" ? "Menú del panel" : "Menú del backoffice";
   const onlyHref = blocked ? { onlyHref: BLOCKED_ALLOWED_HREF } : {};
+  const badgeProps = navBadges ? { badges: navBadges } : {};
   const displayName = profile.name || "Tu cuenta";
 
   // Marca sobre metal: logo blanco y, en el backoffice, la etiqueta visible "Backoffice".
@@ -141,7 +145,7 @@ export function AppShell({
       <aside className="on-dark shell-metal hidden text-sidebar-foreground lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col lg:gap-8 lg:overflow-y-auto lg:p-5">
         <div className="px-1 pt-1">{brand}</div>
         <div className="flex-1">
-          <ShellNav label={navLabel} items={items} {...onlyHref} />
+          <ShellNav label={navLabel} items={items} {...onlyHref} {...badgeProps} />
         </div>
         <div className="border-t border-white/20 pt-4">{logout}</div>
       </aside>
@@ -162,6 +166,7 @@ export function AppShell({
                 navLabel={navLabel}
                 items={items}
                 {...onlyHref}
+                {...badgeProps}
                 brand={brand}
                 account={account}
               />
