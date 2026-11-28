@@ -77,5 +77,7 @@ export const RentAdjustmentDetailDtoSchema = RentAdjustmentSummaryDtoSchema.exte
   noticeStatus: AdjustmentNoticeStatusSchema.nullable(),
   createdAt: UtcInstantSchema,
   updatedAt: UtcInstantSchema,
+  /** Solo en la respuesta de revertir (O-40): cuantos borradores de cuota se anularon para regenerarlos. */
+  discardedDrafts: z.number().int().min(0).optional(),
 });
 export type RentAdjustmentDetailDto = z.infer<typeof RentAdjustmentDetailDtoSchema>;

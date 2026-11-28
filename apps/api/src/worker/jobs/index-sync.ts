@@ -55,6 +55,8 @@ export interface IndexSeriesSummary {
   skippedManual: number;
   /** Fecha posterior a hoy: no se guarda. */
   skippedFuture: number;
+  /** Fecha anterior al rango pedido (el proveedor devolvio de mas): no se guarda. */
+  skippedOutOfRange: number;
 }
 
 export interface MissingIndexValue {
@@ -93,6 +95,7 @@ function emptySummary(status: IndexSyncStatus): IndexSeriesSummary {
     unchanged: 0,
     skippedManual: 0,
     skippedFuture: 0,
+    skippedOutOfRange: 0,
   };
 }
 
@@ -167,8 +170,10 @@ async function syncSeries(
     // Red FUERA de toda transaccion.
     const fetched = validateBatch(series, await provider.fetch(series, range));
     summary.fetched = fetched.length;
-    const current = fetched.filter((o) => o.valueDate <= today);
-    summary.skippedFuture = fetched.length - current.length;
+    // Solo el rango pedido: un adaptador que devuelva historia (o futuro) no cuela revisiones sin pasar por el tope de O-41.
+    summary.skippedFuture = fetched.filter((o) => o.valueDate > today).length;
+    summary.skippedOutOfRange = fetched.filter((o) => o.valueDate < range.from).length;
+    const current = fetched.filter((o) => o.valueDate >= range.from && o.valueDate <= today);
 
     await withSystemContext(sequelize, async ({ transaction }) => {
       const stored = await repository.valuesBetween(series, range.from, range.to, transaction);

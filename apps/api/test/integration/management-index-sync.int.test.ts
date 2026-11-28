@@ -166,6 +166,33 @@ describe("index-sync · IndexValue con system (Postgres real)", () => {
     expect((await rows("icl")).map((r) => r.valueDate)).toEqual(["2026-11-27"]);
   });
 
+  it("solo se guarda lo del rango pedido: historia que el proveedor devuelva de mas no se cuela sin pasar por el tope de revision", async () => {
+    // Un valor del proveedor ya guardado, ANTERIOR al rango que pide el job (ultimo valor - 7 dias).
+    await migrator.query(
+      `INSERT INTO "IndexValue" ("series","valueDate","valueE6","source")
+       VALUES ('icl','2026-11-05',17000000,'provider'),('icl','2026-11-27',17050000,'provider')`,
+    );
+    const ignoresRange: IndexProvider = {
+      fetch: () =>
+        Promise.resolve([
+          { series: "icl", valueDate: "2026-11-05", valueE6: 18_000_000n }, // +5,9 %: una revision sin tope
+          { series: "icl", valueDate: "2026-11-01", valueE6: 17_000_000n }, // historia que no estaba
+          { series: "icl", valueDate: "2026-11-27", valueE6: 17_050_000n },
+        ]),
+    };
+    const summary = await run({ icl: ignoresRange });
+    expect(summary.series.icl).toMatchObject({
+      status: "ok",
+      skippedOutOfRange: 2,
+      inserted: 0,
+      updated: 0,
+    });
+    expect((await rows("icl")).map((r) => [r.valueDate, r.valueE6])).toEqual([
+      ["2026-11-05", "17000000"],
+      ["2026-11-27", "17050000"],
+    ]);
+  });
+
   it("L16-03 · un valor manual no lo pisa el proveedor; el resto de la serie si se guarda", async () => {
     // Con un nivel realista (O-41): uno de 99.000.000 seria un salto de 480 % contra sus vecinos y el lote se rechazaria.
     await manual("icl", "2026-11-22", 17_025_000n);

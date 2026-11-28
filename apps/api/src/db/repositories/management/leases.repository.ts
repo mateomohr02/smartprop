@@ -506,6 +506,26 @@ export function createLeasesRepository(sequelize: Sequelize) {
       }
     },
 
+    /**
+     * Al rescindir: los ajustes ABIERTOS (`pending_index` o `proposed`) de periodos posteriores a la rescision pasan a `skipped` con
+     * el motivo `contract_ending` (ya no tienen cuota que ajustar). No cambia el ancla ni el alquiler. Devuelve los ids omitidos.
+     */
+    async skipOpenAdjustmentsAfter(
+      ctx: TenancyContext,
+      contractId: string,
+      terminatedOn: string,
+    ): Promise<string[]> {
+      const rows = await select<{ id: string }>(
+        ctx,
+        `UPDATE "RentAdjustment" SET "status" = 'skipped', "skipReason" = 'contract_ending', "updatedAt" = now()
+          WHERE "tenantId" = $1 AND "contractId" = $2 AND "status" IN ('pending_index', 'proposed')
+            AND "effectivePeriod" > $3::date
+          RETURNING "id"`,
+        [tenantOf(ctx), contractId, terminatedOn],
+      );
+      return rows.map((row) => row.id);
+    },
+
     async setDepositStatus(ctx: TenancyContext, id: string, status: DepositStatus): Promise<void> {
       await run(
         ctx,

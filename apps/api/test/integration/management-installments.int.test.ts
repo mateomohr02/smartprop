@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import {
+  RentAdjustmentDetailDtoSchema,
   InstallmentDetailDtoSchema,
   InstallmentListDtoSchema,
   type InstallmentDetailDto,
@@ -912,7 +913,9 @@ describe("gestion · cuotas (GM3-04)", () => {
         expect((await rentLines(draft.id)).map((l) => l.amount)).toEqual([String(ADJUSTED_RENT)]);
       }
 
-      await post("ownerA", `${ADJUSTMENTS}/${adjustmentId}/revert`).expect(200);
+      const reverted = await post("ownerA", `${ADJUSTMENTS}/${adjustmentId}/revert`).expect(200);
+      // El panel avisa cuantos borradores se anularon.
+      expect(RentAdjustmentDetailDtoSchema.parse(reverted.body.data).discardedDrafts).toBe(3);
       expect(await adjustmentState(adjustmentId, contract.id)).toEqual({
         status: "reverted",
         rent: String(BASE_RENT),

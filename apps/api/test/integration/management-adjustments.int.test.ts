@@ -479,6 +479,38 @@ describe("gestion · ajustes de alquiler por indice (GM3-05)", () => {
       expect((await adjustments(id)).map((a) => a.status)).toEqual(["skipped", "proposed"]);
     });
 
+    it("al rescindir, los ajustes abiertos de periodos posteriores pasan a skipped (contract_ending) con AuditLog de solo IDs", async () => {
+      const id = await contract("a");
+      const kept = await insertAdjustment(id, "a", "2026-02-01", "proposed");
+      const afterProposed = await insertAdjustment(id, "a", "2026-04-01", "proposed");
+      const afterPending = await insertAdjustment(id, "a", "2026-07-01", "pending_index");
+      const other = await contract("b");
+      const otherTenant = await insertAdjustment(other, "b", "2026-04-01", "proposed");
+      await post("ownerA", `/api/v1/management/contracts/${id}/terminate`, {
+        terminatedOn: "2026-03-20",
+        reason: "mutual_agreement",
+      }).expect(200);
+      expect((await adjustments(id)).map((a) => [a.id, a.status, a.skipReason])).toEqual([
+        [kept, "proposed", null],
+        [afterProposed, "skipped", "contract_ending"],
+        [afterPending, "skipped", "contract_ending"],
+      ]);
+      expect((await adjustments(other))[0]).toMatchObject({ id: otherTenant, status: "proposed" });
+      const audit = await rows<{ entityId: string; after: Record<string, unknown> }>(
+        `SELECT "entityId", "after" FROM "AuditLog" WHERE "action" = 'management.rent_adjustment.skipped'
+          AND "entityId" = ANY($1::uuid[]) ORDER BY "entityId"`,
+        [[afterProposed, afterPending]],
+      );
+      expect(audit).toHaveLength(2);
+      for (const row of audit) {
+        expect(row.after).toEqual({
+          contractId: id,
+          skipReason: "contract_ending",
+          source: "contract_terminated",
+        });
+      }
+    });
+
     it("sin la feature `management` o con el tenant suspendido no se toca nada", async () => {
       const id = await contract("a");
       await co01Index();
@@ -1231,6 +1263,7 @@ describe("gestion · ajustes de alquiler por indice (GM3-05)", () => {
       const res = await post("ownerA", `${ADJUSTMENTS}/${adjustment}/revert`).expect(200);
       expect(RentAdjustmentDetailDtoSchema.parse(res.body.data)).toMatchObject({
         status: "reverted",
+        discardedDrafts: 0,
         previousAmount: 40_000_000,
         newAmount: 42_447_200,
       });

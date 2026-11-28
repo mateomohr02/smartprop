@@ -432,7 +432,10 @@ export function createRentAdjustmentsService(
           discardedDrafts: discarded.length,
         },
       });
-      return detailOf(ctx, id, await todayOf(ctx));
+      return {
+        ...(await detailOf(ctx, id, await todayOf(ctx))),
+        discardedDrafts: discarded.length,
+      };
     },
   };
 }

@@ -684,6 +684,17 @@ export function createLeasesService(deps: LeasesServiceDeps): LeasesService {
         reason: input.reason,
       });
       if (!done) throw contractOverlap();
+      // Los ajustes abiertos de periodos posteriores a la rescision ya no tienen cuota que ajustar: se omiten en la misma transaccion.
+      const skipped = await repository.skipOpenAdjustmentsAfter(ctx, id, input.terminatedOn);
+      for (const adjustmentId of skipped) {
+        await writeManagementAudit({
+          action: MANAGEMENT_AUDIT_ACTIONS.adjustmentSkipped,
+          userId: actor.userId,
+          entity: "RentAdjustment",
+          entityId: adjustmentId,
+          after: { contractId: id, skipReason: "contract_ending", source: "contract_terminated" },
+        });
+      }
       await writeManagementAudit({
         action: MANAGEMENT_AUDIT_ACTIONS.leaseTerminated,
         userId: actor.userId,
