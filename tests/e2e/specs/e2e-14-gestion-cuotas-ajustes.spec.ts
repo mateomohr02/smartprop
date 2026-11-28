@@ -956,29 +956,29 @@ test("E2E-14c · P10 · L21 · a las 07:10 de Cordoba corren las alertas de A, u
 // del email de gestion lee el dia local con `job.idempotencyKey.split(":")[2]` (`management-email.handler.ts`, `alertsDigest`): con el
 // prefijo ese elemento es el tenant y no el dia, el handler lanza «clave del resumen de alertas invalida» y el job reintenta hasta
 // fallar. Se espera (L21-12, D47) que llegue un solo email al dueño, sin nombres. Hoy el job queda `pending`/`failed` y no hay mail.
-// BUG-GM312-1 2026-11-27
-test.fail(
-  "E2E-14c · P10b · L21-12 · el resumen diario llega por mail al dueño (solo conteos, sin nombres) [BUG-GM312-1]",
-  async ({ world, db, worker }) => {
-    const { A, B } = world.tenants;
-    const sent = await worker.runOnce({ tenantIds: [A.id] });
-    const jobs = await db.rows<{ status: string; attempts: number; lastError: string | null }>(
-      `SELECT "status", "attempts", "lastError" FROM "OutboxJob" WHERE "tenantId" = $1 AND "payload"->>'template' = 'alerts_digest'`,
-      [A.id],
-    );
-    expect(jobs, JSON.stringify({ sent, jobs })).toEqual([
-      { status: "done", attempts: expect.any(Number), lastError: null },
-    ]);
-    const digest = await expectDigestMail(A.owner.email);
-    expect(digest.text).toContain("Resumen");
-    for (const forbidden of [U, "Calle", "Inquilino", "Propietario"]) {
-      expect(digest.text, `el resumen no lleva «${forbidden}»`).not.toContain(forbidden);
-      expect(digest.html).not.toContain(forbidden);
-    }
-    expect(digest.text).toMatch(/\/panel\/gestion\/alertas/);
-    expect(await fullFingerprint(db, B.id)).toBe(S.bBefore);
-  },
-);
+test("E2E-14c · P10b · L21-12 · el resumen diario llega por mail al dueño (solo conteos, sin nombres)", async ({
+  world,
+  db,
+  worker,
+}) => {
+  const { A, B } = world.tenants;
+  const sent = await worker.runOnce({ tenantIds: [A.id] });
+  const jobs = await db.rows<{ status: string; attempts: number; lastError: string | null }>(
+    `SELECT "status", "attempts", "lastError" FROM "OutboxJob" WHERE "tenantId" = $1 AND "payload"->>'template' = 'alerts_digest'`,
+    [A.id],
+  );
+  expect(jobs, JSON.stringify({ sent, jobs })).toEqual([
+    { status: "done", attempts: expect.any(Number), lastError: null },
+  ]);
+  const digest = await expectDigestMail(A.owner.email);
+  expect(digest.text).toContain("Resumen");
+  for (const forbidden of [U, "Calle", "Inquilino", "Propietario"]) {
+    expect(digest.text, `el resumen no lleva «${forbidden}»`).not.toContain(forbidden);
+    expect(digest.html).not.toContain(forbidden);
+  }
+  expect(digest.text).toMatch(/\/panel\/gestion\/alertas/);
+  expect(await fullFingerprint(db, B.id)).toBe(S.bBefore);
+});
 
 // ---------------------------------------------------------------------------------------------------------------
 // P11 · G5 · cuotas por la interfaz: completar un monto variable y emitir, parcial, total negativo
@@ -1093,15 +1093,11 @@ test("E2E-14c · P11 · L15-03/06/07/14 y O-36/O-37 · G5: el dueño completa la
   await page.goto(installmentUrl(smartpropUrl, ln.id, lnDraft.id));
   await expect(page.getByText("El total da negativo")).toBeVisible();
   await expect(page.getByText(moneyRe(RENT.ln - RENT.lnDiscount)).first()).toBeVisible();
+  // O-37: con total menor a 1, «Emitir cuota» queda deshabilitado y la pantalla explica por que (la API tambien lo rechazaria).
   const lnIssue = page.getByRole("button", { name: "Emitir cuota" });
   await whenHydrated(lnIssue);
-  await lnIssue.click();
-  await clickAndWaitAction(
-    page,
-    page.getByRole("dialog").getByRole("button", { name: "Emitir cuota" }),
-  );
-  // La API responde 422 (el mensaje que muestra la pantalla es el generico de validacion: ver observaciones del informe de GM3-12).
-  await expect(page.getByRole("alert").filter({ hasText: /Datos inv/i })).toBeVisible();
+  await expect(lnIssue).toBeDisabled();
+  await expect(page.getByText("El total tiene que ser mayor a cero para emitirla")).toBeVisible();
   await expect(page.getByText("Emitimos la cuota")).toHaveCount(0);
   expect((await installmentByPeriod(db, ln.id)).get(M0)).toMatchObject({
     status: "draft",
@@ -1109,11 +1105,14 @@ test("E2E-14c · P11 · L15-03/06/07/14 y O-36/O-37 · G5: el dueño completa la
   });
   expect(await transactionCount(db, A.id), "una cuota negativa nunca se asienta").toBe(before);
 
-  // ...y se descarta con confirmacion: queda anulada, sin asiento, y el periodo no se vuelve a generar solo.
+  // ...y se descarta con confirmacion: queda anulada, sin asiento; el dialogo avisa que el periodo se vuelve a generar.
   await page.getByRole("button", { name: "Descartar borrador" }).click();
   await expect(
     page.getByRole("dialog").getByRole("heading", { name: "¿Descartar este borrador?" }),
   ).toBeVisible();
+  await expect(page.getByRole("dialog")).toContainText(
+    "el período se vuelve a crear como borrador",
+  );
   await clickAndWaitAction(
     page,
     page.getByRole("dialog").getByRole("button", { name: "Descartar borrador" }),
@@ -1126,7 +1125,7 @@ test("E2E-14c · P11 · L15-03/06/07/14 y O-36/O-37 · G5: el dueño completa la
   });
   // L15 (nodo «ya existe una cuota NO ANULADA para ese periodo?») y modelo-datos §8.3.5 («una cuota anulada se puede volver a emitir»):
   // con la cuota anulada, la corrida siguiente crea un borrador nuevo para el mismo periodo. La anulada queda como historia (sin asiento).
-  // OJO: el dialogo de «Descartar borrador» promete lo contrario («El periodo no se vuelve a generar solo»): ver BUG-GM312-2 en el informe.
+  // El dialogo de «Descartar borrador» lo avisa (BUG-GM312-2 corregido en el texto, segun el diseño).
   await worker.runInstallmentsGenerate({ tenantIds: [A.id] });
   const afterDiscard = (await installmentRows(db, ln.id)).filter((i) => i.periodMonth === M0);
   expect(afterDiscard.map((i) => i.status).sort()).toEqual(["draft", "void"]);

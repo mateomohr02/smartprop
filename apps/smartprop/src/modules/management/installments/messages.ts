@@ -155,12 +155,14 @@ export const MESSAGES = {
     confirm: "Emitir cuota",
     done: "Emitimos la cuota. Ya figura en la cuenta del inquilino.",
     hasMissing: "Completá los montos que faltan y guardalos para poder emitirla.",
+    notPositive:
+      "El total tiene que ser mayor a cero para emitirla. Revisá los descuentos de las líneas.",
     openAdjustment: "Resolver los ajustes del contrato",
   },
   discard: {
     button: "Descartar borrador",
     title: "¿Descartar este borrador?",
-    text: "La cuota queda anulada y no suma deuda. Como todavía no se emitió, no hay nada que revertir en la cuenta. El período no se vuelve a generar solo.",
+    text: "La cuota queda anulada y no suma deuda. Como todavía no se emitió, no hay nada que revertir en la cuenta. En la próxima generación automática, el período se vuelve a crear como borrador con los datos actuales del contrato.",
     confirm: "Descartar borrador",
     done: "Descartamos el borrador.",
   },

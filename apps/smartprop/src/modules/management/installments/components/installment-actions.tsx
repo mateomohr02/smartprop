@@ -35,6 +35,9 @@ export function InstallmentActions({ installment, role }: InstallmentActionsProp
   const isDraft = installment.status === "draft";
   const canManage = role !== "agent";
   const hasMissing = installment.lines.some((line) => line.amount === null);
+  // O-37: un total menor a 1 (descuentos mayores que los cargos) no se emite; se explica en vez de dejar que la API lo rechace.
+  const notPositive = !hasMissing && installment.totalAmount < 1;
+  const blocked = hasMissing || notPositive;
 
   async function run(kind: "issue" | "discard") {
     setPending(true);
@@ -68,8 +71,8 @@ export function InstallmentActions({ installment, role }: InstallmentActionsProp
         <div className="flex flex-wrap items-center gap-2">
           <Button
             type="button"
-            disabled={hasMissing}
-            aria-describedby={hasMissing ? "emitir-ayuda" : undefined}
+            disabled={blocked}
+            aria-describedby={blocked ? "emitir-ayuda" : undefined}
             onClick={() => setDialog("issue")}
           >
             {MESSAGES.issue.button}
@@ -81,9 +84,9 @@ export function InstallmentActions({ installment, role }: InstallmentActionsProp
       ) : (
         <p className="text-sm text-muted-foreground">{MESSAGES.detail.agentNote}</p>
       )}
-      {canManage && hasMissing ? (
+      {canManage && blocked ? (
         <p id="emitir-ayuda" className="text-sm text-muted-foreground">
-          {MESSAGES.issue.hasMissing}
+          {hasMissing ? MESSAGES.issue.hasMissing : MESSAGES.issue.notPositive}
         </p>
       ) : null}
       {notice ? (

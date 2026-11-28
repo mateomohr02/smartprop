@@ -417,8 +417,9 @@ describe("worker · emails de gestion (GM3-07)", () => {
     );
   }
 
+  // Con el prefijo del tenant, como lo guarda `enqueue` de verdad (BUG-GM312-1: sin el prefijo la prueba no lo detectaba).
   const digestJob = (tenant: Tenant, day: LocalDay = DAY) =>
-    enqueue(tenant, alertsDigestIdempotencyKey(tenantId(tenant), day), {
+    enqueue(tenant, `${tenantId(tenant)}:${alertsDigestIdempotencyKey(tenantId(tenant), day)}`, {
       template: "alerts_digest",
     });
 

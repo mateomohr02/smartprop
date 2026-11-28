@@ -174,11 +174,13 @@ export function createManagementEmailHandler(deps: ManagementEmailHandlerDeps): 
   async function alertsDigest(job: JobContext, tenantId: string): Promise<void> {
     const base = { jobId: job.id, template: "alerts_digest" as const };
     // El dia local sale de la clave del job (`alerts-digest:<tenant>:<dia>`): el payload no lleva nada mas que la etiqueta.
-    const localDay = LocalDaySchema.safeParse(job.idempotencyKey.split(":")[2]);
-    if (
-      !localDay.success ||
-      job.idempotencyKey !== alertsDigestIdempotencyKey(tenantId, localDay.data)
-    ) {
+    // `enqueue` la guarda con el prefijo del tenant (`<tenant>:alerts-digest:<tenant>:<dia>`, BUG-GM312-1): se quita antes de leerla.
+    const prefix = `${tenantId}:`;
+    const key = job.idempotencyKey.startsWith(prefix)
+      ? job.idempotencyKey.slice(prefix.length)
+      : job.idempotencyKey;
+    const localDay = LocalDaySchema.safeParse(key.split(":")[2]);
+    if (!localDay.success || key !== alertsDigestIdempotencyKey(tenantId, localDay.data)) {
       throw new ManagementEmailJobError("clave del resumen de alertas invalida");
     }
     const { data, siteConfig } = await withTenantContext(sequelize, tenantId, async () => ({
