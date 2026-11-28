@@ -842,6 +842,9 @@ function resourceId(model: string, key: TenantKey): string {
     LeaseContract: t.contractId,
     Document: t.documentId,
     LedgerTransaction: t.ledgerTransactionId,
+    // --- GM3-05 ---
+    RentAdjustment: t.adjustmentId,
+    // --- fin GM3-05 ---
   };
   const id = ids[model];
   if (!id)
@@ -890,6 +893,10 @@ const ROUTE_BODIES: Record<string, unknown> = {
     toLesseeAmount: 1,
     toOwnersAmount: 0,
   },
+  // --- GM3-05 ---
+  "POST /adjustments/:id/apply": { manualAmount: 150000, note: "Acuerdo cruzado" },
+  "POST /adjustments/:id/skip": { reason: "other" },
+  // --- fin GM3-05 ---
 };
 
 // ---------------------------------------------------------------------------------------------------------------------------
@@ -1162,6 +1169,13 @@ const DESIGN_ROLES: Record<string, readonly Role[]> = {
   [`GET ${MGMT}/documents`]: [O, A, G],
   [`GET ${MGMT}/documents/:id/link`]: [O, A, G],
   [`DELETE ${MGMT}/documents/:id`]: [O, A],
+  // --- GM3-05 --- Ajustes de alquiler: arquitectura «Indices y ajustes»; los ve y resuelve solo O y A
+  [`GET ${MGMT}/adjustments`]: [O, A],
+  [`GET ${MGMT}/adjustments/:id`]: [O, A],
+  [`POST ${MGMT}/adjustments/:id/apply`]: [O, A],
+  [`POST ${MGMT}/adjustments/:id/skip`]: [O, A],
+  [`POST ${MGMT}/adjustments/:id/revert`]: [O, A],
+  // --- fin GM3-05 ---
 };
 
 describe("SEC-29 · matriz de permisos por rol GENERADA del registro de rutas de gestion (cada ruta × owner, admin, agent)", () => {
