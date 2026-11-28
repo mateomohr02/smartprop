@@ -1372,3 +1372,132 @@ describe("SEC-28 / SEC-34 · installments-generate con dos zonas horarias: la cu
     expect(await txCount("b")).toBe(before.txB);
   });
 });
+
+describe("SEC-34 · los jobs del hito no hacen nada con un tenant bloqueado, cancelado, sin la feature `management`, y el fallo de uno no frena al otro", () => {
+  const contract = ids("5ec28a05");
+  const noOwners = ids("5ec28a06");
+
+  /** Estado y motivo de un tenant, como el backoffice (el trigger de `Tenant` solo lo permite al rol superadmin). */
+  async function setStatus(key: TenantKey, status: string, reason: string | null): Promise<void> {
+    await migrator.query("BEGIN");
+    try {
+      await migrator.query(`SELECT set_config('app.role', 'superadmin', true)`);
+      await migrator.query(
+        `UPDATE "Tenant" SET "status" = $2, "statusReason" = $3 WHERE "id" = $1`,
+        [seed[key].id, status, reason],
+      );
+      await migrator.query("COMMIT");
+    } catch (error) {
+      await migrator.query("ROLLBACK").catch(() => undefined);
+      throw error;
+    }
+  }
+  const periodsOf = async (key: TenantKey) =>
+    (
+      await migrator.query<{ period: string }>(
+        `SELECT to_char("periodMonth",'YYYY-MM-DD') AS period FROM "Installment" WHERE "contractId" = $1 ORDER BY 1`,
+        [contract[key]],
+      )
+    ).rows.map((r) => r.period);
+
+  beforeAll(async () => {
+    for (const key of ["a", "b"] as const) {
+      await seedActiveContract(migrator, seed[key].id, seed[key].ownerId, {
+        id: contract[key],
+        number: 9103,
+        startDate: "2027-02-01",
+        endDate: "2029-01-31",
+        firstInstallmentPeriod: "2027-02-01",
+      });
+    }
+  });
+
+  const T = "2027-02-10T15:00:00.000Z";
+  const allThree = async (tenantIds: string[]) => {
+    const generated = await generateInstallments({ sequelize: world.sequelize }, at(T), {
+      tenantIds,
+    });
+    const adjustments = await runAdjustmentsPrepare({ sequelize: world.sequelize }, at(T), {
+      tenantIds,
+    });
+    const alerts = await runManagementAlerts({ sequelize: world.sequelize }, at(T), { tenantIds });
+    for (const summary of [generated, adjustments, alerts]) {
+      expect(summary.tenantErrors, JSON.stringify(summary)).toBe(0);
+    }
+    return { generated, adjustments, alerts };
+  };
+
+  for (const [status, reason] of [
+    ["blocked", "admin_action"],
+    ["site_suspended", null],
+    ["canceled", "subscription_canceled"],
+  ] as const) {
+    it(`un tenant ${status} no genera cuotas, ajustes ni alertas aunque haya trabajo pendiente; A, activo, si`, async () => {
+      await setStatus("b", status, reason);
+      try {
+        const beforeB = await snapshotTenant(migrator, seed.b.id);
+        await allThree([seed.a.id, seed.b.id]);
+        expect(
+          diffSnapshots(beforeB, await snapshotTenant(migrator, seed.b.id)),
+          `B (${status}) no cambia`,
+        ).toEqual([]);
+        expect(await periodsOf("b")).toEqual([]);
+        expect(await periodsOf("a"), "A, activo, si genera").toContain("2027-02-01");
+      } finally {
+        await setStatus("b", "active", null);
+      }
+    });
+  }
+
+  it("el tenant sin la feature `management` no genera cuotas, ajustes ni alertas (y con ella, si: la prueba no es vacua)", async () => {
+    await migrator.query(
+      `UPDATE "TenantFeature" SET "enabled" = false WHERE "tenantId" = $1 AND "featureKey" = 'management'`,
+      [seed.b.id],
+    );
+    try {
+      const beforeB = await snapshotTenant(migrator, seed.b.id);
+      const { generated, adjustments, alerts } = await allThree([seed.b.id]);
+      expect(diffSnapshots(beforeB, await snapshotTenant(migrator, seed.b.id))).toEqual([]);
+      expect(generated.tenants).toBe(0);
+      expect(adjustments.skippedNoFeature).toBe(1);
+      expect(alerts.skippedNoFeature).toBe(1);
+      expect(await periodsOf("b")).toEqual([]);
+    } finally {
+      await migrator.query(
+        `UPDATE "TenantFeature" SET "enabled" = true WHERE "tenantId" = $1 AND "featureKey" = 'management'`,
+        [seed.b.id],
+      );
+    }
+    await allThree([seed.b.id]);
+    expect(await periodsOf("b"), "con la feature, B genera su cuota").toContain("2027-02-01");
+  });
+
+  it("un contrato de B que falla (sin propietarios) se anota y se reintenta, y no frena ni cambia nada de A", async () => {
+    // Un contrato activo sin titulares no se puede emitir (`ownersRequired`): la cuota de su primer periodo falla en B.
+    for (const key of ["a", "b"] as const) {
+      await seedActiveContract(migrator, seed[key].id, seed[key].ownerId, {
+        id: noOwners[key],
+        number: 9104,
+        startDate: "2027-03-01",
+        endDate: "2029-02-28",
+        firstInstallmentPeriod: "2027-03-01",
+      });
+    }
+    await migrator.query(`DELETE FROM "LeaseContractOwner" WHERE "contractId" = $1`, [noOwners.b]);
+    const run = await generateInstallments(
+      { sequelize: world.sequelize },
+      at("2027-03-10T15:00:00.000Z"),
+      { tenantIds: [seed.b.id, seed.a.id] },
+    );
+    expect(run.contractErrors, JSON.stringify(run)).toBe(1);
+    expect(run.tenantErrors).toBe(0);
+    const rows = await migrator.query<{ contractId: string }>(
+      `SELECT "contractId" FROM "Installment" WHERE "contractId" = ANY($1::uuid[]) AND "periodMonth" = '2027-03-01'`,
+      [[noOwners.a, noOwners.b]],
+    );
+    expect(
+      rows.rows.map((r) => r.contractId),
+      "solo A genero su cuota de marzo",
+    ).toEqual([noOwners.a]);
+  });
+});
