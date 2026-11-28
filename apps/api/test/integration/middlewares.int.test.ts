@@ -662,7 +662,8 @@ describe("middlewares de L01 con Postgres real, rol app y RLS", () => {
       // --- GM3-05: + 5 de ajustes de alquiler (`GET /management/adjustments`, `GET .../:id` y `POST .../:id/apply`, `/skip`, `/revert`) ---
       // --- GM3-06: + 3 de alertas (`GET /management/alerts`, `GET .../summary` y `POST .../:id/dismiss`) ---
       // --- GM3-08: + 2 del backoffice de indices (`GET /admin/indexes/:series` y `PUT /admin/indexes/:series/:valueDate`) ---
-      expect(routes).toHaveLength(117 + 5 + 5 + 3 + 2);
+      // --- GM4-04: + 4 de cobros (`POST` y `GET /management/payments`, `GET .../:id` y `POST .../:id/reverse`) ---
+      expect(routes).toHaveLength(117 + 5 + 5 + 3 + 2 + 4);
       // Cada ruta de panel con :param tiene su recurso declarado.
       for (const route of routes.filter((r) => r.surface === "panel" && r.path.includes(":"))) {
         expect(route.resources.length).toBeGreaterThan(0);
