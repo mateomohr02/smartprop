@@ -920,6 +920,9 @@ const ROUTE_BODIES: Record<string, unknown> = {
   // --- GM4-03 --- cajas: un renombrado valido por su forma
   "PUT /cash-accounts/:id": { name: "Nombre Cruzado" },
   // --- fin GM4-03 ---
+  // --- GM4-10a --- reversa de cobro: el motivo codificado valido por su forma
+  "POST /payments/:id/reverse": { reasonCode: "entered_in_error" },
+  // --- fin GM4-10a ---
 };
 
 // ---------------------------------------------------------------------------------------------------------------------------
@@ -1222,6 +1225,12 @@ const DESIGN_ROLES: Record<string, readonly Role[]> = {
   [`GET ${MGMT}/payments/:id/receipt`]: [O, A, G],
   [`GET ${MGMT}/receipts/:id/pdf`]: [O, A, G],
   // --- fin GM4-05 ---
+  // --- GM4-10a --- Cobros: O y A; el agente solo con `agentsCanCollect`. La reversa (L22) es solo de O y A.
+  [`POST ${MGMT}/payments`]: [O, A, G],
+  [`GET ${MGMT}/payments`]: [O, A, G],
+  [`GET ${MGMT}/payments/:id`]: [O, A, G],
+  [`POST ${MGMT}/payments/:id/reverse`]: [O, A],
+  // --- fin GM4-10a ---
 };
 
 /** Rutas que el agente usa solo si el dueño activo `agentsCanCollect` (D48 O-46/O-47; sin el, 403 sin mirar el recurso). */
@@ -1233,6 +1242,11 @@ const AGENT_COLLECT_ROUTES: readonly string[] = [
   // --- GM4-03b ---
   `GET ${MGMT}/cash-accounts`,
   // --- fin GM4-03b ---
+  // --- GM4-10a --- `POST /payments` no esta aqui: exige `Idempotency-Key` y esta sonda no manda cabeceras (422 antes del 403);
+  // su 403 sin `agentsCanCollect` se prueba aparte, con la cabecera, en el `it` de GM4-10a de mas abajo.
+  `GET ${MGMT}/payments`,
+  `GET ${MGMT}/payments/:id`,
+  // --- fin GM4-10a ---
 ];
 
 async function setAgentsCanCollect(value: boolean): Promise<void> {
@@ -1355,6 +1369,39 @@ describe("SEC-29 · matriz de permisos por rol GENERADA del registro de rutas de
     }
     await expectUnchanged(world, before, "agente sin agentsCanCollect");
   });
+
+  // --- GM4-10a --- `POST /payments` necesita `Idempotency-Key` (la sonda de arriba no manda cabeceras: 422 antes del 403).
+  it("sin `agentsCanCollect`, el agente recibe el MISMO 403 al registrar un cobro con un contrato y una caja propios, ajenos o inexistentes, y nada cambia", async () => {
+    await setAgentsCanCollect(false);
+    const before = await bothSnapshots(world);
+    const token = {
+      ...bearer(world.panelToken("a", "agent")),
+      "Idempotency-Key": "iso-gm4-10a-agent-off",
+    };
+    const url = `${MGMT}/payments`;
+    const body = (contractId: string, cashAccountId: string) => ({
+      contractId,
+      cashAccountId,
+      amount: 1000,
+      receivedOn: "2026-11-11",
+      method: "cash",
+    });
+    const bodies: unknown[] = [];
+    for (const payload of [
+      body(seed.a.contractId, seed.a.cashAccountId),
+      body(seed.b.contractId, seed.b.cashAccountId),
+      body(randomUUID(), randomUUID()),
+    ]) {
+      const res = await send(world.app, "post", url, token, payload);
+      expect(res.status, `POST ${url}: ${res.text}`).toBe(403);
+      expect(res.body.code, "POST /payments").toBe("FORBIDDEN");
+      bodies.push(res.body);
+    }
+    for (const other of bodies)
+      expect(other, "POST /payments: 403 distinguible").toEqual(bodies[0]);
+    await expectUnchanged(world, before, "agente sin agentsCanCollect (POST /payments)");
+  });
+  // --- fin GM4-10a ---
 
   it("un agente no activa, rescinde ni borra un contrato, ni toca un contrato ACTIVO, ni mueve dinero: 403 y nada cambia", async () => {
     const before = await bothSnapshots(world);
