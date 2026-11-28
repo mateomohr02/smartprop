@@ -26,6 +26,7 @@ describe("menú del backoffice", () => {
     ["/admin/inmobiliarias/abc/onboarding", "Inmobiliarias"],
     ["/admin/revision", "Revisión y errores"],
     ["/admin/revision/errores/abc", "Revisión y errores"],
+    ["/admin/indices", "Índices"],
   ])("en %s marca «%s» como la página actual", (path, label) => {
     pathname.current = path;
     render(<ShellNav label="Menú del backoffice" items={NAV.admin} />);

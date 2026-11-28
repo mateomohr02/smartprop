@@ -135,6 +135,15 @@ export const NAV: Record<Area, NavItem[]> = {
       primary: true,
       activePrefixes: ["/admin/revision"],
     },
+    // B5 · Índices de ajuste (ICL e IPC): valores del proveedor y carga manual.
+    {
+      label: "Índices",
+      href: "/admin/indices",
+      screen: "B5",
+      icon: "chart",
+      primary: true,
+      activePrefixes: ["/admin/indices"],
+    },
     { label: "Despliegues", screen: "B1", icon: "server" },
     { label: "Auditoría", screen: "B1", icon: "list" },
   ],
