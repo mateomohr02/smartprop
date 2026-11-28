@@ -116,6 +116,8 @@ test.describe("RF-19 / E2E-09 · el plan decide el idioma y las secciones", () =
     request,
     page,
   }) => {
+    // Hasta 65 s de cache de idiomas en el proxy (ver abajo): el plazo de la prueba tiene que cubrirlo.
+    test.setTimeout(180_000);
     setFeatures(world.tenants.F.id, []);
     const site = await siteOf(request, world);
     expect(site.locales).toEqual({ default: "es", enabled: ["es"] });
@@ -138,9 +140,11 @@ test.describe("RF-19 / E2E-09 · el plan decide el idioma y las secciones", () =
       omegaDetailUrl(approved, "pt"),
       omegaDetailUrl(closedApproved, "pt"),
     ]) {
-      // La compuerta del proxy recuerda el estado del idioma unos segundos (OBS-M4-05-1): se espera la CONDICION.
+      // La compuerta del proxy recuerda los idiomas del sitio `LOCALES_TTL_MS` (60 s) y "no cerrada" `LIVE_TTL_MS` (5 s)
+      // (OBS-M4-05-1): si leyo los idiomas con pt activo justo antes, tarda hasta 65 s en ver pt apagado. Se espera la
+      // CONDICION con un plazo mayor que ese tope (como el caso simetrico de abajo); antes, 30 s fallaba bajo carga.
       await expect
-        .poll(async () => (await request.get(url)).status(), { message: url, timeout: 30_000 })
+        .poll(async () => (await request.get(url)).status(), { message: url, timeout: 75_000 })
         .toBe(404);
     }
     // El 410 del idioma principal no cambia.

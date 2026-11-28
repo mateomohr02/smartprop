@@ -115,6 +115,21 @@ describe("gestion · router raiz y ajustes (GM1-04)", () => {
           "GET /api/v1/management/properties/managed",
           `GET ${SETTINGS}`,
           `PUT ${SETTINGS}`,
+          // --- GM4 cobranzas, recibos, cajas, deuda y cuentas corrientes ---
+          "GET /api/v1/management/cash-accounts",
+          "POST /api/v1/management/cash-accounts",
+          "PUT /api/v1/management/cash-accounts/:id",
+          "GET /api/v1/management/cash-accounts/:id/movements",
+          "GET /api/v1/management/contracts/:id/debt",
+          "GET /api/v1/management/ledger/statements/lessee/:contractId",
+          "GET /api/v1/management/ledger/statements/owner/:personId",
+          "GET /api/v1/management/payments",
+          "POST /api/v1/management/payments",
+          "GET /api/v1/management/payments/:id",
+          "POST /api/v1/management/payments/:id/reverse",
+          "GET /api/v1/management/payments/:id/receipt",
+          "GET /api/v1/management/receipts/:id/pdf",
+          // --- fin GM4 ---
         ].sort(),
       );
       for (const route of routes) {
