@@ -96,6 +96,16 @@ export const NAV: Record<Area, NavItem[]> = {
       group: "Gestión",
       activePrefixes: ["/panel/gestion/contratos"],
     },
+    // Cobranzas (G6): dueño y admin siempre; el agente solo si el dueño activó `agentsCanCollect` (la API decide).
+    {
+      label: "Cobranzas",
+      href: "/panel/gestion/cobranzas",
+      screen: "G6",
+      icon: "card",
+      feature: "management",
+      group: "Gestión",
+      activePrefixes: ["/panel/gestion/cobranzas"],
+    },
     // Ajustes y alertas las resuelven dueño y admin: el agente no ve estos items (la API tambien lo rechaza).
     {
       label: "Ajustes",
