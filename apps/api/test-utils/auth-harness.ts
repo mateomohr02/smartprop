@@ -114,8 +114,8 @@ export interface AuthHarness {
 }
 
 /**
- * El TRUNCATE en cascada de `Tenant` alcanza al libro de la gestion (D47, migracion 063) y a las imputaciones y los recibos (066),
- * cuyos triggers lo prohiben para cualquier rol: la limpieza de la prueba los deshabilita de forma EXPLICITA y los vuelve a
+ * El TRUNCATE en cascada de `Tenant` alcanza al libro de la gestion (D47, migracion 063), a las imputaciones y los recibos (066) y a las
+ * liquidaciones y sus lineas (067), cuyos triggers lo prohiben para cualquier rol: la limpieza de la prueba los deshabilita de forma EXPLICITA y los vuelve a
  * habilitar en la misma sentencia, en `ENABLE ALWAYS` (como los dejan las migraciones).
  */
 const TRUNCATE_GUARDS = [
@@ -123,6 +123,8 @@ const TRUNCATE_GUARDS = [
   ["LedgerTransaction", "LedgerTransaction_no_truncate"],
   ["PaymentAllocation", "PaymentAllocation_no_truncate"],
   ["Receipt", "Receipt_no_truncate"],
+  ["OwnerSettlement", "OwnerSettlement_no_truncate"],
+  ["SettlementLine", "SettlementLine_no_truncate"],
 ] as const;
 const TRUNCATE = `
   ${TRUNCATE_GUARDS.map(([table, trigger]) => `ALTER TABLE "${table}" DISABLE TRIGGER "${trigger}";`).join("\n  ")}

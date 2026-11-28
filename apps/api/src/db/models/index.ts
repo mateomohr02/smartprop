@@ -47,6 +47,11 @@ import { LeasePaymentModel } from "./lease-payment.model.js";
 import { PaymentAllocationModel } from "./payment-allocation.model.js";
 import { PaymentOwnerShareModel } from "./payment-owner-share.model.js";
 import { ReceiptModel } from "./receipt.model.js";
+import { CashTransferModel } from "./cash-transfer.model.js";
+import { ExpenseModel } from "./expense.model.js";
+import { ExpenseOwnerShareModel } from "./expense-owner-share.model.js";
+import { OwnerSettlementModel } from "./owner-settlement.model.js";
+import { SettlementLineModel } from "./settlement-line.model.js";
 import { LedgerAccountModel } from "./ledger-account.model.js";
 import { LedgerEntryModel } from "./ledger-entry.model.js";
 import { LedgerTransactionModel } from "./ledger-transaction.model.js";
@@ -95,6 +100,11 @@ export {
   PaymentAllocationModel,
   PaymentOwnerShareModel,
   ReceiptModel,
+  CashTransferModel,
+  ExpenseModel,
+  ExpenseOwnerShareModel,
+  OwnerSettlementModel,
+  SettlementLineModel,
   LedgerAccountModel,
   LedgerEntryModel,
   LedgerTransactionModel,
@@ -242,6 +252,13 @@ export function initModels(sequelize: Sequelize) {
     PaymentAllocationModel,
     PaymentOwnerShareModel,
     ReceiptModel,
+    // Gestion inmobiliaria (D47, GM5-02, migracion 067): gastos, partes de gasto, liquidaciones, lineas (append-only desde que se emite)
+    // y traspasos entre cajas; de tenant con guard y RLS.
+    ExpenseModel,
+    ExpenseOwnerShareModel,
+    OwnerSettlementModel,
+    SettlementLineModel,
+    CashTransferModel,
     IndexValueModel,
     // Consultas comerciales a SmartProp (M10-02): GLOBAL, sin tenant ni RLS (migracion 040); el guard no aplica.
     CommercialInquiryModel,
