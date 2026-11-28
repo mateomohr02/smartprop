@@ -49,6 +49,11 @@ import { createCashRepository } from "../../db/repositories/management/cash.repo
 import { registerCashRoutes } from "../cash/cash.routes.js";
 import { createCashService } from "../cash/cash.service.js";
 // --- fin GM4-03 ---
+// --- GM4-04 collections ---
+import { createPaymentsRepository } from "../../db/repositories/management/payments.repository.js";
+import { registerCollectionsRoutes } from "../collections/collections.routes.js";
+import { createCollectionsService } from "../collections/collections.service.js";
+// --- fin GM4-04 ---
 
 export interface ManagementRoutesDeps {
   /** Conexion del rol `app`: las consultas corren en la transaccion del contexto del request. */
@@ -162,4 +167,15 @@ export function registerManagementRoutes(
     limiter: deps.rateLimiter,
   });
   // --- fin GM4-05 ---
+  // --- GM4-04 collections ---
+  // cobros de alquiler (L17) y su reversa (L22): un solo asiento del libro, el recibo con su numero y el AuditLog en la misma transaccion.
+  registerCollectionsRoutes(routes, {
+    collections: createCollectionsService({
+      repository: createPaymentsRepository(deps.sequelize),
+      ledger,
+      settings: createManagementSettingsRepository(deps.sequelize),
+      clock: deps.clock,
+    }),
+  });
+  // --- fin GM4-04 ---
 }

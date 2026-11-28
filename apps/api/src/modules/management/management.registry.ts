@@ -81,6 +81,11 @@ export const MANAGEMENT_AGENT_ROUTES: ReadonlySet<string> = new Set<string>([
   `GET ${MANAGEMENT_BASE_PATH}/payments/:id/receipt`,
   `GET ${MANAGEMENT_BASE_PATH}/receipts/:id/pdf`,
   // --- fin GM4-05 ---
+  // --- GM4-04 collections: el agente cobra y ve cobros SOLO si el dueño activo `agentsCanCollect` (el servicio responde 403 si no) y nunca ve los honorarios (O-46). Revertir es de owner y admin. ---
+  `POST ${MANAGEMENT_BASE_PATH}/payments`,
+  `GET ${MANAGEMENT_BASE_PATH}/payments`,
+  `GET ${MANAGEMENT_BASE_PATH}/payments/:id`,
+  // --- fin GM4-04 ---
 ]);
 
 export class ManagementRouteError extends Error {
