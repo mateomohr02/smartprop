@@ -47,7 +47,7 @@ for ($i = 1; $i -le $Count; $i++) {
   if ($LASTEXITCODE -ne 0 -or -not $env:RUNNER_REG_TOKEN) { throw 'No se pudo obtener el token de registro (permisos de admin del repo).' }
   try {
     docker run -d --name $name --restart unless-stopped `
-      --group-add $sockGid --shm-size=1g `
+      --group-add $sockGid --shm-size=1g --cpu-shares 4096 `
       -v '/var/run/docker.sock:/var/run/docker.sock' `
       -v "smartprop-ci-work-${i}:/home/runner/_work" `
       -v 'smartprop-ci-cache:/home/runner/.cache' `

@@ -8,6 +8,7 @@ Corre el CI de `.github/workflows` en esta PC cuando se agotan los minutos de Gi
 - Contenedores `smartprop-local-1` (y `-2` con `-Count 2`), `--restart unless-stopped`, registrados **solo** en `mateomohr02/smartprop`, label `smartprop-local` (además de los de fábrica `self-hosted`, `Linux`, `X64`).
 - El socket de Docker del host está montado: Testcontainers crea los contenedores de prueba como hermanos del runner. `TESTCONTAINERS_HOST_OVERRIDE=host.docker.internal` hace que el runner alcance los puertos que publican (todo el código usa `container.getHost()`).
 - Volúmenes: `smartprop-ci-work-<i>` (copia de trabajo y cache de herramientas por runner) y `smartprop-ci-cache` (navegadores de Playwright).
+- `--cpu-shares 4096` (cuatro veces el peso por defecto): cuando la PC está ocupada con otras tareas, el CI tiene prioridad de CPU. Hay pruebas unitarias sensibles al tiempo (límites de 5 s y de 50 ms) que fallan si el runner compite con otros procesos.
 - No se cambia ninguna configuración de Docker Desktop ni del sistema.
 
 ## Levantar y bajar

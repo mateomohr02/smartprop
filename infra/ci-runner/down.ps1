@@ -21,10 +21,14 @@ foreach ($name in $names) {
   Write-Host "$name eliminado."
 }
 
-# Desregistrar los que quedaron en GitHub con ese prefijo.
-$runners = (& $gh api "repos/$Repo/actions/runners" --jq '.runners[] | select(.name | startswith("smartprop-local-")) | .id')
-foreach ($id in @($runners)) {
-  if ($id) { & $gh api -X DELETE "repos/$Repo/actions/runners/$id" | Out-Null; Write-Host "Runner $id desregistrado." }
+# Desregistrar los que quedaron en GitHub con ese prefijo (el filtro va en PowerShell: evita problemas de comillas con jq).
+$rows = @(& $gh api "repos/$Repo/actions/runners" --jq '.runners[] | [.id, .name] | @tsv')
+foreach ($row in $rows) {
+  $id, $rname = $row -split "`t"
+  if ($rname -like 'smartprop-local-*') {
+    & $gh api -X DELETE "repos/$Repo/actions/runners/$id" | Out-Null
+    Write-Host "Runner $rname desregistrado."
+  }
 }
 
 if ($PurgeVolumes) {
