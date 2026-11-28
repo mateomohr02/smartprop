@@ -23,6 +23,11 @@ import {
 import type { DocumentStorage } from "../../integrations/document-storage/index.js";
 import type { RateLimiter } from "../../shared/ratelimit/rate-limiter.js";
 // --- fin GM2-06 ---
+// --- GM3-05 ---
+import { createRentAdjustmentsRepository } from "../../db/repositories/management/rent-adjustments.repository.js";
+import { registerRentAdjustmentsRoutes } from "../rent-adjustments/rent-adjustments.routes.js";
+import { createRentAdjustmentsService } from "../rent-adjustments/rent-adjustments.service.js";
+// --- fin GM3-05 ---
 
 export interface ManagementRoutesDeps {
   /** Conexion del rol `app`: las consultas corren en la transaccion del contexto del request. */
@@ -88,4 +93,13 @@ export function registerManagementRoutes(
     },
   });
   // --- fin GM2-06 ---
+  // --- GM3-05 ---
+  // rent-adjustments: ajustes de alquiler por indice (los crea el job `adjustments-prepare`; aca se ven, aplican, omiten y revierten).
+  registerRentAdjustmentsRoutes(routes, {
+    adjustments: createRentAdjustmentsService({
+      repository: createRentAdjustmentsRepository(deps.sequelize),
+      clock: deps.clock,
+    }),
+  });
+  // --- fin GM3-05 ---
 }

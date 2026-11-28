@@ -33,6 +33,12 @@ import { summarizeMetrics } from "./jobs/summarize-metrics.js";
 import { runManagementSweep } from "./jobs/management-sweep.js";
 import { sweepMediaOrphans } from "./jobs/sweep-media-orphans.js";
 import { sweepPreviewSessions } from "./jobs/sweep-preview-sessions.js";
+// --- GM3-05 ---
+import {
+  ADJUSTMENTS_PREPARE_INTERVAL_MS,
+  runAdjustmentsPrepare,
+} from "./jobs/adjustments-prepare.js";
+// --- fin GM3-05 ---
 import { cronTask, createScheduler, type ScheduledTask } from "./scheduler.js";
 
 /** Solo desarrollo y pruebas: `apps/smartprop` en local (en produccion `APP_BASE_URL` es obligatoria). */
@@ -430,6 +436,28 @@ async function main(): Promise<void> {
     ),
   );
   // --- fin GM2-06 ---
+  // --- GM3-05 adjustments-prepare (bloque aislado) ---
+  // L16 (D47): prepara los ajustes de alquiler por indice (`pending_index` / `proposed`). Cada 30 minutos; actua una vez por dia
+  // local y tenant, una transaccion por tenant, solo con la feature `management`. Idempotente.
+  tasks.push(
+    cronTask(
+      "adjustments-prepare",
+      ADJUSTMENTS_PREPARE_INTERVAL_MS,
+      clock,
+      async (now) => {
+        const summary = await runAdjustmentsPrepare({ sequelize, errorLog, logger }, now);
+        if (
+          summary.created > 0 ||
+          summary.promoted > 0 ||
+          summary.contractErrors > 0 ||
+          summary.tenantErrors > 0
+        )
+          logger.info(summary, "adjustments prepare pass");
+      },
+      { locker, logger },
+    ),
+  );
+  // --- fin GM3-05 ---
   const scheduler = createScheduler(tasks, logger);
   scheduler.start();
   logger.info({ tasks: tasks.map((task) => task.name) }, "worker started");
