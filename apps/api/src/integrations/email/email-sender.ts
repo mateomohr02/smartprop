@@ -13,6 +13,45 @@ export interface EmailAddress {
   name?: string;
 }
 
+/**
+ * Adjunto de un email (liquidaciones y recibos en PDF de la gestion; arquitectura "Emails por outbox"). Va por *expand*: un
+ * mensaje sin `attachments` no cambia. El contenido ya viene resuelto (el handler lo lee de `DocumentStorage` al enviar): el
+ * emisor no lee ni la red ni el disco para armar un adjunto.
+ */
+export interface EmailAttachment {
+  /** Nombre del archivo. Se sanea al enviar (`sanitizeAttachmentFilename`): sin rutas, controles, comillas ni angulos. */
+  filename: string;
+  /** Solo `application/pdf`, `image/png` o `image/jpeg` (los tipos que admite `Document`). */
+  contentType: string;
+  content: Buffer;
+}
+
+export const ATTACHMENT_CONTENT_TYPES = ["application/pdf", "image/png", "image/jpeg"] as const;
+/** Cantidad maxima de adjuntos por mensaje. */
+export const MAX_ATTACHMENTS = 5;
+/** Tope del total de bytes adjuntos por mensaje (10 MB; Resend admite 40 MB con la codificacion base64). */
+export const MAX_ATTACHMENTS_BYTES = 10 * 1024 * 1024;
+const MAX_FILENAME = 120;
+
+/**
+ * Nombre de archivo seguro para una cabecera MIME: sin rutas (se queda con lo que sigue al ultimo `/` o `\`), sin caracteres
+ * de control ni de direccion de lectura, sin comillas, angulos, `:`, `;`, `*`, `?`, `|` ni `%`, sin puntos ni espacios en los
+ * extremos y a lo sumo 120 caracteres (conserva la extension). Devuelve `""` si no queda nada.
+ */
+export function sanitizeAttachmentFilename(value: string): string {
+  const base = value.normalize("NFKC").split(/[\\/]/).pop() ?? "";
+  const clean = base
+    // eslint-disable-next-line no-control-regex
+    .replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, "")
+    .replace(/[<>"':;*?|%]/g, "_")
+    .replace(/\s+/g, " ")
+    .replace(/^[.\s]+|[.\s]+$/g, "");
+  if (clean.length <= MAX_FILENAME) return clean;
+  const dot = clean.lastIndexOf(".");
+  const extension = dot > 0 && clean.length - dot <= 10 ? clean.slice(dot) : "";
+  return `${clean.slice(0, MAX_FILENAME - extension.length).trimEnd()}${extension}`;
+}
+
 export interface EmailMessage {
   from: EmailAddress;
   /** Una o mas direcciones. El worker envia un mensaje por destinatario (los agentes no ven las direcciones de los otros). */
@@ -26,6 +65,8 @@ export interface EmailMessage {
   html?: string;
   /** Clave de idempotencia (la del job del outbox): el proveedor no duplica un envio repetido con la misma clave. */
   idempotencyKey: string;
+  /** Adjuntos opcionales (PDF, PNG o JPEG; hasta 5 y 10 MB en total). Sin ellos, el mensaje es el de siempre. */
+  attachments?: readonly EmailAttachment[];
   /** Se cancela cuando vence la reserva del job. */
   signal?: AbortSignal;
 }
@@ -100,4 +141,25 @@ export function assertSafeMessage(message: EmailMessage): void {
   if (!/^[A-Za-z0-9][A-Za-z0-9:_.-]{0,159}$/.test(message.idempotencyKey)) {
     throw new EmailSendError("invalid_message");
   }
+  if (message.attachments !== undefined) assertSafeAttachments(message.attachments);
+}
+
+function assertSafeAttachments(attachments: readonly EmailAttachment[]): void {
+  if (attachments.length > MAX_ATTACHMENTS) throw new EmailSendError("invalid_message");
+  let total = 0;
+  for (const attachment of attachments) {
+    const allowed = (ATTACHMENT_CONTENT_TYPES as readonly string[]).includes(
+      attachment.contentType,
+    );
+    if (
+      !allowed ||
+      !Buffer.isBuffer(attachment.content) ||
+      attachment.content.length === 0 ||
+      sanitizeAttachmentFilename(attachment.filename) === ""
+    ) {
+      throw new EmailSendError("invalid_message");
+    }
+    total += attachment.content.length;
+  }
+  if (total > MAX_ATTACHMENTS_BYTES) throw new EmailSendError("invalid_message");
 }
