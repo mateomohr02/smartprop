@@ -63,6 +63,11 @@ import { createInstallmentVoidService } from "../installments/installments.void.
 import { createStatementsRepository } from "../../db/repositories/management/statements.repository.js";
 import { createStatementsService } from "../ledger/statements.service.js";
 // --- fin GM4-07 ---
+// --- GM5-05 ---
+import { createCashTransfersRepository } from "../../db/repositories/management/cash-transfers.repository.js";
+import { registerCashTransfersRoutes } from "../cash/cash.transfers.routes.js";
+import { createCashTransfersService } from "../cash/cash.transfers.service.js";
+// --- fin GM5-05 ---
 
 export interface ManagementRoutesDeps {
   /** Conexion del rol `app`: las consultas corren en la transaccion del contexto del request. */
@@ -216,4 +221,14 @@ export function registerManagementRoutes(
     }),
   });
   // --- fin GM4-04 ---
+  // --- GM5-05 ---
+  // cash (parte 2): traspasos entre cajas, retiro de fondos propios (asiento E), reversa y cobertura de terceros.
+  registerCashTransfersRoutes(routes, {
+    transfers: createCashTransfersService({
+      repository: createCashTransfersRepository(deps.sequelize),
+      ledger,
+      clock: deps.clock,
+    }),
+  });
+  // --- fin GM5-05 ---
 }
