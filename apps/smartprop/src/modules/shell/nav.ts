@@ -138,6 +138,17 @@ export const NAV: Record<Area, NavItem[]> = {
       roles: ["owner", "admin"],
       activePrefixes: ["/panel/gestion/caja", "/panel/gestion/cuenta-corriente"],
     },
+    // Reportes (G13): morosidad, contratos vigentes y libro diario en CSV. Solo dueño y admin (la API tambien lo decide).
+    {
+      label: "Reportes",
+      href: "/panel/gestion/reportes",
+      screen: "G13",
+      icon: "list",
+      feature: "management",
+      group: "Gestión",
+      roles: ["owner", "admin"],
+      activePrefixes: ["/panel/gestion/reportes"],
+    },
   ],
   admin: [
     {
