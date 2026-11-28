@@ -382,3 +382,17 @@ ADMIN_PUBLIC_CASES["DELETE /api/v1/public/site/preview/:sessionId"] = {
   ownStatus: [204],
   forbidMarkers: () => ["Marca de sesion B", SESSION_B],
 };
+
+// --- GM3-08: backoffice de indices (`IndexValue` es global: no hay datos de ningun tenant y ningun tenant cambia) ---
+ADMIN_CASES["GET /api/v1/admin/indexes/:series"] = {
+  kind: "admin",
+  params: () => ({ series: "ipc" }),
+  expectMarkers: () => ["lastProviderValueDate"],
+};
+ADMIN_CASES["PUT /api/v1/admin/indexes/:series/:valueDate"] = {
+  kind: "admin",
+  params: () => ({ series: "ipc", valueDate: "2026-02-01" }),
+  body: { valueE6: 106_118_000 },
+  expectMarkers: () => ['"source":"manual"'],
+};
+// --- /GM3-08 ---
