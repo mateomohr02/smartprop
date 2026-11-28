@@ -14,6 +14,7 @@ import { TenantGuardError } from "../../src/db/tenant-guard.js";
 import { MODEL_REGISTRY, type ModelRegistration } from "../../src/db/tenant-models.js";
 import { withTenantContext } from "../../src/shared/tenancy/index.js";
 import { inContext } from "../../test-utils/db-context.js";
+import { issueSettlementsForPayment } from "../../test-utils/management-settlement-fixtures.js";
 import { seedDraftContract, seedPerson } from "../../test-utils/management-fixtures.js";
 import { connectSequelize, migrationsFrom, revertedDownTo } from "../../test-utils/migrations.js";
 import { startPostgres, type TestPostgres } from "../../test-utils/postgres.js";
@@ -614,6 +615,9 @@ describe("migración 066 · cobros, imputaciones, partes y recibos de la gestió
         "PaymentAllocation_guard",
         "PaymentAllocation_no_truncate",
         "PaymentOwnerShare_guard",
+        // La 067 suma a las partes el guarda de la marca y el diferido que la ata a las lineas de la liquidacion (INV-12).
+        "PaymentOwnerShare_mark_guard",
+        "PaymentOwnerShare_settlement_complete",
         "Receipt_complete",
         "Receipt_guard",
         "Receipt_no_delete",
@@ -624,6 +628,7 @@ describe("migración 066 · cobros, imputaciones, partes y recibos de la gestió
       expect(deferred).toEqual([
         "LeasePayment_complete",
         "PaymentAllocation_complete",
+        "PaymentOwnerShare_settlement_complete",
         "Receipt_complete",
       ]);
     });
@@ -1501,8 +1506,31 @@ describe("migración 066 · cobros, imputaciones, partes y recibos de la gestió
         "23514",
         "PaymentOwnerShare_immutable_columns_check",
       );
-      await update(`"settlementId" = $2, "updatedAt" = now()`, [randomUUID()]);
-      await update(`"settlementId" = NULL, "voidedAt" = now(), "updatedAt" = now()`);
+      // Desde la 067 la marca es una liquidacion emitida real; para anular la parte hay que liberarla antes (anulando la liquidacion).
+      const { settlementId } = (
+        await issueSettlementsForPayment(migrator, {
+          tenantId: a.tenantId,
+          paymentId: posted.paymentId,
+          userId: a.userId,
+        })
+      )[0]!;
+      expect(
+        await scalar<string>(
+          `SELECT "settlementId" AS v FROM "PaymentOwnerShare" WHERE "id" = $1`,
+          [id],
+        ),
+      ).toBe(settlementId);
+      await commitAs(a.tenantId, async (client) => {
+        await client.query(
+          `UPDATE "OwnerSettlement" SET "status" = 'void', "voidedAt" = now() WHERE "id" = $1`,
+          [settlementId],
+        );
+        await client.query(
+          `UPDATE "PaymentOwnerShare" SET "settlementId" = NULL, "updatedAt" = now() WHERE "id" = $1`,
+          [id],
+        );
+      });
+      await update(`"voidedAt" = now(), "updatedAt" = now()`);
       await expectFails(update(`"voidedAt" = NULL`), "23514", "PaymentOwnerShare_voidedAt_check");
       await expectFails(
         update(`"voidedAt" = now() + interval '1 day'`),

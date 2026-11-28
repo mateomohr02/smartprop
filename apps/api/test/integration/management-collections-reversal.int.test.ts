@@ -10,6 +10,7 @@ import { createLedgerService } from "../../src/modules/ledger/ledger.service.js"
 import { withTenantContext } from "../../src/shared/tenancy/index.js";
 import { startAuthHarness, type AuthHarness } from "../../test-utils/auth-harness.js";
 import { diffSnapshots, snapshotTenant } from "../../test-utils/isolation-world.js";
+import { issueSettlementsForPayment } from "../../test-utils/management-settlement-fixtures.js";
 import { prepareInventoryWorld, type InventoryWorld } from "../../test-utils/inventory-fixtures.js";
 import { enableManagement, type SeedContractOptions } from "./installments-fixtures.js";
 import {
@@ -495,10 +496,12 @@ describe("gestion · reversa de cobros (GM4-04, L22)", () => {
           201,
         ),
       );
-      await h.migrator.query(
-        `UPDATE "PaymentOwnerShare" SET "settlementId" = $2 WHERE "paymentId" = $1`,
-        [dto.id, randomUUID()],
-      );
+      // Desde la 067 la marca es una FK real: la parte entra a una liquidacion emitida de verdad (con sus lineas).
+      await issueSettlementsForPayment(h.migrator, {
+        tenantId: h.seed.a.id,
+        paymentId: dto.id,
+        userId: h.seed.a.ownerId,
+      });
       const before = await footprint();
       const res = await reverse("ownerA", dto.id).expect(409);
       expect(res.body.code).toBe("IN_ISSUED_SETTLEMENT");
@@ -515,11 +518,14 @@ describe("gestion · reversa de cobros (GM4-04, L22)", () => {
           201,
         ),
       );
-      const settlementId = randomUUID();
-      await h.migrator.query(
-        `UPDATE "PaymentOwnerShare" SET "settlementId" = $2 WHERE "paymentId" = $1`,
-        [dto.id, settlementId],
-      );
+      // El estado «pagada» lo da el servicio de liquidaciones simulado (`services("paid")`); la fila es una emitida real de la 067.
+      const { settlementId } = (
+        await issueSettlementsForPayment(h.migrator, {
+          tenantId: h.seed.a.id,
+          paymentId: dto.id,
+          userId: h.seed.a.ownerId,
+        })
+      )[0]!;
       h.clock.set("2026-10-07T15:00:00Z");
       const { collections } = services("paid");
       const reversed = await withTenantContext(h.sequelize, h.seed.a.id, (ctx) =>
