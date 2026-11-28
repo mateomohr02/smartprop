@@ -1,10 +1,16 @@
 name: CI
 
 # Compuertas de docs/desarrollo/plan-desarrollo.md seccion 6.
-#   push a cualquier rama : quality (lint, typecheck, unit) + secrets
+#   push a main           : quality (lint, typecheck, unit) + secrets (staging espera a este CI)
 #   pull request a main   : + integration, contract, isolation, e2e (E2E del hito) y build por app
+#
+# Donde corre: la variable del repo CI_RUNNER elige el runner de TODOS los jobs (hoy `smartprop-local`,
+# el runner propio de infra/ci-runner). Sin la variable corren en los runners de GitHub (ubuntu-24.04).
+# Volver a GitHub = borrar CI_RUNNER (docs/desarrollo/despliegue.md seccion 9).
+# Mientras corre en el runner propio, el push a ramas de trabajo no dispara CI: lo cubre el pull request.
 on:
   push:
+    branches: [main]
   pull_request:
     branches: [main, feat/gestion]
 
@@ -22,15 +28,18 @@ env:
 jobs:
   quality:
     name: Lint, typecheck y unitarias
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
       - uses: ./.github/actions/setup
       - run: pnpm format:check
-      - run: pnpm lint
-      - run: pnpm typecheck
-      - run: pnpm test
+      - run: pnpm lint ${{ vars.CI_RUNNER && '--concurrency=2' || '' }}
+      - run: pnpm typecheck ${{ vars.CI_RUNNER && '--concurrency=2' || '' }}
+      # En el runner propio (CI_RUNNER) lint y typecheck compilan de a dos paquetes (los builds de Next.js en paralelo saturan la VM de
+      # Docker, 8 GB, y un build cayo sin mensaje) y los paquetes se prueban de a uno: varias suites de Vitest en paralelo
+      # compiten por la CPU de la PC y fallan pruebas con limites de tiempo (5 s, 50 ms). En GitHub no cambia.
+      - run: pnpm test ${{ vars.CI_RUNNER && '--concurrency=1' || '' }}
       # D21.5: test.fail solo con BUG-<ID> y fecha; nunca en aislamiento ni en SEC bloqueantes.
       - run: pnpm check:test-fail
       - name: Pruebas del chequeo de test.fail
@@ -38,7 +47,7 @@ jobs:
 
   secrets:
     name: Escaneo de secretos
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -55,23 +64,11 @@ jobs:
     name: Integración (Postgres real + Testcontainers)
     if: github.event_name == 'pull_request'
     needs: quality
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 30
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_USER: smartprop
-          POSTGRES_PASSWORD: smartprop_test # valor de prueba, sin significado fuera del job
-          POSTGRES_DB: smartprop_test
-        ports: ["5432:5432"]
-        options: >-
-          --health-cmd "pg_isready -U smartprop -d smartprop_test"
-          --health-interval 5s --health-timeout 5s --health-retries 10
-    env:
-      # Las pruebas de integración levantan su propio Postgres con Testcontainers (Docker
-      # esta disponible en el runner). Este servicio queda como base de apoyo.
-      TEST_DATABASE_URL: postgres://smartprop:smartprop_test@localhost:5432/smartprop_test
+    # Sin `services: postgres`: nada del repo lee TEST_DATABASE_URL; las pruebas de integracion y de
+    # aislamiento levantan su propio Postgres con Testcontainers (Docker esta disponible en el runner).
+    # Publicar el 5432 en el host chocaba con dos runners en paralelo y con cualquier Postgres local.
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
       - uses: ./.github/actions/setup
@@ -84,7 +81,7 @@ jobs:
     name: Contrato (respuestas vs packages/shared)
     if: github.event_name == 'pull_request'
     needs: quality
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -96,7 +93,7 @@ jobs:
     name: Suite de aislamiento (bloqueante)
     if: github.event_name == 'pull_request'
     needs: quality
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -109,7 +106,7 @@ jobs:
     name: E2E del hito en curso
     if: github.event_name == 'pull_request'
     needs: quality
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -130,7 +127,7 @@ jobs:
     name: Build (${{ matrix.app }})
     if: github.event_name == 'pull_request'
     needs: quality
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 20
     strategy:
       fail-fast: false
