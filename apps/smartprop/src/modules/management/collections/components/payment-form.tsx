@@ -92,6 +92,7 @@ export function PaymentForm({
   const [pending, setPending] = useState<LeasePaymentCreate | null>(null);
   const [isSending, setIsSending] = useState(false);
   const [banner, setBanner] = useState<{ text: string; retry: boolean } | null>(null);
+  const [unconfirmed, setUnconfirmed] = useState(false);
   const [done, setDone] = useState<LeasePaymentDto | null>(null);
 
   const context = useMemo<PaymentFormContext>(
@@ -151,6 +152,7 @@ export function PaymentForm({
     sending.current = true;
     setIsSending(true);
     setBanner(null);
+    setUnconfirmed(false);
     try {
       const key = keys.keyFor(canonicalLeasePaymentRequest(pending));
       const result = await createPaymentAction(pending, key);
@@ -179,9 +181,9 @@ export function PaymentForm({
       }
       if (!placed || isRetryable(result.kind)) setBanner({ text, retry: isRetryable(result.kind) });
     } catch {
-      // La respuesta no llego (corte de red): el servidor pudo registrar el cobro. Se conserva la clave: reintentar es seguro.
-      setPending(null);
-      setBanner({ text: t.unconfirmed, retry: false });
+      // La respuesta no llego (corte de red): el servidor pudo registrar el cobro. La confirmacion sigue abierta con el aviso y
+      // se conserva la clave: reenviar es seguro (misma clave, mismo cuerpo, mismo cobro con un 200).
+      setUnconfirmed(true);
     } finally {
       sending.current = false;
       setIsSending(false);
@@ -338,15 +340,21 @@ export function PaymentForm({
         cancelLabel={COLLECTION_MESSAGES.confirm.cancel}
         pending={isSending}
         onConfirm={() => void send()}
-        onCancel={() => setPending(null)}
+        onCancel={() => {
+          setPending(null);
+          setUnconfirmed(false);
+        }}
       >
         {pending ? (
-          <p>
-            {COLLECTION_MESSAGES.confirm.text(
-              money(pending.amount),
-              formatLocalDay(pending.receivedOn),
-            )}
-          </p>
+          <div className="space-y-3">
+            <p>
+              {COLLECTION_MESSAGES.confirm.text(
+                money(pending.amount),
+                formatLocalDay(pending.receivedOn),
+              )}
+            </p>
+            {unconfirmed ? <Alert variant="warning">{t.unconfirmed}</Alert> : null}
+          </div>
         ) : null}
       </ConfirmDialog>
     </>

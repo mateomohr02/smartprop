@@ -297,9 +297,10 @@ describe("G6 · formulario de cobro", () => {
     await submitAndConfirm(user);
     expect(await screen.findByText(/No pudimos confirmar si el cobro se registró/)).toBeTruthy();
     expect(screen.getByText(/no se duplica/)).toBeTruthy();
-    expect(screen.queryByRole("dialog")).toBeNull();
-
-    await submitAndConfirm(user);
+    // La confirmacion sigue abierta con el aviso, lista para reenviar con la misma clave.
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByText(/No pudimos confirmar/)).toBeTruthy();
+    await user.click(within(dialog).getByRole("button", { name: "Registrar cobro" }));
     expect(await screen.findByText("Cobro registrado")).toBeTruthy();
     const [first, second] = actions.createPaymentAction.mock.calls;
     expect(second![1]).toBe(first![1]);

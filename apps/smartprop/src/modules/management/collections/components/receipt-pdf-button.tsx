@@ -37,8 +37,14 @@ export function ReceiptPdfButton({ receiptId, label }: ReceiptPdfButtonProps) {
 
   return (
     <div className="space-y-2">
-      <Button type="button" variant="outline" disabled={opening} onClick={() => void open()}>
-        {opening ? t.opening : t.openFor(label)}
+      <Button
+        type="button"
+        variant="outline"
+        disabled={opening}
+        aria-label={opening ? undefined : t.openFor(label)}
+        onClick={() => void open()}
+      >
+        {opening ? t.opening : t.open}
       </Button>
       {error ? <Alert variant="error">{error}</Alert> : null}
     </div>

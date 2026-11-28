@@ -109,8 +109,11 @@ describe("G6 · recibo", () => {
       <ReceiptPdfButton receiptId={uuid(201)} label="R 0001-00000121" />,
     );
     const button = screen.getByRole("button");
-    expect(button.hasAttribute("aria-label")).toBe(false);
-    expect(button.textContent).toBe("Ver el recibo R 0001-00000121 en PDF");
+    const visible = button.textContent ?? "";
+    expect(visible).toBe("Ver el recibo");
+    // WCAG 2.5.3: el nombre accesible contiene el texto visible.
+    expect(button.getAttribute("aria-label")).toContain(visible);
+    expect(button.getAttribute("aria-label")).toBe("Ver el recibo R 0001-00000121 en PDF");
     expect(await seriousViolations(container)).toEqual([]);
   });
 
