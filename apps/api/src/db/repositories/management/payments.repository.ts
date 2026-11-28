@@ -427,6 +427,36 @@ export function createPaymentsRepository(sequelize: Sequelize) {
       return rows.map((row) => ({ ...row, amount: BigInt(row.amount) }));
     },
 
+    /**
+     * Capital imputado por cuota de cada cobro vigente del contrato, en el orden en que se registraron (numero de recibo: se toma al
+     * final de la transaccion con el contador bloqueado, asi que es el orden real de commit). Base del reparto por propietario (O-43).
+     */
+    async listContractPaymentHistory(
+      ctx: TenancyContext,
+      contractId: string,
+    ): Promise<
+      { paymentId: string; installmentId: string; periodMonth: string; capital: bigint }[]
+    > {
+      const rows = await select<{
+        paymentId: string;
+        installmentId: string;
+        periodMonth: string;
+        capital: string;
+      }>(
+        ctx,
+        `SELECT a."paymentId", a."installmentId", to_char(i."periodMonth", 'YYYY-MM-DD') AS "periodMonth", sum(a."amount")::text AS "capital"
+           FROM "PaymentAllocation" a
+           JOIN "LeasePayment" p ON p."id" = a."paymentId" AND p."tenantId" = a."tenantId"
+           JOIN "Installment" i ON i."id" = a."installmentId" AND i."tenantId" = a."tenantId"
+           JOIN "Receipt" r ON r."paymentId" = p."id" AND r."tenantId" = p."tenantId"
+          WHERE a."tenantId" = $1 AND p."contractId" = $2 AND p."status" = 'posted' AND a."kind" = 'line'
+          GROUP BY a."paymentId", a."installmentId", i."periodMonth", r."number"
+          ORDER BY r."number", i."periodMonth", a."installmentId"`,
+        [tenantOf(ctx), contractId],
+      );
+      return rows.map((row) => ({ ...row, capital: BigInt(row.capital) }));
+    },
+
     /** Imputaciones a lineas de los cobros vigentes del CONTRATO (base acumulada de honorarios por propietario). */
     async listContractLineAllocations(
       ctx: TenancyContext,
