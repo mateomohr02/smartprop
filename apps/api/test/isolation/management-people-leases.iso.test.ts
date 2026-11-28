@@ -858,6 +858,9 @@ function resourceId(model: string, key: TenantKey): string {
     LeasePayment: t.leasePaymentId,
     Receipt: t.receiptId,
     // --- fin GM4-05 ---
+    // --- GM5-05 ---
+    CashTransfer: t.cashTransferId,
+    // --- fin GM5-05 ---
   };
   const id = ids[model];
   if (!id)
@@ -926,6 +929,9 @@ const ROUTE_BODIES: Record<string, unknown> = {
   // --- GM4-10a --- reversa de cobro: el motivo codificado valido por su forma
   "POST /payments/:id/reverse": { reasonCode: "entered_in_error" },
   // --- fin GM4-10a ---
+  // --- GM5-05 --- reversa de traspaso: el motivo codificado valido por su forma
+  "POST /cash/transfers/:id/reverse": { reasonCode: "entered_in_error" },
+  // --- fin GM5-05 ---
 };
 
 // ---------------------------------------------------------------------------------------------------------------------------
@@ -1246,6 +1252,12 @@ const DESIGN_ROLES: Record<string, readonly Role[]> = {
   [`GET ${MGMT}/ledger/statements/lessee/:contractId`]: [O, A],
   [`GET ${MGMT}/ledger/statements/owner/:personId`]: [O, A],
   // --- fin GM4-07 ---
+  // --- GM5-05 --- Traspasos y cobertura (arquitectura «Caja y bancos, y libro»): O y A; el retiro de fondos propios (servicio) y revertir, solo O
+  [`POST ${MGMT}/cash/transfers`]: [O, A],
+  [`GET ${MGMT}/cash/transfers`]: [O, A],
+  [`POST ${MGMT}/cash/transfers/:id/reverse`]: [O],
+  [`GET ${MGMT}/cash/coverage`]: [O, A],
+  // --- fin GM5-05 ---
 };
 
 /** Rutas que el agente usa solo si el dueño activo `agentsCanCollect` (D48 O-46/O-47; sin el, 403 sin mirar el recurso). */

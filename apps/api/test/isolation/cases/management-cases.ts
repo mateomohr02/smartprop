@@ -1387,3 +1387,310 @@ Object.assign(MANAGEMENT_CASES, {
   },
 } satisfies Record<string, RouteCase>);
 // --- fin GM4-07 ---
+
+// --- GM5-05 cash (parte 2): traspasos y cobertura. SEC-01 / SEC-29 / SEC-40 con las rutas REALES de `/api/v1/management/cash/**`. ---
+// La siembra deja por tenant una caja de efectivo de terceros con saldo (`cashAccountId`), un banco de terceros (`bankCashAccountId`) y un
+// traspaso entre ambas (`cashTransferId`). Las dos escrituras llevan `Idempotency-Key` (`PanelCase` no admite cabeceras): casos propios.
+const CASH_TRANSFERS = "/api/v1/management/cash/transfers";
+
+let transferKeySeq = 0;
+const nextTransferKey = (): string =>
+  `iso-gm5-05-${String(++transferKeySeq)}-${randomUUID().slice(0, 8)}`;
+
+function transferBodyOf(from: string, to: string, occurredOn: string): Record<string, unknown> {
+  return {
+    kind: "between_accounts",
+    fromCashAccountId: from,
+    toCashAccountId: to,
+    amount: 100,
+    occurredOn,
+  };
+}
+
+const postTransfer = (
+  world: IsolationWorld,
+  token: string,
+  key: string,
+  body: Record<string, unknown>,
+) =>
+  request(world.app)
+    .post(CASH_TRANSFERS)
+    .set("Authorization", `Bearer ${token}`)
+    .set("Idempotency-Key", key)
+    .send(body);
+
+const transferIdOf = (res: request.Response): string | undefined =>
+  (res.body as { data?: { id?: string } }).data?.id;
+
+/** Marcadores de B que ninguna respuesta a un usuario de A puede contener. */
+const transferMarkersB = (world: IsolationWorld): string[] => [
+  ...tenantMarkers(world, "b"),
+  world.seed.b.cashAccountId,
+  world.seed.b.bankCashAccountId,
+  world.seed.b.cashTransferId,
+];
+
+/**
+ * `POST /cash/transfers`: por cada rol de A (owner y admin), una caja de B (de origen o de destino) da el MISMO 404 que una inexistente
+ * y B no cambia; un `tenantId` de B en el cuerpo se ignora o se rechaza; la clave de idempotencia de B usada por A crea un traspaso
+ * nuevo de A; la llamada de control propia da 201 y su reintento identico, 200 con el mismo traspaso. El agente recibe 403.
+ */
+const createCashTransfer: CustomCase = {
+  kind: "custom",
+  covers: ["SEC-01", "SEC-29", "SEC-40"],
+  async run(world, route) {
+    const out: string[] = [];
+    const a = world.seed.a;
+    const b = world.seed.b;
+    const beforeB = await snapshotTenant(world.migrator, b.id);
+    const markersB = transferMarkersB(world);
+    const scanLeak = (label: string, text: string) => {
+      const leaked = markersB.filter((m) => text.includes(m));
+      if (leaked.length > 0)
+        out.push(`${label}: la respuesta contiene datos de B: ${leaked.join(", ")}`);
+    };
+    const shapeOf = (res: request.Response) =>
+      JSON.stringify({
+        status: res.status,
+        message: (res.body as { message?: unknown }).message,
+        code: (res.body as { code?: unknown }).code,
+      });
+
+    await withPaymentDay(world, async (day) => {
+      await authProbes(
+        world,
+        "POST /cash/transfers",
+        CASH_TRANSFERS,
+        transferBodyOf(a.cashAccountId, a.bankCashAccountId, day),
+        out,
+        scanLeak,
+      );
+      const agentDenied = await postTransfer(
+        world,
+        world.panelToken("a", "agent"),
+        nextTransferKey(),
+        transferBodyOf(a.cashAccountId, a.bankCashAccountId, day),
+      );
+      if (agentDenied.status !== 403) {
+        out.push(
+          `POST /cash/transfers [agent de A]: respondio ${String(agentDenied.status)}, se esperaba 403`,
+        );
+      }
+
+      for (const role of route.roles as ("owner" | "admin")[]) {
+        const token = world.panelToken("a", role);
+        const label = `POST /cash/transfers [${role} de A]`;
+        const refs: [string, Record<string, unknown>, Record<string, unknown>][] = [
+          [
+            "destino de B",
+            transferBodyOf(a.cashAccountId, b.bankCashAccountId, day),
+            transferBodyOf(a.cashAccountId, randomUUID(), day),
+          ],
+          [
+            "origen de B",
+            transferBodyOf(b.cashAccountId, a.bankCashAccountId, day),
+            transferBodyOf(randomUUID(), a.bankCashAccountId, day),
+          ],
+        ];
+        for (const [what, foreignBody, missingBody] of refs) {
+          const foreign = await postTransfer(world, token, nextTransferKey(), foreignBody);
+          const missing = await postTransfer(world, token, nextTransferKey(), missingBody);
+          if (foreign.status !== 404) {
+            out.push(
+              `${label} ${what}: respondio ${String(foreign.status)}, se esperaba 404 (nunca 403)`,
+            );
+          }
+          if (shapeOf(foreign) !== shapeOf(missing)) {
+            out.push(
+              `${label} ${what}: se distingue de uno inexistente (${shapeOf(foreign)} vs ${shapeOf(missing)})`,
+            );
+          }
+          scanLeak(`${label} ${what}`, foreign.text);
+        }
+
+        const injected = await postTransfer(world, token, nextTransferKey(), {
+          ...transferBodyOf(b.cashAccountId, b.bankCashAccountId, day),
+          tenantId: b.id,
+        });
+        if (injected.status === 201 || injected.status === 200) {
+          out.push(
+            `${label} tenantId de B en el cuerpo: respondio ${String(injected.status)}, un traspaso de B no puede registrarse desde A`,
+          );
+        }
+        scanLeak(`${label} tenantId de B en el cuerpo`, injected.text);
+
+        if (role === "owner") {
+          const stolen = await postTransfer(
+            world,
+            token,
+            `seed-transfer-b-${b.id}`,
+            transferBodyOf(a.cashAccountId, a.bankCashAccountId, day),
+          );
+          if (stolen.status !== 201 || transferIdOf(stolen) === b.cashTransferId) {
+            out.push(
+              `${label} clave de idempotencia de B: respondio ${String(stolen.status)}, se esperaba 201 con un traspaso nuevo de A`,
+            );
+          }
+          scanLeak(`${label} clave de idempotencia de B`, stolen.text);
+        }
+
+        const controlKey = nextTransferKey();
+        const ownBody = transferBodyOf(a.cashAccountId, a.bankCashAccountId, day);
+        const own = await postTransfer(world, token, controlKey, ownBody);
+        if (own.status !== 201) {
+          out.push(
+            `${label} control propio: respondio ${String(own.status)} ${own.text}, se esperaba 201 (la ruta no funciona o el caso esta mal armado)`,
+          );
+        }
+        scanLeak(`${label} control propio`, own.text);
+        const ownId = transferIdOf(own);
+        if (!ownId) out.push(`${label} control propio: la respuesta no trae el id (control vacuo)`);
+        const retry = await postTransfer(world, token, controlKey, ownBody);
+        if (retry.status !== 200 || transferIdOf(retry) !== ownId) {
+          out.push(
+            `${label} reintento identico: respondio ${String(retry.status)}, se esperaba 200 con el mismo traspaso`,
+          );
+        }
+      }
+    });
+
+    const changedB = diffSnapshots(beforeB, await snapshotTenant(world.migrator, b.id));
+    if (changedB.length > 0)
+      out.push(`POST /cash/transfers: el tenant B CAMBIO: ${changedB.join(", ")}`);
+    return out;
+  },
+};
+
+/**
+ * `POST /cash/transfers/:id/reverse` (solo owner): el admin y el agente reciben 403 sin mirar el recurso; el traspaso de B da el MISMO
+ * 404 que uno inexistente; el control propio (un traspaso fresco de A) da 200, su repeticion con el mismo motivo tambien (idempotente)
+ * y otro motivo sobre uno ya revertido, 409. B no cambia.
+ */
+const reverseCashTransfer: CustomCase = {
+  kind: "custom",
+  covers: ["SEC-01", "SEC-29", "SEC-40"],
+  async run(world) {
+    const out: string[] = [];
+    const a = world.seed.a;
+    const b = world.seed.b;
+    const beforeB = await snapshotTenant(world.migrator, b.id);
+    const markersB = transferMarkersB(world);
+    const scanLeak = (label: string, text: string) => {
+      const leaked = markersB.filter((m) => text.includes(m));
+      if (leaked.length > 0)
+        out.push(`${label}: la respuesta contiene datos de B: ${leaked.join(", ")}`);
+    };
+    const reverse = (token: string, id: string, body: Record<string, unknown>) =>
+      request(world.app)
+        .post(`${CASH_TRANSFERS}/${id}/reverse`)
+        .set("Authorization", `Bearer ${token}`)
+        .set("x-tenant-id", b.id)
+        .send(body);
+    const shapeOf = (res: request.Response) =>
+      JSON.stringify({
+        status: res.status,
+        message: (res.body as { message?: unknown }).message,
+        code: (res.body as { code?: unknown }).code,
+      });
+    const reason = { reasonCode: "entered_in_error" };
+
+    await authProbes(
+      world,
+      "POST /cash/transfers/:id/reverse",
+      `${CASH_TRANSFERS}/${randomUUID()}/reverse`,
+      reason,
+      out,
+      scanLeak,
+    );
+    for (const role of ["admin", "agent"] as const) {
+      for (const id of [a.cashTransferId, b.cashTransferId]) {
+        const denied = await reverse(world.panelToken("a", role), id, reason);
+        if (denied.status !== 403) {
+          out.push(
+            `POST /cash/transfers/:id/reverse [${role} de A]: respondio ${String(denied.status)}, se esperaba 403`,
+          );
+        }
+      }
+    }
+
+    await withPaymentDay(world, async (day) => {
+      const token = world.panelToken("a", "owner");
+      const label = "POST /cash/transfers/:id/reverse [owner de A]";
+      const foreign = await reverse(token, b.cashTransferId, reason);
+      const missing = await reverse(token, randomUUID(), reason);
+      if (foreign.status !== 404) {
+        out.push(
+          `${label} traspaso de B: respondio ${String(foreign.status)}, se esperaba 404 (nunca 403)`,
+        );
+      }
+      if (shapeOf(foreign) !== shapeOf(missing)) {
+        out.push(
+          `${label} traspaso de B: se distingue de uno inexistente (${shapeOf(foreign)} vs ${shapeOf(missing)})`,
+        );
+      }
+      scanLeak(`${label} traspaso de B`, foreign.text);
+
+      const created = await postTransfer(
+        world,
+        token,
+        nextTransferKey(),
+        transferBodyOf(a.cashAccountId, a.bankCashAccountId, day),
+      );
+      const ownId = transferIdOf(created);
+      if (created.status !== 201 || !ownId) {
+        out.push(
+          `${label} no se pudo sembrar un traspaso propio: ${String(created.status)} ${created.text}`,
+        );
+        return;
+      }
+      const own = await reverse(token, ownId, reason);
+      if (own.status !== 200) {
+        out.push(
+          `${label} control propio: respondio ${String(own.status)} ${own.text}, se esperaba 200 (la ruta no funciona o el caso esta mal armado)`,
+        );
+      }
+      scanLeak(`${label} control propio`, own.text);
+      if (!own.text.includes(ownId)) {
+        out.push(
+          `${label} control propio: la respuesta no trae el traspaso revertido (control vacuo)`,
+        );
+      }
+      const again = await reverse(token, ownId, reason);
+      if (again.status !== 200) {
+        out.push(
+          `${label} reversa repetida con el mismo motivo: respondio ${String(again.status)}, se esperaba 200`,
+        );
+      }
+      const other = await reverse(token, ownId, { reasonCode: "other" });
+      if (other.status !== 409) {
+        out.push(
+          `${label} otro motivo sobre uno ya revertido: respondio ${String(other.status)}, se esperaba 409`,
+        );
+      }
+    });
+
+    const changedB = diffSnapshots(beforeB, await snapshotTenant(world.migrator, b.id));
+    if (changedB.length > 0) {
+      out.push(`POST /cash/transfers/:id/reverse: el tenant B CAMBIO: ${changedB.join(", ")}`);
+    }
+    return out;
+  },
+};
+
+Object.assign(MANAGEMENT_CASES, {
+  [`POST ${CASH_TRANSFERS}`]: createCashTransfer,
+  // El traspaso sembrado de A es el marcador que la lista DEBE traer; el de B no puede aparecer.
+  [`GET ${CASH_TRANSFERS}`]: {
+    kind: "panel",
+    ownStatus: [200],
+    expectOwnMarkers: (world) => [world.seed.a.cashTransferId],
+  },
+  [`POST ${CASH_TRANSFERS}/:id/reverse`]: reverseCashTransfer,
+  // La cobertura trae las cajas de terceros del tenant: la caja sembrada de A es el marcador.
+  "GET /api/v1/management/cash/coverage": {
+    kind: "panel",
+    ownStatus: [200],
+    expectOwnMarkers: (world) => [world.seed.a.cashAccountId],
+  },
+} satisfies Record<string, RouteCase>);
+// --- fin GM5-05 ---
