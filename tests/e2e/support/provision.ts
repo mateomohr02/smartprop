@@ -132,6 +132,8 @@ export const CATALOG_ADMIN_KEYS = [
   "cobrosapi",
   // GM1-06 (E2E-14, gestion): el superadmin que habilita `management` para A por la API del backoffice.
   "gestion",
+  // GM3-12 (E2E-14c, cuotas y ajustes): el superadmin que carga indices por la interfaz de B5 (el 2FA es monotono: la API usa `gestion`).
+  "indices",
 ] as const;
 
 /** Superadmin: la fila exige un secreto TOTP al insertarse; se reemplaza por el cifrado con AAD = su id. */
