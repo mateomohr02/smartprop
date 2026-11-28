@@ -34,9 +34,10 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
       - uses: ./.github/actions/setup
       - run: pnpm format:check
-      - run: pnpm lint
-      - run: pnpm typecheck
-      # En el runner propio (CI_RUNNER) los paquetes se prueban de a uno: varias suites de Vitest en paralelo
+      - run: pnpm lint ${{ vars.CI_RUNNER && '--concurrency=2' || '' }}
+      - run: pnpm typecheck ${{ vars.CI_RUNNER && '--concurrency=2' || '' }}
+      # En el runner propio (CI_RUNNER) lint y typecheck compilan de a dos paquetes (los builds de Next.js en paralelo saturan la VM de
+      # Docker, 8 GB, y un build cayo sin mensaje) y los paquetes se prueban de a uno: varias suites de Vitest en paralelo
       # compiten por la CPU de la PC y fallan pruebas con limites de tiempo (5 s, 50 ms). En GitHub no cambia.
       - run: pnpm test ${{ vars.CI_RUNNER && '--concurrency=1' || '' }}
       # D21.5: test.fail solo con BUG-<ID> y fecha; nunca en aislamiento ni en SEC bloqueantes.
