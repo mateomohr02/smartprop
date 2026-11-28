@@ -12,15 +12,15 @@ import type {
 
 /**
  * Filas -> DTOs de cuotas (lista blanca de campos: sin `tenantId` ni ids de asientos). El total de un borrador es provisional y puede
- * ser negativo en la base (D48 O-37); el DTO publica montos no negativos, asi que ahi se muestra como 0 (la cuota no se emite y el
- * motivo `negative_total` explica por que).
+ * ser negativo en la base (D48 O-37) y el DTO lo publica tal cual (con el motivo `negative_total`). En cualquier otro estado el DTO no
+ * admite negativos: una cuota anulada que nunca se emitio puede conservar el total negativo de su borrador y se muestra como 0.
  */
 
 const nonNegative = (value: number): number => Math.max(0, value);
 
 export function toInstallmentSummaryDto(row: InstallmentRow, today: string): InstallmentSummaryDto {
   const asInstallment = { status: row.status, dueDate: row.dueDate };
-  const total = nonNegative(row.totalAmount);
+  const total = row.status === "draft" ? row.totalAmount : nonNegative(row.totalAmount);
   return {
     id: row.id,
     contractId: row.contractId,

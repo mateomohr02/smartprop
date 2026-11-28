@@ -26,3 +26,14 @@ export const installmentLineReferenceInvalid = (index: number, field: string): C
       message: "La referencia no corresponde a esta cuota",
     },
   ]);
+
+/**
+ * 409 `ADJUSTMENT_ORDER`: el contrato tiene un ajuste sin resolver (`pending_index` o `proposed`) en el periodo de la cuota o en uno
+ * anterior: emitirla ahora usaria el alquiler viejo (L15-08, O-34). Es la misma regla que aplica el job al generar.
+ */
+export const installmentAdjustmentOpen = (): CodedError =>
+  new CodedError(
+    "El contrato tiene un ajuste de alquiler sin resolver en este período o en uno anterior: resolvelo antes de emitir la cuota",
+    409,
+    "ADJUSTMENT_ORDER",
+  );

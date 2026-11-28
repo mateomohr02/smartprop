@@ -30,12 +30,14 @@ import { ownersRequired } from "../leases/leases.errors.js";
 import { MANAGEMENT_AUDIT_ACTIONS } from "../management/management.audit.js";
 import { writeInstallmentAudit } from "./installments.audit.js";
 import {
+  installmentAdjustmentOpen,
   installmentLineReferenceInvalid,
   installmentNotIssuable,
   invalidInstallmentTransition,
 } from "./installments.errors.js";
 import {
   adjustmentBlocksPeriod,
+  isOpenAdjustment,
   planInstallmentDraft,
   rentAmountForPeriod,
   templatesForPlan,
@@ -329,6 +331,14 @@ export function createInstallmentsService(deps: InstallmentsServiceDeps): Instal
     async issue(ctx, actor, id) {
       const row = await requireInstallment(ctx, id, true);
       if (row.status !== "draft") throw invalidInstallmentTransition("not_draft");
+      // L15-08 / O-34: con un ajuste abierto en este periodo o en uno anterior la cuota llevaria el alquiler viejo; el job ya la
+      // espera y la emision manual tampoco la saltea.
+      const adjustments = await repository.listAdjustmentStates(ctx, row.contractId);
+      if (
+        adjustments.some((a) => a.effectivePeriod <= row.periodMonth && isOpenAdjustment(a.status))
+      ) {
+        throw installmentAdjustmentOpen();
+      }
       const [lines, today] = await Promise.all([repository.listLines(ctx, id), todayOf(ctx)]);
       await issueDraft(ctx, row, lines, today, actor);
       return detailOf(ctx, id);

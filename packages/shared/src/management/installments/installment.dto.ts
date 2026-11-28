@@ -9,7 +9,11 @@ import { paginatedSchema } from "../../inventory/paginated.dto.js";
 import { PeriodMonthSchema } from "../common/calendar.js";
 import { LocalDaySchema } from "../common/local-day.js";
 import { LeasePropertyRefDtoSchema } from "../leases/lease.dto.js";
-import { NonNegativeAmountSchema, SignedAmountSchema } from "../money/amount.js";
+import {
+  MAX_MANAGEMENT_AMOUNT,
+  NonNegativeAmountSchema,
+  SignedAmountSchema,
+} from "../money/amount.js";
 import { PersonRefDtoSchema } from "../people/people.dto.js";
 
 const UtcInstantSchema = z.iso.datetime("La fecha no es válida (UTC)");
@@ -20,8 +24,30 @@ const UtcInstantSchema = z.iso.datetime("La fecha no es válida (UTC)");
  * contrato. «Vencida» no es un estado: la API lo deduce con `Tenant.timezone` (`isOverdue`, `daysOverdue`).
  */
 
-/** Fila de `GET /installments`. */
-export const InstallmentSummaryDtoSchema = z.object({
+/**
+ * Total de una cuota: entero con signo acotado al tope de la gestión. Solo un **borrador** puede ser negativo (D48 O-37: el total
+ * provisional da negativo y la cuota no se emite); la regla por estado la impone `InstallmentSummaryDtoSchema`.
+ */
+const InstallmentTotalAmountSchema = SignedAmountSchema.min(
+  -MAX_MANAGEMENT_AMOUNT,
+  "El monto es demasiado alto",
+).max(MAX_MANAGEMENT_AMOUNT, "El monto es demasiado alto");
+
+/** Un total negativo solo es válido en un borrador (expand: los demás estados siguen sin admitirlo). */
+function checkNegativeTotalOnlyInDraft(
+  value: { status: string; totalAmount: number },
+  ctx: z.RefinementCtx,
+): void {
+  if (value.totalAmount < 0 && value.status !== "draft") {
+    ctx.addIssue({
+      code: "custom",
+      path: ["totalAmount"],
+      message: "El monto no puede ser negativo",
+    });
+  }
+}
+
+const InstallmentSummaryShape = z.object({
   id: z.uuid(),
   contractId: z.uuid(),
   contractNumber: z.number().int().min(1),
@@ -33,8 +59,8 @@ export const InstallmentSummaryDtoSchema = z.object({
   /** Solo en `draft`: por qué necesita revisión. */
   reviewReason: InstallmentReviewReasonSchema.nullable(),
   currency: ManagementCurrencySchema,
-  /** Σ de las líneas con monto; provisional en `draft`. */
-  totalAmount: NonNegativeAmountSchema,
+  /** Σ de las líneas con monto; provisional en `draft`, donde puede ser negativo (`reviewReason = negative_total`). */
+  totalAmount: InstallmentTotalAmountSchema,
   /** Capital imputado (sin punitorios): `0 ≤ paidAmount ≤ totalAmount`. */
   paidAmount: NonNegativeAmountSchema,
   /** `totalAmount − paidAmount`. */
@@ -43,6 +69,11 @@ export const InstallmentSummaryDtoSchema = z.object({
   /** 0 si no está vencida; el día siguiente al vencimiento es 1. */
   daysOverdue: z.number().int().min(0),
 });
+
+/** Fila de `GET /installments`. */
+export const InstallmentSummaryDtoSchema = InstallmentSummaryShape.superRefine(
+  checkNegativeTotalOnlyInDraft,
+);
 export type InstallmentSummaryDto = z.infer<typeof InstallmentSummaryDtoSchema>;
 
 export const InstallmentListDtoSchema = paginatedSchema(InstallmentSummaryDtoSchema);
@@ -70,7 +101,7 @@ export type InstallmentLineDto = z.infer<typeof InstallmentLineDtoSchema>;
  * Detalle de una cuota (`GET`/`PUT lines`/`issue`/`void`). Las imputaciones de los cobros y los punitorios
  * estimados se suman en GM4 (*expand*: son campos nuevos de este mismo DTO).
  */
-export const InstallmentDetailDtoSchema = InstallmentSummaryDtoSchema.extend({
+export const InstallmentDetailDtoSchema = InstallmentSummaryShape.extend({
   lines: z.array(InstallmentLineDtoSchema),
   /** Desde qué día corren los punitorios del saldo vigente (arranca en `dueDate`). `null` en un borrador. */
   interestFromDate: LocalDaySchema.nullable(),
@@ -80,5 +111,5 @@ export const InstallmentDetailDtoSchema = InstallmentSummaryDtoSchema.extend({
   voidedAt: UtcInstantSchema.nullable(),
   createdAt: UtcInstantSchema,
   updatedAt: UtcInstantSchema,
-});
+}).superRefine(checkNegativeTotalOnlyInDraft);
 export type InstallmentDetailDto = z.infer<typeof InstallmentDetailDtoSchema>;

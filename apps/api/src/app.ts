@@ -8,6 +8,7 @@ import type { Sequelize } from "sequelize";
 import type { Env } from "./config/env.js";
 import { registerAuthRoutes, type AuthModuleDeps } from "./modules/auth/auth.routes.js";
 import { observeClientIp, type AuthObservability } from "./modules/auth/observability.js";
+import { registerAdminIndexRoutes } from "./modules/admin/admin.indexes.routes.js"; // --- GM3-08 ---
 import { registerAdminRoutes } from "./modules/admin/admin.routes.js";
 import type { AdminConfig } from "./modules/admin/admin.config.js";
 import {
@@ -292,6 +293,13 @@ export function registerModuleRoutes(
     billing: adminBilling,
     config: security.admin?.config,
   });
+  // --- GM3-08 --- backoffice de indices (`/admin/indexes/**`)
+  registerAdminIndexRoutes(registry, {
+    sequelize: security.sequelize,
+    clock: deps.clock,
+    config: security.admin?.config,
+  });
+  // --- /GM3-08 ---
   registerSiteEditorRoutes(registry, {
     sequelize: security.sequelize,
     clock: deps.clock,

@@ -46,6 +46,7 @@ function findNegativeCase(shares: readonly number[]) {
 function setup(
   lines: readonly { kind: InstallmentLineRow["kind"]; amount: number }[],
   shares: readonly number[],
+  adjustments: readonly { effectivePeriod: string; status: string }[] = [],
 ) {
   const posted: PostTransactionInput[] = [];
   const accounts = new Map<string, string>();
@@ -84,6 +85,7 @@ function setup(
     findTimezone: async () => "America/Argentina/Cordoba",
     findInstallment: async () => row,
     listLines: async () => lineRows,
+    listAdjustmentStates: async () => adjustments.map((a) => ({ ...a, newAmount: null })),
     listContractOwners: async () =>
       OWNER_IDS.slice(0, shares.length).map((personId, index) => ({
         personId,
@@ -192,5 +194,48 @@ describe("asiento A al emitir (L15-03)", () => {
     });
     expect(zero.posted).toEqual([]);
     expect(empty.posted).toEqual([]);
+  });
+});
+
+describe("emision manual con un ajuste abierto (L15-08, O-34)", () => {
+  const actor = { userId: "u", role: "owner" } as const;
+  const lines = [{ kind: "rent", amount: 5_000_000 }] as const;
+
+  it.each([
+    ["pending_index", "2026-11-01"],
+    ["proposed", "2026-11-01"],
+    ["pending_index", "2026-08-01"],
+    ["proposed", "2026-05-01"],
+  ])(
+    "409 ADJUSTMENT_ORDER con un ajuste %s del periodo %s; no llega al libro",
+    async (status, period) => {
+      const { service, ctx, posted, repository } = setup(
+        [...lines],
+        [10_000],
+        [{ effectivePeriod: period, status }],
+      );
+      await expect(service.issue(ctx, actor, INSTALLMENT)).rejects.toMatchObject({
+        statusCode: 409,
+        code: "ADJUSTMENT_ORDER",
+      });
+      expect(posted).toEqual([]);
+      expect(repository.markIssued).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    ["applied", "2026-11-01"],
+    ["skipped", "2026-08-01"],
+    ["reverted", "2026-11-01"],
+    ["proposed", "2026-12-01"],
+    ["pending_index", "2027-02-01"],
+  ])("un ajuste %s del periodo %s no bloquea la emision de 2026-11", async (status, period) => {
+    const { service, ctx, posted } = setup(
+      [...lines],
+      [10_000],
+      [{ effectivePeriod: period, status }],
+    );
+    await service.issue(ctx, actor, INSTALLMENT);
+    expect(posted).toHaveLength(1);
   });
 });

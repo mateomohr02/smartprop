@@ -553,7 +553,9 @@ describe("gestion · cuotas (GM3-04)", () => {
       expect(draft).toMatchObject({
         status: "draft",
         reviewReason: "negative_total",
-        totalAmount: 0,
+        // O-37: el DTO publica el total real del borrador (5.000.000 de alquiler - 9.000.000 de bonificacion), con el saldo en 0.
+        totalAmount: -4_000_000,
+        balanceAmount: 0,
       });
       await post("ownerA", `${INSTALLMENTS}/${negative.installmentId}/issue`).expect(422);
       for (const id of [variable.installmentId, partial.installmentId, negative.installmentId]) {
@@ -585,6 +587,110 @@ describe("gestion · cuotas (GM3-04)", () => {
       const none = await post("ownerA", `${INSTALLMENTS}/${zero.installmentId}/issue`).expect(422);
       expect(none.body.errors[0].field).toBe("lines");
       expect(await ledgerOf(zero.installmentId)).toEqual([]);
+    });
+  });
+
+  // =====================================================================================================================
+  describe("POST /installments/:id/issue con un ajuste abierto (L15-08, O-34)", () => {
+    const INDEXED = {
+      indexType: "ipc",
+      adjustEveryMonths: 3,
+      templates: variableExpenses,
+    } as const;
+
+    /** Inserta un ajuste como `migrator` (el job no lo produciria en estas fechas). */
+    async function adjustment(
+      contractId: string,
+      period: string,
+      status: "pending_index" | "proposed" | "applied" | "skipped" | "reverted",
+      tenant: TenantKey = "a",
+    ): Promise<void> {
+      const levels = status !== "pending_index" && status !== "skipped";
+      await h.migrator.query(
+        `INSERT INTO "RentAdjustment"
+           ("tenantId","contractId","effectivePeriod","status","previousAmount","newAmount","startIndexDate","startIndexE6",
+            "endIndexDate","endIndexE6","skipReason")
+         VALUES ($1,$2,$3,$4,5000000,$5,'2025-11-01',$6,'2026-02-01',$7,$8)`,
+        [
+          h.seed[tenant].id,
+          contractId,
+          period,
+          status,
+          status === "pending_index" || status === "skipped" ? null : 5_500_000,
+          levels ? 100_000_000 : null,
+          levels ? 110_000_000 : null,
+          status === "skipped" ? "other" : null,
+        ],
+      );
+    }
+
+    async function completeLines(installmentId: string): Promise<void> {
+      await put("ownerA", `${INSTALLMENTS}/${installmentId}/lines`, {
+        lines: [{ kind: "rent", description: "Alquiler", amount: 5_000_000 }],
+      }).expect(200);
+    }
+
+    it.each([
+      ["pending_index", "2026-11-01"],
+      ["proposed", "2026-11-01"],
+      ["pending_index", "2026-08-01"],
+      ["proposed", "2026-08-01"],
+    ] as const)(
+      "409 ADJUSTMENT_ORDER con un ajuste %s del periodo %s: la cuota sigue en borrador y no se asienta",
+      async (status, period) => {
+        const { contract, installmentId } = await contractWithInstallment(INDEXED);
+        await completeLines(installmentId);
+        await adjustment(contract.id, period, status);
+        for (const as of ["ownerA", "adminA"] as const) {
+          const res = await post(as, `${INSTALLMENTS}/${installmentId}/issue`).expect(409);
+          expect(res.body.code).toBe("ADJUSTMENT_ORDER");
+        }
+        expect((await detail("ownerA", installmentId)).status).toBe("draft");
+        expect(await ledgerOf(installmentId)).toEqual([]);
+        expect(
+          await rows(`SELECT 1 FROM "AuditLog" WHERE "entityId" = $1 AND "action" = $2`, [
+            installmentId,
+            "management.installment.issued",
+          ]),
+        ).toEqual([]);
+      },
+    );
+
+    it("un ajuste resuelto (applied, skipped, reverted) o de un periodo posterior no bloquea la emision", async () => {
+      for (const [status, period] of [
+        ["applied", "2026-11-01"],
+        ["skipped", "2026-08-01"],
+        ["reverted", "2026-11-01"],
+        ["proposed", "2027-02-01"],
+        ["pending_index", "2027-02-01"],
+      ] as const) {
+        const { contract, installmentId } = await contractWithInstallment(INDEXED);
+        await completeLines(installmentId);
+        await adjustment(contract.id, period, status);
+        const res = await post("ownerA", `${INSTALLMENTS}/${installmentId}/issue`).expect(200);
+        expect(InstallmentDetailDtoSchema.parse(res.body.data).status).toBe("issued");
+        // Cada vuelta usa un contrato propio: no se arrastran ajustes de una a otra.
+      }
+    });
+
+    it("al resolver el ajuste abierto, la misma cuota se emite", async () => {
+      const { contract, installmentId } = await contractWithInstallment(INDEXED);
+      await completeLines(installmentId);
+      await adjustment(contract.id, "2026-11-01", "pending_index");
+      await post("ownerA", `${INSTALLMENTS}/${installmentId}/issue`).expect(409);
+      await h.migrator.query(
+        `UPDATE "RentAdjustment" SET "status" = 'skipped', "skipReason" = 'other' WHERE "contractId" = $1`,
+        [contract.id],
+      );
+      await post("ownerA", `${INSTALLMENTS}/${installmentId}/issue`).expect(200);
+    });
+
+    it("el ajuste de otro contrato o de otro tenant no bloquea", async () => {
+      const { contract: other } = await contractWithInstallment(INDEXED, "b");
+      const { installmentId } = await contractWithInstallment(INDEXED);
+      await completeLines(installmentId);
+      await adjustment(other.id, "2026-11-01", "pending_index", "b");
+      await post("ownerA", `${INSTALLMENTS}/${installmentId}/issue`).expect(200);
     });
   });
 
