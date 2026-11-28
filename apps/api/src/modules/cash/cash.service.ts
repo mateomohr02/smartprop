@@ -109,7 +109,9 @@ export function createCashService(deps: CashServiceDeps) {
       id: string,
       input: CashAccountUpdate,
     ): Promise<CashAccountDto> {
-      const current = await repository.findById(ctx, id);
+      // Al desactivar, la fila de la caja se bloquea `FOR UPDATE` ANTES de leer el saldo: un cobro en curso (que la tiene `FOR SHARE`)
+      // termina primero y su asiento ya cuenta en el saldo; uno posterior ve la caja inactiva. Orden: caja -> moneda del libro.
+      const current = await repository.findById(ctx, id, { lock: input.isActive === false });
       if (!current) throw notFound();
 
       const nameChanged = input.name !== undefined && input.name !== current.name;

@@ -445,11 +445,16 @@ describe("gestion · deuda del contrato y detalle con cobros (GM4-06)", () => {
       }).expect(201);
       const id = c.installmentIds[0]!;
       const hidden = parseDetail(await get("agentA", INSTALLMENT(id)).expect(200));
-      expect(hidden).toMatchObject({ status: "partial", allocations: [] });
+      expect(hidden).toMatchObject({
+        status: "partial",
+        allocations: [],
+        lastPaymentOn: null,
+        lateFeeAccrued: 0,
+      });
       await setAgentsCanCollect(h, "a", true);
-      expect(
-        parseDetail(await get("agentA", INSTALLMENT(id)).expect(200)).allocations,
-      ).toHaveLength(2);
+      const visible = parseDetail(await get("agentA", INSTALLMENT(id)).expect(200));
+      expect(visible.allocations).toHaveLength(2);
+      expect(visible.lastPaymentOn).toBe("2026-10-15");
     });
 
     it("el recurso de otro tenant es 404 igual que uno inexistente, sin filtrar nada de B, y B no cambia", async () => {

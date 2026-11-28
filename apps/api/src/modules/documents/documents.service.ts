@@ -97,6 +97,16 @@ export function createDocumentsService(deps: DocumentsServiceDeps): DocumentsSer
         );
       }
       const { kind, ownerType, ownerId } = parsed.data;
+      // Los recibos los genera la API al cobrar (GM4): no se suben. El enum los admite (lo comparte la lectura), pero aca se rechaza.
+      const receiptIssues = [
+        ...(String(ownerType) === "receipt"
+          ? [{ field: "ownerType", message: "Los recibos los genera el sistema" }]
+          : []),
+        ...(String(kind) === "receipt"
+          ? [{ field: "kind", message: "Los recibos los genera el sistema" }]
+          : []),
+      ];
+      if (receiptIssues.length > 0) throw validationError(receiptIssues);
       if (isAgent(actor) && (ownerType !== "lease_contract" || kind !== "contract"))
         throw forbidden();
       const checked = checkDocumentFile(file.buffer);

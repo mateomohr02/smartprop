@@ -256,8 +256,10 @@ export function createInstallmentDebtService(
         ...toInstallmentDetailDto(row, lines, today),
         allocations: showAllocations ? allocations.map(toAllocationDto) : [],
         lateFeeAsOf: today,
-        lateFeeAccrued: bigIntToAmount(lateFeeAccrued),
-        lastPaymentOn: lastPaymentDates.get(id) ?? null,
+        // Sin imputaciones a la vista (agente sin `agentsCanCollect`), tampoco la fecha del ultimo cobro ni el punitorio devengado:
+        // revelarian que hubo cobros y cuanta mora hay.
+        lateFeeAccrued: showAllocations ? bigIntToAmount(lateFeeAccrued) : bigIntToAmount(0n),
+        lastPaymentOn: showAllocations ? (lastPaymentDates.get(id) ?? null) : null,
       };
     },
   };
