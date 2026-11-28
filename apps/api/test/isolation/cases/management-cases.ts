@@ -1351,3 +1351,16 @@ Object.assign(MANAGEMENT_CASES, {
   [`POST ${PAYMENTS}/:id/reverse`]: reversePayment,
 } satisfies Record<string, RouteCase>);
 // --- fin GM4-10a ---
+// --- GM4-06 deuda del contrato (bloque aislado). SEC-01 con la ruta REAL `GET /api/v1/management/contracts/:id/debt`.
+// El agente la lee solo con `agentsCanCollect` (sin el, 403 sin mirar el recurso): se activa en los dos tenants antes de armar el caso.
+Object.assign(MANAGEMENT_CASES, {
+  "GET /api/v1/management/contracts/:id/debt": {
+    kind: "panel",
+    params: async (world) => {
+      await enableAgentsCanCollect(world);
+      return { id: { own: world.seed.a.contractId, foreign: world.seed.b.contractId } };
+    },
+    ownStatus: [200],
+  },
+} satisfies Record<string, RouteCase>);
+// --- fin GM4-06 ---

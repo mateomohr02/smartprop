@@ -28,6 +28,17 @@ export const installmentLineReferenceInvalid = (index: number, field: string): C
   ]);
 
 /**
+ * 409 `INSTALLMENT_HAS_PAYMENTS`: la cuota tiene cobros vigentes imputados y no se puede anular (L22-10). Primero se revierten los
+ * cobros (`POST /payments/:id/reverse`).
+ */
+export const installmentHasPayments = (): CodedError =>
+  new CodedError(
+    "La cuota tiene cobros imputados: revertí primero los cobros para anularla",
+    409,
+    "INSTALLMENT_HAS_PAYMENTS",
+  );
+
+/**
  * 409 `ADJUSTMENT_ORDER`: el contrato tiene un ajuste sin resolver (`pending_index` o `proposed`) en el periodo de la cuota o en uno
  * anterior: emitirla ahora usaria el alquiler viejo (L15-08, O-34). Es la misma regla que aplica el job al generar.
  */

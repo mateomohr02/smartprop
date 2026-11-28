@@ -89,6 +89,9 @@ export const MANAGEMENT_AGENT_ROUTES: ReadonlySet<string> = new Set<string>([
   // --- GM4-03b cash: el agente lee las cajas ACTIVAS solo si el dueño activo `agentsCanCollect` (D48 O-47; el servicio responde 403 si no). El resto de las rutas de cajas es de owner y admin. ---
   `GET ${MANAGEMENT_BASE_PATH}/cash-accounts`,
   // --- fin GM4-03b ---
+  // --- GM4-06 installments: el agente lee la deuda del contrato (pantalla de cobro G6) SOLO si el dueño activo `agentsCanCollect` (el servicio responde 403 si no). Anular una cuota es de owner y admin. ---
+  `GET ${MANAGEMENT_BASE_PATH}/contracts/:id/debt`,
+  // --- fin GM4-06 ---
 ]);
 
 export class ManagementRouteError extends Error {
