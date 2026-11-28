@@ -56,6 +56,20 @@ async function renderPage(role: "owner" | "admin" | "agent", lease = leaseDetail
 }
 
 describe("G5 · ficha del contrato", () => {
+  it("pestañas: Resumen (activa) y Cuotas; Ajustes solo para dueño y admin", async () => {
+    const owner = await renderPage("owner");
+    const nav = within(screen.getByRole("navigation", { name: "Secciones del contrato" }));
+    expect(nav.getByRole("link", { name: "Resumen" }).getAttribute("aria-current")).toBe("page");
+    expect(nav.getByRole("link", { name: "Cuotas" }).getAttribute("href")).toBe(
+      `/panel/gestion/contratos/${uuid(1)}/cuotas`,
+    );
+    expect(nav.getByRole("link", { name: "Ajustes" })).toBeTruthy();
+    owner.unmount();
+    await renderPage("agent");
+    expect(screen.queryByRole("link", { name: "Ajustes" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Cuotas" })).toBeTruthy();
+  });
+
   it("borrador (dueño): datos, propietarios al firmar, acciones y documentos", async () => {
     const view = await renderPage(
       "owner",

@@ -1,0 +1,128 @@
+"use client";
+
+import type { InstallmentDetailDto, UserRole } from "@smartprop/shared";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { Alert } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { formatMoney } from "@/modules/management/shared/lib/money";
+import { adjustmentsOfLeasePath } from "@/modules/management/shared/routes";
+import { discardInstallmentAction, issueInstallmentAction } from "../actions/installments.actions";
+import { MESSAGES, failureText } from "../messages";
+
+export interface InstallmentActionsProps {
+  installment: InstallmentDetailDto;
+  role: UserRole;
+}
+
+type Dialog = "issue" | "discard" | null;
+
+/**
+ * Emitir y descartar un borrador (G5 · Cuotas): solo dueño y admin. Ocultar el boton no es un control: la API responde 403
+ * igual y el mensaje se muestra si llegara a pasar. Un 409 `ADJUSTMENT_ORDER` (ajuste sin resolver) lleva a G7.
+ */
+export function InstallmentActions({ installment, role }: InstallmentActionsProps) {
+  const router = useRouter();
+  const [dialog, setDialog] = useState<Dialog>(null);
+  const [pending, setPending] = useState(false);
+  const [notice, setNotice] = useState<{
+    tone: "success" | "error";
+    text: string;
+    code?: string;
+  } | null>(null);
+  const isDraft = installment.status === "draft";
+  const canManage = role !== "agent";
+  const hasMissing = installment.lines.some((line) => line.amount === null);
+
+  async function run(kind: "issue" | "discard") {
+    setPending(true);
+    const result =
+      kind === "issue"
+        ? await issueInstallmentAction(installment.id)
+        : await discardInstallmentAction(installment.id);
+    setPending(false);
+    setDialog(null);
+    if (result.ok) {
+      setNotice({
+        tone: "success",
+        text: kind === "issue" ? MESSAGES.issue.done : MESSAGES.discard.done,
+      });
+      router.refresh();
+      return;
+    }
+    setNotice({
+      tone: "error",
+      text: failureText(result.kind, result.code, result.message),
+      ...(result.code ? { code: result.code } : {}),
+    });
+    if (result.code === "INVALID_TRANSITION") router.refresh();
+  }
+
+  if (!isDraft) return notice ? <Alert variant={notice.tone}>{notice.text}</Alert> : null;
+
+  return (
+    <div className="space-y-3">
+      {canManage ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            disabled={hasMissing}
+            aria-describedby={hasMissing ? "emitir-ayuda" : undefined}
+            onClick={() => setDialog("issue")}
+          >
+            {MESSAGES.issue.button}
+          </Button>
+          <Button type="button" variant="ghost" onClick={() => setDialog("discard")}>
+            {MESSAGES.discard.button}
+          </Button>
+        </div>
+      ) : (
+        <p className="text-sm text-muted-foreground">{MESSAGES.detail.agentNote}</p>
+      )}
+      {canManage && hasMissing ? (
+        <p id="emitir-ayuda" className="text-sm text-muted-foreground">
+          {MESSAGES.issue.hasMissing}
+        </p>
+      ) : null}
+      {notice ? (
+        <Alert variant={notice.tone} className="space-y-1">
+          <p>{notice.text}</p>
+          {notice.code === "ADJUSTMENT_ORDER" ? (
+            <p>
+              <Link
+                href={adjustmentsOfLeasePath(installment.contractId)}
+                className="font-medium underline underline-offset-2"
+              >
+                {MESSAGES.issue.openAdjustment}
+              </Link>
+            </p>
+          ) : null}
+        </Alert>
+      ) : null}
+
+      <ConfirmDialog
+        open={dialog === "issue"}
+        title={MESSAGES.issue.title}
+        confirmLabel={MESSAGES.issue.confirm}
+        pending={pending}
+        onConfirm={() => void run("issue")}
+        onCancel={() => setDialog(null)}
+      >
+        {MESSAGES.issue.text(formatMoney(installment.totalAmount, installment.currency))}
+      </ConfirmDialog>
+      <ConfirmDialog
+        open={dialog === "discard"}
+        title={MESSAGES.discard.title}
+        confirmLabel={MESSAGES.discard.confirm}
+        danger
+        pending={pending}
+        onConfirm={() => void run("discard")}
+        onCancel={() => setDialog(null)}
+      >
+        {MESSAGES.discard.text}
+      </ConfirmDialog>
+    </div>
+  );
+}
