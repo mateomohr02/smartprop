@@ -442,6 +442,43 @@ describe("gestion · ajustes de alquiler por indice (GM3-05)", () => {
       expect(await adjustments(id)).toEqual([]);
     });
 
+    it("H3 · un contrato rescindido genera los ajustes de periodos hasta su mes de rescision (no los posteriores) y se pueden resolver", async () => {
+      // Rescindido el 2026-02-01 con ajuste cada mes: febrero (<= rescision) si; marzo en adelante no.
+      const id = await contract("a", { status: "terminated", every: 1 });
+      await co01Index();
+      expect(await prepare()).toMatchObject({ created: 1, contractErrors: 0 });
+      const [feb, ...rest] = await adjustments(id);
+      expect(feb).toMatchObject({ effectivePeriod: "2026-02-01" });
+      expect(rest).toEqual([]);
+      // Una segunda corrida no crea nada (idempotente) y el ajuste se puede aplicar (manual: el nivel exacto no importa aca).
+      expect(await prepare()).toMatchObject({ created: 0 });
+      const applied = await post("ownerA", `${ADJUSTMENTS}/${feb!.id}/apply`, {
+        manualAmount: 41_000_000,
+        note: "Acuerdo",
+      }).expect(200);
+      expect(RentAdjustmentDetailDtoSchema.parse(applied.body.data)).toMatchObject({
+        status: "applied",
+        newAmount: 41_000_000,
+      });
+      expect((await contractRent(id)).rent).toBe("41000000");
+    });
+
+    it("H3 · de un contrato rescindido se omite un ajuste de un periodo <= rescision; uno posterior no se resuelve (422)", async () => {
+      const id = await contract("a", { status: "terminated", every: 1 });
+      const inside = await insertAdjustment(id, "a", "2026-02-01", "proposed");
+      const outside = await insertAdjustment(id, "a", "2026-04-01", "proposed");
+      const skipped = await post("ownerA", `${ADJUSTMENTS}/${inside}/skip`, {
+        reason: "agreed_no_adjustment",
+      }).expect(200);
+      expect(RentAdjustmentDetailDtoSchema.parse(skipped.body.data).status).toBe("skipped");
+      await post("ownerA", `${ADJUSTMENTS}/${outside}/skip`, { reason: "other" }).expect(422);
+      await post("ownerA", `${ADJUSTMENTS}/${outside}/apply`, {
+        manualAmount: 41_000_000,
+        note: "x",
+      }).expect(422);
+      expect((await adjustments(id)).map((a) => a.status)).toEqual(["skipped", "proposed"]);
+    });
+
     it("sin la feature `management` o con el tenant suspendido no se toca nada", async () => {
       const id = await contract("a");
       await co01Index();

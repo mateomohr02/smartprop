@@ -423,7 +423,8 @@ export const migration: Migration = {
 
       -- RentAdjustment: nace pending_index o proposed; maquina de estados de ADJUSTMENT_STATUS_TRANSITIONS; columnas de identidad
       -- inmutables; un ajuste applied solo fija noticeSentAt (una vez) y pasa a reverted; skipped y reverted son finales. Aplicar exige
-      -- que no haya un ajuste anterior sin resolver y que la cuota del periodo no este emitida; revertir, lo segundo.
+      -- que no haya un ajuste anterior sin resolver y que la cuota del periodo no este emitida; revertir exige que ninguna cuota de
+      -- ese periodo en adelante este emitida (O-40).
       CREATE FUNCTION rent_adjustment_guard() RETURNS trigger
         LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $fn$
         BEGIN
@@ -475,10 +476,14 @@ export const migration: Migration = {
               RAISE EXCEPTION 'hay un ajuste anterior sin resolver'
                 USING ERRCODE = 'check_violation', CONSTRAINT = 'RentAdjustment_order_check';
             END IF;
+            -- Aplicar: la cuota de ESE periodo no debe estar emitida. Revertir (O-40): ninguna cuota emitida, parcial o pagada de ese
+            -- periodo en adelante (las posteriores encadenan el monto del ajuste).
             IF EXISTS (
               SELECT 1 FROM public."Installment" i
                WHERE i."contractId" = NEW."contractId" AND i."tenantId" = NEW."tenantId"
-                 AND i."periodMonth" = NEW."effectivePeriod" AND i."status" NOT IN ('draft', 'void')
+                 AND CASE WHEN NEW."status" = 'applied' THEN i."periodMonth" = NEW."effectivePeriod"
+                          ELSE i."periodMonth" >= NEW."effectivePeriod" END
+                 AND i."status" NOT IN ('draft', 'void')
             ) THEN
               RAISE EXCEPTION 'la cuota del periodo ya se emitio'
                 USING ERRCODE = 'check_violation', CONSTRAINT = 'RentAdjustment_period_issued_check';

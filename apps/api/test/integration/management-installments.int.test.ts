@@ -13,8 +13,10 @@ import { prepareInventoryWorld, type InventoryWorld } from "../../test-utils/inv
 import {
   enableManagement,
   seedActiveContract,
+  seedAdjustment,
   type SeedContractOptions,
   type SeededContract,
+  type SeedTemplate,
   type TenantKey,
 } from "./installments-fixtures.js";
 
@@ -317,14 +319,24 @@ describe("gestion · cuotas (GM3-04)", () => {
         [2, "expenses", "Expensas octubre", 350_000, template],
         [3, "discount", "Bonificación", -50_000, null],
       ]);
-      const audit = await rows<{ userId: string; after: Record<string, unknown> }>(
-        `SELECT "userId","after" FROM "AuditLog" WHERE "entityId" = $1 AND "action" = 'management.installment.lines_replaced'`,
+      const audit = await rows<{
+        userId: string;
+        before: Record<string, unknown> | null;
+        after: Record<string, unknown>;
+      }>(
+        `SELECT "userId","before","after" FROM "AuditLog" WHERE "entityId" = $1 AND "action" = 'management.installment.lines_replaced'`,
         [installmentId],
       );
       expect(audit).toHaveLength(1);
       expect(audit[0]!.userId).toBe(w.userId.ownerA);
       expect(audit[0]!.after).toMatchObject({ lineCount: 3, totalAmount: 5_300_000 });
       expect(JSON.stringify(audit[0]!.after)).not.toMatch(/Expensas|Bonificaci/);
+      // H6: `before` lleva el total y la cantidad de lineas anteriores, y nada mas (ni descripciones ni nombres).
+      expect(audit[0]!.before).toEqual({
+        totalAmount: before.totalAmount,
+        lineCount: before.lines.length,
+      });
+      expect(JSON.stringify(audit[0]!.before)).not.toMatch(/Alquiler|Expensas/);
     });
 
     it("409 INVALID_TRANSITION si la cuota ya no es borrador (emitida o descartada) y no se toca", async () => {
@@ -760,6 +772,256 @@ describe("gestion · cuotas (GM3-04)", () => {
         [contract.id],
       );
       expect(list.map((i) => i.status)).toEqual(["void", "draft"]);
+    });
+  });
+
+  // =====================================================================================================================
+  describe("revision de seguridad GM3: revertir un ajuste y emitir cuotas (O-40, H1, H2)", () => {
+    const ADJUSTMENTS = "/api/v1/management/adjustments";
+    const BASE_RENT = 5_000_000;
+    const ADJUSTED_RENT = 5_500_000;
+    /** Reloj por defecto: 2026-11-11, asi que con el primer periodo en septiembre hay 3 periodos vencidos (sep, oct, nov). */
+    const everyPeriod: SeedTemplate[] = [
+      { kind: "expenses", description: "Expensas", amount: null, fromPeriod: "2026-09-01" },
+    ];
+    const septemberOnly: SeedTemplate[] = [
+      {
+        kind: "expenses",
+        description: "Expensas",
+        amount: null,
+        fromPeriod: "2026-09-01",
+        toPeriod: "2026-09-01",
+      },
+    ];
+
+    /** Solo noviembre (el periodo en curso) vencido: la unica cuota que genera el job es la de P. */
+    const novemberOnly: SeedTemplate[] = [
+      {
+        kind: "expenses",
+        description: "Expensas",
+        amount: null,
+        fromPeriod: "2026-11-01",
+        toPeriod: "2026-11-01",
+      },
+    ];
+
+    /**
+     * Contrato con el ajuste de P YA aplicado (alquiler 5.500.000), sin cuotas todavia. P es septiembre (con octubre y noviembre
+     * vencidos tambien) o, con `single`, noviembre (el unico periodo vencido).
+     */
+    async function adjustedContract(templates: SeedTemplate[], single = false) {
+      const effective = single ? "2026-11-01" : "2026-09-01";
+      const contract = await seedActiveContract(h, {
+        tenant: "a",
+        startDate: single ? "2026-08-01" : "2026-06-01",
+        endDate: "2028-05-31",
+        baseRent: BASE_RENT,
+        first: effective,
+        indexType: "ipc",
+        adjustEveryMonths: 3,
+        templates,
+      });
+      const adjustmentId = await seedAdjustment(h, "a", contract.id, {
+        effectivePeriod: effective,
+        status: "applied",
+        previousAmount: BASE_RENT,
+        newAmount: ADJUSTED_RENT,
+      });
+      await h.migrator.query(
+        `UPDATE "LeaseContract" SET "currentRentAmount" = $2, "currentRentFrom" = $3::date, "adjustmentAnchor" = $3::date
+          WHERE "id" = $1`,
+        [contract.id, ADJUSTED_RENT, effective],
+      );
+      return { contract, adjustmentId };
+    }
+
+    const installmentsOf = (contractId: string) =>
+      rows<{ id: string; period: string; status: string; total: string }>(
+        `SELECT "id", to_char("periodMonth",'YYYY-MM-DD') AS period, "status", "totalAmount"::text AS total
+           FROM "Installment" WHERE "contractId" = $1 ORDER BY "periodMonth", "createdAt"`,
+        [contractId],
+      );
+    const adjustmentState = async (adjustmentId: string, contractId: string) => ({
+      status: (
+        await rows<{ status: string }>(`SELECT "status" FROM "RentAdjustment" WHERE "id" = $1`, [
+          adjustmentId,
+        ])
+      )[0]!.status,
+      rent: (
+        await rows<{ rent: string }>(
+          `SELECT "currentRentAmount"::text AS rent FROM "LeaseContract" WHERE "id" = $1`,
+          [contractId],
+        )
+      )[0]!.rent,
+    });
+    const rentLines = (installmentId: string) =>
+      rows<{ amount: string }>(
+        `SELECT "amount"::text AS amount FROM "InstallmentLine" WHERE "installmentId" = $1 AND "kind" = 'rent'`,
+        [installmentId],
+      );
+    const generateTimes = async (times: number): Promise<void> => {
+      for (let i = 0; i < times; i += 1) await generate();
+    };
+
+    /** Completa las lineas de un borrador para poder emitirlo. */
+    const completeDraft = (installmentId: string, rent = ADJUSTED_RENT) =>
+      put("ownerA", `${INSTALLMENTS}/${installmentId}/lines`, {
+        lines: [
+          { kind: "rent", description: "Alquiler", amount: rent },
+          { kind: "expenses", description: "Expensas", amount: 100_000 },
+        ],
+      }).expect(200);
+
+    it("O-40 · revertir con la cuota de P+1 EMITIDA (la de P en borrador): 409 ADJUSTMENT_PERIOD_ISSUED y nada cambia", async () => {
+      const { contract, adjustmentId } = await adjustedContract(septemberOnly);
+      await generateTimes(3);
+      expect((await installmentsOf(contract.id)).map((i) => [i.period, i.status])).toEqual([
+        ["2026-09-01", "draft"],
+        ["2026-10-01", "issued"],
+        ["2026-11-01", "issued"],
+      ]);
+      const res = await post("ownerA", `${ADJUSTMENTS}/${adjustmentId}/revert`).expect(409);
+      expect(res.body.code).toBe("ADJUSTMENT_PERIOD_ISSUED");
+      expect(await adjustmentState(adjustmentId, contract.id)).toEqual({
+        status: "applied",
+        rent: String(ADJUSTED_RENT),
+      });
+      expect((await installmentsOf(contract.id)).map((i) => i.status)).toEqual([
+        "draft",
+        "issued",
+        "issued",
+      ]);
+      expect(
+        await rows(
+          `SELECT 1 FROM "AuditLog" WHERE "entityId" = $1 AND "action" LIKE '%adjustment.reverted'`,
+          [adjustmentId],
+        ),
+      ).toEqual([]);
+    });
+
+    it("O-40 · revertir con borradores de P y de P+1: OK, los borradores quedan anulados y el job los regenera con el monto previo", async () => {
+      const { contract, adjustmentId } = await adjustedContract(everyPeriod);
+      await generateTimes(3);
+      const drafts = await installmentsOf(contract.id);
+      expect(drafts.map((i) => [i.period, i.status])).toEqual([
+        ["2026-09-01", "draft"],
+        ["2026-10-01", "draft"],
+        ["2026-11-01", "draft"],
+      ]);
+      for (const draft of drafts) {
+        expect((await rentLines(draft.id)).map((l) => l.amount)).toEqual([String(ADJUSTED_RENT)]);
+      }
+
+      await post("ownerA", `${ADJUSTMENTS}/${adjustmentId}/revert`).expect(200);
+      expect(await adjustmentState(adjustmentId, contract.id)).toEqual({
+        status: "reverted",
+        rent: String(BASE_RENT),
+      });
+      expect((await installmentsOf(contract.id)).map((i) => i.status)).toEqual([
+        "void",
+        "void",
+        "void",
+      ]);
+      // Sin asiento (eran borradores) y con su constancia en AuditLog, solo ids y el motivo.
+      expect(
+        await rows(`SELECT 1 FROM "LedgerTransaction" WHERE "sourceType" = 'installment'`),
+      ).toEqual([]);
+      const voided = await rows<{ entityId: string; after: Record<string, unknown> }>(
+        `SELECT "entityId", "after" FROM "AuditLog" WHERE "action" = 'management.installment.voided' AND "entityId" = ANY($1::uuid[])`,
+        [drafts.map((d) => d.id)],
+      );
+      expect(voided).toHaveLength(3);
+      for (const row of voided) expect(row.after).toMatchObject({ reason: "adjustment_reverted" });
+
+      await generateTimes(3);
+      const regenerated = (await installmentsOf(contract.id)).filter((i) => i.status !== "void");
+      expect(regenerated.map((i) => [i.period, i.status])).toEqual([
+        ["2026-09-01", "draft"],
+        ["2026-10-01", "draft"],
+        ["2026-11-01", "draft"],
+      ]);
+      for (const draft of regenerated) {
+        expect((await rentLines(draft.id)).map((l) => l.amount)).toEqual([String(BASE_RENT)]);
+      }
+    });
+
+    it("H2 · emitir bloquea PRIMERO el contrato: espera a quien lo tiene y, si el ajuste se revirtio mientras, no emite", async () => {
+      const { contract, adjustmentId } = await adjustedContract(novemberOnly, true);
+      await generate();
+      const [draft] = await installmentsOf(contract.id);
+      await completeDraft(draft!.id);
+
+      let settled = false;
+      let pending: Promise<request.Response> | undefined;
+      await h.migrator.query("BEGIN");
+      try {
+        await h.migrator.query(`SELECT "id" FROM "LeaseContract" WHERE "id" = $1 FOR UPDATE`, [
+          contract.id,
+        ]);
+        pending = post("ownerA", `${INSTALLMENTS}/${draft!.id}/issue`).then((res) => {
+          settled = true;
+          return res;
+        });
+        // Espera (por condicion, sin dormir a ciegas) a que algun backend este esperando un bloqueo: la emision.
+        for (let attempt = 0; attempt < 250 && !settled; attempt += 1) {
+          const waiting = await rows<{ n: string }>(
+            `SELECT count(*)::text AS n FROM pg_stat_activity
+              WHERE datname = current_database() AND wait_event_type = 'Lock' AND pid <> pg_backend_pid()`,
+          );
+          if (Number(waiting[0]!.n) > 0) break;
+          await new Promise((resolve) => setTimeout(resolve, 20));
+        }
+        expect(settled).toBe(false);
+        // Mientras tanto, "alguien" revierte el ajuste y descarta el borrador (como lo hace `revert`).
+        await h.migrator.query(
+          `UPDATE "RentAdjustment" SET "status" = 'reverted' WHERE "id" = $1`,
+          [adjustmentId],
+        );
+        await h.migrator.query(
+          `UPDATE "LeaseContract" SET "currentRentAmount" = $2, "currentRentFrom" = NULL, "adjustmentAnchor" = '2026-08-01' WHERE "id" = $1`,
+          [contract.id, BASE_RENT],
+        );
+        await h.migrator.query(
+          `UPDATE "Installment" SET "status" = 'void', "voidedAt" = now() WHERE "id" = $1`,
+          [draft!.id],
+        );
+        await h.migrator.query("COMMIT");
+      } catch (error) {
+        await h.migrator.query("ROLLBACK").catch(() => undefined);
+        throw error;
+      }
+      const res = await pending!;
+      expect(res.status).toBe(409);
+      expect(res.body.code).toBe("INVALID_TRANSITION");
+      expect((await installmentsOf(contract.id)).map((i) => i.status)).toEqual(["void"]);
+      expect(await ledgerOf(draft!.id)).toEqual([]);
+    });
+
+    it("H2 · carrera real emitir vs revertir el mismo periodo: gana uno solo y nunca queda una cuota emitida con el monto de un ajuste revertido", async () => {
+      for (let attempt = 0; attempt < 6; attempt += 1) {
+        const { contract, adjustmentId } = await adjustedContract(novemberOnly, true);
+        await generate();
+        const [draft] = await installmentsOf(contract.id);
+        await completeDraft(draft!.id);
+        const [issue, revert] = await Promise.all([
+          post("ownerA", `${INSTALLMENTS}/${draft!.id}/issue`),
+          post("ownerA", `${ADJUSTMENTS}/${adjustmentId}/revert`),
+        ]);
+        const state = await adjustmentState(adjustmentId, contract.id);
+        const issued = (await installmentsOf(contract.id)).filter((i) => i.status === "issued");
+        if (issue.status === 200) {
+          expect(revert.status).toBe(409);
+          expect(revert.body.code).toBe("ADJUSTMENT_PERIOD_ISSUED");
+          expect(state).toEqual({ status: "applied", rent: String(ADJUSTED_RENT) });
+          expect(issued).toHaveLength(1);
+        } else {
+          expect(issue.status).toBe(409);
+          expect(revert.status).toBe(200);
+          expect(issue.body.code).toBe("INVALID_TRANSITION");
+          expect(state).toEqual({ status: "reverted", rent: String(BASE_RENT) });
+          expect(issued).toEqual([]);
+        }
+      }
     });
   });
 });

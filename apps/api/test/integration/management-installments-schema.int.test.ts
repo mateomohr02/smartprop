@@ -1335,6 +1335,27 @@ describe("migracion 065 · cuotas, ajustes, indices y alertas de la gestion (Pos
       );
       await setStatus(adj2, `"status" = 'reverted'`);
     });
+
+    it("O-40 · revertir se rechaza con una cuota emitida, parcial o pagada de un periodo POSTERIOR; aplicar sigue mirando solo su periodo", async () => {
+      const contractId = await freshContract(a);
+      const adjId = await insert(a, adjustmentValues(a, contractId, 600));
+      // Una cuota en borrador del propio periodo no bloquea aplicar; una emitida del periodo SIGUIENTE tampoco.
+      await draftInstallment(a, contractId, 600);
+      await issuedInstallment(a, contractId, 601);
+      await setStatus(adjId, `"status" = 'applied'`);
+      await expectFails(
+        setStatus(adjId, `"status" = 'reverted'`),
+        "23514",
+        "RentAdjustment_period_issued_check",
+      );
+      // Una cuota posterior en borrador no bloquea, y una ANTERIOR emitida tampoco: con solo esas, revertir se puede.
+      const c2 = await freshContract(a);
+      const adj2 = await insert(a, adjustmentValues(a, c2, 610));
+      await issuedInstallment(a, c2, 609);
+      await setStatus(adj2, `"status" = 'applied'`);
+      await draftInstallment(a, c2, 611);
+      await setStatus(adj2, `"status" = 'reverted'`);
+    });
   });
 
   // ---------------------------------------------------------------------------------------------------------------------------

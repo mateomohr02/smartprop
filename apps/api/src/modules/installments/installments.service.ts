@@ -318,6 +318,8 @@ export function createInstallmentsService(deps: InstallmentsServiceDeps): Instal
         userId: actor.userId,
         entity: "Installment",
         entityId: id,
+        // Lo que habia antes: total y cantidad de lineas (nunca descripciones ni nombres).
+        before: { totalAmount: row.totalAmount, lineCount: current.length },
         after: {
           contractId: row.contractId,
           periodMonth: row.periodMonth,
@@ -329,6 +331,11 @@ export function createInstallmentsService(deps: InstallmentsServiceDeps): Instal
     },
 
     async issue(ctx, actor, id) {
+      // Mismo orden de bloqueo que `generateNext` y que aplicar/revertir un ajuste: contrato -> cuota -> ajustes. Sin el contrato
+      // bloqueado, un `revert` concurrente podria cambiar los ajustes entre la lectura de abajo y la emision (cuota emitida con el
+      // monto de un ajuste ya revertido). La cuota se lee antes (sin bloquear) solo para saber de que contrato es.
+      const found = await requireInstallment(ctx, id);
+      await repository.lockContractForGeneration(ctx, found.contractId);
       const row = await requireInstallment(ctx, id, true);
       if (row.status !== "draft") throw invalidInstallmentTransition("not_draft");
       // L15-08 / O-34: con un ajuste abierto en este periodo o en uno anterior la cuota llevaria el alquiler viejo; el job ya la

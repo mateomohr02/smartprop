@@ -84,6 +84,19 @@ export function createRentAdjustmentsService(
     return localDay(clock.now(), timezone);
   }
 
+  /**
+   * H3: un contrato activo admite resolver sus ajustes; uno rescindido, solo los de periodos hasta su mes de rescision (el job
+   * genera cuotas hasta ese mes y un ajuste abierto las bloquea: no puede quedar sin salida). El resto no admite ninguno.
+   */
+  function contractAllowsResolution(row: AdjustmentRow): boolean {
+    if (row.contractStatus === "active") return true;
+    return (
+      row.contractStatus === "terminated" &&
+      row.contractTerminatedOn !== null &&
+      row.effectivePeriod <= row.contractTerminatedOn
+    );
+  }
+
   async function requireAdjustment(
     ctx: TenancyContext,
     id: string,
@@ -175,7 +188,7 @@ export function createRentAdjustmentsService(
       if (!canTransitionAdjustment(row.status, "applied")) {
         throw invalidAdjustmentTransition("not_open");
       }
-      if (row.contractStatus !== "active") {
+      if (!contractAllowsResolution(row)) {
         throw adjustmentFieldInvalid("contract", "El contrato ya no está activo");
       }
       const all = await repository.listForContract(ctx, row.contractId);
@@ -290,6 +303,9 @@ export function createRentAdjustmentsService(
       if (!canTransitionAdjustment(row.status, "skipped")) {
         throw invalidAdjustmentTransition("not_open");
       }
+      if (row.contractStatus === "terminated" && !contractAllowsResolution(row)) {
+        throw adjustmentFieldInvalid("contract", "El contrato ya fue rescindido en ese período");
+      }
       const all = await repository.listForContract(ctx, row.contractId);
       if (findUnresolvedEarlierAdjustment(all, row.effectivePeriod) !== null) {
         throw adjustmentOrder("earlier_open");
@@ -315,7 +331,8 @@ export function createRentAdjustmentsService(
     async revert(ctx, actor, id) {
       const row = await requireAdjustment(ctx, id, true);
       if (row.status !== "applied") throw invalidAdjustmentTransition("not_applied");
-      if (await repository.installmentIssued(ctx, row.contractId, row.effectivePeriod)) {
+      // O-40: la cuota de este periodo o de uno posterior ya salio de borrador: lleva (o encadena) el monto del ajuste.
+      if (await repository.installmentIssuedFrom(ctx, row.contractId, row.effectivePeriod)) {
         throw adjustmentPeriodIssued();
       }
       const all = await repository.listForContract(ctx, row.contractId);
@@ -380,6 +397,28 @@ export function createRentAdjustmentsService(
         currentRentFrom: restoredFrom,
         adjustmentAnchor: restoredAnchor,
       });
+      // O-40: los borradores de este periodo en adelante llevan el alquiler del ajuste que se revierte: se descartan (sin asiento) y
+      // el job los regenera con el monto correcto. Con el contrato bloqueado, ninguna emision se cuela entre el chequeo y esto.
+      const discarded = await repository.voidDraftsFrom(
+        ctx,
+        row.contractId,
+        row.effectivePeriod,
+        clock.now(),
+      );
+      for (const draft of discarded) {
+        await writeManagementAudit({
+          action: MANAGEMENT_AUDIT_ACTIONS.installmentVoided,
+          userId: actor.userId,
+          entity: "Installment",
+          entityId: draft.id,
+          after: {
+            contractId: row.contractId,
+            periodMonth: draft.periodMonth,
+            reason: "adjustment_reverted",
+            wasDraft: true,
+          },
+        });
+      }
       await writeManagementAudit({
         action: MANAGEMENT_AUDIT_ACTIONS.adjustmentReverted,
         userId: actor.userId,
@@ -390,6 +429,7 @@ export function createRentAdjustmentsService(
           effectivePeriod: row.effectivePeriod,
           restoredRentAmount: row.previousAmount,
           adjustmentAnchor: restoredAnchor,
+          discardedDrafts: discarded.length,
         },
       });
       return detailOf(ctx, id, await todayOf(ctx));

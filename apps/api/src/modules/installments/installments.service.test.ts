@@ -83,9 +83,10 @@ function setup(
   }));
   const repository = {
     findTimezone: async () => "America/Argentina/Cordoba",
-    findInstallment: async () => row,
+    findInstallment: vi.fn(async () => row),
+    lockContractForGeneration: vi.fn(async () => ({ id: "contract-1" })),
     listLines: async () => lineRows,
-    listAdjustmentStates: async () => adjustments.map((a) => ({ ...a, newAmount: null })),
+    listAdjustmentStates: vi.fn(async () => adjustments.map((a) => ({ ...a, newAmount: null }))),
     listContractOwners: async () =>
       OWNER_IDS.slice(0, shares.length).map((personId, index) => ({
         personId,
@@ -237,5 +238,27 @@ describe("emision manual con un ajuste abierto (L15-08, O-34)", () => {
     );
     await service.issue(ctx, actor, INSTALLMENT);
     expect(posted).toHaveLength(1);
+  });
+});
+
+describe("orden de bloqueo al emitir (H2, O-40)", () => {
+  it("bloquea el contrato ANTES de bloquear la cuota y de leer los ajustes (contrato, cuota, ajustes)", async () => {
+    const { service, ctx, repository } = setup([{ kind: "rent", amount: 3_000_000 }], [10_000]);
+    await service.issue(ctx, { userId: "u", role: "owner" }, INSTALLMENT);
+    const lock = vi.mocked(repository.lockContractForGeneration);
+    const find = vi.mocked(repository.findInstallment);
+    const adjustments = vi.mocked(repository.listAdjustmentStates);
+    expect(lock).toHaveBeenCalledTimes(1);
+    const lockedAt = lock.mock.invocationCallOrder[0]!;
+    // La cuota se lee primero sin bloquear (para conocer el contrato) y bloqueada, siempre despues del contrato.
+    expect(find.mock.calls.slice(0, 2).map((call) => call[2])).toEqual([
+      { lock: false },
+      { lock: true },
+    ]);
+    expect(find.mock.invocationCallOrder[0]!).toBeLessThan(lockedAt);
+    expect(find.mock.invocationCallOrder[1]!).toBeGreaterThan(lockedAt);
+    expect(adjustments.mock.invocationCallOrder[0]!).toBeGreaterThan(
+      find.mock.invocationCallOrder[1]!,
+    );
   });
 });

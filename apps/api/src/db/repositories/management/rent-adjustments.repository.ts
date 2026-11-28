@@ -26,6 +26,8 @@ export interface AdjustmentRow {
   contractId: string;
   contractNumber: number;
   contractStatus: LeaseStatus;
+  /** Dia de la rescision (solo un contrato `terminated` lo tiene). */
+  contractTerminatedOn: string | null;
   propertyId: string;
   propertyAddress: string;
   lesseeId: string;
@@ -129,7 +131,7 @@ export interface ContractRentValues {
 export type GuardRejection = "order" | "period_issued";
 
 const ADJUSTMENT_COLUMNS = `a."id", a."contractId", c."number" AS "contractNumber", c."status" AS "contractStatus",
-  c."propertyId", p."address" AS "propertyAddress", c."lesseeId", l."name" AS "lesseeName",
+  to_char(c."terminatedOn", 'YYYY-MM-DD') AS "contractTerminatedOn", c."propertyId", p."address" AS "propertyAddress", c."lesseeId", l."name" AS "lesseeName",
   (l."emailNorm" IS NOT NULL AND l."anonymizedAt" IS NULL) AS "lesseeHasEmail",
   c."currency", c."indexType", c."adjustEveryMonths", c."indexLagMonths", c."indexLagDays",
   to_char(c."adjustmentAnchor", 'YYYY-MM-DD') AS "adjustmentAnchor",
@@ -341,6 +343,44 @@ export function createRentAdjustmentsRepository(sequelize: Sequelize) {
       return rows.length > 0;
     },
 
+    /**
+     * O-40: `true` si el contrato tiene una cuota NO anulada y NO borrador (emitida, parcial o pagada) en ese periodo o en uno
+     * posterior. Revertir un ajuste de `period` la dejaria con un alquiler que ya no es el vigente.
+     */
+    async installmentIssuedFrom(
+      ctx: TenancyContext,
+      contractId: string,
+      period: string,
+    ): Promise<boolean> {
+      const rows = await select<{ id: string }>(
+        ctx,
+        `SELECT "id" FROM "Installment"
+          WHERE "tenantId" = $1 AND "contractId" = $2 AND "periodMonth" >= $3::date AND "status" NOT IN ('draft', 'void')
+          LIMIT 1`,
+        [tenantOf(ctx), contractId, period],
+      );
+      return rows.length > 0;
+    },
+
+    /**
+     * O-40: descarta (`draft -> void`, sin asiento) los borradores del contrato de ese periodo en adelante: llevan el alquiler del
+     * ajuste que se revierte y el job los regenera con el monto correcto. Devuelve los ids descartados.
+     */
+    async voidDraftsFrom(
+      ctx: TenancyContext,
+      contractId: string,
+      period: string,
+      at: Date,
+    ): Promise<{ id: string; periodMonth: string }[]> {
+      return select<{ id: string; periodMonth: string }>(
+        ctx,
+        `UPDATE "Installment" SET "status" = 'void', "voidedAt" = $4::timestamptz, "updatedAt" = now()
+          WHERE "tenantId" = $1 AND "contractId" = $2 AND "status" = 'draft' AND "periodMonth" >= $3::date
+          RETURNING "id", to_char("periodMonth", 'YYYY-MM-DD') AS "periodMonth"`,
+        [tenantOf(ctx), contractId, period, at],
+      );
+    },
+
     /** Pasa un ajuste abierto a `applied`. `null` si cambio de estado (otro cliente gano) o la base rechazo orden o cuota emitida. */
     async markApplied(
       ctx: TenancyContext,
@@ -497,7 +537,7 @@ export function createRentAdjustmentsRepository(sequelize: Sequelize) {
 
     // --- job `adjustments-prepare` ---------------------------------------------------------------------------------------
 
-    /** Contratos ACTIVOS con indice y periodicidad (los unicos que generan ajustes). */
+    /** Contratos ACTIVOS con indice y periodicidad, y los RESCINDIDOS (solo hasta su mes de rescision: ver `adjustmentPeriodsDue`). */
     async listIndexedContracts(ctx: TenancyContext): Promise<IndexedContractRow[]> {
       const rows = await select<
         Omit<IndexedContractRow, "currentRentAmount"> & { currentRentAmount: string }
@@ -509,7 +549,8 @@ export function createRentAdjustmentsRepository(sequelize: Sequelize) {
                 to_char("endDate", 'YYYY-MM-DD') AS "endDate", to_char("terminatedOn", 'YYYY-MM-DD') AS "terminatedOn",
                 "currentRentAmount"::text AS "currentRentAmount"
            FROM "LeaseContract"
-          WHERE "tenantId" = $1 AND "status" = 'active' AND "indexType" <> 'none'
+          WHERE "tenantId" = $1 AND "indexType" <> 'none'
+            AND ("status" = 'active' OR ("status" = 'terminated' AND "terminatedOn" IS NOT NULL))
             AND "adjustEveryMonths" IS NOT NULL AND "adjustmentAnchor" IS NOT NULL
           ORDER BY "number" ASC`,
         [tenantOf(ctx)],

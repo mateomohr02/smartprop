@@ -9,6 +9,8 @@ export interface InstallmentAuditInput {
   /** Nombre del modelo afectado (`Installment`, `LeaseContract`). */
   entity: string;
   entityId: string;
+  /** Estado anterior (solo IDs, montos, cantidades: sin descripciones ni nombres). */
+  before?: Record<string, unknown>;
   after?: Record<string, unknown>;
 }
 
@@ -26,7 +28,7 @@ export async function writeInstallmentAudit(input: InstallmentAuditInput): Promi
       entity: input.entity,
       entityId: input.entityId,
       action: input.action,
-      before: null,
+      before: input.before ?? null,
       after: input.after ?? null,
     },
     { transaction: context.transaction, returning: false },
