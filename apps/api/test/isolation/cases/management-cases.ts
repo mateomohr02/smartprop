@@ -982,3 +982,27 @@ Object.assign(MANAGEMENT_CASES, {
   },
 } satisfies Record<string, RouteCase>);
 // --- fin GM4-05 ---
+
+// --- GM4-07 statements (bloque aislado). SEC-01 con las rutas REALES de las cuentas corrientes. La siembra comun deja por tenant un
+// contrato con su cuota emitida y un cobro (asientos del libro propios); el nombre del inquilino y del propietario de A se arma al
+// leer y es el marcador que la respuesta de control DEBE llevar (y que ninguna respuesta de B puede contener).
+Object.assign(MANAGEMENT_CASES, {
+  "GET /api/v1/management/ledger/statements/lessee/:contractId": {
+    kind: "panel",
+    params: (world) => ({
+      contractId: { own: world.seed.a.contractId, foreign: world.seed.b.contractId },
+    }),
+    ownStatus: [200],
+    expectOwnMarkers: (world) => [world.seed.a.lesseePersonName],
+  },
+  "GET /api/v1/management/ledger/statements/owner/:personId": {
+    kind: "panel",
+    params: (world) => ({
+      personId: { own: world.seed.a.ownerPersonId, foreign: world.seed.b.ownerPersonId },
+    }),
+    query: { currency: "ARS" },
+    ownStatus: [200],
+    expectOwnMarkers: (world) => [world.seed.a.ownerPersonName],
+  },
+} satisfies Record<string, RouteCase>);
+// --- fin GM4-07 ---

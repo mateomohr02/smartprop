@@ -877,6 +877,9 @@ function urlFor(route: RouteMeta, key: TenantKey, missing = false): string {
     const owner = missing ? randomUUID() : seed[key].contractId;
     url += `?ownerType=lease_contract&ownerId=${owner}`;
   }
+  // --- GM4-07 --- la cuenta corriente del propietario exige la moneda (si no, 422 antes de mirar el recurso)
+  if (route.path === `${MGMT}/ledger/statements/owner/:personId`) url += "?currency=ARS";
+  // --- fin GM4-07 ---
   return url;
 }
 
@@ -1222,6 +1225,10 @@ const DESIGN_ROLES: Record<string, readonly Role[]> = {
   [`GET ${MGMT}/payments/:id/receipt`]: [O, A, G],
   [`GET ${MGMT}/receipts/:id/pdf`]: [O, A, G],
   // --- fin GM4-05 ---
+  // --- GM4-07 --- Cuentas corrientes (arquitectura «Caja y bancos, y libro»): la del inquilino tambien la ve el agente; la del propietario, no
+  [`GET ${MGMT}/ledger/statements/lessee/:contractId`]: [O, A, G],
+  [`GET ${MGMT}/ledger/statements/owner/:personId`]: [O, A],
+  // --- fin GM4-07 ---
 };
 
 /** Rutas que el agente usa solo si el dueño activo `agentsCanCollect` (D48 O-46/O-47; sin el, 403 sin mirar el recurso). */
