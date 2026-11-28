@@ -25,8 +25,8 @@ import {
 
 /**
  * Modulo `management-alerts` y job `management-alerts` (GM3-06, D47, D48 O-35, O-37). Postgres real con RLS, dos tenants (A y B) y
- * el reloj de la prueba (`FakeClock`). Cubre L21-01, 04, 05, 06, 08, 10, 11, 12, 13, 14, 15 y 16 (de mora y propietarios, que son
- * de GM4, solo se verifica que el job NO las toque), FUN-28 (parcial), SEC-30 y el aislamiento basico. La suite generica de
+ * el reloj de la prueba (`FakeClock`). Cubre L21-01, 04, 05, 06, 08, 10, 11, 12, 13, 14, 15 y 16 (de propietarios y cobertura, que son
+ * de GM4, solo se verifica que el job NO las toque; la mora esta en `management-alerts-overdue.int.test.ts`), FUN-28 (parcial), SEC-30 y el aislamiento basico. La suite generica de
  * aislamiento (SEC-01, SEC-09, SEC-12) la repite `test/isolation`.
  *
  * Zonas horarias: A en America/Argentina/Cordoba (UTC-3) y B en America/Bogota (UTC-5). Cordoba y Sao Paulo comparten hoy el mismo
@@ -78,6 +78,13 @@ describe("gestion · alertas (GM3-06)", () => {
       `UPDATE "Installment" SET "status" = 'void', "voidedAt" = now() WHERE "status" = 'draft'`,
     );
     await h.migrator.query(`DELETE FROM "IndexValue"`);
+    // --- GM4-07 --- Desde la mora, la cuota emitida de la siembra comun (enero de 2026, sin cobros) tambien alertaria: se la aleja
+    // (la mora tiene su propia prueba, `management-alerts-overdue.int.test.ts`).
+    await h.migrator.query(
+      `UPDATE "Installment" SET "periodMonth" = '2099-01-01', "dueDate" = '2099-01-10', "interestFromDate" = '2099-01-10'
+        WHERE "status" IN ('issued', 'partial')`,
+    );
+    // --- fin GM4-07 ---
     // La siembra comun deja una alerta `overdue` por tenant (de GM4): estas pruebas parten sin alertas.
     await h.migrator.query(`DELETE FROM "Alert"`);
     await updateTenant("b", `"timezone" = 'America/Bogota'`);
@@ -647,18 +654,20 @@ describe("gestion · alertas (GM3-06)", () => {
       expect(await alerts("a")).toMatchObject([{ status: "open" }]);
     });
 
-    it("el job no toca las alertas que no calcula (mora, propietarios, cobertura: GM4)", async () => {
+    it("el job no toca las alertas que no calcula (propietarios sin liquidar y cobertura); la mora es de GM4-07", async () => {
       const c = await contract("a");
-      const [overdue] = await rows<{ id: string }>(
+      // --- GM4-07 --- la mora ya la calcula el job (`management-alerts-overdue.int.test.ts`): aca queda un tipo que NO calcula.
+      const [unsettled] = await rows<{ id: string }>(
         `INSERT INTO "Alert" ("tenantId","type","severity","contractId","dedupeKey","data")
-         VALUES ($1,'overdue','critical',$2,$3,$4::jsonb) RETURNING "id"`,
+         VALUES ($1,'owner_unsettled','warning',$2,$3,$4::jsonb) RETURNING "id"`,
         [
           h.seed.a.id,
           c.id,
-          `overdue:${randomUUID()}`,
-          JSON.stringify({ daysOverdue: 40, amount: 100, currency: "ARS" }),
+          `owner_unsettled:${randomUUID()}:ARS`,
+          JSON.stringify({ daysUnsettled: 40, amount: 100, currency: "ARS" }),
         ],
       );
+      // --- fin GM4-07 ---
       await rows(
         `INSERT INTO "Alert" ("tenantId","type","severity","dedupeKey","data")
          VALUES ($1,'coverage_deficit','critical','coverage_deficit:ARS',$2::jsonb)`,
@@ -667,7 +676,7 @@ describe("gestion · alertas (GM3-06)", () => {
       const before = await alerts("a");
       expect(await run({ tenantIds: [h.seed.a.id] })).toMatchObject({ resolved: 0, created: 0 });
       expect(await alerts("a")).toEqual(before);
-      expect((await alerts("a", `"id" = '${overdue!.id}'`))[0]).toMatchObject({ status: "open" });
+      expect((await alerts("a", `"id" = '${unsettled!.id}'`))[0]).toMatchObject({ status: "open" });
     });
   });
 
