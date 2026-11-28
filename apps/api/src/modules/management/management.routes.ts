@@ -38,6 +38,11 @@ import { createAlertsRepository } from "../../db/repositories/management/alerts.
 import { registerManagementAlertsRoutes } from "../management-alerts/management-alerts.routes.js";
 import { createManagementAlertsService } from "../management-alerts/management-alerts.service.js";
 // --- fin GM3-06 ---
+// --- GM4-04 collections ---
+import { createPaymentsRepository } from "../../db/repositories/management/payments.repository.js";
+import { registerCollectionsRoutes } from "../collections/collections.routes.js";
+import { createCollectionsService } from "../collections/collections.service.js";
+// --- fin GM4-04 ---
 
 export interface ManagementRoutesDeps {
   /** Conexion del rol `app`: las consultas corren en la transaccion del contexto del request. */
@@ -130,4 +135,15 @@ export function registerManagementRoutes(
     }),
   });
   // --- fin GM3-06 ---
+  // --- GM4-04 collections ---
+  // cobros de alquiler (L17) y su reversa (L22): un solo asiento del libro, el recibo con su numero y el AuditLog en la misma transaccion.
+  registerCollectionsRoutes(routes, {
+    collections: createCollectionsService({
+      repository: createPaymentsRepository(deps.sequelize),
+      ledger,
+      settings: createManagementSettingsRepository(deps.sequelize),
+      clock: deps.clock,
+    }),
+  });
+  // --- fin GM4-04 ---
 }
