@@ -72,6 +72,11 @@ const GESTION_SPECS = /e2e-14-gestion-libro\.spec\.ts$/;
 // entre inmobiliarias) y lo restaura: corre DESPUES de E2E-14a (que supone A sin la feature al empezar), nunca en paralelo con el.
 const GESTION_CONTRATOS_SPECS = /e2e-14-gestion-contratos\.spec\.ts$/;
 
+// E2E-14c (gestion v1, GM3-12): cuotas, ajustes por indice y alertas con navegador. Mueve el reloj del worker meses hacia adelante,
+// habilita `management` en A y en C (con otra zona horaria), carga indices globales y deja el resumen diario de A: corre DESPUES de
+// E2E-14b (que supone A y C sin la feature al empezar), nunca en paralelo con el.
+const GESTION_CUOTAS_SPECS = /e2e-14-gestion-cuotas-ajustes\.spec\.ts$/;
+
 const nextStart = (port: number): string =>
   `pnpm exec next start --hostname ${HOST} --port ${port}`;
 
@@ -120,6 +125,7 @@ export default defineConfig({
         COBROS_SPECS,
         GESTION_SPECS,
         GESTION_CONTRATOS_SPECS,
+        GESTION_CUOTAS_SPECS,
       ],
     },
     // E2E-08 y las pruebas de inventario de M3-07 escriben en el tenant B (barrios, auditoria, outbox e
@@ -196,6 +202,12 @@ export default defineConfig({
       use: { ...devices["Desktop Chrome"] },
       testMatch: GESTION_CONTRATOS_SPECS,
       dependencies: ["gestion"],
+    },
+    {
+      name: "gestion-cuotas",
+      use: { ...devices["Desktop Chrome"] },
+      testMatch: GESTION_CUOTAS_SPECS,
+      dependencies: ["gestion-contratos"],
     },
   ],
   webServer: [

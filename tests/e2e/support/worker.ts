@@ -22,6 +22,23 @@ import {
   summarizeMetrics,
   type SummarizeMetricsSummary,
 } from "../../../apps/api/src/worker/jobs/summarize-metrics.js";
+import {
+  generateInstallments,
+  type InstallmentsGenerateSummary,
+} from "../../../apps/api/src/worker/jobs/installments-generate.js";
+import {
+  runAdjustmentsPrepare,
+  type AdjustmentsPrepareSummary,
+} from "../../../apps/api/src/worker/jobs/adjustments-prepare.js";
+import {
+  runManagementAlerts,
+  type ManagementAlertsSummary,
+} from "../../../apps/api/src/worker/jobs/management-alerts.js";
+import {
+  runIndexSync,
+  type IndexSyncSummary,
+} from "../../../apps/api/src/worker/jobs/index-sync.js";
+import type { IndexProviders } from "../../../apps/api/src/integrations/index-provider/index.js";
 import { createRevalidateHandler } from "../../../apps/api/src/worker/handlers/revalidate.handler.js";
 import { ResendEmailSender } from "../../../apps/api/src/integrations/email/index.js";
 import { registerEmailHandlers } from "../../../apps/api/src/worker/handlers/index.js";
@@ -45,6 +62,13 @@ export class TestClock implements Clock {
 
   advance(ms: number): void {
     if (!Number.isFinite(ms) || ms < 0) throw new RangeError("TestClock.advance: ms invalido");
+    this.offsetMs += ms;
+  }
+
+  /** Mueve el reloj hasta un instante futuro (nunca hacia atras: el reloj de la prueba solo avanza). */
+  advanceTo(target: Date): void {
+    const ms = target.getTime() - this.now().getTime();
+    if (ms < 0) throw new RangeError("TestClock.advanceTo: el instante ya paso");
     this.offsetMs += ms;
   }
 }
@@ -254,6 +278,35 @@ export class WorkerHarness {
     return summarizeMetrics({ sequelize: this.sequelize }, this.clock, {
       tenantIds: options.tenantIds,
     });
+  }
+
+  /**
+   * Una pasada del cron `installments-generate` (L15) con el reloj de la prueba, limitada a los tenants indicados. El mismo codigo
+   * del worker real: el dia local de cada tenant sale de su `timezone` y de este reloj.
+   */
+  runInstallmentsGenerate(options: RunOptions): Promise<InstallmentsGenerateSummary> {
+    return generateInstallments({ sequelize: this.sequelize }, this.clock, {
+      tenantIds: options.tenantIds,
+    });
+  }
+
+  /** Una pasada del cron `adjustments-prepare` (L16): una vez por dia local y tenant. */
+  runAdjustmentsPrepare(options: RunOptions): Promise<AdjustmentsPrepareSummary> {
+    return runAdjustmentsPrepare({ sequelize: this.sequelize }, this.clock, {
+      tenantIds: options.tenantIds,
+    });
+  }
+
+  /** Una pasada del cron `management-alerts` (L21): a partir de las 07:00 locales y una vez por dia local y tenant. */
+  runManagementAlerts(options: RunOptions): Promise<ManagementAlertsSummary> {
+    return runManagementAlerts({ sequelize: this.sequelize }, this.clock, {
+      tenantIds: options.tenantIds,
+    });
+  }
+
+  /** Una pasada de `index-sync` (L16-01..03) con los proveedores que se le den (en la prueba, `FakeIndexProvider`). */
+  runIndexSync(providers: IndexProviders): Promise<IndexSyncSummary> {
+    return runIndexSync({ sequelize: this.sequelize, providers }, this.clock);
   }
 
   /** Mueve el reloj del worker (backoff de los reintentos, plazos). */
