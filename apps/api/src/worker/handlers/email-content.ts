@@ -193,6 +193,7 @@ export interface AdminAlertEmailInput {
     | "superadmin_2fa_locked"
     | "email.delivery_failed"
     | "commercial_inquiry.new"
+    | "index_value_missing"
     | "export.requested"
     | "export.downloaded";
   /** Solo identificadores y etiquetas tecnicas. */
@@ -217,6 +218,10 @@ const ALERT_COPY: Record<AdminAlertEmailInput["alert"], { subject: string; what:
   "commercial_inquiry.new": {
     subject: "[SmartProp] Nueva consulta comercial",
     what: "Alguien escribió desde el formulario de contacto de smartbusiness.ar (backoffice: Consultas comerciales).",
+  },
+  index_value_missing: {
+    subject: "[SmartProp] Falta un valor de índice de ajuste",
+    what: "Venció el plazo para un valor del ICL o del IPC y todavía no está cargado: los ajustes de alquiler que dependen de él quedan pendientes (backoffice: Índices). Cargalo a mano si la fuente no responde.",
   },
   "export.requested": {
     subject: "[SmartProp] Se solicitó una exportación de datos",

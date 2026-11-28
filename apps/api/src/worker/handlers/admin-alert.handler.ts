@@ -1,4 +1,7 @@
-import { CommercialInquiryAlertPayloadSchema } from "@smartprop/shared";
+import {
+  CommercialInquiryAlertPayloadSchema,
+  IndexValueMissingAlertPayloadSchema,
+} from "@smartprop/shared";
 import { createHash } from "node:crypto";
 import type { Sequelize } from "sequelize";
 import { z } from "zod";
@@ -33,6 +36,7 @@ import {
  * - email agotado (M5-03):         `{ leadId, template, event: "email.delivery_failed" }`, job del tenant del lead.
  * - exportacion de datos (D25):   `{ exportId, event: "export.requested" | "export.downloaded" }`, job del tenant exportado.
  * - 2FA bloqueado (M1-10, D21.1):  `{ template: "superadmin_2fa_locked", userId, kind }`, job global (`tenantId` NULO).
+ * - indice esperado faltante (O-38): `{ template: "index_value_missing", kind: "icl" | "ipc" }`, job global (`tenantId` NULO).
  * Cualquier otra forma, una clave que sugiera datos personales o un tenant que no corresponde se rechaza: el job falla
  * en vez de descartarse en silencio.
  *
@@ -173,6 +177,15 @@ export function describeAdminAlert(
       );
     }
     return { alert: "commercial_inquiry.new", ids: { inquiryId: commercial.data.inquiryId } };
+  }
+  const indexMissing = IndexValueMissingAlertPayloadSchema.safeParse(payload);
+  if (indexMissing.success) {
+    if (tenantId !== null) {
+      throw new AdminAlertPayloadError(
+        "index_value_missing exige un job global (tenantId nulo): el indice es un dato publico",
+      );
+    }
+    return { alert: "index_value_missing", ids: { kind: indexMissing.data.kind } };
   }
   throw new AdminAlertPayloadError(
     "admin_alert desconocido: no coincide con ningun aviso conocido",

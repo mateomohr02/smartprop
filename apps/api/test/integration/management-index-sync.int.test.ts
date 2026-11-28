@@ -6,6 +6,7 @@ import {
   addDays,
   type IndexProvider,
 } from "../../src/integrations/index-provider/index.js";
+import { OutboxJobModel } from "../../src/db/models/outbox-job.model.js";
 import { FakeClock } from "../../src/shared/clock/index.js";
 import {
   ICL_OVERLAP_DAYS,
@@ -78,6 +79,7 @@ describe("index-sync · IndexValue con system (Postgres real)", () => {
     pg = await startPostgres();
     migrator = await pg.connect("migrator");
     appSequelize = connectSequelize(pg.appUri);
+    OutboxJobModel.initModel(appSequelize);
     superadminId = (
       await migrator.query<{ id: string }>(
         `INSERT INTO "User" ("tenantId","role","email","emailNorm","name","passwordHash","totpSecretEnc")
@@ -347,6 +349,103 @@ describe("index-sync · IndexValue con system (Postgres real)", () => {
         iclLookbackDays: 7,
       });
       expect(after.map((m) => m.valueDate)).not.toContain("2026-11-22");
+    });
+  });
+  describe("aviso al superadmin de un indice faltante (O-38)", () => {
+    // Con 3 dias de ventana, hoy (2026-11-27) solo vencen el 21, 22 y 23: el resto de la semana sembrada esta cargado.
+    const WATCH = { series: ["icl"] as const, iclLookbackDays: 3 };
+
+    interface JobRow {
+      tenantId: string | null;
+      type: string;
+      status: string;
+      payload: Record<string, unknown>;
+      idempotencyKey: string;
+    }
+    const jobs = async (): Promise<JobRow[]> =>
+      (
+        await migrator.query<JobRow>(
+          `SELECT "tenantId", "type", "status", "payload", "idempotencyKey" FROM "OutboxJob"
+            WHERE "idempotencyKey" LIKE '%index-missing:%' ORDER BY "idempotencyKey"`,
+        )
+      ).rows;
+
+    beforeEach(async () => {
+      await migrator.query(`DELETE FROM "OutboxJob"`);
+    });
+
+    it("un valor vencido encola UN admin_alert global, con la serie y sin ningun dato de tenant", async () => {
+      const fake = seeded();
+      fake.remove("icl", "2026-11-22");
+      await run({ icl: fake }, WATCH);
+      expect(await jobs()).toEqual([
+        {
+          tenantId: null,
+          type: "admin_alert",
+          status: "pending",
+          payload: { template: "index_value_missing", kind: "icl" },
+          idempotencyKey: "global:index-missing:icl:2026-11-22:notify-admin",
+        },
+      ]);
+    });
+
+    it("correr el job de nuevo con el valor todavia faltando NO repite el aviso", async () => {
+      const fake = seeded();
+      fake.remove("icl", "2026-11-22");
+      await run({ icl: fake }, WATCH);
+      await run({ icl: fake }, WATCH);
+      await run({ icl: fake }, WATCH);
+      expect(await jobs()).toHaveLength(1);
+    });
+
+    it("cada serie y fecha esperada tiene su aviso; uno nuevo se suma sin duplicar los anteriores", async () => {
+      const fake = seeded();
+      fake.remove("icl", "2026-11-22");
+      await run({ icl: fake }, WATCH);
+      fake.remove("icl", "2026-11-21");
+      // El job no borra: el 21 ya quedo guardado en la primera pasada, asi que se lo saca de la base para simular el hueco.
+      await migrator.query(
+        `DELETE FROM "IndexValue" WHERE "series" = 'icl' AND "valueDate" = '2026-11-21'`,
+      );
+      await run({ icl: fake }, WATCH);
+      expect((await jobs()).map((j) => j.idempotencyKey)).toEqual([
+        "global:index-missing:icl:2026-11-21:notify-admin",
+        "global:index-missing:icl:2026-11-22:notify-admin",
+      ]);
+      const ipc = new FakeIndexProvider();
+      await run({ ipc }, { series: ["ipc"] as const, ipcLookbackMonths: 1 });
+      const keys = (await jobs()).map((j) => j.idempotencyKey);
+      expect(keys).toHaveLength(3);
+      expect(keys.filter((k) => k.includes("index-missing:ipc:"))).toHaveLength(1);
+      expect((await jobs()).find((j) => j.idempotencyKey.includes(":ipc:"))!.payload).toEqual({
+        template: "index_value_missing",
+        kind: "ipc",
+      });
+    });
+
+    it("sin valores vencidos no se encola nada; cargar el faltante a mano frena los avisos nuevos", async () => {
+      await run({ icl: seeded() }, WATCH);
+      expect(await jobs()).toEqual([]);
+      await migrator.query(
+        `DELETE FROM "IndexValue" WHERE "series" = 'icl' AND "valueDate" = '2026-11-22'`,
+      );
+      const fake = seeded();
+      fake.remove("icl", "2026-11-22");
+      await run({ icl: fake }, WATCH);
+      expect(await jobs()).toHaveLength(1);
+      await manual("icl", "2026-11-22", 17_100_000n);
+      await run({ icl: fake }, WATCH);
+      expect(await jobs()).toHaveLength(1);
+    });
+
+    it("el aviso no lleva datos de tenants: el job es global y el payload solo tiene etiquetas", async () => {
+      const fake = seeded();
+      fake.remove("icl", "2026-11-22");
+      await run({ icl: fake }, WATCH);
+      for (const job of await jobs()) {
+        expect(job.tenantId).toBeNull();
+        expect(Object.keys(job.payload).sort()).toEqual(["kind", "template"]);
+      }
     });
   });
 });

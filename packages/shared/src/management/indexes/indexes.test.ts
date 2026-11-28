@@ -5,6 +5,9 @@ import {
   AdminIndexValueDtoSchema,
   INDEX_PROVIDER_ERROR_CODES,
   INDEX_VALUE_E6_MAX,
+  INDEX_VALUE_MISSING_ALERT_TEMPLATE,
+  IndexValueMissingAlertPayloadSchema,
+  indexValueMissingAlertIdempotencyKey,
   IndexListQuerySchema,
   IndexObservationSchema,
   IndexSeriesParamSchema,
@@ -197,5 +200,25 @@ describe("tipos de IndexProvider", () => {
       false,
     );
     expect(IndexObservationSchema.safeParse({ ...ok, valueE6: 5 }).success).toBe(false); // number, no bigint
+  });
+});
+
+describe("aviso de indice faltante (O-38)", () => {
+  it("el payload acepta solo la plantilla y la serie, y la clave es por serie y fecha esperada", () => {
+    const ok = { template: INDEX_VALUE_MISSING_ALERT_TEMPLATE, kind: "icl" };
+    expect(IndexValueMissingAlertPayloadSchema.safeParse(ok).success).toBe(true);
+    expect(IndexValueMissingAlertPayloadSchema.safeParse({ ...ok, kind: "ipc" }).success).toBe(
+      true,
+    );
+    expect(IndexValueMissingAlertPayloadSchema.safeParse({ ...ok, kind: "dolar" }).success).toBe(
+      false,
+    );
+    expect(IndexValueMissingAlertPayloadSchema.safeParse({ ...ok, tenantId: "x" }).success).toBe(
+      false,
+    );
+    expect(IndexValueMissingAlertPayloadSchema.safeParse({ kind: "icl" }).success).toBe(false);
+    expect(indexValueMissingAlertIdempotencyKey({ series: "ipc", valueDate: "2026-10-01" })).toBe(
+      "index-missing:ipc:2026-10-01:notify-admin",
+    );
   });
 });

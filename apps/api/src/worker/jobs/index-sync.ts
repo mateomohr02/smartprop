@@ -1,6 +1,8 @@
 import {
   INDEX_SERIES,
+  INDEX_VALUE_MISSING_ALERT_TEMPLATE,
   IndexObservationSchema,
+  indexValueMissingAlertIdempotencyKey,
   type IndexObservation,
   type IndexSeries,
 } from "@smartprop/shared";
@@ -16,7 +18,7 @@ import {
   type IndexProviders,
 } from "../../integrations/index-provider/index.js";
 import { localDay, type Clock } from "../../shared/clock/index.js";
-import type { RunnerLogger } from "../../shared/outbox/index.js";
+import { enqueue, type RunnerLogger } from "../../shared/outbox/index.js";
 import { withSystemContext } from "../../shared/tenancy/index.js";
 
 /** Los indices son datos publicos argentinos: «hoy» es el dia de Buenos Aires, no el de un tenant. */
@@ -236,11 +238,43 @@ export async function missingIndexValues(
 }
 
 /**
+ * O-38: avisa al superadmin (`admin_alert` GLOBAL, por outbox) de cada valor esperado que sigue sin cargar. Un aviso por serie y
+ * fecha esperada: la clave de idempotencia (`index-missing:<serie>:<fecha>:notify-admin`) hace que las corridas siguientes no lo
+ * repitan mientras el valor falte. El payload lleva solo la plantilla y la serie (datos publicos): ningun tenant ni dato personal.
+ * Si encolar falla, no rompe la sincronizacion: se registra (solo el nombre del error) y la proxima corrida lo reintenta.
+ */
+async function notifyMissingIndexValues(
+  deps: IndexSyncDeps,
+  missing: readonly MissingIndexValue[],
+  clock: Clock,
+): Promise<void> {
+  try {
+    await withSystemContext(deps.sequelize, async () => {
+      for (const item of missing) {
+        await enqueue(
+          {
+            type: "admin_alert",
+            idempotencyKey: indexValueMissingAlertIdempotencyKey(item),
+            payload: { template: INDEX_VALUE_MISSING_ALERT_TEMPLATE, kind: item.series },
+          },
+          clock,
+        );
+      }
+    });
+  } catch (error) {
+    deps.logger?.error(
+      { errorName: error instanceof Error ? error.name : "unknown" },
+      "index-sync: no se pudo encolar el aviso de indice faltante",
+    );
+  }
+}
+
+/**
  * INDEX-SYNC (cron `index-sync`, L16-01..03, D47.4; arquitectura «Jobs»). GLOBAL: corre con `app.role = 'system'` y sin tenant, porque
  * `IndexValue` es publico. Por cada serie con proveedor configurado: pide lo nuevo (con un solape que cubre huecos y revisiones),
  * valida el lote y hace `UPSERT` solo de `source = 'provider'` (nunca pisa un valor manual). Si un proveedor falla, lo anota y sigue
  * con la otra serie; el ajuste que dependia del valor queda `pending_index` (el job NUNCA inventa un valor). IDEMPOTENTE: una segunda
- * pasada sin cambios no escribe nada. Al final calcula `missing` con `missingIndexValues` para que GM3-06 alerte. El reloj se inyecta;
+ * pasada sin cambios no escribe nada. Al final calcula `missing` con `missingIndexValues` y encola un `admin_alert` al superadmin por cada valor vencido (O-38, deduplicado). El reloj se inyecta;
  * los logs llevan series, fechas publicas y conteos, nunca cuerpos de respuesta ni URLs.
  */
 export async function runIndexSync(deps: IndexSyncDeps, clock: Clock): Promise<IndexSyncSummary> {
@@ -255,6 +289,7 @@ export async function runIndexSync(deps: IndexSyncDeps, clock: Clock): Promise<I
       { missing: missing.length, series: [...new Set(missing.map((m) => m.series))] },
       "index-sync: valores esperados sin cargar",
     );
+    await notifyMissingIndexValues(deps, missing, clock);
   }
   return { today, series, missing };
 }

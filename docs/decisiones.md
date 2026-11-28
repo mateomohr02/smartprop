@@ -1286,3 +1286,7 @@ Además: el rol `owner` en `Invitation` solo lo crea `migrator` (script de onboa
 - **O-35** Índice esperado: el IPC del mes M se espera hasta el día 20 del mes M+1; el ICL del día D, hasta el día D+3. Pasado ese plazo sin valor, alerta.
 - **O-36** Una línea de cuota sin monto (variable o alquiler de un período parcial) solo puede existir en una cuota en borrador; la cuota no se emite hasta completarla.
 - **O-37** Si el total de una cuota diera negativo, la cuota queda en borrador con un motivo de revisión y una alerta; nunca se emite ni se asienta.
+
+**Ampliación de D48 (2026-11-27, ajuste de alertas de GM3).** Criterios del orquestador sobre los avisos de índices y de cuotas en borrador:
+- **O-38** Índice faltante → aviso al superadmin. Cuando `index-sync` detecta un valor esperado vencido (O-35), encola un `admin_alert` global (sin tenant) por cada serie y fecha esperada, por outbox en la misma pasada. La clave de idempotencia (`index-missing:<serie>:<fecha>:notify-admin`) evita repetirlo en cada corrida mientras el valor falte. El payload lleva solo la plantilla `index_value_missing` y la serie; ningún dato de tenants.
+- **O-39** Cuotas en borrador de meses anteriores. La alerta `installment_draft` se mantiene mientras exista un borrador con motivo de revisión de cualquier mes hasta el actual: `warning` en el mes en curso y `critical` en meses anteriores (la cuota está atrasada sin emitir). Un borrador de un mes futuro no alerta.
