@@ -204,7 +204,7 @@ describe("tipos de IndexProvider", () => {
 });
 
 describe("aviso de indice faltante (O-38)", () => {
-  it("el payload acepta solo la plantilla y la serie, y la clave es por serie y fecha esperada", () => {
+  it("el payload acepta solo la plantilla y la serie, y la clave es por serie y dia", () => {
     const ok = { template: INDEX_VALUE_MISSING_ALERT_TEMPLATE, kind: "icl" };
     expect(IndexValueMissingAlertPayloadSchema.safeParse(ok).success).toBe(true);
     expect(IndexValueMissingAlertPayloadSchema.safeParse({ ...ok, kind: "ipc" }).success).toBe(
@@ -217,8 +217,8 @@ describe("aviso de indice faltante (O-38)", () => {
       false,
     );
     expect(IndexValueMissingAlertPayloadSchema.safeParse({ kind: "icl" }).success).toBe(false);
-    expect(indexValueMissingAlertIdempotencyKey({ series: "ipc", valueDate: "2026-10-01" })).toBe(
-      "index-missing:ipc:2026-10-01:notify-admin",
+    expect(indexValueMissingAlertIdempotencyKey({ series: "ipc", day: "2026-11-27" })).toBe(
+      "index-missing:ipc:2026-11-27:notify-admin",
     );
   });
 });

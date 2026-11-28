@@ -384,12 +384,12 @@ describe("index-sync · IndexValue con system (Postgres real)", () => {
           type: "admin_alert",
           status: "pending",
           payload: { template: "index_value_missing", kind: "icl" },
-          idempotencyKey: "global:index-missing:icl:2026-11-22:notify-admin",
+          idempotencyKey: "global:index-missing:icl:2026-11-27:notify-admin",
         },
       ]);
     });
 
-    it("correr el job de nuevo con el valor todavia faltando NO repite el aviso", async () => {
+    it("correr el job de nuevo el mismo dia con el valor todavia faltando NO repite el aviso", async () => {
       const fake = seeded();
       fake.remove("icl", "2026-11-22");
       await run({ icl: fake }, WATCH);
@@ -398,29 +398,44 @@ describe("index-sync · IndexValue con system (Postgres real)", () => {
       expect(await jobs()).toHaveLength(1);
     });
 
-    it("cada serie y fecha esperada tiene su aviso; uno nuevo se suma sin duplicar los anteriores", async () => {
-      const fake = seeded();
-      fake.remove("icl", "2026-11-22");
-      await run({ icl: fake }, WATCH);
-      fake.remove("icl", "2026-11-21");
-      // El job no borra: el 21 ya quedo guardado en la primera pasada, asi que se lo saca de la base para simular el hueco.
-      await migrator.query(
-        `DELETE FROM "IndexValue" WHERE "series" = 'icl' AND "valueDate" = '2026-11-21'`,
-      );
-      await run({ icl: fake }, WATCH);
+    it("varios valores faltantes de una serie: UN solo aviso por dia (no uno por valor); cada serie tiene el suyo", async () => {
+      // Instalacion nueva: nada cargado y un proveedor que no devuelve nada util (ventana de 3 dias = 3 valores vencidos).
+      const empty = new FakeIndexProvider();
+      const summary = await run({ icl: empty }, WATCH);
+      expect(summary.missing.filter((m) => m.series === "icl").length).toBeGreaterThanOrEqual(3);
       expect((await jobs()).map((j) => j.idempotencyKey)).toEqual([
-        "global:index-missing:icl:2026-11-21:notify-admin",
-        "global:index-missing:icl:2026-11-22:notify-admin",
+        "global:index-missing:icl:2026-11-27:notify-admin",
       ]);
-      const ipc = new FakeIndexProvider();
-      await run({ ipc }, { series: ["ipc"] as const, ipcLookbackMonths: 1 });
-      const keys = (await jobs()).map((j) => j.idempotencyKey);
-      expect(keys).toHaveLength(3);
-      expect(keys.filter((k) => k.includes("index-missing:ipc:"))).toHaveLength(1);
-      expect((await jobs()).find((j) => j.idempotencyKey.includes(":ipc:"))!.payload).toEqual({
+      await run(
+        { ipc: new FakeIndexProvider() },
+        { series: ["ipc"] as const, ipcLookbackMonths: 2 },
+      );
+      const all = await jobs();
+      expect(all.map((j) => j.idempotencyKey)).toEqual([
+        "global:index-missing:icl:2026-11-27:notify-admin",
+        "global:index-missing:ipc:2026-11-27:notify-admin",
+      ]);
+      expect(all.find((j) => j.idempotencyKey.includes(":ipc:"))!.payload).toEqual({
         template: "index_value_missing",
         kind: "ipc",
       });
+    });
+
+    it("si siguen faltando, vuelve a avisar al dia siguiente (de Buenos Aires), una sola vez", async () => {
+      const fake = seeded();
+      fake.remove("icl", "2026-11-22");
+      await run({ icl: fake }, WATCH);
+      clock.set("2026-11-28T15:00:00Z");
+      try {
+        await run({ icl: fake }, WATCH);
+        await run({ icl: fake }, WATCH);
+      } finally {
+        clock.set("2026-11-27T15:00:00Z");
+      }
+      expect((await jobs()).map((j) => j.idempotencyKey)).toEqual([
+        "global:index-missing:icl:2026-11-27:notify-admin",
+        "global:index-missing:icl:2026-11-28:notify-admin",
+      ]);
     });
 
     it("sin valores vencidos no se encola nada; cargar el faltante a mano frena los avisos nuevos", async () => {
@@ -434,7 +449,12 @@ describe("index-sync · IndexValue con system (Postgres real)", () => {
       await run({ icl: fake }, WATCH);
       expect(await jobs()).toHaveLength(1);
       await manual("icl", "2026-11-22", 17_100_000n);
-      await run({ icl: fake }, WATCH);
+      clock.set("2026-11-28T15:00:00Z");
+      try {
+        await run({ icl: fake }, WATCH);
+      } finally {
+        clock.set("2026-11-27T15:00:00Z");
+      }
       expect(await jobs()).toHaveLength(1);
     });
 

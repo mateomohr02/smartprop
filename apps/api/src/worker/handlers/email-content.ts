@@ -221,7 +221,7 @@ const ALERT_COPY: Record<AdminAlertEmailInput["alert"], { subject: string; what:
   },
   index_value_missing: {
     subject: "[SmartProp] Falta un valor de índice de ajuste",
-    what: "Venció el plazo para un valor del ICL o del IPC y todavía no está cargado: los ajustes de alquiler que dependen de él quedan pendientes (backoffice: Índices). Cargalo a mano si la fuente no responde.",
+    what: "Venció el plazo para uno o más valores del ICL o del IPC y todavía no están cargados: los ajustes de alquiler que dependen de él quedan pendientes (backoffice: Índices). Cargalo a mano si la fuente no responde.",
   },
   "export.requested": {
     subject: "[SmartProp] Se solicitó una exportación de datos",
