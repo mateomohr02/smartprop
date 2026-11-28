@@ -114,15 +114,20 @@ export interface AuthHarness {
 }
 
 /**
- * El TRUNCATE en cascada de `Tenant` alcanza al libro de la gestion (D47, migracion 063), cuyos triggers lo prohiben para
- * cualquier rol: la limpieza de la prueba los deshabilita de forma EXPLICITA y los vuelve a habilitar en la misma sentencia.
+ * El TRUNCATE en cascada de `Tenant` alcanza al libro de la gestion (D47, migracion 063) y a las imputaciones y los recibos (066),
+ * cuyos triggers lo prohiben para cualquier rol: la limpieza de la prueba los deshabilita de forma EXPLICITA y los vuelve a
+ * habilitar en la misma sentencia, en `ENABLE ALWAYS` (como los dejan las migraciones).
  */
+const TRUNCATE_GUARDS = [
+  ["LedgerEntry", "LedgerEntry_no_truncate"],
+  ["LedgerTransaction", "LedgerTransaction_no_truncate"],
+  ["PaymentAllocation", "PaymentAllocation_no_truncate"],
+  ["Receipt", "Receipt_no_truncate"],
+] as const;
 const TRUNCATE = `
-  ALTER TABLE "LedgerEntry" DISABLE TRIGGER "LedgerEntry_no_truncate";
-  ALTER TABLE "LedgerTransaction" DISABLE TRIGGER "LedgerTransaction_no_truncate";
+  ${TRUNCATE_GUARDS.map(([table, trigger]) => `ALTER TABLE "${table}" DISABLE TRIGGER "${trigger}";`).join("\n  ")}
   TRUNCATE "Tenant", "LoginRateLimit", "ErrorLog", "OutboxJob", "AuditLog" CASCADE;
-  ALTER TABLE "LedgerEntry" ENABLE TRIGGER "LedgerEntry_no_truncate";
-  ALTER TABLE "LedgerTransaction" ENABLE TRIGGER "LedgerTransaction_no_truncate";
+  ${TRUNCATE_GUARDS.map(([table, trigger]) => `ALTER TABLE "${table}" ENABLE ALWAYS TRIGGER "${trigger}";`).join("\n  ")}
 `;
 
 export async function startAuthHarness(
