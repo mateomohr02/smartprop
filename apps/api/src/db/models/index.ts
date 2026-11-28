@@ -43,6 +43,10 @@ import { RentAdjustmentModel } from "./rent-adjustment.model.js";
 import { LeaseContractGuarantorModel } from "./lease-contract-guarantor.model.js";
 import { LeaseContractModel } from "./lease-contract.model.js";
 import { LeaseContractOwnerModel } from "./lease-contract-owner.model.js";
+import { LeasePaymentModel } from "./lease-payment.model.js";
+import { PaymentAllocationModel } from "./payment-allocation.model.js";
+import { PaymentOwnerShareModel } from "./payment-owner-share.model.js";
+import { ReceiptModel } from "./receipt.model.js";
 import { LedgerAccountModel } from "./ledger-account.model.js";
 import { LedgerEntryModel } from "./ledger-entry.model.js";
 import { LedgerTransactionModel } from "./ledger-transaction.model.js";
@@ -87,6 +91,10 @@ export {
   LeaseContractGuarantorModel,
   LeaseContractModel,
   LeaseContractOwnerModel,
+  LeasePaymentModel,
+  PaymentAllocationModel,
+  PaymentOwnerShareModel,
+  ReceiptModel,
   LedgerAccountModel,
   LedgerEntryModel,
   LedgerTransactionModel,
@@ -229,6 +237,11 @@ export function initModels(sequelize: Sequelize) {
     InstallmentModel,
     InstallmentLineModel,
     AlertModel,
+    // Gestion inmobiliaria (D47, GM4-02, migracion 066): cobros, imputaciones (append-only), partes por propietario y recibos; de tenant.
+    LeasePaymentModel,
+    PaymentAllocationModel,
+    PaymentOwnerShareModel,
+    ReceiptModel,
     IndexValueModel,
     // Consultas comerciales a SmartProp (M10-02): GLOBAL, sin tenant ni RLS (migracion 040); el guard no aplica.
     CommercialInquiryModel,
