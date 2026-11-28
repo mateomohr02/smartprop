@@ -35,13 +35,15 @@ const VoidFormSchema = z
 export interface VoidInstallmentProps {
   installmentId: string;
   onVoided: () => void;
+  /** 409 que cambia el estado de la cuota: el motivo lo muestra el padre, que sobrevive al refresh. */
+  onConflict: (text: string) => void;
 }
 
 /**
  * Anular una cuota emitida sin cobros (L22-09): motivo codificado y confirmacion en un dialogo. La API decide todo: con
  * cobros responde 409 `INSTALLMENT_HAS_PAYMENTS` y una segunda anulacion, 409 `ALREADY_REVERSED` (el estado se refresca).
  */
-export function VoidInstallment({ installmentId, onVoided }: VoidInstallmentProps) {
+export function VoidInstallment({ installmentId, onVoided, onConflict }: VoidInstallmentProps) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -79,10 +81,16 @@ export function VoidInstallment({ installmentId, onVoided }: VoidInstallmentProp
               router.refresh();
               return;
             }
-            setError(failureText(result.kind, result.code, result.message));
+            const text = failureText(result.kind, result.code, result.message);
             if (result.code === "ALREADY_REVERSED" || result.code === "INSTALLMENT_HAS_PAYMENTS") {
+              // El refresh deja la cuota sin boton de anular y desmonta este dialogo: el aviso se eleva.
+              setOpen(false);
+              form.reset();
+              onConflict(text);
               router.refresh();
+              return;
             }
+            setError(text);
           })}
         >
           <Alert variant="warning">{t.warning}</Alert>

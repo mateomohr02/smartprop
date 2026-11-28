@@ -159,30 +159,6 @@ async function openVoidDialog(
   return dialog;
 }
 
-/** Registra si un texto llego a mostrarse alguna vez (el dialogo puede cerrarse al refrescar la pantalla). */
-async function watchText(page: Page, text: string): Promise<void> {
-  await page.evaluate((needle) => {
-    const w = window as unknown as { __seen?: Record<string, boolean> };
-    w.__seen = { ...(w.__seen ?? {}), [needle]: false };
-    const check = () => {
-      if (document.body.innerText.includes(needle)) w.__seen![needle] = true;
-    };
-    new MutationObserver(check).observe(document.body, {
-      childList: true,
-      subtree: true,
-      characterData: true,
-    });
-  }, text);
-}
-
-async function wasShown(page: Page, text: string): Promise<boolean> {
-  return page.evaluate(
-    (needle) =>
-      (window as unknown as { __seen?: Record<string, boolean> }).__seen?.[needle] === true,
-    text,
-  );
-}
-
 /** Elige el motivo, confirma y espera la respuesta de la Server Action. */
 async function confirmVoid(page: Page, dialog: Locator): Promise<void> {
   await dialog.getByLabel("Motivo").selectOption({ label: REASON_LABEL });
@@ -480,7 +456,6 @@ test("E2E-14e · P4 · L22-10 · otra persona anula la cuota mientras el dialogo
   expect(first.status, JSON.stringify(first.body)).toBe(200);
   const txBefore = await transactionCount(db, A.id);
 
-  await watchText(page, "Esta cuota ya estaba anulada");
   await confirmVoid(page, dialog);
   // La segunda anulacion la rechaza el servidor (409) y no crea un segundo asiento.
   expect(await transactionCount(db, A.id)).toBe(txBefore);
@@ -492,9 +467,9 @@ test("E2E-14e · P4 · L22-10 · otra persona anula la cuota mientras el dialogo
   // La pantalla se refresca con el estado real: anulada, sin el boton.
   await expect(page.getByText("Esta cuota está anulada y no suma deuda.")).toBeVisible();
   await expect(openButton(page)).toHaveCount(0);
-  expect(await wasShown(page, "Esta cuota ya estaba anulada"), "el mensaje del 409 se mostro").toBe(
-    true,
-  );
+  await expect(
+    page.getByRole("alert").filter({ hasText: "Esta cuota ya estaba anulada" }),
+  ).toBeVisible();
   // Por la API, repetirla da siempre 409 ALREADY_REVERSED.
   expectFail(
     await api.post(`${INSTALLMENTS_PATH}/${row!.id}/void`, {
@@ -529,7 +504,6 @@ test("E2E-14e · P5 · L22-09 · le cobran la cuota mientras el dialogo esta abi
   });
   const txBefore = await transactionCount(db, A.id);
 
-  await watchText(page, "La cuota ya tiene cobros");
   await confirmVoid(page, dialog);
   // El servidor rechaza (409): la cuota sigue con su cobro, sin reversa del asiento A.
   expect(await transactionCount(db, A.id)).toBe(txBefore);
@@ -542,9 +516,9 @@ test("E2E-14e · P5 · L22-09 · le cobran la cuota mientras el dialogo esta abi
   // La pantalla se refresca con el estado real: ya no se ofrece anular.
   await expect(openButton(page)).toHaveCount(0);
   await expect(page.getByText("Esta cuota está anulada y no suma deuda.")).toHaveCount(0);
-  expect(await wasShown(page, "La cuota ya tiene cobros"), "el mensaje del 409 se mostro").toBe(
-    true,
-  );
+  await expect(
+    page.getByRole("alert").filter({ hasText: "La cuota ya tiene cobros" }),
+  ).toBeVisible();
   expect(await fullFingerprint(db, B.id)).toBe(S.bBefore);
   expect(await fullFingerprint(db, C.id)).toBe(S.cBefore);
 });
