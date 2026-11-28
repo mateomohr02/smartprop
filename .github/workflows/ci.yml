@@ -36,7 +36,9 @@ jobs:
       - run: pnpm format:check
       - run: pnpm lint
       - run: pnpm typecheck
-      - run: pnpm test
+      # En el runner propio (CI_RUNNER) los paquetes se prueban de a uno: varias suites de Vitest en paralelo
+      # compiten por la CPU de la PC y fallan pruebas con limites de tiempo (5 s, 50 ms). En GitHub no cambia.
+      - run: pnpm test ${{ vars.CI_RUNNER && '--concurrency=1' || '' }}
       # D21.5: test.fail solo con BUG-<ID> y fecha; nunca en aislamiento ni en SEC bloqueantes.
       - run: pnpm check:test-fail
       - name: Pruebas del chequeo de test.fail
