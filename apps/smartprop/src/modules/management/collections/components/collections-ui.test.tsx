@@ -104,6 +104,19 @@ describe("G6 · recibo", () => {
     expect(actions.getReceiptLinkAction).toHaveBeenCalledWith(uuid(201));
   });
 
+  it("BUG-GM411-1 · el nombre accesible empieza con el texto visible y sin violaciones de axe", async () => {
+    const { container } = render(
+      <ReceiptPdfButton receiptId={uuid(201)} label="R 0001-00000121" />,
+    );
+    const button = screen.getByRole("button");
+    const visible = button.textContent ?? "";
+    expect(visible).toBe("Ver el recibo");
+    // WCAG 2.5.3: el nombre accesible contiene el texto visible.
+    expect(button.getAttribute("aria-label")).toContain(visible);
+    expect(button.getAttribute("aria-label")).toBe("Ver el recibo R 0001-00000121 en PDF");
+    expect(await seriousViolations(container)).toEqual([]);
+  });
+
   it("si no se puede abrir lo avisa en español", async () => {
     actions.getReceiptLinkAction.mockResolvedValue(
       failure({ kind: "unavailable", statusCode: 503 }),

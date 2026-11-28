@@ -175,6 +175,8 @@ export const COLLECTION_MESSAGES = {
     referenceHint: "Número de transferencia o de cheque. No escribas datos personales.",
     submit: "Revisar y cobrar",
     working: "Registrando…",
+    unconfirmed:
+      "No pudimos confirmar si el cobro se registró: se cortó la conexión antes de recibir la respuesta. Volvé a tocar «Registrar cobro»: es seguro, si ya se registró te devolvemos el mismo cobro y no se duplica. También lo podés buscar en Cobranzas.",
     retryNote: "Si cortamos la conexión, repetí el envío: no se duplica el cobro.",
     amountInvalid: "Escribí un monto válido, por ejemplo 150.000,50.",
     amountPositive: "El monto tiene que ser mayor a cero.",
@@ -266,8 +268,9 @@ export const COLLECTION_MESSAGES = {
     reversedOn: "Revertido el",
   },
   receipt: {
-    open: "Ver recibo (PDF)",
+    open: "Ver el recibo",
     opening: "Abriendo…",
+    /** El nombre accesible empieza con el texto visible y agrega el numero (WCAG 2.5.3, `label-content-name-mismatch`). */
     openFor: (label: string) => `Ver el recibo ${label} en PDF`,
     unavailable: "No pudimos abrir el recibo. Probá de nuevo.",
   },

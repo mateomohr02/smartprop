@@ -15,6 +15,7 @@ const actions = vi.hoisted(() => ({
   replaceInstallmentLinesAction: vi.fn(),
   issueInstallmentAction: vi.fn(),
   discardInstallmentAction: vi.fn(),
+  voidInstallmentAction: vi.fn(),
 }));
 const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }));
 
@@ -313,10 +314,85 @@ describe("G5 · emitir y descartar un borrador", () => {
     expect(screen.getByText(/lo hace el dueño o un administrador/)).toBeTruthy();
   });
 
-  it("una cuota emitida no ofrece acciones", () => {
-    const { container } = render(
-      <InstallmentActions installment={installmentDetail(1)} role="owner" />,
+  it("una cuota con cobros, pagada o anulada no ofrece acciones", () => {
+    for (const over of [
+      { status: "partial", paidAmount: 100 },
+      { status: "paid", paidAmount: 45_000_000, balanceAmount: 0 },
+      { status: "void" },
+    ] as const) {
+      const { container, unmount } = render(
+        <InstallmentActions installment={installmentDetail(1, over)} role="owner" />,
+      );
+      expect(container.textContent).toBe("");
+      unmount();
+    }
+  });
+});
+
+describe("G5 · anular una cuota emitida sin cobros (L22-09/10)", () => {
+  async function openDialog(role: "owner" | "admin" = "owner") {
+    const user = userEvent.setup();
+    const view = render(<InstallmentActions installment={installmentDetail(1)} role={role} />);
+    await user.click(screen.getByRole("button", { name: "Anular cuota" }));
+    const dialog = await screen.findByRole("dialog", { name: "Anular la cuota" });
+    return { user, dialog, view };
+  }
+
+  it("dueño y admin la ven; el agente no", () => {
+    const owner = render(<InstallmentActions installment={installmentDetail(1)} role="admin" />);
+    expect(screen.getByRole("button", { name: "Anular cuota" })).toBeTruthy();
+    owner.unmount();
+    render(<InstallmentActions installment={installmentDetail(1)} role="agent" />);
+    expect(screen.queryByRole("button", { name: "Anular cuota" })).toBeNull();
+  });
+
+  it("pide el motivo, no llama a la API sin él, y al confirmar anula y refresca", async () => {
+    actions.voidInstallmentAction.mockResolvedValue({
+      ok: true,
+      data: installmentDetail(1, { status: "void" }),
+    });
+    const { user, dialog } = await openDialog();
+    await user.click(within(dialog).getByRole("button", { name: "Anular cuota" }));
+    expect(await within(dialog).findByText("Elegí el motivo de la anulación.")).toBeTruthy();
+    expect(actions.voidInstallmentAction).not.toHaveBeenCalled();
+
+    await user.selectOptions(within(dialog).getByLabelText("Motivo"), "entered_in_error");
+    await user.click(within(dialog).getByRole("button", { name: "Anular cuota" }));
+    await waitFor(() =>
+      expect(actions.voidInstallmentAction).toHaveBeenCalledWith(uuid(21), {
+        reasonCode: "entered_in_error",
+      }),
     );
-    expect(container.textContent).toBe("");
+    expect(await screen.findByText(/Anulamos la cuota/)).toBeTruthy();
+    expect(router.refresh).toHaveBeenCalled();
+  });
+
+  it("con cobros (409 INSTALLMENT_HAS_PAYMENTS) explica y refresca el estado", async () => {
+    actions.voidInstallmentAction.mockResolvedValue(failure({ code: "INSTALLMENT_HAS_PAYMENTS" }));
+    const { user, dialog } = await openDialog("admin");
+    await user.selectOptions(within(dialog).getByLabelText("Motivo"), "duplicate");
+    await user.click(within(dialog).getByRole("button", { name: "Anular cuota" }));
+    expect(await within(dialog).findByText(/ya tiene cobros: no se puede anular/)).toBeTruthy();
+    expect(router.refresh).toHaveBeenCalled();
+  });
+
+  it("repetirla (409 ALREADY_REVERSED) avisa que ya estaba anulada", async () => {
+    actions.voidInstallmentAction.mockResolvedValue(failure({ code: "ALREADY_REVERSED" }));
+    const { user, dialog } = await openDialog();
+    await user.selectOptions(within(dialog).getByLabelText("Motivo"), "other");
+    await user.click(within(dialog).getByRole("button", { name: "Anular cuota" }));
+    expect(await within(dialog).findByText(/ya estaba anulada/)).toBeTruthy();
+    expect(router.refresh).toHaveBeenCalled();
+  });
+
+  it("un 403 se muestra en español y sin violaciones graves de accesibilidad", async () => {
+    actions.voidInstallmentAction.mockResolvedValue(
+      failure({ kind: "forbidden", statusCode: 403 }),
+    );
+    const { user, dialog, view } = await openDialog();
+    await user.selectOptions(within(dialog).getByLabelText("Motivo"), "other");
+    await user.click(within(dialog).getByRole("button", { name: "Anular cuota" }));
+    expect(await within(dialog).findByText(/No tenés permiso para hacer esto/)).toBeTruthy();
+    expect(await seriousViolations(view.container)).toEqual([]);
   });
 });

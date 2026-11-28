@@ -11,6 +11,7 @@ import { formatMoney } from "@/modules/management/shared/lib/money";
 import { adjustmentsOfLeasePath } from "@/modules/management/shared/routes";
 import { discardInstallmentAction, issueInstallmentAction } from "../actions/installments.actions";
 import { MESSAGES, failureText } from "../messages";
+import { VoidInstallment } from "./void-installment";
 
 export interface InstallmentActionsProps {
   installment: InstallmentDetailDto;
@@ -63,7 +64,22 @@ export function InstallmentActions({ installment, role }: InstallmentActionsProp
     if (result.code === "INVALID_TRANSITION") router.refresh();
   }
 
-  if (!isDraft) return notice ? <Alert variant={notice.tone}>{notice.text}</Alert> : null;
+  if (!isDraft) {
+    // L22-09: solo una cuota emitida y sin cobros se anula desde aca; con cobros, primero se revierten (la API tambien lo exige).
+    const canVoid = canManage && installment.status === "issued" && installment.paidAmount === 0;
+    if (!canVoid && !notice) return null;
+    return (
+      <div className="space-y-3">
+        {canVoid ? (
+          <VoidInstallment
+            installmentId={installment.id}
+            onVoided={() => setNotice({ tone: "success", text: MESSAGES.voidIssued.done })}
+          />
+        ) : null}
+        {notice ? <Alert variant={notice.tone}>{notice.text}</Alert> : null}
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-3">

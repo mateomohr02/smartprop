@@ -3,6 +3,7 @@
 import {
   InstallmentDetailDtoSchema,
   InstallmentLinesReplaceSchema,
+  InstallmentVoidSchema,
   type InstallmentDetailDto,
 } from "@smartprop/shared";
 import { z } from "zod";
@@ -48,6 +49,23 @@ export async function discardInstallmentAction(
   return callAction(`${BASE}/${installmentId}/void`, {
     method: "POST",
     body: { reasonCode: "other" },
+    schema: InstallmentDetailDtoSchema,
+  });
+}
+
+/**
+ * `POST /management/installments/:id/void` con motivo elegido: anula una cuota emitida sin cobros (L22-09). Solo dueño y admin
+ * (la API decide); con cobros responde 409 `INSTALLMENT_HAS_PAYMENTS` y repetirla, 409 `ALREADY_REVERSED`.
+ */
+export async function voidInstallmentAction(
+  installmentId: string,
+  input: unknown,
+): Promise<ActionResult<InstallmentDetailDto>> {
+  const parsed = InstallmentVoidSchema.safeParse(input);
+  if (!Id.safeParse(installmentId).success || !parsed.success) return invalidInput();
+  return callAction(`${BASE}/${installmentId}/void`, {
+    method: "POST",
+    body: parsed.data,
     schema: InstallmentDetailDtoSchema,
   });
 }

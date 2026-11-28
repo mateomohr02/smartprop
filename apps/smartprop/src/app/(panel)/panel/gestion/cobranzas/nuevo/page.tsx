@@ -177,30 +177,28 @@ export default async function NewCollectionPage({
   return (
     <section className="space-y-4" aria-labelledby="titulo-cobro-nuevo">
       {header}
-      {debt.data.installments.length === 0 ? (
-        <StateCard
-          icon={<NavIcon name="list" className="size-7" />}
-          title={t.noDebtTitle}
-          action={
-            <Link href={leasePaymentsPath(leaseId)} className={cn(buttonVariants())}>
-              {t.back}
-            </Link>
-          }
-        >
-          {t.noDebtText}
-        </StateCard>
-      ) : (
-        <>
-          <DebtTable debt={debt.data} />
-          <PaymentForm
-            leaseId={leaseId}
-            debt={debt.data}
-            cashAccounts={accounts.ok ? accounts.data : null}
-            today={today}
-            role={role}
-          />
-        </>
-      )}
+      {debt.data.installments.length > 0 ? <DebtTable debt={debt.data} /> : null}
+      {/* Siempre montado: si el cobro deja la deuda en cero, el refresh no tiene que borrar la confirmacion (L17-23). */}
+      <PaymentForm
+        leaseId={leaseId}
+        debt={debt.data}
+        cashAccounts={accounts.ok ? accounts.data : null}
+        today={today}
+        role={role}
+        emptyState={
+          <StateCard
+            icon={<NavIcon name="list" className="size-7" />}
+            title={t.noDebtTitle}
+            action={
+              <Link href={leasePaymentsPath(leaseId)} className={cn(buttonVariants())}>
+                {t.back}
+              </Link>
+            }
+          >
+            {t.noDebtText}
+          </StateCard>
+        }
+      />
     </section>
   );
 }

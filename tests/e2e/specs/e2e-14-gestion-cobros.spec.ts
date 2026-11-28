@@ -2638,7 +2638,7 @@ interface MobileScreen {
   name: string;
   path: () => string;
   ready: (p: Page) => Locator;
-  /** Pantalla con el defecto BUG-GM411-1 (el boton «Ver recibo (PDF)»). */
+  /** Pantalla con el boton del PDF del recibo (BUG-GM411-1, corregido). */
   receiptButton?: boolean;
 }
 
@@ -2723,11 +2723,6 @@ for (const screen of MOBILE_SCREENS) {
     world,
     smartpropUrl,
   }) => {
-    // BUG-GM411-1 2026-11-28
-    test.fail(
-      screen.receiptButton === true,
-      "BUG-GM411-1: «Ver recibo (PDF)» (label-content-name-mismatch)",
-    );
     await page.setViewportSize({ width: 375, height: 812 });
     await signIn(page, smartpropUrl, world, world.tenants.A.owner);
     await page.goto(`${smartpropUrl}${screen.path()}`);
@@ -2737,43 +2732,43 @@ for (const screen of MOBILE_SCREENS) {
   });
 }
 
-// BUG-GM411-1 2026-11-28
-test.fail(
-  "E2E-14d · P22 · axe en movil 375 px · cobro registrado (confirmacion con el recibo): sin violaciones graves",
-  async ({ page, world, smartpropUrl }) => {
-    await page.setViewportSize({ width: 375, height: 812 });
-    await signIn(page, smartpropUrl, world, world.tenants.A.owner);
-    // Un cobro parcial (queda deuda): la confirmacion con el recibo se queda en pantalla y se puede medir sin carreras.
-    await uiPay(page, smartpropUrl, {
-      leaseId: lease("cash").id,
-      accountName: account("bank").name,
-      amount: 1_000_000,
-    });
-    await settle(page);
-    expect(await hasHorizontalOverflow(page)).toBe(false);
-    expect(await seriousViolations(page), "cobro registrado: axe").toEqual([]);
-  },
-);
+test("E2E-14d · P22 · axe en movil 375 px · cobro registrado (confirmacion con el recibo): sin violaciones graves", async ({
+  page,
+  world,
+  smartpropUrl,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await signIn(page, smartpropUrl, world, world.tenants.A.owner);
+  // Un cobro parcial (queda deuda): la confirmacion con el recibo se queda en pantalla y se puede medir sin carreras.
+  await uiPay(page, smartpropUrl, {
+    leaseId: lease("cash").id,
+    accountName: account("bank").name,
+    amount: 1_000_000,
+  });
+  await settle(page);
+  expect(await hasHorizontalOverflow(page)).toBe(false);
+  expect(await seriousViolations(page), "cobro registrado: axe").toEqual([]);
+});
 
-// BUG-GM411-2 2026-11-28
-test.fail(
-  "E2E-14d · P22b · un cobro que cancela toda la deuda deja visible la confirmacion con el numero de recibo y el PDF",
-  async ({ page, world, smartpropUrl }) => {
-    await signIn(page, smartpropUrl, world, world.tenants.A.owner);
-    const done = await uiPay(page, smartpropUrl, {
-      leaseId: lease("admin").id,
-      accountName: account("bank").name,
-      amount: "all",
-    });
-    // El panel refresca los datos del contrato despues de registrar; la confirmacion no puede desaparecer con eso.
-    await page.waitForLoadState("networkidle");
-    await expect(page.getByText("Cobro registrado", { exact: true })).toBeVisible();
-    await expect(page.getByText(done.label)).toBeVisible();
-    await expect(
-      page.getByRole("button", { name: `Ver el recibo ${done.label} en PDF` }),
-    ).toBeVisible();
-  },
-);
+test("E2E-14d · P22b · un cobro que cancela toda la deuda deja visible la confirmacion con el numero de recibo y el PDF", async ({
+  page,
+  world,
+  smartpropUrl,
+}) => {
+  await signIn(page, smartpropUrl, world, world.tenants.A.owner);
+  const done = await uiPay(page, smartpropUrl, {
+    leaseId: lease("admin").id,
+    accountName: account("bank").name,
+    amount: "all",
+  });
+  // El panel refresca los datos del contrato despues de registrar; la confirmacion no puede desaparecer con eso.
+  await page.waitForLoadState("networkidle");
+  await expect(page.getByText("Cobro registrado", { exact: true })).toBeVisible();
+  await expect(page.getByText(done.label)).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: `Ver el recibo ${done.label} en PDF` }),
+  ).toBeVisible();
+});
 
 // ---------------------------------------------------------------------------------------------------------------
 // P23 · cierre

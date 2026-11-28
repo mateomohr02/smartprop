@@ -166,12 +166,27 @@ export const MESSAGES = {
     confirm: "Descartar borrador",
     done: "Descartamos el borrador.",
   },
+  voidIssued: {
+    button: "Anular cuota",
+    title: "Anular la cuota",
+    warning:
+      "La anulación compensa el asiento de la deuda del inquilino y el crédito de los propietarios. No se puede deshacer: si hace falta, se genera una cuota nueva. Solo se puede anular una cuota sin cobros.",
+    reason: "Motivo",
+    chooseReason: "Elegí el motivo",
+    reasonRequired: "Elegí el motivo de la anulación.",
+    submit: "Anular cuota",
+    working: "Anulando…",
+    cancel: "Cancelar",
+    done: "Anulamos la cuota. La deuda quedó compensada en la cuenta del inquilino.",
+  },
   failures: {
     notDraft:
       "La cuota ya no está en borrador (otra persona la emitió o la descartó). Actualizá la página.",
     adjustmentOrder:
       "El contrato tiene un ajuste de alquiler sin resolver en este período o en uno anterior. Resolvelo y después emití la cuota.",
-    hasPayments: "La cuota ya tiene cobros: no se puede descartar.",
+    hasPayments:
+      "La cuota ya tiene cobros: no se puede anular ni descartar. Si fue un error, revertí primero el cobro desde Cobranzas.",
+    alreadyVoided: "Esta cuota ya estaba anulada. Actualizá la pantalla.",
   },
 } as const;
 
@@ -179,6 +194,7 @@ const CODE_TEXTS: Record<string, string> = {
   INVALID_TRANSITION: MESSAGES.failures.notDraft,
   ADJUSTMENT_ORDER: MESSAGES.failures.adjustmentOrder,
   INSTALLMENT_HAS_PAYMENTS: MESSAGES.failures.hasPayments,
+  ALREADY_REVERSED: MESSAGES.failures.alreadyVoided,
 };
 
 /** Texto para el usuario de un fallo de la API: primero el código de dominio, después el tipo de fallo. */

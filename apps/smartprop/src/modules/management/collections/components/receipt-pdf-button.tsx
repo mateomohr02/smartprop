@@ -41,7 +41,7 @@ export function ReceiptPdfButton({ receiptId, label }: ReceiptPdfButtonProps) {
         type="button"
         variant="outline"
         disabled={opening}
-        aria-label={t.openFor(label)}
+        aria-label={opening ? undefined : t.openFor(label)}
         onClick={() => void open()}
       >
         {opening ? t.opening : t.open}

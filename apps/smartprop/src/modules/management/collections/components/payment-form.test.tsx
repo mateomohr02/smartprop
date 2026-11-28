@@ -254,6 +254,58 @@ describe("G6 · formulario de cobro", () => {
     expect(await screen.findByText(/Tu rol no puede hacer esta acción/)).toBeTruthy();
   });
 
+  it("BUG-GM411-2 · si el cobro deja la deuda en cero la confirmacion sigue visible tras el refresh", async () => {
+    actions.createPaymentAction.mockResolvedValue({ ok: true, data: paymentDetail(1) });
+    const empty = { ...contractDebt(), installments: [] };
+    const props = {
+      leaseId: uuid(1),
+      cashAccounts: [bank, cashBox(2)],
+      today: TODAY,
+      role: "owner" as const,
+      emptyState: <p>No hay nada para cobrar</p>,
+    };
+    const { user, view } = setup({ emptyState: props.emptyState });
+    await fill(user);
+    await submitAndConfirm(user);
+    expect(await screen.findByText("Cobro registrado")).toBeTruthy();
+    // El router.refresh() trae la deuda en cero.
+    view.rerender(<PaymentForm {...props} debt={empty as never} />);
+    expect(screen.getByText("Cobro registrado")).toBeTruthy();
+    expect(screen.getByText("R 0001-00000121")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Ver el recibo R 0001-00000121/ })).toBeTruthy();
+    expect(screen.queryByText("No hay nada para cobrar")).toBeNull();
+    // Al elegir otra accion, aparece el estado vacio.
+    await user.click(screen.getByRole("button", { name: "Registrar otro cobro" }));
+    expect(screen.getByText("No hay nada para cobrar")).toBeTruthy();
+  });
+
+  it("sin deuda y sin cobro recien hecho muestra el estado vacio de la pagina", () => {
+    setup({
+      debt: { ...contractDebt(), installments: [] } as never,
+      emptyState: <p>No hay nada para cobrar</p>,
+    });
+    expect(screen.getByText("No hay nada para cobrar")).toBeTruthy();
+    expect(screen.queryByLabelText("Monto")).toBeNull();
+  });
+
+  it("si la respuesta no llega (corte de red) avisa que no se pudo confirmar y reintentar es seguro", async () => {
+    actions.createPaymentAction
+      .mockRejectedValueOnce(new Error("fetch failed"))
+      .mockResolvedValueOnce({ ok: true, data: paymentDetail(1) });
+    const { user } = setup();
+    await fill(user);
+    await submitAndConfirm(user);
+    expect(await screen.findByText(/No pudimos confirmar si el cobro se registró/)).toBeTruthy();
+    expect(screen.getByText(/no se duplica/)).toBeTruthy();
+    // La confirmacion sigue abierta con el aviso, lista para reenviar con la misma clave.
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByText(/No pudimos confirmar/)).toBeTruthy();
+    await user.click(within(dialog).getByRole("button", { name: "Registrar cobro" }));
+    expect(await screen.findByText("Cobro registrado")).toBeTruthy();
+    const [first, second] = actions.createPaymentAction.mock.calls;
+    expect(second![1]).toBe(first![1]);
+  });
+
   it("registrar otro cobro vuelve al formulario vacio", async () => {
     actions.createPaymentAction.mockResolvedValue({ ok: true, data: paymentDetail(1) });
     const { user } = setup();
