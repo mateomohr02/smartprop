@@ -949,3 +949,36 @@ Object.assign(MANAGEMENT_CASES, {
   },
 } satisfies Record<string, RouteCase>);
 // --- fin GM4-03 ---
+
+// --- GM4-05 receipts (bloque aislado). SEC-01 con las rutas REALES de recibos; la siembra deja un cobro y su recibo por tenant.
+// El agente solo lee recibos con `agentsCanCollect` (si no, 403 para cualquier id, propio o ajeno, sin mirar el recurso):
+// para que la suite pruebe el 404 entre tenants tambien con el agente, se activa en los dos tenants antes de armar el caso.
+async function enableAgentsCanCollect(world: IsolationWorld): Promise<void> {
+  for (const tenantId of [world.seed.a.id, world.seed.b.id]) {
+    await world.migrator.query(
+      `INSERT INTO "ManagementSettings" ("tenantId","agentsCanCollect") VALUES ($1, true)
+       ON CONFLICT ("tenantId") DO UPDATE SET "agentsCanCollect" = true`,
+      [tenantId],
+    );
+  }
+}
+
+Object.assign(MANAGEMENT_CASES, {
+  "GET /api/v1/management/payments/:id/receipt": {
+    kind: "panel",
+    params: async (world) => {
+      await enableAgentsCanCollect(world);
+      return { id: { own: world.seed.a.leasePaymentId, foreign: world.seed.b.leasePaymentId } };
+    },
+    ownStatus: [200],
+  },
+  "GET /api/v1/management/receipts/:id/pdf": {
+    kind: "panel",
+    params: async (world) => {
+      await enableAgentsCanCollect(world);
+      return { id: { own: world.seed.a.receiptId, foreign: world.seed.b.receiptId } };
+    },
+    ownStatus: [200],
+  },
+} satisfies Record<string, RouteCase>);
+// --- fin GM4-05 ---

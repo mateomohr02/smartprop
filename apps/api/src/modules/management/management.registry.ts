@@ -77,6 +77,10 @@ export const MANAGEMENT_AGENT_ROUTES: ReadonlySet<string> = new Set<string>([
   `GET ${MANAGEMENT_BASE_PATH}/installments/:id`,
   `PUT ${MANAGEMENT_BASE_PATH}/installments/:id/lines`,
   // --- fin GM3-04 ---
+  // --- GM4-05 receipts: el agente ve el recibo y pide su PDF solo si el dueño activo `agentsCanCollect` (el servicio responde 403 si no). ---
+  `GET ${MANAGEMENT_BASE_PATH}/payments/:id/receipt`,
+  `GET ${MANAGEMENT_BASE_PATH}/receipts/:id/pdf`,
+  // --- fin GM4-05 ---
 ]);
 
 export class ManagementRouteError extends Error {

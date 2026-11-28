@@ -854,6 +854,10 @@ function resourceId(model: string, key: TenantKey): string {
     // --- GM4-03 ---
     CashAccount: t.cashAccountId,
     // --- fin GM4-03 ---
+    // --- GM4-05 ---
+    LeasePayment: t.leasePaymentId,
+    Receipt: t.receiptId,
+    // --- fin GM4-05 ---
   };
   const id = ids[model];
   if (!id)
@@ -1214,7 +1218,29 @@ const DESIGN_ROLES: Record<string, readonly Role[]> = {
   [`PUT ${MGMT}/cash-accounts/:id`]: [O, A],
   [`GET ${MGMT}/cash-accounts/:id/movements`]: [O, A],
   // --- fin GM4-03 ---
+  // --- GM4-05 --- Recibos: O y A; el agente solo con `agentsCanCollect` (sin el, el servicio responde 403)
+  [`GET ${MGMT}/payments/:id/receipt`]: [O, A, G],
+  [`GET ${MGMT}/receipts/:id/pdf`]: [O, A, G],
+  // --- fin GM4-05 ---
 };
+
+/** Rutas que el agente usa solo si el dueño activo `agentsCanCollect` (D48 O-46/O-47; sin el, 403 sin mirar el recurso). */
+const AGENT_COLLECT_ROUTES: readonly string[] = [
+  // --- GM4-05 ---
+  `GET ${MGMT}/payments/:id/receipt`,
+  `GET ${MGMT}/receipts/:id/pdf`,
+  // --- fin GM4-05 ---
+];
+
+async function setAgentsCanCollect(value: boolean): Promise<void> {
+  for (const tenantId of [seed.a.id, seed.b.id]) {
+    await world.migrator.query(
+      `INSERT INTO "ManagementSettings" ("tenantId","agentsCanCollect") VALUES ($1, $2)
+       ON CONFLICT ("tenantId") DO UPDATE SET "agentsCanCollect" = $2`,
+      [tenantId, value],
+    );
+  }
+}
 
 describe("SEC-29 · matriz de permisos por rol GENERADA del registro de rutas de gestion (cada ruta × owner, admin, agent)", () => {
   const registry = world.buildApp().registry;
@@ -1268,6 +1294,9 @@ describe("SEC-29 · matriz de permisos por rol GENERADA del registro de rutas de
 
   for (const role of ROLES) {
     it(`rol ${role}: 403 FORBIDDEN donde el diseño no lo admite (sin tocar nada); donde lo admite, la ruta lo deja pasar al recurso`, async () => {
+      // Las rutas de cobro del agente dependen de `agentsCanCollect`: la matriz lo prueba ACTIVADO (asi llega al recurso y
+      // el ajeno da 404); el caso apagado tiene su propia prueba abajo.
+      await setAgentsCanCollect(true);
       const before = await bothSnapshots(world);
       const checked = { denied: 0, allowed: 0 };
       for (const route of routes) {
@@ -1295,8 +1324,34 @@ describe("SEC-29 · matriz de permisos por rol GENERADA del registro de rutas de
       }
       expect(checked.denied + checked.allowed).toBe(routes.length);
       await expectUnchanged(world, before, `matriz · ${role}`);
+      await setAgentsCanCollect(false);
     });
   }
+
+  it("sin `agentsCanCollect`, el agente recibe el MISMO 403 en las rutas de cobro con un id propio, ajeno o inexistente, y nada cambia", async () => {
+    await setAgentsCanCollect(false);
+    const before = await bothSnapshots(world);
+    const token = bearer(world.panelToken("a", "agent"));
+    const collectRoutes = routes.filter((route) => AGENT_COLLECT_ROUTES.includes(routeKey(route)));
+    expect(collectRoutes.map(routeKey).sort()).toEqual([...AGENT_COLLECT_ROUTES].sort());
+    for (const route of collectRoutes) {
+      const key = routeKey(route);
+      const body =
+        route.method === "get" || route.method === "delete" ? undefined : probeBody(key, route);
+      const urls = route.path.includes(":")
+        ? [urlFor(route, "a"), urlFor(route, "b"), urlFor(route, "b", true)]
+        : [urlFor(route, "a")];
+      const bodies: unknown[] = [];
+      for (const url of urls) {
+        const res = await send(world.app, route.method, url, token, body);
+        expect(res.status, `${key} · ${url}: ${res.text}`).toBe(403);
+        expect(res.body.code, key).toBe("FORBIDDEN");
+        bodies.push(res.body);
+      }
+      for (const other of bodies) expect(other, `${key}: 403 distinguible`).toEqual(bodies[0]);
+    }
+    await expectUnchanged(world, before, "agente sin agentsCanCollect");
+  });
 
   it("un agente no activa, rescinde ni borra un contrato, ni toca un contrato ACTIVO, ni mueve dinero: 403 y nada cambia", async () => {
     const before = await bothSnapshots(world);

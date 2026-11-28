@@ -38,6 +38,11 @@ import { createAlertsRepository } from "../../db/repositories/management/alerts.
 import { registerManagementAlertsRoutes } from "../management-alerts/management-alerts.routes.js";
 import { createManagementAlertsService } from "../management-alerts/management-alerts.service.js";
 // --- fin GM3-06 ---
+// --- GM4-05 ---
+import { createReceiptsRepository } from "../../db/repositories/management/receipts.repository.js";
+import { registerReceiptsRoutes } from "../receipts/receipts.routes.js";
+import { createReceiptsService } from "../receipts/receipts.service.js";
+// --- fin GM4-05 ---
 
 // --- GM4-03 cash ---
 import { createCashRepository } from "../../db/repositories/management/cash.repository.js";
@@ -145,4 +150,16 @@ export function registerManagementRoutes(
     }),
   });
   // --- fin GM4-03 ---
+  // --- GM4-05 ---
+  // receipts: recibo de un cobro y su PDF en R2 (el recibo nace con el cobro; aca se lee y se pide el PDF).
+  registerReceiptsRoutes(routes, {
+    receipts: createReceiptsService({
+      sequelize: deps.sequelize,
+      repository: createReceiptsRepository(deps.sequelize),
+      storage: deps.documentStorage,
+      clock: deps.clock,
+    }),
+    limiter: deps.rateLimiter,
+  });
+  // --- fin GM4-05 ---
 }

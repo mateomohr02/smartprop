@@ -43,6 +43,9 @@ export const MANAGEMENT_AUDIT_ACTIONS = {
   // --- GM3-06 ---
   alertDismissed: "management.alert.dismissed",
   // --- fin GM3-06 ---
+  // --- GM4-05 ---
+  receiptPdfLinkIssued: "management.receipt.pdf_link_issued",
+  // --- fin GM4-05 ---
 } as const;
 export type ManagementAuditAction =
   (typeof MANAGEMENT_AUDIT_ACTIONS)[keyof typeof MANAGEMENT_AUDIT_ACTIONS];
