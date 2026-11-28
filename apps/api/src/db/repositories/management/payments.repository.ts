@@ -302,11 +302,19 @@ export function createPaymentsRepository(sequelize: Sequelize) {
       return rows[0] ?? null;
     },
 
-    async findCashAccount(ctx: TenancyContext, id: string): Promise<PaymentCashAccountRow | null> {
+    /**
+     * `lock: true` toma `FOR SHARE` sobre la caja: desactivarla (`FOR UPDATE`, D48 O-45) espera a que termine quien asienta contra
+     * ella, y quien llega despues ve `isActive` ya vigente.
+     */
+    async findCashAccount(
+      ctx: TenancyContext,
+      id: string,
+      options: { lock?: boolean } = {},
+    ): Promise<PaymentCashAccountRow | null> {
       const rows = await select<PaymentCashAccountRow>(
         ctx,
         `SELECT "id", "name", "currency", "kind", "custody", "isActive" FROM "CashAccount"
-          WHERE "tenantId" = $1 AND "id" = $2`,
+          WHERE "tenantId" = $1 AND "id" = $2${options.lock ? ` FOR SHARE` : ""}`,
         [tenantOf(ctx), id],
       );
       return rows[0] ?? null;

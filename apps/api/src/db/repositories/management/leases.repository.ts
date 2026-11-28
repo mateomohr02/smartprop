@@ -357,11 +357,16 @@ export function createLeasesRepository(sequelize: Sequelize) {
       );
     },
 
-    async findCashAccount(ctx: TenancyContext, id: string): Promise<CashAccountStateRow | null> {
+    /** `lock: true` toma `FOR SHARE`: desactivar la caja (`FOR UPDATE`) espera a quien asienta contra ella (D48 O-45). */
+    async findCashAccount(
+      ctx: TenancyContext,
+      id: string,
+      options: { lock?: boolean } = {},
+    ): Promise<CashAccountStateRow | null> {
       const rows = await select<CashAccountStateRow>(
         ctx,
         `SELECT c."id", c."kind", c."custody", c."currency", c."isActive" FROM "CashAccount" c
-          WHERE c."tenantId" = $1 AND c."id" = $2`,
+          WHERE c."tenantId" = $1 AND c."id" = $2${options.lock ? ` FOR SHARE OF c` : ""}`,
         [tenantOf(ctx), id],
       );
       return rows[0] ?? null;

@@ -907,6 +907,139 @@ describe("gestion · cobros (GM4-04)", () => {
       expect(lines[0]!.paid).toBe("50000000");
     });
 
+    /** Resuelve `true` si la promesa NO termino en `ms` (sigue esperando un bloqueo), `false` si termino antes. */
+    const staysPending = async (promise: Promise<unknown>, ms = 800): Promise<boolean> =>
+      Promise.race([
+        promise.then(() => false),
+        new Promise<boolean>((r) => setTimeout(r, ms, true)),
+      ]);
+
+    it("GM4-12b · el cobro espera a una baja de la caja en curso (FOR UPDATE) y despues la ve inactiva: 422 ACCOUNT_INACTIVE", async () => {
+      const c = await contract({ terms: { lateFeeDailyBp: 0 } });
+      h.clock.set("2026-08-05T15:00:00Z");
+      // Un primer cobro crea la sub-cuenta de la caja en el libro: el segundo ya no pasa por el chequeo de `ensureAccount`.
+      await pay("ownerA", bodyFor(c, { amount: 1_000_000, receivedOn: "2026-08-05" })).expect(201);
+      const baja = await h.pg.connect("migrator");
+      try {
+        await baja.query("BEGIN");
+        await baja.query(`SELECT 1 FROM "CashAccount" WHERE "id" = $1 FOR UPDATE`, [c.cashId]);
+        await baja.query(`UPDATE "CashAccount" SET "isActive" = false WHERE "id" = $1`, [c.cashId]);
+        const paying = pay("ownerA", bodyFor(c, { amount: 1_000_000, receivedOn: "2026-08-05" }));
+        expect(await staysPending(paying)).toBe(true);
+        await baja.query("COMMIT");
+        const res = await paying;
+        expect(res.status).toBe(422);
+        expect(res.body.code).toBe("ACCOUNT_INACTIVE");
+        expect(await countOf("LeasePayment", `"cashAccountId" = $1`, [c.cashId])).toBe(1);
+      } finally {
+        await baja.query("ROLLBACK").catch(() => undefined);
+        await baja.end();
+      }
+    });
+
+    it("GM4-12b · la baja de la caja espera a un cobro en curso (FOR SHARE) y lee el saldo DESPUES: 409 CONFLICT y la caja sigue activa", async () => {
+      const c = await contract({ terms: { lateFeeDailyBp: 0 } });
+      h.clock.set("2026-08-05T15:00:00Z");
+      const first = parse(
+        await pay("ownerA", bodyFor(c, { amount: 1_000_000, receivedOn: "2026-08-05" })).expect(
+          201,
+        ),
+      );
+      await reverse("ownerA", first.id).expect(200); // saldo cero y sub-cuenta creada
+      const [cashLedgerRow] = await rows<{ id: string }>(
+        `SELECT "id" FROM "LedgerAccount" WHERE "cashAccountId" = $1`,
+        [c.cashId],
+      );
+      const [counterRow] = await rows<{ id: string }>(
+        `SELECT "id" FROM "LedgerAccount" WHERE "tenantId" = $1 AND "cashAccountId" IS NULL AND "currency" = 'ARS' LIMIT 1`,
+        [h.seed.a.id],
+      );
+      const cobro = await h.pg.connect("migrator");
+      try {
+        // Un cobro en curso: tiene la caja `FOR SHARE` y asienta 1.000.000 que todavia no se ve.
+        await cobro.query("BEGIN");
+        await cobro.query(`SELECT 1 FROM "CashAccount" WHERE "id" = $1 FOR SHARE`, [c.cashId]);
+        const tx = (
+          await cobro.query<{ id: string }>(
+            `INSERT INTO "LedgerTransaction" ("tenantId","kind","occurredOn","sourceType","sourceId","idempotencyKey")
+             VALUES ($1,'lease_payment','2026-08-05','lease_payment',$2,$3) RETURNING "id"`,
+            [h.seed.a.id, randomUUID(), `race:${randomUUID()}`],
+          )
+        ).rows[0]!.id;
+        for (const [lineNo, account, direction] of [
+          [1, cashLedgerRow!.id, "debit"],
+          [2, counterRow!.id, "credit"],
+        ] as const) {
+          await cobro.query(
+            `INSERT INTO "LedgerEntry" ("tenantId","transactionId","lineNo","accountId","direction","amount","currency")
+             VALUES ($1,$2,$3,$4,$5,1000000,'ARS')`,
+            [h.seed.a.id, tx, lineNo, account, direction],
+          );
+        }
+        const deactivating = request(app)
+          .put(`/api/v1/management/cash-accounts/${c.cashId}`)
+          .set(w.as("ownerA"))
+          .send({ isActive: false })
+          .then((res) => res);
+        expect(await staysPending(deactivating)).toBe(true);
+        await cobro.query("COMMIT");
+        const res = await deactivating;
+        expect(res.status).toBe(409);
+        expect(res.body.code).toBe("CONFLICT");
+        expect(
+          (
+            await rows<{ isActive: boolean }>(
+              `SELECT "isActive" FROM "CashAccount" WHERE "id" = $1`,
+              [c.cashId],
+            )
+          )[0]!.isActive,
+        ).toBe(true);
+      } finally {
+        await cobro.query("ROLLBACK").catch(() => undefined);
+        await cobro.end();
+      }
+    });
+
+    it("GM4-12b · desactivar la caja y cobrar a la vez (repetido): nunca queda una caja inactiva con saldo; uno de los dos falla con su error de dominio", async () => {
+      const outcomes = { paid: 0, rejected: 0 };
+      for (let round = 0; round < 8; round += 1) {
+        const c = await contract({ terms: { lateFeeDailyBp: 0 } });
+        h.clock.set("2026-08-05T15:00:00Z");
+        const [payment, deactivation] = await Promise.all([
+          pay("ownerA", bodyFor(c, { amount: 1_000_000, receivedOn: "2026-08-05" })),
+          request(app)
+            .put(`/api/v1/management/cash-accounts/${c.cashId}`)
+            .set(w.as("ownerA"))
+            .send({ isActive: false }),
+        ]);
+        if (payment.status === 201) {
+          // El cobro gano: la caja tiene saldo, asi que la baja es 409 CONFLICT y la caja sigue activa.
+          expect(deactivation.status).toBe(409);
+          expect(deactivation.body.code).toBe("CONFLICT");
+          outcomes.paid += 1;
+        } else {
+          // La baja gano (caja en cero): el cobro contra una caja inactiva es 422 ACCOUNT_INACTIVE y no deja nada.
+          expect(deactivation.status).toBe(200);
+          expect(payment.status).toBe(422);
+          expect(payment.body.code).toBe("ACCOUNT_INACTIVE");
+          expect(await countOf("LeasePayment", `"cashAccountId" = $1`, [c.cashId])).toBe(0);
+          outcomes.rejected += 1;
+        }
+        const [state] = await rows<{ isActive: boolean; balance: string }>(
+          `SELECT ca."isActive",
+                  COALESCE(sum(CASE e."direction" WHEN 'debit' THEN e."amount" ELSE -e."amount" END), 0)::text AS balance
+             FROM "CashAccount" ca
+             LEFT JOIN "LedgerAccount" la ON la."cashAccountId" = ca."id"
+             LEFT JOIN "LedgerEntry" e ON e."accountId" = la."id"
+            WHERE ca."id" = $1 GROUP BY ca."id"`,
+          [c.cashId],
+        );
+        expect(state!.isActive && true).toBe(payment.status === 201);
+        if (!state!.isActive) expect(state!.balance).toBe("0");
+      }
+      expect(outcomes.paid + outcomes.rejected).toBe(8);
+    });
+
     it("cobros simultaneos de contratos distintos que comparten caja, propietario y cuentas nuevas: sin interbloqueo y recibos correlativos", async () => {
       const shared = await contract({ terms: { lateFeeDailyBp: 0 } });
       const others: CollectionsContract[] = [];

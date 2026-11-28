@@ -57,10 +57,15 @@ export function createCashRepository(sequelize: Sequelize) {
       );
     },
 
-    async findById(ctx: TenancyContext, id: string): Promise<CashAccountRecord | null> {
+    /** `lock: true` toma `FOR UPDATE`: la desactivacion espera a quien cobra (`FOR SHARE`) y lee el saldo despues (D48 O-45). */
+    async findById(
+      ctx: TenancyContext,
+      id: string,
+      options: { lock?: boolean } = {},
+    ): Promise<CashAccountRecord | null> {
       const rows = await select<CashAccountRecord>(
         ctx,
-        `SELECT ${COLUMNS} FROM "CashAccount" c WHERE c."tenantId" = $1 AND c."id" = $2`,
+        `SELECT ${COLUMNS} FROM "CashAccount" c WHERE c."tenantId" = $1 AND c."id" = $2${options.lock ? ` FOR UPDATE OF c` : ""}`,
         [tenantOf(ctx), id],
       );
       return rows[0] ?? null;

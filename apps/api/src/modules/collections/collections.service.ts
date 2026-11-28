@@ -245,6 +245,13 @@ export function createCollectionsService(deps: CollectionsServiceDeps): Collecti
       // 4. Cuotas abiertas bloqueadas de la mas vieja a la mas nueva; la API recalcula todo (O-42), nunca confia en la vista previa.
       const installments = await repository.lockOpenInstallments(ctx, contract.id);
       const installmentIds = installments.map((i) => i.id);
+
+      // 4b. Caja `FOR SHARE` DESPUES de las cuotas y ANTES del libro (contrato -> cuotas -> caja -> moneda -> secuencia): desactivarla
+      //     (`FOR UPDATE`) espera a que este cobro termine, y si ya la desactivaron se ve aca (D48 O-45).
+      const lockedCash = await repository.findCashAccount(ctx, input.cashAccountId, { lock: true });
+      if (!lockedCash) throw notFound();
+      if (!lockedCash.isActive) throw accountInactive();
+
       const [lines, posted, owners, priorLineAllocations, feesWithheld] = await Promise.all([
         repository.listLinesWithPaid(ctx, installmentIds),
         repository.listPostedAllocations(ctx, installmentIds),
@@ -471,11 +478,16 @@ export function createCollectionsService(deps: CollectionsServiceDeps): Collecti
     },
 
     async reverse(ctx, actor, id, input) {
-      // Contrato -> cuotas tocadas -> cobro. El cobro se lee antes (sin bloquear) solo para saber de que contrato es.
+      // Orden de bloqueos: contrato -> cuotas tocadas -> cobro -> caja (`FOR SHARE`) -> moneda del libro -> secuencia. El cobro y sus
+      // imputaciones se leen antes (sin bloquear) solo para saber de que contrato y de que cuotas es; son inmutables salvo la reversa,
+      // que el bloqueo del contrato serializa.
       const found = await repository.findPayment(ctx, id);
       if (!found) throw notFound();
       const contract = await repository.findContract(ctx, found.contractId, { lock: true });
       if (!contract) throw notFound();
+      const touched = await repository.listAllocations(ctx, [id]);
+      const touchedIds = [...new Set(touched.map((a) => a.installmentId))];
+      const installments = await repository.lockInstallments(ctx, touchedIds);
       const row = await repository.findPayment(ctx, id, { lock: true });
       if (!row) throw notFound();
 
@@ -488,9 +500,9 @@ export function createCollectionsService(deps: CollectionsServiceDeps): Collecti
         return detailOf(ctx, id, actor);
       }
 
-      const allocations = await repository.listAllocations(ctx, [id]);
-      const installmentIds = [...new Set(allocations.map((a) => a.installmentId))];
-      const installments = await repository.lockInstallments(ctx, installmentIds);
+      const installmentIds = touchedIds;
+      // La caja del cobro `FOR SHARE` (sin exigir que siga activa: una reversa devuelve lo asentado): frena la desactivacion.
+      await repository.findCashAccount(ctx, row.cashAccountId, { lock: true });
       const shares = (await repository.listOwnerShares(ctx, [id])).filter(
         (s) => s.voidedAt === null,
       );

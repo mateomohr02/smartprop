@@ -229,13 +229,13 @@ export function createLeasesService(deps: LeasesServiceDeps): LeasesService {
     }));
   }
 
-  /** Caja de terceros de la moneda del contrato (404 si no se ve; 422 `CASH_ACCOUNT_CUSTODY_INVALID` / `CURRENCY_MISMATCH`). */
+  /** Caja de terceros de la moneda del contrato, `FOR SHARE` tras el contrato y antes del libro (404 si no se ve; 422 `CASH_ACCOUNT_CUSTODY_INVALID` / `CURRENCY_MISMATCH`). */
   async function requireThirdPartyCash(
     ctx: TenancyContext,
     cashAccountId: string,
     currency: ManagementCurrency,
   ): Promise<CashAccountStateRow> {
-    const cash = await repository.findCashAccount(ctx, cashAccountId);
+    const cash = await repository.findCashAccount(ctx, cashAccountId, { lock: true });
     if (!cash) throw notFound();
     if (cash.custody !== "third_party") throw cashAccountCustodyInvalid();
     if (cash.currency !== currency) throw currencyMismatch();
