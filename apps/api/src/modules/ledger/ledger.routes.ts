@@ -29,7 +29,7 @@ export interface LedgerRoutesDeps {
 }
 
 const READ_ROLES: readonly UserRole[] = ["owner", "admin"];
-// --- GM4-07 --- la cuenta corriente del inquilino tambien la ve el agente (arquitectura «Caja y bancos, y libro»: O A G)
+// --- GM4-07 --- cuentas corrientes: solo owner y admin (D48 O-53: el libro nunca es del agente)
 // D48 O-53: el libro nunca es del agente (tampoco la cuenta del inquilino); con `agentsCanCollect` ve la deuda del contrato.
 const LESSEE_STATEMENT_ROLES: readonly UserRole[] = ["owner", "admin"];
 // --- fin GM4-07 ---

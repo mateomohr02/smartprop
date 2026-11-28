@@ -573,11 +573,11 @@ Respuestas: `{ status, data, message? }`; listas con `PaginatedDto<T>`. Los mont
 | Método y ruta | Rol | Request → Response | Errores propios |
 |---|---|---|---|
 | `GET /installments?contractId&status&period&overdue&page` | O A G | `InstallmentListQuerySchema` → `PaginatedDto<InstallmentSummaryDto>` (el estado «vencida» se deduce con `Tenant.timezone`) | — |
-| `GET /installments/:id` | O A G | → `InstallmentDetailDto` (líneas, imputaciones, punitorios estimados) | — |
+| `GET /installments/:id` | O A G | → `InstallmentDetailWithCollectionDto` (líneas, imputaciones, punitorios estimados); el agente sin `agentsCanCollect` ve el estado sin imputaciones ni fechas de cobro (D48 O-54) | — |
 | `PUT /installments/:id/lines` | O A G | `InstallmentLinesReplaceSchema` (solo `draft`) → `InstallmentDetailDto` | 409 `INVALID_TRANSITION` si no es borrador |
 | `POST /installments/:id/issue` | O A | → `InstallmentDetailDto` (asiento A) | 409 `INVALID_TRANSITION`; 422 si el total es 0 |
-| `POST /installments/:id/void` | O A | `ReversalSchema` (`reasonCode`) → `InstallmentDetailDto` | 409 `INSTALLMENT_HAS_PAYMENTS`, `ALREADY_REVERSED` |
-| `GET /contracts/:id/debt?asOf` | O A G | → `ContractDebtDto` (por cuota: capital, punitorios devengados e impagos, total a la fecha) | 422 fecha futura |
+| `POST /installments/:id/void` | O A | `ReversalSchema` (`reasonCode`) → `InstallmentDetailWithCollectionDto`; borrador: se descarta sin asiento; emitida sin cobros: reversa del asiento A (D48 O-54) | 409 `INSTALLMENT_HAS_PAYMENTS`, `ALREADY_REVERSED` |
+| `GET /contracts/:id/debt?asOf` | O A (G con `agentsCanCollect`, D48 O-54) | → `ContractDebtDto` (por cuota: capital, punitorios devengados e impagos, total a la fecha) | 422 fecha futura |
 
 #### Cobros y recibos
 
@@ -587,8 +587,8 @@ Respuestas: `{ status, data, message? }`; listas con `PaginatedDto<T>`. Los mont
 | `GET /payments?contractId&from&to&status&page` | O A (G con `agentsCanCollect`) | → `PaginatedDto<LeasePaymentSummaryDto>` | — |
 | `GET /payments/:id` | ídem | → `LeasePaymentDto` | — |
 | `POST /payments/:id/reverse` | O A | `ReversalSchema` (+ `note?` ≤ 140) → `LeasePaymentDto` | 409 `ALREADY_REVERSED`, `IN_ISSUED_SETTLEMENT` |
-| `GET /payments/:id/receipt` | ídem | → `ReceiptDto` | — |
-| `GET /receipts/:id/pdf` | ídem | → `SignedLinkDto` (`{url, expiresAt}`); renderiza el PDF y lo guarda en R2 la primera vez | — |
+| `GET /payments/:id/receipt` | O A (G con `agentsCanCollect`) | → `ReceiptDto` | — |
+| `GET /receipts/:id/pdf` | O A (G con `agentsCanCollect`) | → `SignedLinkDto` (`{url, expiresAt}`); renderiza el PDF y lo guarda en R2 la primera vez | — |
 
 #### Gastos
 
@@ -620,7 +620,7 @@ Respuestas: `{ status, data, message? }`; listas con `PaginatedDto<T>`. Los mont
 
 | Método y ruta | Rol | Request → Response | Errores propios |
 |---|---|---|---|
-| `GET /cash-accounts` | O A | → `CashAccountDto[]` (con saldo) | — |
+| `GET /cash-accounts` | O A (G con `agentsCanCollect`: solo las activas, D48 O-47) | → `CashAccountDto[]` (con saldo) | — |
 | `POST /cash-accounts` | O A | `CashAccountCreateSchema` → 201 `CashAccountDto` | 409 nombre repetido |
 | `PUT /cash-accounts/:id` | O A | `CashAccountUpdateSchema` (`name`, `isActive`) | 409 si se desactiva con saldo |
 | `GET /cash-accounts/:id/movements?from&to&page` | O A | → `PaginatedDto<LedgerLineDto>` | — |
@@ -630,8 +630,8 @@ Respuestas: `{ status, data, message? }`; listas con `PaginatedDto<T>`. Los mont
 | `GET /cash/coverage` | O A | → `CoverageDto` por moneda: cajas de terceros, pasivos por cuenta, honorarios por retirar, fondos propios retirables | — |
 | `GET /ledger/transactions?from&to&kind&page` | O A | → `PaginatedDto<LedgerTransactionDto>` (con movimientos y el origen) | — |
 | `GET /ledger/transactions/:id` | O A | → `LedgerTransactionDto` | — |
-| `GET /ledger/statements/lessee/:contractId?from&to` | O A G | → `AccountStatementDto` (cuenta `1.4` del contrato) | — |
-| `GET /ledger/statements/owner/:personId?currency&from&to` | O A | → `AccountStatementDto` (cuentas `2.1` y `2.2`) | — |
+| `GET /ledger/statements/lessee/:contractId?from&to` | O A (el libro nunca es del agente, D48 O-53) | → `LesseeStatementDto` (cuenta `1.4` del contrato, una etiqueta por fila) | — |
+| `GET /ledger/statements/owner/:personId?currency&from&to` | O A | → `OwnerStatementDto` (cuentas `2.1` y `2.2`) | — |
 | `GET /ledger/trial-balance?asOf` | O A | → `TrialBalanceDto` (saldo por cuenta y moneda; la suma cuadra) | — |
 | `POST /ledger/*` | — | **No existe** ningún endpoint que cree o modifique asientos: solo las operaciones de negocio, que llaman a `postTransaction()` | — |
 
