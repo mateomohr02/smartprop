@@ -3,7 +3,7 @@
   "ui": "stream",
   "globalDependencies": ["pnpm-lock.yaml", ".npmrc", ".nvmrc"],
   "globalEnv": ["NODE_ENV"],
-  "globalPassThroughEnv": ["VITEST_MAX_WORKERS"],
+  "globalPassThroughEnv": ["VITEST_MAX_WORKERS", "TESTCONTAINERS_HOST_OVERRIDE"],
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
