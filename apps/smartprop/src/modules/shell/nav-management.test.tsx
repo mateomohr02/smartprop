@@ -36,15 +36,17 @@ describe("menú del panel · grupo «Gestión» (D47)", () => {
     for (const role of ["owner", "admin"] as const) {
       const items = navFor("panel", role, ["management"]);
       expect(labels(items)).toEqual(
-        expect.arrayContaining(["Ajustes", "Alertas", "Caja y bancos"]),
+        expect.arrayContaining(["Cobranzas", "Ajustes", "Alertas", "Caja y bancos"]),
       );
-      expect(items.filter((item) => item.feature === "management")).toHaveLength(6);
+      expect(items.filter((item) => item.feature === "management")).toHaveLength(7);
     }
     const agent = navFor("panel", "agent", ["management"]);
     expect(labels(agent)).not.toContain("Ajustes");
     expect(labels(agent)).not.toContain("Alertas");
     expect(labels(agent)).not.toContain("Caja y bancos");
-    expect(agent.filter((item) => item.feature === "management")).toHaveLength(3);
+    // Cobranzas (G6) la ofrece a todos los roles: para el agente la API decide segun `agentsCanCollect`.
+    expect(labels(agent)).toContain("Cobranzas");
+    expect(agent.filter((item) => item.feature === "management")).toHaveLength(4);
     // Sin la feature no aparecen para nadie.
     expect(labels(navFor("panel", "owner", []))).not.toContain("Alertas");
   });
@@ -73,7 +75,15 @@ describe("menú del panel · grupo «Gestión» (D47)", () => {
       within(group)
         .getAllByRole("link")
         .map((a) => a.textContent),
-    ).toEqual(["Personas", "Inmuebles", "Contratos", "Ajustes", "Alertas", "Caja y bancos"]);
+    ).toEqual([
+      "Personas",
+      "Inmuebles",
+      "Contratos",
+      "Cobranzas",
+      "Ajustes",
+      "Alertas",
+      "Caja y bancos",
+    ]);
     expect(
       within(group)
         .getAllByRole("link")

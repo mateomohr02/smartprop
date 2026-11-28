@@ -39,12 +39,13 @@ const failure = (over: Record<string, unknown>) => ({
 });
 
 describe("G5 · pestañas del contrato", () => {
-  it("el dueño ve Resumen, Cuotas y Ajustes; el agente no ve Ajustes", () => {
+  it("el dueño ve Resumen, Cuotas, Cobros y Ajustes; el agente no ve Ajustes", () => {
     const owner = render(<LeaseTabs leaseId={uuid(1)} active="installments" role="owner" />);
     const nav = within(screen.getByRole("navigation", { name: "Secciones del contrato" }));
     expect(nav.getAllByRole("link").map((a) => a.textContent)).toEqual([
       "Resumen",
       "Cuotas",
+      "Cobros",
       "Ajustes",
     ]);
     expect(nav.getByRole("link", { name: "Cuotas" }).getAttribute("aria-current")).toBe("page");
@@ -54,6 +55,8 @@ describe("G5 · pestañas del contrato", () => {
     owner.unmount();
     render(<LeaseTabs leaseId={uuid(1)} active="summary" role="agent" />);
     expect(screen.queryByRole("link", { name: "Ajustes" })).toBeNull();
+    // Cobros la ve cualquier rol: para el agente la API decide segun `agentsCanCollect`.
+    expect(screen.getByRole("link", { name: "Cobros" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "Resumen" }).getAttribute("aria-current")).toBe("page");
   });
 });
