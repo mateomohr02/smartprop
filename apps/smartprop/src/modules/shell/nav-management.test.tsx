@@ -32,17 +32,18 @@ describe("menú del panel · grupo «Gestión» (D47)", () => {
     }
   });
 
-  it("Ajustes, Alertas y Caja y bancos (G7, G12, G10) los ven solo el dueño y el admin; el agente no", () => {
+  it("Ajustes, Alertas, Gastos y Caja y bancos (G7, G12, G9, G10) los ven solo el dueño y el admin; el agente no", () => {
     for (const role of ["owner", "admin"] as const) {
       const items = navFor("panel", role, ["management"]);
       expect(labels(items)).toEqual(
-        expect.arrayContaining(["Cobranzas", "Ajustes", "Alertas", "Caja y bancos"]),
+        expect.arrayContaining(["Cobranzas", "Ajustes", "Alertas", "Gastos", "Caja y bancos"]),
       );
-      expect(items.filter((item) => item.feature === "management")).toHaveLength(7);
+      expect(items.filter((item) => item.feature === "management")).toHaveLength(8);
     }
     const agent = navFor("panel", "agent", ["management"]);
     expect(labels(agent)).not.toContain("Ajustes");
     expect(labels(agent)).not.toContain("Alertas");
+    expect(labels(agent)).not.toContain("Gastos");
     expect(labels(agent)).not.toContain("Caja y bancos");
     // Cobranzas (G6) la ofrece a todos los roles: para el agente la API decide segun `agentsCanCollect`.
     expect(labels(agent)).toContain("Cobranzas");
@@ -82,6 +83,7 @@ describe("menú del panel · grupo «Gestión» (D47)", () => {
       "Cobranzas",
       "Ajustes",
       "Alertas",
+      "Gastos",
       "Caja y bancos",
     ]);
     expect(
