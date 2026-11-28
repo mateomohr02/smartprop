@@ -1,6 +1,6 @@
+import type { Client } from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { IndexValueModel } from "../../src/db/models/index.js";
-import { TenantGuardError } from "../../src/db/tenant-guard.js";
 import { MODEL_REGISTRY } from "../../src/db/tenant-models.js";
 import { FakeIndexProvider } from "../../src/integrations/index-provider/index.js";
 import { FakeClock } from "../../src/shared/clock/index.js";
@@ -156,6 +156,8 @@ describe("SEC-33 · catalogo de Postgres: IndexValue es global y de solo lectura
 
 // ---------------------------------------------------------------------------------------------------------------------------
 describe("SEC-33 · por SQL: los tenants leen y no escriben; solo system (provider) y superadmin (manual, con su usuario) escriben", () => {
+  const exec = (c: Client, statement: readonly [string, readonly unknown[]]) =>
+    c.query(statement[0], [...statement[1]]);
   const provider = (date: string) =>
     [
       `INSERT INTO "IndexValue" ("series","valueDate","valueE6","source") VALUES ('icl',$1,1100000000,'provider')`,
@@ -227,7 +229,7 @@ describe("SEC-33 · por SQL: los tenants leen y no escriben; solo system (provid
 
   it("`system` inserta y corrige valores del PROVEEDOR; no inserta uno manual ni con usuario, no pisa un manual, no cambia serie ni fecha y no borra", async () => {
     await inContext(appClient, { role: "system" }, async (c) => {
-      expect(await sqlCode(c.query(...provider("2026-11-06"))), "provider nuevo").toBeUndefined();
+      expect(await sqlCode(exec(c, provider("2026-11-06"))), "provider nuevo").toBeUndefined();
       expect(
         (
           await c.query(
@@ -280,7 +282,7 @@ describe("SEC-33 · por SQL: los tenants leen y no escriben; solo system (provid
     const ctx = { role: "superadmin" as const, userId: seed.superadminId };
     await inContext(appClient, ctx, async (c) => {
       expect(
-        await sqlCode(c.query(...manual("2026-11-06", seed.superadminId))),
+        await sqlCode(exec(c, manual("2026-11-06", seed.superadminId))),
         "manual nuevo",
       ).toBeUndefined();
       expect(
@@ -317,10 +319,9 @@ describe("SEC-33 · por SQL: los tenants leen y no escriben; solo system (provid
     }
     // Sin `app.user_id` (un superadmin sin sesion verificada) no hay quien firme la carga.
     await inContext(appClient, { role: "superadmin" }, async (c) => {
-      expect(
-        await sqlCode(c.query(...manual("2026-11-06", seed.superadminId))),
-        "sin user_id",
-      ).toBe("23514");
+      expect(await sqlCode(exec(c, manual("2026-11-06", seed.superadminId))), "sin user_id").toBe(
+        "23514",
+      );
     });
   });
 
@@ -329,7 +330,7 @@ describe("SEC-33 · por SQL: los tenants leen y no escriben; solo system (provid
       const rows = await IndexValueModel.findAll();
       expect(rows.length).toBeGreaterThan(0);
       await expect(
-        IndexValueModel.findAll({ where: { tenantId: seed.a.id } }),
+        IndexValueModel.findAll({ where: { tenantId: seed.a.id } as never }),
         "la tabla global no tiene tenantId: no hay forma de pedir filas «de un tenant»",
       ).rejects.toThrow();
       await expect(
