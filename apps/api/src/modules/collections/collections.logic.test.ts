@@ -1,15 +1,16 @@
 import {
   allocatePayment,
-  splitInstallmentByOwners,
   type AllocatableInstallment,
   type AllocationItem,
 } from "@smartprop/shared";
 import { describe, expect, it } from "vitest";
 import {
   buildPaymentPosting,
-  closingAdjustments,
+  creditedByOwner,
   ownerFeeBase,
+  planInstallmentGross,
   planPaymentShares,
+  reconstructInstallmentPaid,
   replayInstallment,
   type PostingLine,
 } from "./collections.logic.js";
@@ -53,7 +54,6 @@ describe("planPaymentShares: un solo propietario (CO-03)", () => {
     lateFeeDestination: "agency" as const,
     feeBp: 600,
     feeBase: "rent" as const,
-    cancelled: [],
   };
   const alloc = (lateFee: bigint, capital: bigint): AllocationItem[] => [
     {
@@ -138,39 +138,142 @@ describe("planPaymentShares: un solo propietario (CO-03)", () => {
   });
 });
 
-describe("closingAdjustments y planPaymentShares: D48 O-43 (varios propietarios con descuento)", () => {
-  const owners = [
-    { personId: GARCIA, shareBp: 6_667 },
-    { personId: LOPEZ, shareBp: 3_333 },
-  ];
-  // Alquiler 1.000.005 con un descuento de 100.003: total 1.000.002.
-  const lines = [1_000_005n, 100_000n, -100_003n];
-  const credited = new Map(
-    splitInstallmentByOwners(
-      lines.map((amount) => ({ amount })),
-      owners,
-    ).map((c) => [c.personId, c.amount]),
-  );
+describe("planInstallmentGross y planPaymentShares: D48 O-43 (varios propietarios)", () => {
+  const A = "00000000-0000-4000-8000-0000000000b1";
+  const B = "00000000-0000-4000-8000-0000000000b2";
+  const C = "00000000-0000-4000-8000-0000000000b3";
+  const vec = (m: ReadonlyMap<string, bigint>, ids: readonly string[]) =>
+    ids.map((id) => m.get(id) ?? 0n);
 
-  const installment = (paid: bigint[]): AllocatableInstallment => ({
-    id: "i1",
-    periodMonth: "2026-08-01",
-    dueDate: "2026-08-10",
-    interestFromDate: "2026-08-10",
-    lateFeeUnpaid: 0n,
-    lastPaymentOn: null,
-    lines: [
-      { id: "rent", position: 1, kind: "rent", amount: 1_000_005n, paidAmount: paid[0] ?? 0n },
-      { id: "exp", position: 2, kind: "expenses", amount: 100_000n, paidAmount: paid[1] ?? 0n },
-      { id: "disc", position: 3, kind: "discount", amount: -100_003n, paidAmount: 0n },
-    ],
+  /** Una cuota de una sola linea: paga `payments` en orden y devuelve los brutos de cada cobro. */
+  function run(
+    shares: readonly number[],
+    total: bigint,
+    payments: readonly bigint[],
+  ): { ids: string[]; credited: bigint[]; grosses: bigint[][] } {
+    const ids = [A, B, C].slice(0, shares.length);
+    const owners = ids.map((personId, i) => ({ personId, shareBp: shares[i] as number }));
+    const credited = creditedByOwner([total], owners);
+    const paid = new Map<string, bigint>(ids.map((id) => [id, 0n]));
+    let capital = 0n;
+    const grosses: bigint[][] = [];
+    for (const amount of payments) {
+      const gross = planInstallmentGross(
+        owners,
+        { installmentId: "i1", credited, paid, capitalBefore: capital },
+        amount,
+      );
+      for (const [id, g] of gross) paid.set(id, (paid.get(id) ?? 0n) + g);
+      capital += amount;
+      grosses.push(vec(gross, ids));
+    }
+    return { ids, credited: vec(credited, ids), grosses };
+  }
+
+  it("H1: cuota de 3 al 91,52 % / 8,48 % con tres cobros de 1 centavo: brutos vigentes [2, 1], sin cierre omitido", () => {
+    const { credited, grosses } = run([9_152, 848], 3n, [1n, 1n, 1n]);
+    expect(credited).toEqual([2n, 1n]);
+    const total = [0, 1].map((k) => grosses.reduce((s, g) => s + (g[k] as bigint), 0n));
+    expect(total).toEqual([2n, 1n]);
+    expect(grosses.every((g) => g.every((v) => v >= 0n))).toBe(true);
   });
 
-  it("la suma de los brutos de todos los cobros de la cuota es exactamente lo acreditado por el asiento A", () => {
-    const grossByOwner = new Map<string, bigint>();
-    const prior: bigint[] = [];
+  it("H2: cobrar 5, cobrar 5, revertir el primero y cobrar 5 de una cuota de 10 al 33,33 % / 66,67 %: brutos vigentes [3, 7]", () => {
+    const owners = [
+      { personId: A, shareBp: 3_333 },
+      { personId: B, shareBp: 6_667 },
+    ];
+    const credited = creditedByOwner([10n], owners);
+    const first = run([3_333, 6_667], 10n, [5n, 5n]);
+    // El segundo cobro quedo guardado con su ajuste de cierre.
+    const second = first.grosses[1] as bigint[];
+    expect(second).toEqual([2n, 3n]);
+    const states = reconstructInstallmentPaid(owners, new Map([["i1", credited]]), [
+      {
+        paymentId: "p2",
+        gross: new Map([
+          [A, second[0] as bigint],
+          [B, second[1] as bigint],
+        ]),
+        installments: [{ installmentId: "i1", periodMonth: "2026-06-01", capital: 5n }],
+      },
+    ]);
+    const state = states.get("i1");
+    expect(state?.capital).toBe(5n);
+    const third = planInstallmentGross(
+      owners,
+      { installmentId: "i1", credited, paid: state?.paid ?? new Map(), capitalBefore: 5n },
+      5n,
+    );
+    expect(vec(third, [A, B])).toEqual([1n, 4n]);
+    expect((second[0] as bigint) + (third.get(A) ?? 0n)).toBe(3n);
+    expect((second[1] as bigint) + (third.get(B) ?? 0n)).toBe(7n);
+  });
+
+  it("propiedad: en secuencias aleatorias de cobros parciales cada bruto es >= 0, nunca supera lo acreditado y al cancelar cierra exacto", () => {
+    let seed = 12_345;
+    const next = (max: number): number => {
+      seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648;
+      return seed % max;
+    };
+    for (let round = 0; round < 400; round += 1) {
+      const two = next(2) === 0;
+      const shares = two ? [1 + next(9_998), 0] : [1 + next(4_000), 1 + next(4_000), 0];
+      shares[shares.length - 1] = 10_000 - shares.slice(0, -1).reduce((a, b) => a + b, 0);
+      if (shares.some((s) => s < 1)) continue;
+      const total = BigInt(1 + next(40));
+      const payments: bigint[] = [];
+      let left = total;
+      while (left > 0n) {
+        const part = BigInt(1 + next(Number(left)));
+        payments.push(part);
+        left -= part;
+      }
+      const { credited, grosses } = run(shares, total, payments);
+      const sums = credited.map(() => 0n);
+      for (const g of grosses) {
+        g.forEach((v, k) => {
+          expect(v).toBeGreaterThanOrEqual(0n);
+          sums[k] = (sums[k] as bigint) + v;
+          expect(sums[k] as bigint).toBeLessThanOrEqual(credited[k] as bigint);
+        });
+      }
+      expect(sums).toEqual(credited);
+      grosses.forEach((g, index) =>
+        expect(g.reduce((a, b) => a + b, 0n)).toBe(payments[index] as bigint),
+      );
+    }
+  });
+
+  it("cuota con descuento y tres cobros por la API de reparto: lo repartido es exactamente lo acreditado por el asiento A", () => {
+    const owners = [
+      { personId: GARCIA, shareBp: 6_667 },
+      { personId: LOPEZ, shareBp: 3_333 },
+    ];
+    // Alquiler 1.000.005 con un descuento de 100.003: total 1.000.002.
+    const lines = [1_000_005n, 100_000n, -100_003n];
+    const credited = creditedByOwner(lines, owners);
+    const installment = (paidRent: bigint, paidExp: bigint): AllocatableInstallment => ({
+      id: "i1",
+      periodMonth: "2026-08-01",
+      dueDate: "2026-08-10",
+      interestFromDate: "2026-08-10",
+      lateFeeUnpaid: 0n,
+      lastPaymentOn: null,
+      lines: [
+        { id: "rent", position: 1, kind: "rent", amount: 1_000_005n, paidAmount: paidRent },
+        { id: "exp", position: 2, kind: "expenses", amount: 100_000n, paidAmount: paidExp },
+        { id: "disc", position: 3, kind: "discount", amount: -100_003n, paidAmount: 0n },
+      ],
+    });
+    const gross = new Map<string, bigint>();
+    const paid = new Map<string, bigint>([
+      [GARCIA, 0n],
+      [LOPEZ, 0n],
+    ]);
     let paidRent = 0n;
     let paidExp = 0n;
+    let capital = 0n;
     for (const amount of [123_457n, 300_001n, 576_544n]) {
       const result = allocatePayment({
         amount,
@@ -179,10 +282,8 @@ describe("closingAdjustments y planPaymentShares: D48 O-43 (varios propietarios 
         currency: "ARS",
         cashAccountCurrency: "ARS",
         lateFeeDailyBp: 0,
-        installments: [installment([paidRent, paidExp])],
+        installments: [installment(paidRent, paidExp)],
       });
-      const lineAllocs = result.allocations.filter((a) => a.kind === "line");
-      const cancelsNow = result.installments[0]?.statusAfter === "paid";
       const plan = planPaymentShares({
         allocations: result.allocations,
         owners,
@@ -191,47 +292,90 @@ describe("closingAdjustments y planPaymentShares: D48 O-43 (varios propietarios 
         feeBase: "rent",
         priorLineAllocations: [],
         feesWithheld: new Map(),
-        cancelled: cancelsNow
-          ? [
-              {
-                lineAmounts: lines,
-                priorAllocations: prior,
-                thisAllocations: lineAllocs.map((a) => a.amount),
-              },
-            ]
-          : [],
+        installments: [{ installmentId: "i1", credited, paid, capitalBefore: capital }],
       });
-      expect(plan.closingSkipped).toBe(false);
       for (const share of plan.owners) {
-        grossByOwner.set(
-          share.personId,
-          (grossByOwner.get(share.personId) ?? 0n) + share.grossAmount,
-        );
+        gross.set(share.personId, (gross.get(share.personId) ?? 0n) + share.grossAmount);
+        paid.set(share.personId, (paid.get(share.personId) ?? 0n) + share.grossAmount);
       }
-      prior.push(...lineAllocs.map((a) => a.amount));
-      for (const a of lineAllocs) {
+      for (const a of result.allocations.filter((x) => x.kind === "line")) {
+        capital += a.amount;
         if (a.installmentLineId === "rent") paidRent += a.amount;
         else paidExp += a.amount;
       }
     }
-    expect(grossByOwner.get(GARCIA)).toBe(credited.get(GARCIA));
-    expect(grossByOwner.get(LOPEZ)).toBe(credited.get(LOPEZ));
-    expect([...grossByOwner.values()].reduce((a, b) => a + b, 0n)).toBe(1_000_002n);
+    expect(gross.get(GARCIA)).toBe(credited.get(GARCIA));
+    expect(gross.get(LOPEZ)).toBe(credited.get(LOPEZ));
+    expect([...gross.values()].reduce((a, b) => a + b, 0n)).toBe(1_000_002n);
   });
 
-  it("los ajustes de cierre suman cero", () => {
-    const adjustments = closingAdjustments(owners, [
-      { lineAmounts: lines, priorAllocations: [400_001n], thisAllocations: [600_001n] },
+  it("con honorarios altos y un cobro de 1 centavo la suma de brutos es el capital y ningun neto es negativo (traspaso de centavos entre propietarios)", () => {
+    // Cuota de 100 entre tres propietarios; un cobro de 1 centavo cuyo objetivo cae en el primero pero cuya base de honorarios
+    // (partes por linea) cae en el tercero, con 100 % de honorarios para que el centavo ya sea todo honorario.
+    const owners = [
+      { personId: A, shareBp: 6_070 },
+      { personId: B, shareBp: 2_016 },
+      { personId: C, shareBp: 1_914 },
+    ];
+    const credited = creditedByOwner([100n], owners);
+    const paid = new Map([
+      [A, 0n],
+      [B, 0n],
+      [C, 0n],
     ]);
-    expect([...adjustments.values()].reduce((a, b) => a + b, 0n)).toBe(0n);
+    const plan = planPaymentShares({
+      allocations: [
+        {
+          installmentId: "i1",
+          periodMonth: "2026-08-01",
+          installmentLineId: "l1",
+          lineKind: "rent",
+          kind: "line",
+          amount: 1n,
+        },
+      ],
+      owners,
+      lateFeeDestination: "agency",
+      feeBp: 1_500,
+      feeBase: "rent",
+      priorLineAllocations: [],
+      feesWithheld: new Map(),
+      installments: [{ installmentId: "i1", credited, paid, capitalBefore: 0n }],
+    });
+    expect(plan.owners.reduce((s, o) => s + o.grossAmount, 0n)).toBe(1n);
+    expect(plan.owners.every((o) => o.netAmount >= 0n)).toBe(true);
   });
 
-  it("con un solo propietario no hay ajuste", () => {
-    const adjustments = closingAdjustments(
-      [{ personId: GARCIA, shareBp: 10_000 }],
-      [{ lineAmounts: lines, priorAllocations: [400_001n], thisAllocations: [600_001n] }],
-    );
-    expect(adjustments.get(GARCIA)).toBe(0n);
+  it("reconstructInstallmentPaid: un cobro de dos cuotas reparte la primera contra su estado y la ultima lleva el resto guardado", () => {
+    const owners = [
+      { personId: A, shareBp: 5_000 },
+      { personId: B, shareBp: 5_000 },
+    ];
+    const credits = new Map([
+      ["i1", creditedByOwner([3n], owners)],
+      ["i2", creditedByOwner([10n], owners)],
+    ]);
+    const states = reconstructInstallmentPaid(owners, credits, [
+      {
+        paymentId: "p1",
+        gross: new Map([
+          [A, 3n],
+          [B, 3n],
+        ]),
+        installments: [
+          { installmentId: "i2", periodMonth: "2026-07-01", capital: 3n },
+          { installmentId: "i1", periodMonth: "2026-06-01", capital: 3n },
+        ],
+      },
+    ]);
+    const i1 = states.get("i1");
+    const i2 = states.get("i2");
+    expect(i1?.capital).toBe(3n);
+    expect([...(i1?.paid.values() ?? [])].reduce((a, b) => a + b, 0n)).toBe(3n);
+    expect(i2?.capital).toBe(3n);
+    expect([...(i2?.paid.values() ?? [])].reduce((a, b) => a + b, 0n)).toBe(3n);
+    // Por propietario, la suma entre cuotas es lo guardado.
+    expect((i1?.paid.get(A) ?? 0n) + (i2?.paid.get(A) ?? 0n)).toBe(3n);
   });
 });
 

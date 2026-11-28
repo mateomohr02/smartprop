@@ -47,8 +47,12 @@ import {
 } from "./collections.errors.js";
 import {
   buildPaymentPosting,
+  creditedByOwner,
   planPaymentShares,
+  reconstructInstallmentPaid,
   replayInstallment,
+  type HistoryPayment,
+  type InstallmentOwnerState,
   type PostingAccount,
 } from "./collections.logic.js";
 import { toPaymentDto, toPaymentSummaryDto } from "./collections.mapper.js";
@@ -267,20 +271,56 @@ export function createCollectionsService(deps: CollectionsServiceDeps): Collecti
         throw error;
       }
 
-      // 5. Reparto entre propietarios, honorarios acumulados y cierre de las cuotas que se cancelan (O-43, O-44).
-      const cancelled = result.installments
-        .filter((i) => i.statusAfter === "paid")
-        .map((i) => ({
-          lineAmounts: lines
-            .filter((l) => l.installmentId === i.installmentId)
-            .map((l) => l.amount),
-          priorAllocations: posted
-            .filter((a) => a.installmentId === i.installmentId && a.kind === "line")
-            .map((a) => a.amount),
-          thisAllocations: result.allocations
-            .filter((a) => a.installmentId === i.installmentId && a.kind === "line")
-            .map((a) => a.amount),
-        }));
+      // 5. Reparto entre propietarios, honorarios acumulados y reparto por acumulado de cada cuota tocada (O-43, O-44). Lo ya repartido
+      //    por cuota sale de los brutos vigentes GUARDADOS de los cobros del contrato.
+      const history = await repository.listContractPaymentHistory(ctx, contract.id);
+      const historyPaymentIds = [...new Set(history.map((h) => h.paymentId))];
+      const storedShares = await repository.listOwnerShares(ctx, historyPaymentIds);
+      const historyPayments: HistoryPayment[] = historyPaymentIds.map((paymentId) => ({
+        paymentId,
+        gross: new Map(
+          storedShares
+            .filter(
+              (s) => s.paymentId === paymentId && s.kind === "collection" && s.voidedAt === null,
+            )
+            .map((s) => [s.ownerPersonId, s.grossAmount]),
+        ),
+        installments: history
+          .filter((h) => h.paymentId === paymentId)
+          .map((h) => ({
+            installmentId: h.installmentId,
+            periodMonth: h.periodMonth,
+            capital: h.capital,
+          })),
+      }));
+      const knownLines = new Set(installmentIds);
+      const extraIds = [...new Set(history.map((h) => h.installmentId))].filter(
+        (id) => !knownLines.has(id),
+      );
+      const allLines = [...lines, ...(await repository.listLinesWithPaid(ctx, extraIds))];
+      const credits = new Map<string, Map<string, bigint>>();
+      for (const id of new Set(allLines.map((l) => l.installmentId))) {
+        credits.set(
+          id,
+          creditedByOwner(
+            allLines.filter((l) => l.installmentId === id).map((l) => l.amount),
+            owners,
+          ),
+        );
+      }
+      const paidBefore = reconstructInstallmentPaid(owners, credits, historyPayments);
+      const installmentStates: InstallmentOwnerState[] = result.installments.flatMap((i) => {
+        const credited = credits.get(i.installmentId);
+        if (!credited) return [];
+        return [
+          {
+            installmentId: i.installmentId,
+            credited,
+            paid: paidBefore.get(i.installmentId)?.paid ?? new Map<string, bigint>(),
+            capitalBefore: i.paidAmountAfter - i.principalAllocated,
+          },
+        ];
+      });
       const shares = planPaymentShares({
         allocations: result.allocations,
         owners,
@@ -289,7 +329,7 @@ export function createCollectionsService(deps: CollectionsServiceDeps): Collecti
         feeBase: contract.adminFeeBase,
         priorLineAllocations,
         feesWithheld,
-        cancelled,
+        installments: installmentStates,
       });
 
       // 6. Asiento B + G por el libro (idempotente por `lease_payment:<id>`); crea las sub-cuentas que falten en orden estable.
