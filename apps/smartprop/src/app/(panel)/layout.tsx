@@ -4,6 +4,8 @@ import { ROUTES } from "@/config/routes";
 import { getSessionView } from "@/lib/auth/session";
 import { resolveNotices } from "@/modules/billing/lib/notices";
 import { loadSubscription } from "@/modules/billing/server/loaders";
+import { loadAlertSummary } from "@/modules/management/alerts/server/loaders";
+import { MANAGEMENT_ROUTES } from "@/modules/management/shared/routes";
 import { loadPanelFeatures } from "@/modules/management/shared/server/availability";
 import { AppShell } from "@/modules/shell/components/app-shell";
 
@@ -40,12 +42,22 @@ export default async function PanelLayout({ children }: { children: React.ReactN
       ? await loadPanelFeatures(ROUTES.panelHome)
       : [];
 
+  // Contador de alertas abiertas junto al item «Alertas» (una lectura chica). Solo dueño y admin lo ven; si falla, no hay contador.
+  let navBadges: Record<string, number> | undefined;
+  if (features.includes("management") && (role === "owner" || role === "admin")) {
+    const summary = await loadAlertSummary(ROUTES.panelHome);
+    if (summary.ok && summary.data.total > 0) {
+      navBadges = { [MANAGEMENT_ROUTES.alerts]: summary.data.total };
+    }
+  }
+
   return (
     <AppShell
       area="panel"
       profile={session.profile}
       billingNotices={billingNotices}
       features={features}
+      {...(navBadges ? { navBadges } : {})}
     >
       {children}
     </AppShell>

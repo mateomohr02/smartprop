@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { StateCard } from "@/components/ui/state-card";
 import { getSessionView } from "@/lib/auth/session";
 import { resolveTimezone } from "@/modules/lead/lib/datetime";
+import { LeaseTabs } from "@/modules/management/installments/components/lease-tabs";
 import { ContractDocuments } from "@/modules/management/documents/components/contract-documents";
 import { DepositPanel } from "@/modules/management/leases/components/deposit-panel";
 import { LeaseActions } from "@/modules/management/leases/components/lease-actions";
@@ -105,6 +106,8 @@ export default async function LeaseDetailPage({ params }: { params: Promise<{ id
           {`Contrato N.º ${data.number} · ${data.lessee.name}`}
         </p>
       </div>
+
+      <LeaseTabs leaseId={data.id} active="summary" role={role} />
 
       {data.status === "draft" ? <Alert variant="info">{t.draftBanner}</Alert> : null}
 
