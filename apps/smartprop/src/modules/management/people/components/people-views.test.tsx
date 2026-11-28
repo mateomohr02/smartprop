@@ -95,6 +95,17 @@ describe("PersonDetail · ficha (G2)", () => {
     expect(screen.getByRole("link", { name: "Editar" })).toBeTruthy();
   });
 
+  it("G8 · una persona propietaria enlaza a sus liquidaciones; el agente no", () => {
+    const owner = { ...person(1), roles: ["owner" as const] };
+    const first = render(<PersonDetail person={owner} role="admin" timeZone={undefined} />);
+    expect(screen.getByRole("link", { name: "Liquidaciones" }).getAttribute("href")).toBe(
+      `/panel/gestion/liquidaciones?propietario=${uuid(1)}`,
+    );
+    first.unmount();
+    render(<PersonDetail person={{ ...owner }} role="agent" timeZone={undefined} />);
+    expect(screen.queryByRole("link", { name: "Liquidaciones" })).toBeNull();
+  });
+
   it("enlaza a sus contratos como inquilino (GET /management/contracts?lesseeId)", () => {
     const view = person(1);
     render(<PersonDetail person={view} role="owner" timeZone={undefined} />);
