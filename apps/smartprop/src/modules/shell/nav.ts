@@ -117,6 +117,17 @@ export const NAV: Record<Area, NavItem[]> = {
       roles: ["owner", "admin"],
       activePrefixes: ["/panel/gestion/alertas"],
     },
+    // Caja y bancos (G10) es de dueño y admin. La cuenta corriente (G11) se abre desde el contrato y la persona.
+    {
+      label: "Caja y bancos",
+      href: "/panel/gestion/caja",
+      screen: "G10",
+      icon: "card",
+      feature: "management",
+      group: "Gestión",
+      roles: ["owner", "admin"],
+      activePrefixes: ["/panel/gestion/caja", "/panel/gestion/cuenta-corriente"],
+    },
   ],
   admin: [
     {

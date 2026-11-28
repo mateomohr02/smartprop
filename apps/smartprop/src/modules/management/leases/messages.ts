@@ -121,6 +121,7 @@ export const MESSAGES = {
     notFoundTitle: "No encontramos este contrato",
     notFoundText: "Puede que se haya eliminado o que el enlace no sea correcto.",
     notFoundCta: "Volver a contratos",
+    statementLink: "Ver cuenta corriente",
     loading: "Cargando el contrato…",
     summary: "Resumen",
     parties: "Partes",
@@ -220,6 +221,7 @@ export const MESSAGES = {
     accountHint: "Solo se puede mover con una caja de terceros en la moneda del contrato.",
     chooseAccount: "Elegí una caja",
     noAccounts: "No hay cajas de terceros en esta moneda.",
+    createAccount: "Cargarla en Caja y bancos",
     accountsUnavailable:
       "No pudimos leer las cajas. Probá de nuevo o cargá la caja desde Caja y bancos.",
     receivedOn: "Fecha de recepción",
