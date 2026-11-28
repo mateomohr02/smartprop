@@ -535,3 +535,13 @@
 | **Decisión del orquestador** | Se siguió el diseño para el agente en documentos (corrigiendo una decisión propia anterior). Tres pasadas de seguridad con el circuito estricto; todos los hallazgos corregidos con su prueba. Criterios nuevos en D48 O-25 a O-30. |
 | **Verificación** | Unitarias, integración, aislamiento y E2E del hito en verde; el panel se recorrió a 375 px contra la API real y se corrigieron dos errores del alta de contratos. |
 | **Pendiente** | Demo y aprobación del humano; deuda menor en `estado.md` (bytes de descarga contra R2 real, depósito desde el panel cuando existan las cajas). |
+
+### Entrada 13.4 — GM3 cuotas, índices, ajustes y alertas (2026-11-28)
+
+| Campo | Registro |
+|---|---|
+| **Propuesta de IA** | GM3 en tareas paralelas: contratos con el cálculo encadenado de ajustes, migración 065 con índices globales, proveedores BCRA/INDEC, jobs de cuotas, ajustes, alertas e índices, emails, backoffice de índices y panel. |
+| **Decisión del orquestador** | Huecos del diseño resueltos con el criterio más conservador (D48 O-31 a O-41). La revisión de seguridad encontró un sobrecobro posible al revertir un ajuste: se bloqueó la integración hasta corregirlo (O-40) y verificarlo. |
+| **Decisión humana** | Ante el fin de los minutos de GitHub Actions: runner propio en la PC hasta el próximo ciclo y, desde ese ciclo, un tope de gasto chico en Actions. |
+| **Verificación** | Unitarias, integración, aislamiento con dos zonas horarias, casos de oro CO-01/CO-02 de punta a punta y E2E-14c en verde localmente; el CI del PR corre en el runner propio. |
+| **Pendiente** | PR de GM3 contra `feat/gestion` con el CI verde; demo del hito; fuentes reales de índices (GM0-02). |
