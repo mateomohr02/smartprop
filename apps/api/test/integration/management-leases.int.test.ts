@@ -1241,6 +1241,129 @@ describe("gestion · contratos de locacion (GM2-05)", () => {
       ).toEqual(before);
     });
 
+    /** Resuelve `true` si la promesa NO termino en `ms` (sigue esperando un bloqueo), `false` si termino antes. */
+    const staysPending = async (promise: Promise<unknown>, ms = 800): Promise<boolean> =>
+      Promise.race([
+        promise.then(() => false),
+        new Promise<boolean>((r) => setTimeout(r, ms, true)),
+      ]);
+
+    /** Recibe y devuelve un deposito entero: deja creada la sub-cuenta de la caja (1.2) con saldo cero. */
+    async function warmUpLedger(bank: string): Promise<void> {
+      const lease = await active({ depositAmount: 500_000 });
+      await post(
+        "ownerA",
+        `${CONTRACTS}/${lease.id}/deposit/receive`,
+        { cashAccountId: bank, receivedOn: "2026-11-10" },
+        KEY,
+      ).expect(200);
+      await post(
+        "ownerA",
+        `${CONTRACTS}/${lease.id}/deposit/return`,
+        {
+          cashAccountId: bank,
+          returnedOn: "2026-11-11",
+          toLesseeAmount: 500_000,
+          toOwnersAmount: 0,
+        },
+        KEY,
+      ).expect(200);
+    }
+
+    it("GM4-12e · recibir el deposito espera a una baja de la caja en curso (FOR UPDATE) y despues la ve inactiva: 422 ACCOUNT_INACTIVE, sin asiento", async () => {
+      const bank = await cash("a", "bank", "third_party", "ARS");
+      await warmUpLedger(bank);
+      const lease = await active({ depositAmount: 500_000 });
+      const before = await one<{ n: string }>(
+        `SELECT count(*)::text AS n FROM "LedgerTransaction"`,
+      );
+      const baja = await h.pg.connect("migrator");
+      try {
+        await baja.query("BEGIN");
+        await baja.query(`SELECT 1 FROM "CashAccount" WHERE "id" = $1 FOR UPDATE`, [bank]);
+        await baja.query(`UPDATE "CashAccount" SET "isActive" = false WHERE "id" = $1`, [bank]);
+        const receiving = post(
+          "ownerA",
+          `${CONTRACTS}/${lease.id}/deposit/receive`,
+          { cashAccountId: bank, receivedOn: "2026-11-10" },
+          KEY,
+        ).then((res) => res);
+        expect(await staysPending(receiving)).toBe(true);
+        await baja.query("COMMIT");
+        const res = await receiving;
+        expect(res.status).toBe(422);
+        expect(res.body.code).toBe("ACCOUNT_INACTIVE");
+        expect(await depositTransactions(lease.id, "deposit_received")).toHaveLength(0);
+        expect(
+          await one<{ n: string }>(`SELECT count(*)::text AS n FROM "LedgerTransaction"`),
+        ).toEqual(before);
+        expect((await get("ownerA", `${CONTRACTS}/${lease.id}`)).body.data.depositStatus).toBe(
+          "pending",
+        );
+      } finally {
+        await baja.query("ROLLBACK").catch(() => undefined);
+        await baja.end();
+      }
+    });
+
+    it("GM4-12e · la baja de la caja espera a un deposito en curso (FOR SHARE) y lee el saldo DESPUES: 409 CONFLICT y la caja sigue activa", async () => {
+      const bank = await cash("a", "bank", "third_party", "ARS");
+      await warmUpLedger(bank);
+      const cashLedger = (
+        await one<{ id: string }>(`SELECT "id" FROM "LedgerAccount" WHERE "cashAccountId" = $1`, [
+          bank,
+        ])
+      ).id;
+      const counter = (
+        await one<{ id: string }>(
+          `SELECT "id" FROM "LedgerAccount" WHERE "tenantId" = $1 AND "code" = '2.3' LIMIT 1`,
+          [h.seed.a.id],
+        )
+      ).id;
+      const deposito = await h.pg.connect("migrator");
+      try {
+        // Un deposito en curso: tiene la caja `FOR SHARE` (como `requireThirdPartyCash`) y asienta 500.000 que todavia no se ve.
+        await deposito.query("BEGIN");
+        await deposito.query(`SELECT 1 FROM "CashAccount" WHERE "id" = $1 FOR SHARE`, [bank]);
+        const tx = (
+          await deposito.query<{ id: string }>(
+            `INSERT INTO "LedgerTransaction" ("tenantId","kind","occurredOn","sourceType","sourceId","idempotencyKey")
+             VALUES ($1,'deposit_received','2026-11-10','lease_contract',$2,$3) RETURNING "id"`,
+            [h.seed.a.id, randomUUID(), `race:${randomUUID()}`],
+          )
+        ).rows[0]!.id;
+        for (const [lineNo, account, direction] of [
+          [1, cashLedger, "debit"],
+          [2, counter, "credit"],
+        ] as const) {
+          await deposito.query(
+            `INSERT INTO "LedgerEntry" ("tenantId","transactionId","lineNo","accountId","direction","amount","currency")
+             VALUES ($1,$2,$3,$4,$5,500000,'ARS')`,
+            [h.seed.a.id, tx, lineNo, account, direction],
+          );
+        }
+        const deactivating = put("ownerA", `/api/v1/management/cash-accounts/${bank}`, {
+          isActive: false,
+        }).then((res) => res);
+        expect(await staysPending(deactivating)).toBe(true); // espera al `FOR SHARE` del deposito
+        await deposito.query("COMMIT");
+        const res = await deactivating;
+        expect(res.status).toBe(409);
+        expect(res.body.code).toBe("CONFLICT");
+        expect(
+          (
+            await one<{ isActive: boolean }>(
+              `SELECT "isActive" FROM "CashAccount" WHERE "id" = $1`,
+              [bank],
+            )
+          ).isActive,
+        ).toBe(true);
+      } finally {
+        await deposito.query("ROLLBACK").catch(() => undefined);
+        await deposito.end();
+      }
+    });
+
     it("activar con el deposito recibido: asiento F `deposit_received`, depositStatus held y AuditLog (L14-15)", async () => {
       const bank = await cash("a", "bank", "third_party", "ARS");
       const lease = await draft({ depositAmount: 2_000_000 });
