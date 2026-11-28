@@ -17,6 +17,12 @@ export type UpsertOutcome = "inserted" | "updated" | "unchanged";
 export interface IndexSyncRepository {
   /** Ultima fecha con valor de la serie (de cualquier origen), o `null` si no hay ninguno. */
   lastValueDate(series: IndexSeries, transaction: Transaction): Promise<string | null>;
+  /** Ultimo valor guardado ANTERIOR a `date` (vecino del primer valor nuevo, O-41), o `null`. */
+  valueBefore(
+    series: IndexSeries,
+    date: string,
+    transaction: Transaction,
+  ): Promise<StoredIndexValue | null>;
   /** Valores guardados de la serie entre `from` y `to` (ambos incluidos). */
   valuesBetween(
     series: IndexSeries,
@@ -49,6 +55,23 @@ export function createIndexSyncRepository(sequelize: Sequelize): IndexSyncReposi
         { bind: [series], type: QueryTypes.SELECT, transaction },
       );
       return rows[0]?.last ?? null;
+    },
+
+    async valueBefore(series, date, transaction) {
+      const rows = await sequelize.query<{
+        valueDate: string;
+        valueE6: string;
+        source: "provider" | "manual";
+      }>(
+        `SELECT "valueDate"::text AS "valueDate", "valueE6"::text AS "valueE6", "source"
+           FROM "IndexValue" WHERE "series" = $1 AND "valueDate" < $2::date
+          ORDER BY "valueDate" DESC LIMIT 1`,
+        { bind: [series, date], type: QueryTypes.SELECT, transaction },
+      );
+      const row = rows[0];
+      return row
+        ? { valueDate: row.valueDate, valueE6: BigInt(row.valueE6), source: row.source }
+        : null;
     },
 
     async valuesBetween(series, from, to, transaction) {

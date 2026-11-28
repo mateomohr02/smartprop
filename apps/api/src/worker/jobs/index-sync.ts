@@ -13,6 +13,9 @@ import {
   addDays,
   addMonths,
   firstOfMonth,
+  assessIndexBatch,
+  indexValueSuspectAlertIdempotencyKey,
+  INDEX_VALUE_SUSPECT_ALERT_TEMPLATE,
   overdueExpectedValues,
   type ExpectedValuesOptions,
   type IndexProviders,
@@ -145,11 +148,14 @@ async function syncSeries(
   deps: IndexSyncDeps,
   series: IndexSeries,
   today: string,
+  clock: Clock,
 ): Promise<IndexSeriesSummary> {
   const provider = deps.providers[series];
   if (!provider) return emptySummary("not_configured");
   const { sequelize, logger } = deps;
   const summary = emptySummary("ok");
+  // O-41: hay algo que el superadmin debe mirar (lote rechazado por implausible, o revisiones aceptadas).
+  let suspect = false;
   try {
     const repository = createIndexSyncRepository(sequelize);
     const lastKnown = await withSystemContext(sequelize, ({ transaction }) =>
@@ -167,6 +173,20 @@ async function syncSeries(
     await withSystemContext(sequelize, async ({ transaction }) => {
       const stored = await repository.valuesBetween(series, range.from, range.to, transaction);
       const byDate = new Map(stored.map((row) => [row.valueDate, row]));
+      // O-41: ANTES de escribir nada. Un lote implausible se rechaza entero (la transaccion no escribio todavia).
+      const verdict = assessIndexBatch({
+        series,
+        observations: current,
+        stored,
+        before: await repository.valueBefore(series, range.from, transaction),
+      });
+      if (!verdict.ok) {
+        suspect = true;
+        throw new IndexProviderError(
+          "invalid_response",
+          `el proveedor devolvio un valor implausible (${verdict.reason})`,
+        );
+      }
       for (const observation of current) {
         const existing = byDate.get(observation.valueDate);
         if (existing?.source === "manual") {
@@ -180,6 +200,11 @@ async function syncSeries(
         // UPSERT seguro: el `WHERE` del repositorio impide pisar un valor `manual` aunque aparezca entre la lectura y la escritura (L16-03).
         const outcome = await repository.upsertProviderValue(observation, transaction);
         summary[outcome] += 1;
+      }
+      // O-41: una revision aceptada (<= 1 %) tambien se avisa; el aviso va en la misma transaccion que el dato.
+      if (summary.updated > 0) {
+        suspect = true;
+        await enqueueSuspectAlert(series, today, clock);
       }
     });
     if (summary.updated > 0) {
@@ -196,8 +221,38 @@ async function syncSeries(
         "index-sync: fallo inesperado",
       );
     }
+    // Un lote rechazado por implausible no escribio nada (ni el aviso): se avisa en una transaccion propia.
+    if (suspect) await notifySuspectIndexValues(deps, series, today, clock);
   }
   return summary;
+}
+
+/** O-41: `admin_alert` GLOBAL (solo la serie; ningun tenant ni dato personal), uno por serie y dia. Corre en el contexto `system` abierto. */
+async function enqueueSuspectAlert(series: IndexSeries, day: string, clock: Clock): Promise<void> {
+  await enqueue(
+    {
+      type: "admin_alert",
+      idempotencyKey: indexValueSuspectAlertIdempotencyKey({ series, day }),
+      payload: { template: INDEX_VALUE_SUSPECT_ALERT_TEMPLATE, kind: series },
+    },
+    clock,
+  );
+}
+
+async function notifySuspectIndexValues(
+  deps: Pick<IndexSyncDeps, "sequelize" | "logger">,
+  series: IndexSeries,
+  day: string,
+  clock: Clock,
+): Promise<void> {
+  try {
+    await withSystemContext(deps.sequelize, () => enqueueSuspectAlert(series, day, clock));
+  } catch (error) {
+    deps.logger?.error(
+      { series, errorName: error instanceof Error ? error.name : "unknown" },
+      "index-sync: no se pudo encolar el aviso de valor sospechoso",
+    );
+  }
 }
 
 /**
@@ -243,8 +298,8 @@ export async function missingIndexValues(
  * la serie y evita repetirlo en cada corrida del dia (una instalacion nueva no manda decenas de emails). El payload lleva solo la plantilla y la serie (datos publicos): ningun tenant ni dato personal.
  * Si encolar falla, no rompe la sincronizacion: se registra (solo el nombre del error) y la proxima corrida lo reintenta.
  */
-async function notifyMissingIndexValues(
-  deps: IndexSyncDeps,
+export async function notifyMissingIndexValues(
+  deps: Pick<IndexSyncDeps, "sequelize" | "logger">,
   missing: readonly MissingIndexValue[],
   today: string,
   clock: Clock,
@@ -282,7 +337,7 @@ export async function runIndexSync(deps: IndexSyncDeps, clock: Clock): Promise<I
   const today = localDay(clock.now(), INDEX_TIMEZONE);
   const series = {} as Record<IndexSeries, IndexSeriesSummary>;
   for (const name of INDEX_SERIES) {
-    series[name] = await syncSeries(deps, name, today);
+    series[name] = await syncSeries(deps, name, today, clock);
   }
   const missing = await missingIndexValues(deps.sequelize, today, deps.watch);
   if (missing.length > 0) {

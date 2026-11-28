@@ -5,6 +5,7 @@ import {
 import { createHash } from "node:crypto";
 import type { Sequelize } from "sequelize";
 import { z } from "zod";
+import { INDEX_VALUE_SUSPECT_ALERT_TEMPLATE } from "../../integrations/index-provider/index.js";
 import { loadTenantSlug } from "../../db/repositories/lead-email.repository.js";
 import type { EmailSender } from "../../integrations/email/index.js";
 import {
@@ -37,12 +38,19 @@ import {
  * - exportacion de datos (D25):   `{ exportId, event: "export.requested" | "export.downloaded" }`, job del tenant exportado.
  * - 2FA bloqueado (M1-10, D21.1):  `{ template: "superadmin_2fa_locked", userId, kind }`, job global (`tenantId` NULO).
  * - indice esperado faltante (O-38): `{ template: "index_value_missing", kind: "icl" | "ipc" }`, job global (`tenantId` NULO).
+ * - indice sospechoso (O-41):        `{ template: "index_value_suspect", kind: "icl" | "ipc" }`, job global (`tenantId` NULO).
  * Cualquier otra forma, una clave que sugiera datos personales o un tenant que no corresponde se rechaza: el job falla
  * en vez de descartarse en silencio.
  *
  * Reintentos: los hace el runner (backoff). Si el ultimo intento de un `admin_alert` falla, el job queda `failed`
  * (visible en `GET /admin/outbox?status=failed`); no se encola otra alerta (no hay alertas de alertas).
  */
+/** O-41: lote de indices rechazado por implausible o revision aceptada. Global; solo la serie (dato publico). */
+const IndexValueSuspectAlert = z.strictObject({
+  template: z.literal(INDEX_VALUE_SUSPECT_ALERT_TEMPLATE),
+  kind: z.enum(["icl", "ipc"]),
+});
+
 const NeighborhoodPendingAlert = z.strictObject({
   neighborhoodId: z.uuid(),
   event: z.literal("neighborhood.pending_review"),
@@ -186,6 +194,15 @@ export function describeAdminAlert(
       );
     }
     return { alert: "index_value_missing", ids: { kind: indexMissing.data.kind } };
+  }
+  const indexSuspect = IndexValueSuspectAlert.safeParse(payload);
+  if (indexSuspect.success) {
+    if (tenantId !== null) {
+      throw new AdminAlertPayloadError(
+        "index_value_suspect exige un job global (tenantId nulo): el indice es un dato publico",
+      );
+    }
+    return { alert: "index_value_suspect", ids: { kind: indexSuspect.data.kind } };
   }
   throw new AdminAlertPayloadError(
     "admin_alert desconocido: no coincide con ningun aviso conocido",

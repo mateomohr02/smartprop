@@ -21,6 +21,15 @@ export {
   type ExpectedValuesOptions,
 } from "./expected-values.js";
 export {
+  INDEX_JUMP_MAX_PCT,
+  INDEX_REVISION_MAX_PCT,
+  INDEX_VALUE_SUSPECT_ALERT_TEMPLATE,
+  assessIndexBatch,
+  indexValueSuspectAlertIdempotencyKey,
+  type PlausibilityStored,
+  type PlausibilityVerdict,
+} from "./plausibility.js";
+export {
   IndexProviderError,
   isIndexProviderErrorCode,
   type IndexObservation,

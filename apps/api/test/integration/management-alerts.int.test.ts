@@ -411,6 +411,30 @@ describe("gestion · alertas (GM3-06)", () => {
       expect(summary.missingIndexValues).toBeGreaterThan(0);
       expect(await alerts("a")).toHaveLength(1);
     });
+
+    it("H5 · O-38: sin proveedores configurados (index-sync no corre) el job avisa al superadmin, una vez por serie y dia", async () => {
+      await contract("a");
+      const missingJobs = () => outboxRows(h.migrator, `"idempotencyKey" LIKE '%index-missing:%'`);
+      const summary = await run({ tenantIds: [h.seed.a.id] });
+      expect(summary.missingIndexValues).toBeGreaterThan(0);
+      const first = await missingJobs();
+      expect(first.map((job) => job.idempotencyKey).sort()).toEqual([
+        "global:index-missing:icl:2026-03-15:notify-admin",
+        "global:index-missing:ipc:2026-03-15:notify-admin",
+      ]);
+      for (const job of first) {
+        expect(job.tenantId).toBeNull();
+        expect(job.type).toBe("admin_alert");
+      }
+      // Misma clave idempotente por serie y dia: otra pasada el mismo dia no duplica.
+      await resetRunDay("a");
+      await run({ tenantIds: [h.seed.a.id] });
+      expect(await missingJobs()).toHaveLength(2);
+      // Al dia siguiente, si siguen faltando, vuelve a avisar (una vez por serie).
+      at("2026-03-16T15:00:00Z");
+      await run({ tenantIds: [h.seed.a.id] });
+      expect(await missingJobs()).toHaveLength(4);
+    });
   });
 
   // =====================================================================================================================

@@ -167,14 +167,15 @@ describe("index-sync · IndexValue con system (Postgres real)", () => {
   });
 
   it("L16-03 · un valor manual no lo pisa el proveedor; el resto de la serie si se guarda", async () => {
-    await manual("icl", "2026-11-22", 99_000_000n);
+    // Con un nivel realista (O-41): uno de 99.000.000 seria un salto de 480 % contra sus vecinos y el lote se rechazaria.
+    await manual("icl", "2026-11-22", 17_025_000n);
     const summary = await run({ icl: seeded() });
     expect(summary.series.icl).toMatchObject({ inserted: 7, skippedManual: 1 });
     const row = (await rows("icl")).find((r) => r.valueDate === "2026-11-22")!;
-    expect(row).toMatchObject({ source: "manual", valueE6: "99000000", loadedBy: superadminId });
+    expect(row).toMatchObject({ source: "manual", valueE6: "17025000", loadedBy: superadminId });
     // Y en pasadas siguientes tampoco.
     await run({ icl: seeded() });
-    expect((await rows("icl")).find((r) => r.valueDate === "2026-11-22")!.valueE6).toBe("99000000");
+    expect((await rows("icl")).find((r) => r.valueDate === "2026-11-22")!.valueE6).toBe("17025000");
   });
 
   it("el UPSERT tiene su propia defensa: ON CONFLICT ... WHERE source = 'provider' no pisa un manual", async () => {
@@ -194,10 +195,11 @@ describe("index-sync · IndexValue con system (Postgres real)", () => {
   it("si la fuente revisa un valor del proveedor, se actualiza y se deja constancia", async () => {
     const fake = seeded();
     await run({ icl: fake });
-    fake.set("icl", "2026-11-21", 17_999_999n);
+    // O-41: una revision real es de decimas de punto (aca 0,01 %); una de mas de 1 % se rechaza (ver el bloque de plausibilidad).
+    fake.set("icl", "2026-11-21", 17_012_000n);
     const summary = await run({ icl: fake });
     expect(summary.series.icl).toMatchObject({ updated: 1, inserted: 0 });
-    expect((await rows("icl")).find((r) => r.valueDate === "2026-11-21")!.valueE6).toBe("17999999");
+    expect((await rows("icl")).find((r) => r.valueDate === "2026-11-21")!.valueE6).toBe("17012000");
     expect(logs.some((l) => l.level === "warn" && l.msg.includes("reviso"))).toBe(true);
   });
 
@@ -351,6 +353,126 @@ describe("index-sync · IndexValue con system (Postgres real)", () => {
       expect(after.map((m) => m.valueDate)).not.toContain("2026-11-22");
     });
   });
+  describe("plausibilidad del lote (O-41)", () => {
+    interface JobRow {
+      tenantId: string | null;
+      type: string;
+      payload: Record<string, unknown>;
+      idempotencyKey: string;
+    }
+    const suspectJobs = async (): Promise<JobRow[]> =>
+      (
+        await migrator.query<JobRow>(
+          `SELECT "tenantId", "type", "payload", "idempotencyKey" FROM "OutboxJob"
+            WHERE "idempotencyKey" LIKE '%index-suspect:%' ORDER BY "idempotencyKey"`,
+        )
+      ).rows;
+    const valueOf = async (series: string, date: string): Promise<string | undefined> =>
+      (await rows(series)).find((r) => r.valueDate === date)?.valueE6;
+
+    beforeEach(async () => {
+      await migrator.query(`DELETE FROM "OutboxJob"`);
+    });
+
+    it("una revision del 0,5 % se acepta y avisa al superadmin (admin_alert global, solo la serie)", async () => {
+      const fake = seeded();
+      await run({ icl: fake });
+      fake.set("icl", "2026-11-21", 17_095_050n); // 17.010.000 + 0,5 %
+      const summary = await run({ icl: fake });
+      expect(summary.series.icl).toMatchObject({ status: "ok", updated: 1, inserted: 0 });
+      expect(await valueOf("icl", "2026-11-21")).toBe("17095050");
+      expect(await suspectJobs()).toEqual([
+        {
+          tenantId: null,
+          type: "admin_alert",
+          payload: { template: "index_value_suspect", kind: "icl" },
+          idempotencyKey: "global:index-suspect:icl:2026-11-27:notify-admin",
+        },
+      ]);
+      // Idempotente por serie y dia.
+      await run({ icl: fake });
+      expect(await suspectJobs()).toHaveLength(1);
+    });
+
+    it("una revision del 2 % se rechaza: invalid_response, NADA del lote se guarda y avisa", async () => {
+      const fake = seeded();
+      await run({ icl: fake });
+      fake.set("icl", "2026-11-21", 17_350_200n); // 17.010.000 + 2 %
+      fake.set("icl", "2026-11-22", 17_021_000n); // una revision aceptable en el mismo lote: tampoco se guarda
+      const summary = await run({ icl: fake });
+      expect(summary.series.icl).toMatchObject({
+        status: "invalid_response",
+        updated: 0,
+        inserted: 0,
+      });
+      expect(await valueOf("icl", "2026-11-21")).toBe("17010000");
+      expect(await valueOf("icl", "2026-11-22")).toBe("17020000");
+      const jobs = await suspectJobs();
+      expect(jobs).toHaveLength(1);
+      expect(jobs[0]).toMatchObject({
+        tenantId: null,
+        type: "admin_alert",
+        payload: { template: "index_value_suspect", kind: "icl" },
+      });
+      await run({ icl: fake });
+      expect(await suspectJobs()).toHaveLength(1);
+    });
+
+    it("un salto del IPC del 30 % se rechaza; uno del 25 % (limite) se acepta sin aviso", async () => {
+      const fake = seeded();
+      await run({ ipc: fake });
+      fake.set("ipc", "2026-11-01", 119_600_000_000n); // 92.000.000.000 + 30 %
+      const rejected = await run({ ipc: fake });
+      expect(rejected.series.ipc.status).toBe("invalid_response");
+      expect(await valueOf("ipc", "2026-11-01")).toBeUndefined();
+      expect(await suspectJobs()).toHaveLength(1);
+
+      await migrator.query(`DELETE FROM "OutboxJob"`);
+      fake.set("ipc", "2026-11-01", 115_000_000_000n); // +25 % exacto
+      const accepted = await run({ ipc: fake });
+      expect(accepted.series.ipc).toMatchObject({ status: "ok", inserted: 1 });
+      expect(await valueOf("ipc", "2026-11-01")).toBe("115000000000");
+      expect(await suspectJobs()).toEqual([]);
+    });
+
+    it("un salto del ICL del 3 % se rechaza; uno del 1,5 % se acepta sin aviso", async () => {
+      const fake = seeded();
+      fake.remove("icl", "2026-11-27");
+      await run({ icl: fake });
+      fake.set("icl", "2026-11-27", 17_571_800n); // 17.060.000 + 3 %
+      const rejected = await run({ icl: fake });
+      expect(rejected.series.icl).toMatchObject({ status: "invalid_response", inserted: 0 });
+      expect(await valueOf("icl", "2026-11-27")).toBeUndefined();
+      expect(await suspectJobs()).toHaveLength(1);
+
+      await migrator.query(`DELETE FROM "OutboxJob"`);
+      fake.set("icl", "2026-11-27", 17_315_900n); // +1,5 %
+      const accepted = await run({ icl: fake });
+      expect(accepted.series.icl).toMatchObject({ status: "ok", inserted: 1 });
+      expect(await valueOf("icl", "2026-11-27")).toBe("17315900");
+      expect(await suspectJobs()).toEqual([]);
+    });
+
+    it("en una carga inicial (base vacia) un salto dentro del propio lote tambien se rechaza", async () => {
+      const fake = new FakeIndexProvider();
+      fake.set("icl", "2026-11-26", 17_000_000n);
+      fake.set("icl", "2026-11-27", 17_400_000n); // +2,35 %
+      const summary = await run({ icl: fake });
+      expect(summary.series.icl.status).toBe("invalid_response");
+      expect(await rows("icl")).toEqual([]);
+      expect(await suspectJobs()).toHaveLength(1);
+    });
+
+    it("un valor manual vecino es la referencia del salto y no se toca", async () => {
+      await manual("icl", "2026-11-26", 17_000_000n);
+      const fake = new FakeIndexProvider();
+      fake.set("icl", "2026-11-27", 17_600_000n); // +3,5 % del manual
+      const summary = await run({ icl: fake });
+      expect(summary.series.icl.status).toBe("invalid_response");
+      expect((await rows("icl")).map((r) => r.source)).toEqual(["manual"]);
+    });
+  });
+
   describe("aviso al superadmin de un indice faltante (O-38)", () => {
     // Con 3 dias de ventana, hoy (2026-11-27) solo vencen el 21, 22 y 23: el resto de la semana sembrada esta cargado.
     const WATCH = { series: ["icl"] as const, iclLookbackDays: 3 };

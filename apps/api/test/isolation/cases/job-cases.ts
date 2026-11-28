@@ -1445,7 +1445,8 @@ CRON_CASES["management-alerts"] = {
  * cron no recorre tenants, y la suite lo comprueba corriendolo con A y con A y B.
  */
 const IDX_MANUAL_DATE = "2026-11-04";
-const IDX_MANUAL_E6 = 777_000_000n;
+// Niveles realistas: O-41 rechaza un lote con un salto del ICL de mas de 2 % contra su vecino anterior.
+const IDX_MANUAL_E6 = 1_234_550_000n;
 const IDX_PROVIDER_DATES = ["2026-11-05", "2026-11-06"] as const;
 const IDX_IPC_DATES = ["2026-09-01", "2026-10-01"] as const;
 let indexSyncDiffs: { a: string[]; b: string[] } | null = null;
@@ -1477,7 +1478,7 @@ CRON_CASES["index-sync"] = {
     );
     const provider = new FakeIndexProvider();
     // El proveedor trae un valor DISTINTO para la fecha cargada a mano (L16-03): no debe pisarlo.
-    provider.set("icl", IDX_MANUAL_DATE, 999_000_000n);
+    provider.set("icl", IDX_MANUAL_DATE, 1_234_551_000n);
     provider.set("icl", IDX_PROVIDER_DATES[0], 1_234_560_000n);
     provider.set("icl", IDX_PROVIDER_DATES[1], 1_234_570_000n);
     provider.set("ipc", IDX_IPC_DATES[0], 5_000_000_000n);

@@ -3,7 +3,7 @@ import type { Sequelize } from "sequelize";
 import { TenantModel } from "../../db/models/tenant.model.js";
 import { createAlertsRepository } from "../../db/repositories/management/alerts.repository.js";
 import { createManagementSettingsRepository } from "../../db/repositories/management/management-settings.repository.js";
-import { INDEX_TIMEZONE, missingIndexValues } from "./index-sync.js";
+import { INDEX_TIMEZONE, missingIndexValues, notifyMissingIndexValues } from "./index-sync.js";
 import { createEffectiveFeatureReader } from "../../modules/billing/billing.features.js";
 import { MANAGEMENT_FEATURE } from "../../modules/management/management.registry.js";
 import { createManagementAlertsRun } from "../../modules/management-alerts/management-alerts.run.js";
@@ -167,11 +167,22 @@ export async function runManagementAlerts(
   }
 
   // O-35: valores esperados que faltan (global, datos publicos). No genera alertas de tenant: el aviso al tenant es el ajuste
-  // `pending_index`; esto queda en el resumen y el log para quien opera el indice.
+  // `pending_index`; esto queda en el resumen, el log y el aviso al superadmin (O-38).
   if (summary.processed > 0) {
     try {
       const today = localDay(clock.now(), INDEX_TIMEZONE);
-      summary.missingIndexValues = (await missingIndexValues(sequelize, today)).length;
+      const missing = await missingIndexValues(sequelize, today);
+      summary.missingIndexValues = missing.length;
+      // O-38 (H5): el aviso al superadmin NO depende de que `index-sync` este programado (sin URLs de proveedor no corre). Misma
+      // clave por serie y dia: si los dos jobs lo piden el mismo dia, es un solo aviso.
+      if (missing.length > 0) {
+        await notifyMissingIndexValues(
+          { sequelize, ...(logger ? { logger } : {}) },
+          missing,
+          today,
+          clock,
+        );
+      }
     } catch (error) {
       logger?.error(
         { error: sanitizeError(error) },
