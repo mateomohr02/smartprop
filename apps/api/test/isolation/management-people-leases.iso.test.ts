@@ -845,6 +845,9 @@ function resourceId(model: string, key: TenantKey): string {
     // --- GM3-05 ---
     RentAdjustment: t.adjustmentId,
     // --- fin GM3-05 ---
+    // --- GM3-06 ---
+    Alert: t.alertId,
+    // --- fin GM3-06 ---
   };
   const id = ids[model];
   if (!id)
@@ -1176,6 +1179,11 @@ const DESIGN_ROLES: Record<string, readonly Role[]> = {
   [`POST ${MGMT}/adjustments/:id/skip`]: [O, A],
   [`POST ${MGMT}/adjustments/:id/revert`]: [O, A],
   // --- fin GM3-05 ---
+  // --- GM3-06 --- Alertas: arquitectura «Alertas, reportes, importacion y ajustes»; las ven y descartan solo O y A
+  [`GET ${MGMT}/alerts`]: [O, A],
+  [`GET ${MGMT}/alerts/summary`]: [O, A],
+  [`POST ${MGMT}/alerts/:id/dismiss`]: [O, A],
+  // --- fin GM3-06 ---
 };
 
 describe("SEC-29 · matriz de permisos por rol GENERADA del registro de rutas de gestion (cada ruta × owner, admin, agent)", () => {

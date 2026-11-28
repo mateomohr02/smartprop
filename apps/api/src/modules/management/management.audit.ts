@@ -40,6 +40,9 @@ export const MANAGEMENT_AUDIT_ACTIONS = {
   adjustmentSkipped: "management.rent_adjustment.skipped",
   adjustmentReverted: "management.rent_adjustment.reverted",
   // --- fin GM3-05 ---
+  // --- GM3-06 ---
+  alertDismissed: "management.alert.dismissed",
+  // --- fin GM3-06 ---
 } as const;
 export type ManagementAuditAction =
   (typeof MANAGEMENT_AUDIT_ACTIONS)[keyof typeof MANAGEMENT_AUDIT_ACTIONS];

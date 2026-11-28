@@ -33,6 +33,11 @@ import { createRentAdjustmentsRepository } from "../../db/repositories/managemen
 import { registerRentAdjustmentsRoutes } from "../rent-adjustments/rent-adjustments.routes.js";
 import { createRentAdjustmentsService } from "../rent-adjustments/rent-adjustments.service.js";
 // --- fin GM3-05 ---
+// --- GM3-06 ---
+import { createAlertsRepository } from "../../db/repositories/management/alerts.repository.js";
+import { registerManagementAlertsRoutes } from "../management-alerts/management-alerts.routes.js";
+import { createManagementAlertsService } from "../management-alerts/management-alerts.service.js";
+// --- fin GM3-06 ---
 
 export interface ManagementRoutesDeps {
   /** Conexion del rol `app`: las consultas corren en la transaccion del contexto del request. */
@@ -116,4 +121,13 @@ export function registerManagementRoutes(
     }),
   });
   // --- fin GM3-05 ---
+  // --- GM3-06 ---
+  // management-alerts: bandeja de alertas (las calcula el job `management-alerts`; aca se ven y se descartan).
+  registerManagementAlertsRoutes(routes, {
+    alerts: createManagementAlertsService({
+      repository: createAlertsRepository(deps.sequelize),
+      clock: deps.clock,
+    }),
+  });
+  // --- fin GM3-06 ---
 }

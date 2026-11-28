@@ -46,6 +46,9 @@ import {
   runAdjustmentsPrepare,
 } from "./jobs/adjustments-prepare.js";
 // --- fin GM3-05 ---
+// --- GM3-06 ---
+import { MANAGEMENT_ALERTS_INTERVAL_MS, runManagementAlerts } from "./jobs/management-alerts.js";
+// --- fin GM3-06 ---
 import { cronTask, createScheduler, type ScheduledTask } from "./scheduler.js";
 
 /** Solo desarrollo y pruebas: `apps/smartprop` en local (en produccion `APP_BASE_URL` es obligatoria). */
@@ -492,6 +495,29 @@ async function main(): Promise<void> {
     ),
   );
   // --- fin GM3-05 ---
+  // --- GM3-06 management-alerts (bloque aislado) ---
+  // L21 (D47): alertas de gestion y resumen diario por email. Cada 30 minutos; actua a partir de las 07:00 locales de cada tenant y
+  // una vez por dia local, una transaccion por tenant, solo con la feature `management`. Idempotente.
+  tasks.push(
+    cronTask(
+      "management-alerts",
+      MANAGEMENT_ALERTS_INTERVAL_MS,
+      clock,
+      async (now) => {
+        const summary = await runManagementAlerts({ sequelize, errorLog, logger }, now);
+        if (
+          summary.created > 0 ||
+          summary.reopened > 0 ||
+          summary.resolved > 0 ||
+          summary.invalidAlerts > 0 ||
+          summary.tenantErrors > 0
+        )
+          logger.info(summary, "management alerts pass");
+      },
+      { locker, logger },
+    ),
+  );
+  // --- fin GM3-06 ---
   // --- GM3-03 ---
   // D47.4 (L16-01..03): `index-sync` trae el ICL (BCRA) y el IPC (INDEC) y hace UPSERT de lo `provider` (no pisa un `manual`). Sin ninguna
   // de las dos URLs el job NO se programa (se registra una vez y los indices se cargan a mano); con una sola, solo esa serie.

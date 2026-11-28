@@ -83,6 +83,11 @@ describe("gestion · router raiz y ajustes (GM1-04)", () => {
           "POST /api/v1/management/adjustments/:id/skip",
           "POST /api/v1/management/adjustments/:id/revert",
           // --- fin GM3-05 ---
+          // --- GM3-06 management-alerts ---
+          "GET /api/v1/management/alerts",
+          "GET /api/v1/management/alerts/summary",
+          "POST /api/v1/management/alerts/:id/dismiss",
+          // --- fin GM3-06 ---
           // GM2-06 documents
           "GET /api/v1/management/documents",
           "POST /api/v1/management/documents",

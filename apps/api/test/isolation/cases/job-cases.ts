@@ -28,6 +28,9 @@ import { generateInstallments } from "../../../src/worker/jobs/installments-gene
 // --- GM3-05 ---
 import { runAdjustmentsPrepare } from "../../../src/worker/jobs/adjustments-prepare.js";
 // --- fin GM3-05 ---
+// --- GM3-06 ---
+import { runManagementAlerts } from "../../../src/worker/jobs/management-alerts.js";
+// --- fin GM3-06 ---
 import { sweepPreviewSessions } from "../../../src/worker/jobs/sweep-preview-sessions.js";
 import { tenantColumnTables } from "../../../src/db/tenant-models.js";
 import type { JobContext, JobHandler } from "../../../src/shared/outbox/index.js";
@@ -1282,3 +1285,145 @@ CRON_CASES["adjustments-prepare"] = {
   },
 };
 // --- fin GM3-05 ---
+
+// ---------------------------------------------------------------------------------------------------------------------
+// --- GM3-06 management-alerts (bloque aislado): alertas diarias de gestion (L21, SEC-09 / SEC-12).
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** Cuota en borrador del mes del reloj de la suite (2026-11) de cada tenant: la condicion que dispara su alerta. */
+const ALERT_DRAFT = {
+  a: "a1e47a1e-0000-4000-8000-0000000000a1",
+  b: "a1e47a1e-0000-4000-8000-0000000000b1",
+} as const;
+
+const ALERT_CONTRACT = {
+  a: "a1e47a1e-0000-4000-8000-0000000000c1",
+  b: "a1e47a1e-0000-4000-8000-0000000000c2",
+} as const;
+
+async function draftAlertsOf(world: IsolationWorld, key: "a" | "b") {
+  const { rows } = await world.migrator.query<{
+    installmentId: string;
+    tenantId: string;
+    severity: string;
+  }>(
+    `SELECT "installmentId", "tenantId", "severity" FROM "Alert" WHERE "type" = 'installment_draft' AND "installmentId" = $1`,
+    [ALERT_DRAFT[key]],
+  );
+  return rows;
+}
+
+CRON_CASES["management-alerts"] = {
+  description:
+    "Alertas diarias de gestion (GM3-06, L21): `system` solo lista tenants; cada uno con la feature `management` se procesa en SU transaccion y crea las alertas de SUS cuotas y contratos, y su resumen por email. Con A solo se crean las de A; B espera su turno.",
+  async prepare(world) {
+    const { migrator } = world;
+    // Se re-siembra siempre desde cero: la suite corre `prepare` dos veces (SEC-09 con A, SEC-12 con A y B).
+    await migrator.query(
+      `DELETE FROM "Alert" WHERE "type" IN ('adjustment_pending_index','adjustment_proposed','contract_ending','installment_draft')`,
+    );
+    await migrator.query(`DELETE FROM "Installment" WHERE "id" = ANY($1::uuid[])`, [
+      [ALERT_DRAFT.a, ALERT_DRAFT.b],
+    ]);
+    for (const key of ["a", "b"] as const) {
+      const tenantId = world.seed[key].id;
+      await migrator.query(
+        `INSERT INTO "TenantFeature" ("tenantId","featureKey","enabled","source")
+         VALUES ($1,'management',true,'addon') ON CONFLICT DO NOTHING`,
+        [tenantId],
+      );
+      await migrator.query(
+        `INSERT INTO "ManagementSettings" ("tenantId") VALUES ($1) ON CONFLICT ("tenantId") DO UPDATE SET "alertsLastRunOn" = NULL`,
+        [tenantId],
+      );
+      // Contrato propio (el contrato sembrado ya tiene la cuota de ese mes de otros casos): inmueble, titular e inquilino nuevos.
+      const exists = await migrator.query(`SELECT 1 FROM "LeaseContract" WHERE "id" = $1`, [
+        ALERT_CONTRACT[key],
+      ]);
+      if (!exists.rowCount) {
+        const type = (
+          await migrator.query<{ id: string }>(`SELECT "id" FROM "PropertyType" LIMIT 1`)
+        ).rows[0]!.id;
+        await migrator.query("BEGIN");
+        try {
+          const ids: Record<"property" | "owner" | "lessee", string> = {
+            property: (
+              await migrator.query<{ id: string }>(
+                `INSERT INTO "Property" ("tenantId","propertyTypeId","address") VALUES ($1,$2,'Calle Alertas Iso') RETURNING "id"`,
+                [tenantId, type],
+              )
+            ).rows[0]!.id,
+            owner: (
+              await migrator.query<{ id: string }>(
+                `INSERT INTO "Person" ("tenantId","kind","name","roles") VALUES ($1,'natural','Titular Alertas Iso',ARRAY['owner']) RETURNING "id"`,
+                [tenantId],
+              )
+            ).rows[0]!.id,
+            lessee: (
+              await migrator.query<{ id: string }>(
+                `INSERT INTO "Person" ("tenantId","kind","name","roles") VALUES ($1,'natural','Inquilino Alertas Iso',ARRAY['lessee']) RETURNING "id"`,
+                [tenantId],
+              )
+            ).rows[0]!.id,
+          };
+          await migrator.query(
+            `INSERT INTO "LeaseContract"
+               ("id","tenantId","number","propertyId","lesseeId","status","regime","startDate","endDate","currency","baseRentAmount",
+                "currentRentAmount","indexType","dueDay","lateFeeDailyBp","lateFeeDestination","adminFeeBp","adminFeeBase",
+                "firstInstallmentPeriod","adjustmentAnchor","activatedAt","activatedBy")
+             VALUES ($1,$2,9002,$3,$4,'active','dnu70_2023','2026-01-01','2028-12-31','ARS',100000,100000,'none',10,0,'owner',0,'rent',
+                     '2026-01-01','2026-01-01',now(),$5)`,
+            [ALERT_CONTRACT[key], tenantId, ids.property, ids.lessee, world.seed[key].ownerId],
+          );
+          await migrator.query(
+            `INSERT INTO "LeaseContractOwner" ("tenantId","contractId","personId","shareBp") VALUES ($1,$2,$3,10000)`,
+            [tenantId, ALERT_CONTRACT[key], ids.owner],
+          );
+          await migrator.query("COMMIT");
+        } catch (error) {
+          await migrator.query("ROLLBACK").catch(() => undefined);
+          throw error;
+        }
+      }
+      await migrator.query(
+        `INSERT INTO "Installment" ("id","tenantId","contractId","periodMonth","dueDate","status","reviewReason")
+         VALUES ($1,$2,$3,'2026-11-01','2026-11-10','draft','variable_amount')`,
+        [ALERT_DRAFT[key], tenantId, ALERT_CONTRACT[key]],
+      );
+    }
+  },
+  async run(world, clock, tenantIds) {
+    const summary = await runManagementAlerts({ sequelize: world.sequelize }, clock, {
+      tenantIds,
+    });
+    if (summary.tenantErrors > 0 || summary.invalidAlerts > 0) {
+      throw new Error("management-alerts fallo");
+    }
+  },
+  async verify(world) {
+    expect(await draftAlertsOf(world, "a")).toEqual([
+      { installmentId: ALERT_DRAFT.a, tenantId: world.seed.a.id, severity: "warning" },
+    ]);
+    expect(await draftAlertsOf(world, "b"), "las alertas de B no se calculan con A").toEqual([]);
+    expect(
+      (
+        await world.migrator.query(
+          `SELECT 1 FROM "ManagementSettings" WHERE "tenantId" = $1 AND "alertsLastRunOn" IS NOT NULL`,
+          [world.seed.b.id],
+        )
+      ).rowCount,
+      "el dia de B no se marca con A",
+    ).toBe(0);
+  },
+  async verifyAll(world) {
+    for (const key of ["a", "b"] as const) {
+      expect(
+        await draftAlertsOf(world, key),
+        `el tenant ${key} se procesa en SU transaccion`,
+      ).toEqual([
+        { installmentId: ALERT_DRAFT[key], tenantId: world.seed[key].id, severity: "warning" },
+      ]);
+    }
+  },
+};
+// --- fin GM3-06 ---

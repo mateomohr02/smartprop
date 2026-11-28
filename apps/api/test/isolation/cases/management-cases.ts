@@ -879,3 +879,39 @@ Object.assign(MANAGEMENT_CASES, {
   },
 } satisfies Record<string, RouteCase>);
 // --- fin GM3-05 ---
+
+// --- GM3-06 management-alerts (bloque aislado). SEC-01 con las rutas REALES de `/api/v1/management/alerts`.
+// ---------------------------------------------------------------------------------------------------------------------
+
+/**
+ * Las alertas sembradas (mora de GM3-02) nacen sin persona: se la asigna el inquilino del tenant, asi el listado lleva un texto
+ * propio (el nombre se arma al leer) que ninguna respuesta de B puede contener.
+ */
+const alertListing = async (world: IsolationWorld): Promise<ParamFixtures> => {
+  for (const key of ["a", "b"] as const) {
+    await world.migrator.query(`UPDATE "Alert" SET "personId" = $2 WHERE "id" = $1`, [
+      world.seed[key].alertId,
+      world.seed[key].lesseePersonId,
+    ]);
+  }
+  return {};
+};
+
+Object.assign(MANAGEMENT_CASES, {
+  "GET /api/v1/management/alerts": {
+    kind: "panel",
+    params: alertListing,
+    ownStatus: [200],
+    expectOwnMarkers: (world) => [world.seed.a.lesseePersonName],
+  },
+  "GET /api/v1/management/alerts/summary": { kind: "panel", ownStatus: [200] },
+  // Descartar es idempotente: la llamada de control por cada rol devuelve 200 con la misma alerta.
+  "POST /api/v1/management/alerts/:id/dismiss": {
+    kind: "panel",
+    params: (world) => ({
+      id: { own: world.seed.a.alertId, foreign: world.seed.b.alertId },
+    }),
+    ownStatus: [200],
+  },
+} satisfies Record<string, RouteCase>);
+// --- fin GM3-06 ---
