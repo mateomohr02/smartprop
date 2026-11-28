@@ -1213,7 +1213,7 @@ const DESIGN_ROLES: Record<string, readonly Role[]> = {
   [`POST ${MGMT}/installments/:id/void`]: [O, A],
   // --- fin GM3-11 ---
   // --- GM4-03 --- Cajas y bancos: arquitectura «Caja y bancos, y libro»; solo O y A
-  [`GET ${MGMT}/cash-accounts`]: [O, A],
+  [`GET ${MGMT}/cash-accounts`]: [O, A, G],
   [`POST ${MGMT}/cash-accounts`]: [O, A],
   [`PUT ${MGMT}/cash-accounts/:id`]: [O, A],
   [`GET ${MGMT}/cash-accounts/:id/movements`]: [O, A],
@@ -1230,6 +1230,9 @@ const AGENT_COLLECT_ROUTES: readonly string[] = [
   `GET ${MGMT}/payments/:id/receipt`,
   `GET ${MGMT}/receipts/:id/pdf`,
   // --- fin GM4-05 ---
+  // --- GM4-03b ---
+  `GET ${MGMT}/cash-accounts`,
+  // --- fin GM4-03b ---
 ];
 
 async function setAgentsCanCollect(value: boolean): Promise<void> {

@@ -19,8 +19,11 @@ export interface CashRoutesDeps {
   cash: CashService;
 }
 
-/** Cajas y bancos son de owner y admin (arquitectura «Gestion»); el `agent` no entra. */
+/** Cajas y bancos son de owner y admin (arquitectura «Gestion»); el `agent` solo lee la lista con `agentsCanCollect` (O-47). */
 const ROLES: readonly UserRole[] = ["owner", "admin"];
+// --- GM4-03b --- (D48 O-47) el `agent` solo lee la lista, y solo con `agentsCanCollect` (el servicio responde 403 si no).
+const LIST_ROLES: readonly UserRole[] = ["owner", "admin", "agent"];
+// --- fin GM4-03b ---
 
 const CASH_ACCOUNT = { param: "id", model: "CashAccount" } as const;
 
@@ -28,7 +31,7 @@ const CASH_ACCOUNT = { param: "id", model: "CashAccount" } as const;
  * Cajas y bancos (arquitectura «Gestion», «Caja y bancos, y libro»). Paths relativos a `/api/v1/management`; el registro de gestion
  * impone autenticacion, rol, suscripcion y `requireFeature('management')`.
  *
- *  - `GET /cash-accounts`                 O A   todas las cajas con su saldo
+ *  - `GET /cash-accounts`                 O A (G con `agentsCanCollect`, solo activas)   las cajas con su saldo
  *  - `POST /cash-accounts`                O A   alta (201); 409 `CONFLICT` por nombre activo repetido
  *  - `PUT /cash-accounts/:id`             O A   nombre y estado; 409 `CONFLICT` por nombre repetido o por desactivar con saldo
  *  - `GET /cash-accounts/:id/movements`   O A   movimientos de la caja, paginados (`from`, `to`, `page`, `order` desc por defecto)
@@ -40,10 +43,11 @@ export function registerCashRoutes(routes: ManagementRouteRegistry, deps: CashRo
     .defineRoute({
       method: "get",
       path: "/cash-accounts",
-      roles: ROLES,
+      roles: LIST_ROLES,
       lists: "CashAccount",
       handler: catchAsync(async (_req, res) => {
-        sendResponse(res, 200, await cash.list(requireContext()));
+        const { role } = requireSession(res);
+        sendResponse(res, 200, await cash.list(requireContext(), { role }));
       }),
     })
     .defineRoute({

@@ -6,9 +6,11 @@ import {
   type CashAccountUpdate,
   type CashMovementListDto,
   type CashMovementsQuery,
+  type UserRole,
 } from "@smartprop/shared";
 import type { CashRepository } from "../../db/repositories/management/cash.repository.js";
-import { notFound } from "../../shared/http/errors.js";
+import { ManagementSettingsModel } from "../../db/models/management-settings.model.js";
+import { forbidden, notFound } from "../../shared/http/errors.js";
 import type { TenancyContext } from "../../shared/tenancy/index.js";
 import type { LedgerService } from "../ledger/ledger.service.js";
 import { CASH_AUDIT_ACTIONS, writeCashAudit } from "./cash.audit.js";
@@ -24,6 +26,11 @@ export interface CashActor {
   userId: string;
 }
 
+/** Quien lee la lista: el `agent` solo con `ManagementSettings.agentsCanCollect` y solo ve las cajas activas (D48 O-47). */
+export interface CashReader {
+  role: UserRole;
+}
+
 /**
  * Cajas y bancos (D47, GM4-03). Corre en la transaccion del contexto (la del request): la caja, su cuenta del libro y el `AuditLog`
  * se confirman juntos o ninguno. El `tenantId` sale del contexto; una caja de otro tenant no se ve (RLS + `tenantId` explicito): 404.
@@ -32,10 +39,25 @@ export interface CashActor {
 export function createCashService(deps: CashServiceDeps) {
   const { repository, ledger } = deps;
 
+  /** `ManagementSettings.agentsCanCollect` del tenant del contexto (sin fila: `false`, el valor por defecto). */
+  async function agentsCanCollect(ctx: TenancyContext): Promise<boolean> {
+    if (ctx.kind !== "tenant" || !ctx.tenantId) return false;
+    const row = await ManagementSettingsModel.findOne({
+      where: { tenantId: ctx.tenantId },
+      transaction: ctx.transaction,
+    });
+    return row?.agentsCanCollect ?? false;
+  }
+
   return {
-    /** Todas las cajas con su saldo (activas primero). */
-    async list(ctx: TenancyContext): Promise<CashAccountListDto> {
-      const rows = await repository.list(ctx);
+    /**
+     * Todas las cajas con su saldo (activas primero). El `agent` (D48 O-47) solo entra si el dueño activo `agentsCanCollect`
+     * (si no, 403 antes de leer ninguna caja) y recibe unicamente las activas, para elegir donde entra el cobro.
+     */
+    async list(ctx: TenancyContext, reader: CashReader): Promise<CashAccountListDto> {
+      if (reader.role === "agent" && !(await agentsCanCollect(ctx))) throw forbidden();
+      const all = await repository.list(ctx);
+      const rows = reader.role === "agent" ? all.filter((row) => row.isActive) : all;
       const balances = await ledger.cashAccountBalances(
         ctx,
         rows.map((row) => row.id),
