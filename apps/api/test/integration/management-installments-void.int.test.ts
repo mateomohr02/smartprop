@@ -336,7 +336,7 @@ describe("gestion · anular una cuota emitida (GM4-06, L22-09/L22-10)", () => {
         expect(paid.status).toBe(409);
         expect(paid.body.code).toBe("NOTHING_TO_ALLOCATE");
         expect(row.status).toBe("void");
-        expect(await countOf("LeasePayment")).toBe(0);
+        expect(await countOf("LeasePayment", `"contractId" = $1`, [c.contract.id])).toBe(0);
         expect((await balancesByCode(h, "a"))["1.4"] ?? 0n).toBe(0n);
       } else {
         // Gano el cobro: la cuota tiene cobros y no se anula.
