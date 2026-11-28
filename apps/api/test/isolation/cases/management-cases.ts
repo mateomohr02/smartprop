@@ -982,3 +982,367 @@ Object.assign(MANAGEMENT_CASES, {
   },
 } satisfies Record<string, RouteCase>);
 // --- fin GM4-05 ---
+
+// --- GM4-10a payments (bloque aislado). SEC-01 / SEC-29 con las rutas REALES de cobros (`/api/v1/management/payments`). ---
+// La siembra deja, por tenant, un cobro (`leasePaymentId`) sobre una cuota emitida y una caja. Un cobro nuevo exige que su fecha
+// no sea futura para el reloj del tenant NI anterior al ultimo cobro de la cuota; el cobro sembrado lleva `CURRENT_DATE` de la base:
+// por eso los casos adelantan el reloj de prueba a ese dia (y lo restauran) en lugar de depender de la fecha real.
+const PAYMENTS = "/api/v1/management/payments";
+
+/** Ejecuta `fn` con el reloj de prueba en el dia de base de datos del cobro sembrado; restaura el reloj al terminar. */
+async function withPaymentDay<T>(
+  world: IsolationWorld,
+  fn: (receivedOn: string) => Promise<T>,
+): Promise<T> {
+  const before = world.clock.now();
+  const day = (await world.migrator.query<{ day: string }>(`SELECT CURRENT_DATE::text AS day`))
+    .rows[0]!.day;
+  world.clock.set(`${day}T15:00:00Z`);
+  try {
+    return await fn(day);
+  } finally {
+    world.clock.set(before);
+  }
+}
+
+let paymentKeySeq = 0;
+const nextPaymentKey = (): string =>
+  `iso-gm4-10a-${String(++paymentKeySeq)}-${randomUUID().slice(0, 8)}`;
+
+function paymentBody(
+  contractId: string,
+  cashAccountId: string,
+  receivedOn: string,
+  amount = 1_000,
+): Record<string, unknown> {
+  return { contractId, cashAccountId, amount, receivedOn, method: "cash" };
+}
+
+const postPayment = (
+  world: IsolationWorld,
+  token: string,
+  key: string,
+  body: Record<string, unknown>,
+) =>
+  request(world.app)
+    .post(PAYMENTS)
+    .set("Authorization", `Bearer ${token}`)
+    .set("Idempotency-Key", key)
+    .send(body);
+
+const paymentIdOf = (res: request.Response): string | undefined =>
+  (res.body as { data?: { id?: string } }).data?.id;
+
+/** Autenticacion de una ruta POST: sin token, token invalido y de superadmin (audiencia equivocada) y token de A con el tid de B. */
+async function authProbes(
+  world: IsolationWorld,
+  label: string,
+  url: string,
+  body: Record<string, unknown>,
+  out: string[],
+  scanLeak: (label: string, text: string) => void,
+): Promise<void> {
+  const authCases: [string, Record<string, string>, number][] = [
+    ["sin token", {}, 401],
+    ["token invalido", { Authorization: "Bearer aaaa.bbbb.cccc" }, 401],
+    ["token de superadmin", { Authorization: `Bearer ${world.superadminToken()}` }, 403],
+    [
+      "token de A con tid de B",
+      { Authorization: `Bearer ${world.forgedTenantToken("a", "b")}` },
+      401,
+    ],
+  ];
+  for (const [what, headers, expected] of authCases) {
+    const res = await request(world.app)
+      .post(url)
+      .set(headers)
+      .set("Idempotency-Key", nextPaymentKey())
+      .send(body);
+    if (res.status !== expected) {
+      out.push(
+        `${label} · ${what}: respondio ${String(res.status)}, se esperaba ${String(expected)}`,
+      );
+    }
+    scanLeak(`${label} · ${what}`, res.text);
+  }
+}
+
+/** Cobro propio de A registrado por la API (para que la reversa de control tenga un cobro fresco por corrida). */
+async function createOwnPaymentOfA(world: IsolationWorld): Promise<string> {
+  await enableAgentsCanCollect(world);
+  return withPaymentDay(world, async (receivedOn) => {
+    const res = await postPayment(
+      world,
+      world.panelToken("a", "owner"),
+      nextPaymentKey(),
+      paymentBody(world.seed.a.contractId, world.seed.a.cashAccountId, receivedOn),
+    );
+    const id = paymentIdOf(res);
+    if (res.status !== 201 || !id) {
+      throw new Error(`no se pudo sembrar un cobro propio de A: ${String(res.status)} ${res.text}`);
+    }
+    return id;
+  });
+}
+
+/**
+ * `POST /payments` (cabecera `Idempotency-Key`; `PanelCase` no admite cabeceras): por cada rol de A (owner, admin, agent con
+ * `agentsCanCollect`), el contrato o la caja de B dan el MISMO 404 que uno inexistente y B no cambia; la llamada de control propia
+ * registra un cobro (201); un reintento identico da 200 con el mismo cobro; y la clave de idempotencia de B usada por A no devuelve
+ * ni toca el cobro de B.
+ */
+const createPayment: CustomCase = {
+  kind: "custom",
+  covers: ["SEC-01", "SEC-29"],
+  async run(world, route) {
+    const out: string[] = [];
+    const a = world.seed.a;
+    const b = world.seed.b;
+    await enableAgentsCanCollect(world);
+    const beforeB = await snapshotTenant(world.migrator, b.id);
+    const markersB = [...tenantMarkers(world, "b"), b.contractId, b.cashAccountId];
+    const scanLeak = (label: string, text: string) => {
+      const leaked = markersB.filter((m) => text.includes(m));
+      if (leaked.length > 0)
+        out.push(`${label}: la respuesta contiene datos de B: ${leaked.join(", ")}`);
+    };
+    const shapeOf = (res: request.Response) =>
+      JSON.stringify({
+        status: res.status,
+        message: (res.body as { message?: unknown }).message,
+        code: (res.body as { code?: unknown }).code,
+      });
+
+    // Autenticacion: sin token, token invalido, token de superadmin y token de A con el tid de B.
+    await authProbes(
+      world,
+      "POST /payments",
+      PAYMENTS,
+      paymentBody(a.contractId, a.cashAccountId, "2026-01-01"),
+      out,
+      scanLeak,
+    );
+
+    await withPaymentDay(world, async (receivedOn) => {
+      for (const role of route.roles as ("owner" | "admin" | "agent")[]) {
+        const token = world.panelToken("a", role);
+        const label = `POST /payments [${role} de A]`;
+
+        // Referencias de B por el cuerpo: contrato ajeno y caja ajena, cada una contra su equivalente inexistente.
+        const refs: [string, Record<string, unknown>, Record<string, unknown>][] = [
+          [
+            "contrato de B",
+            paymentBody(b.contractId, a.cashAccountId, receivedOn),
+            paymentBody(randomUUID(), a.cashAccountId, receivedOn),
+          ],
+          [
+            "caja de B",
+            paymentBody(a.contractId, b.cashAccountId, receivedOn),
+            paymentBody(a.contractId, randomUUID(), receivedOn),
+          ],
+        ];
+        for (const [what, foreignBody, missingBody] of refs) {
+          const foreign = await postPayment(world, token, nextPaymentKey(), foreignBody);
+          const missing = await postPayment(world, token, nextPaymentKey(), missingBody);
+          if (foreign.status !== 404) {
+            out.push(
+              `${label} ${what}: respondio ${String(foreign.status)}, se esperaba 404 (nunca 403)`,
+            );
+          }
+          if (shapeOf(foreign) !== shapeOf(missing)) {
+            out.push(
+              `${label} ${what}: se distingue de uno inexistente (${shapeOf(foreign)} vs ${shapeOf(missing)})`,
+            );
+          }
+          scanLeak(`${label} ${what}`, foreign.text);
+        }
+
+        // tenantId de B inyectado en el cuerpo (con contrato y caja de B): se ignora o se rechaza, nunca se obedece.
+        const injected = await postPayment(world, token, nextPaymentKey(), {
+          ...paymentBody(b.contractId, b.cashAccountId, receivedOn),
+          tenantId: b.id,
+        });
+        if (injected.status === 201 || injected.status === 200) {
+          out.push(
+            `${label} tenantId de B en el cuerpo: respondio ${String(injected.status)}, un cobro de B no puede registrarse desde A`,
+          );
+        }
+        scanLeak(`${label} tenantId de B en el cuerpo`, injected.text);
+
+        // La clave de idempotencia de B usada por A no devuelve el cobro de B: las claves son por tenant.
+        if (role === "owner") {
+          const stolen = await postPayment(
+            world,
+            token,
+            b.leasePaymentIdempotencyKey,
+            paymentBody(a.contractId, a.cashAccountId, receivedOn),
+          );
+          if (stolen.status !== 201 || paymentIdOf(stolen) === b.leasePaymentId) {
+            out.push(
+              `${label} clave de idempotencia de B: respondio ${String(stolen.status)}, se esperaba 201 con un cobro nuevo de A`,
+            );
+          }
+          scanLeak(`${label} clave de idempotencia de B`, stolen.text);
+        }
+
+        // Control propio: contrato y caja de A registran un cobro, y el reintento identico devuelve el mismo.
+        const controlKey = nextPaymentKey();
+        const ownBody = paymentBody(a.contractId, a.cashAccountId, receivedOn);
+        const own = await postPayment(world, token, controlKey, ownBody);
+        if (own.status !== 201) {
+          out.push(
+            `${label} control propio: respondio ${String(own.status)} ${own.text}, se esperaba 201 (la ruta no funciona o el caso esta mal armado)`,
+          );
+        }
+        scanLeak(`${label} control propio`, own.text);
+        const ownId = paymentIdOf(own);
+        if (!ownId) {
+          out.push(`${label} control propio: la respuesta no trae el id del cobro (control vacuo)`);
+        }
+        const retry = await postPayment(world, token, controlKey, ownBody);
+        if (retry.status !== 200 || paymentIdOf(retry) !== ownId) {
+          out.push(
+            `${label} reintento identico: respondio ${String(retry.status)}, se esperaba 200 con el mismo cobro`,
+          );
+        }
+      }
+    });
+
+    const changedB = diffSnapshots(beforeB, await snapshotTenant(world.migrator, b.id));
+    if (changedB.length > 0) out.push(`POST /payments: el tenant B CAMBIO: ${changedB.join(", ")}`);
+    return out;
+  },
+};
+
+/**
+ * `POST /payments/:id/reverse` (L22; solo owner y admin). Es un caso propio y no un `PanelCase` porque la reversa no puede ser
+ * anterior a la fecha del asiento que revierte: el cobro de control de A se registra y se revierte con el reloj en el dia de la
+ * base. Por rol: el cobro de B da el MISMO 404 que uno inexistente (ni siquiera con un motivo valido); el control propio da 200 y
+ * su repeticion con el mismo motivo tambien (idempotente); otro motivo sobre un cobro ya revertido da 409. B no cambia.
+ */
+const reversePayment: CustomCase = {
+  kind: "custom",
+  covers: ["SEC-01", "SEC-29"],
+  async run(world, route) {
+    const out: string[] = [];
+    const b = world.seed.b;
+    await enableAgentsCanCollect(world);
+    const beforeB = await snapshotTenant(world.migrator, b.id);
+    const markersB = [...tenantMarkers(world, "b"), b.leasePaymentId, b.contractId];
+    const scanLeak = (label: string, text: string) => {
+      const leaked = markersB.filter((m) => text.includes(m));
+      if (leaked.length > 0)
+        out.push(`${label}: la respuesta contiene datos de B: ${leaked.join(", ")}`);
+    };
+    const reverse = (token: string, id: string, body: Record<string, unknown>) =>
+      request(world.app)
+        .post(`${PAYMENTS}/${id}/reverse`)
+        .set("Authorization", `Bearer ${token}`)
+        .set("x-tenant-id", b.id)
+        .send(body);
+    const shapeOf = (res: request.Response) =>
+      JSON.stringify({
+        status: res.status,
+        message: (res.body as { message?: unknown }).message,
+        code: (res.body as { code?: unknown }).code,
+      });
+    const reason = { reasonCode: "entered_in_error" };
+
+    await authProbes(
+      world,
+      "POST /payments/:id/reverse",
+      `${PAYMENTS}/${randomUUID()}/reverse`,
+      reason,
+      out,
+      scanLeak,
+    );
+    // Un rol que la ruta no admite (agente): 403 sin tocar nada, con un cobro propio o ajeno.
+    const agent = world.panelToken("a", "agent");
+    for (const id of [world.seed.a.leasePaymentId, b.leasePaymentId]) {
+      const denied = await reverse(agent, id, reason);
+      if (denied.status !== 403) {
+        out.push(
+          `POST /payments/:id/reverse [agent de A]: respondio ${String(denied.status)}, se esperaba 403`,
+        );
+      }
+    }
+
+    await withPaymentDay(world, async () => {
+      for (const role of route.roles as ("owner" | "admin")[]) {
+        const token = world.panelToken("a", role);
+        const label = `POST /payments/:id/reverse [${role} de A]`;
+
+        const foreign = await reverse(token, b.leasePaymentId, reason);
+        const missing = await reverse(token, randomUUID(), reason);
+        if (foreign.status !== 404) {
+          out.push(
+            `${label} cobro de B: respondio ${String(foreign.status)}, se esperaba 404 (nunca 403)`,
+          );
+        }
+        if (shapeOf(foreign) !== shapeOf(missing)) {
+          out.push(
+            `${label} cobro de B: se distingue de uno inexistente (${shapeOf(foreign)} vs ${shapeOf(missing)})`,
+          );
+        }
+        scanLeak(`${label} cobro de B`, foreign.text);
+
+        // Control propio con un cobro fresco de A (cada rol revierte el suyo).
+        const ownId = await createOwnPaymentOfA(world);
+        const own = await reverse(token, ownId, reason);
+        if (own.status !== 200) {
+          out.push(
+            `${label} control propio: respondio ${String(own.status)} ${own.text}, se esperaba 200 (la ruta no funciona o el caso esta mal armado)`,
+          );
+        }
+        scanLeak(`${label} control propio`, own.text);
+        if (!own.text.includes(ownId)) {
+          out.push(
+            `${label} control propio: la respuesta no trae el cobro revertido (control vacuo)`,
+          );
+        }
+        const again = await reverse(token, ownId, reason);
+        if (again.status !== 200) {
+          out.push(
+            `${label} reversa repetida con el mismo motivo: respondio ${String(again.status)}, se esperaba 200 (idempotente)`,
+          );
+        }
+        const other = await reverse(token, ownId, { reasonCode: "other" });
+        if (other.status !== 409) {
+          out.push(
+            `${label} reversa con otro motivo sobre un cobro ya revertido: respondio ${String(other.status)}, se esperaba 409`,
+          );
+        }
+      }
+    });
+
+    const changedB = diffSnapshots(beforeB, await snapshotTenant(world.migrator, b.id));
+    if (changedB.length > 0) {
+      out.push(`POST /payments/:id/reverse: el tenant B CAMBIO: ${changedB.join(", ")}`);
+    }
+    return out;
+  },
+};
+
+Object.assign(MANAGEMENT_CASES, {
+  [`POST ${PAYMENTS}`]: createPayment,
+  // El agente solo lista con `agentsCanCollect`; el marcador es el id del cobro propio sembrado.
+  [`GET ${PAYMENTS}`]: {
+    kind: "panel",
+    params: async (world) => {
+      await enableAgentsCanCollect(world);
+      return {};
+    },
+    ownStatus: [200],
+    expectOwnMarkers: (world) => [world.seed.a.leasePaymentId],
+  },
+  [`GET ${PAYMENTS}/:id`]: {
+    kind: "panel",
+    params: async (world) => {
+      await enableAgentsCanCollect(world);
+      return { id: { own: world.seed.a.leasePaymentId, foreign: world.seed.b.leasePaymentId } };
+    },
+    ownStatus: [200],
+  },
+  [`POST ${PAYMENTS}/:id/reverse`]: reversePayment,
+} satisfies Record<string, RouteCase>);
+// --- fin GM4-10a ---
