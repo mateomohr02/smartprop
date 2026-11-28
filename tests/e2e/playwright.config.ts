@@ -82,6 +82,10 @@ const GESTION_CUOTAS_SPECS = /e2e-14-gestion-cuotas-ajustes\.spec\.ts$/;
 // E2E-14c, nunca en paralelo con el.
 const GESTION_COBROS_SPECS = /e2e-14-gestion-cobros\.spec\.ts$/;
 
+// E2E-14e (gestion v1, GM4-11b): «Anular cuota» por la interfaz. Habilita `management` en A y C con su propia semilla y las restaura:
+// corre DESPUES de E2E-14d, nunca en paralelo con el.
+const GESTION_ANULAR_SPECS = /e2e-14-gestion-anular-cuota\.spec\.ts$/;
+
 const nextStart = (port: number): string =>
   `pnpm exec next start --hostname ${HOST} --port ${port}`;
 
@@ -132,6 +136,7 @@ export default defineConfig({
         GESTION_CONTRATOS_SPECS,
         GESTION_CUOTAS_SPECS,
         GESTION_COBROS_SPECS,
+        GESTION_ANULAR_SPECS,
       ],
     },
     // E2E-08 y las pruebas de inventario de M3-07 escriben en el tenant B (barrios, auditoria, outbox e
@@ -220,6 +225,12 @@ export default defineConfig({
       use: { ...devices["Desktop Chrome"] },
       testMatch: GESTION_COBROS_SPECS,
       dependencies: ["gestion-cuotas"],
+    },
+    {
+      name: "gestion-anular",
+      use: { ...devices["Desktop Chrome"] },
+      testMatch: GESTION_ANULAR_SPECS,
+      dependencies: ["gestion-cobros"],
     },
   ],
   webServer: [
