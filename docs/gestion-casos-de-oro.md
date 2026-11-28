@@ -15,7 +15,7 @@
 - **Punitorios:** `redondeo(saldo de capital × tasa diaria en bp × días / 10.000)`, simple, con `días` = fecha de cobro − `interestFromDate` (el vencimiento o el último cobro de esa cuota).
 - **Imputación:** cuotas más viejas primero; en cada una, el punitorio primero y luego las líneas por posición.
 - **Honorarios de administración:** por propietario, **acumulados**: `honorario del cobro = redondeo(base cobrada acumulada × bp / 10.000) − honorarios ya retenidos`.
-- **Reparto entre propietarios:** `splitByShares` acumulado por prefijos con propietarios ordenados por `personId`: el *i*-ésimo recibe `⌊x·C_i/10.000⌋ − ⌊x·C_(i−1)/10.000⌋`.
+- **Reparto entre propietarios:** `splitByShares` acumulado por prefijos con propietarios ordenados por `personId`: el *i*-ésimo recibe `⌊x·C_i/10.000⌋ − ⌊x·C_(i−1)/10.000⌋`. Se aplica **línea por línea** de la cuota (alquiler, expensas, cargos…), no sobre el total: con varios propietarios, repartir el total puede diferir en 1 o 2 centavos (`modelo-datos.md` §8.3.6).
 - **Cuentas:** las del plan de `gestion-inmobiliaria.md` §3 (`1.2` banco de terceros, `1.4` inquilino, `2.1` propietario, `2.2` rentas devengadas, `2.3` depósitos, `2.4` proveedores, `2.7` honorarios por retirar, `4.1` honorarios, `4.4` punitorios). Las sub-cuentas se nombran por la persona o el contrato.
 - **Supuestos del contador** que estos casos fijan (D47.6): honorarios reconocidos al **retirarlos**; punitorios reconocidos **al cobrarlos**, al propietario o a la inmobiliaria según el contrato; depósito en su moneda sin actualizar; imputación a las cuotas más viejas primero; mora simple sobre el saldo vencido.
 
