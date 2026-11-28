@@ -17,3 +17,7 @@ export * from "./emails/index.js";
 export * from "./payments/index.js";
 export * from "./cash/index.js";
 export * from "./statements/index.js";
+// GM5: gastos, liquidaciones a propietarios y reportes (los traspasos y la cobertura viven en `cash`).
+export * from "./expenses/index.js";
+export * from "./settlements/index.js";
+export * from "./reports/index.js";
