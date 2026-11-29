@@ -63,6 +63,11 @@ import { createInstallmentVoidService } from "../installments/installments.void.
 import { createStatementsRepository } from "../../db/repositories/management/statements.repository.js";
 import { createStatementsService } from "../ledger/statements.service.js";
 // --- fin GM4-07 ---
+// --- GM5-03 ---
+import { createExpensesRepository } from "../../db/repositories/management/expenses.repository.js";
+import { registerExpensesRoutes } from "../expenses/expenses.routes.js";
+import { createExpensesService } from "../expenses/expenses.service.js";
+// --- fin GM5-03 ---
 
 export interface ManagementRoutesDeps {
   /** Conexion del rol `app`: las consultas corren en la transaccion del contexto del request. */
@@ -216,4 +221,15 @@ export function registerManagementRoutes(
     }),
   });
   // --- fin GM4-04 ---
+  // --- GM5-03 ---
+  // gastos del inmueble (L19) y su anulacion (L22-11): asientos C y de pago por el libro, partes por titular y reintegro al inquilino.
+  registerExpensesRoutes(routes, {
+    expenses: createExpensesService({
+      repository: createExpensesRepository(deps.sequelize),
+      ledger,
+      clock: deps.clock,
+    }),
+    limiter: deps.rateLimiter,
+  });
+  // --- fin GM5-03 ---
 }
