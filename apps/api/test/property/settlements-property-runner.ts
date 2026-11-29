@@ -1087,6 +1087,7 @@ export function registerSettlementsProperty(options: SettlementsPropertyOptions)
     // Las violaciones se juntan durante la corrida (para ver TODOS los contraejemplos de una vez) y se afirman aca, una prueba por regla.
     for (const category of CATEGORIES) {
       const known = options.knownBugs?.[category.id];
+      // BUG-GM5-11-H1 2026-11-28 (solo la regla `INV-07-gasto-reconocido`; `knownBugs` de `settlements-invariants.test.ts`)
       const run = known ? it.fails : it;
       run(`${options.closingTitle} · ${category.title}${known ? ` (${known})` : ""}`, () => {
         expect(findings.get(category.id) ?? []).toEqual([]);
