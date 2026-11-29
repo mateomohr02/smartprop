@@ -73,7 +73,10 @@ import { z } from "zod";
  * propia); `NOTHING_TO_LIQUIDATE` (422) no hay cobros ni gastos pendientes para liquidar al propietario a esa fecha;
  * `SETTLEMENT_ITEMS_TAKEN` (409) un ítem del borrador ya lo tomó otra liquidación; `SETTLEMENT_NOT_PAYABLE` (409) el saldo
  * `2.1` del propietario no cubre el neto de la liquidación.
- * Los demás códigos de la gestión los agrega el hito de contratos de GM6 (importación).
+ * Importación de la gestión (D47, GM6-01, expand): `IMPORT_FILE_TOO_LARGE` (413) el archivo supera los 5 MB o las 5.000
+ * filas; `IMPORT_FILE_INVALID` (422) formato, columnas u hoja que no son las de la plantilla, o un `.xlsx` con fórmulas,
+ * macros o vínculos externos; `IMPORT_DUPLICATE_FILE` (409) el mismo archivo (SHA-256) ya se confirmó; `IMPORT_HAS_ERRORS`
+ * (409) se confirma con filas con error sin omitirlas; `IMPORT_EXPIRED` (409) la importación venció sin confirmarse.
  *
  * Regla de aislamiento: un recurso de otro tenant responde 404 `NOT_FOUND`, nunca 403 (D15 punto 3).
  * Por eso no existe un código "recurso de otro tenant".
@@ -141,6 +144,11 @@ export const ERROR_CODES = [
   "NOTHING_TO_LIQUIDATE",
   "SETTLEMENT_ITEMS_TAKEN",
   "SETTLEMENT_NOT_PAYABLE",
+  "IMPORT_FILE_TOO_LARGE",
+  "IMPORT_FILE_INVALID",
+  "IMPORT_DUPLICATE_FILE",
+  "IMPORT_HAS_ERRORS",
+  "IMPORT_EXPIRED",
   "INTERNAL_ERROR",
 ] as const;
 export const ErrorCodeSchema = z.enum(ERROR_CODES, "El código de error no es válido");
