@@ -229,6 +229,8 @@ test("E2E-05 · UC-14 · L07 · borrador de A → vista previa → publica (v+1)
 
   // El paso 5 afirma que el sitio sigue viejo hasta que corra el worker: no puede haber una segunda invalidacion de A pendiente de antes.
   await waitForQuietSite(siteUrlOf("A"));
+  // Esa segunda invalidacion dejo la home sin cache: se la vuelve a generar (con el titular viejo) ANTES de publicar.
+  expect(await home(request, siteUrlOf("A"))).toContain(ORIGINAL_HEADLINE);
 
   // 4. Publicar: confirmacion con nota; version nueva, auditoria y revalidacion en la misma transaccion (outbox).
   await page.getByRole("button", { name: "Publicar" }).click();
