@@ -541,13 +541,22 @@ export function createSettlementsService(deps: SettlementsServiceDeps): Settleme
         throw settlementPaymentAlreadyReversed();
       }
 
-      // Reintento identico de un pago que ya se hizo con otra clave o antes de la 068: 200 con la liquidacion, sin pagar otra vez.
+      // Reintento identico de un pago que ya se hizo con otra clave o antes de la 068: 200 con la liquidacion, sin pagar otra vez. La
+      // clave nueva se registra contra el intento VIGENTE (O-67): si luego se revierte el pago y llega otra vez, es 409 `ALREADY_REVERSED`
+      // y no abre un pago nuevo.
       if (
         row.status === "paid" &&
         row.paidOn === input.paidOn &&
         row.paidCashAccountId === (input.cashAccountId ?? null) &&
         row.paymentReference === (input.reference ?? null)
       ) {
+        await repository.insertPayAttempt(ctx, {
+          settlementId: id,
+          attempt: row.payAttempt,
+          idempotencyKey,
+          requestHash,
+          createdBy: actor.userId,
+        });
         return detailOf(ctx, row);
       }
       if (checkSettlementTransition("pay", row.status) !== null) {
