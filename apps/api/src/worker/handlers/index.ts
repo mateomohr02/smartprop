@@ -5,6 +5,7 @@ import { createAdminAlertHandler, type AdminAlertLogger } from "./admin-alert.ha
 import { BillingEmailPayloadSchema } from "@smartprop/shared";
 import { createBillingEmailHandler } from "./billing-email.handler.js";
 import { createExportHandler } from "./export.handler.js";
+import type { DocumentStorage } from "../../integrations/document-storage/index.js";
 import type { ExportStorage } from "../../integrations/export-storage/index.js";
 import { createEmailHandler } from "./email.handler.js";
 import { AuthEmailPayloadSchema, createAuthEmailHandler } from "./auth-email.handler.js";
@@ -37,6 +38,8 @@ export interface EmailHandlersDeps {
   adminAlertRecipients: readonly string[];
   /** Almacen de las exportaciones a pedido (M8-04): real con Cloudinary, falso en memoria sin credenciales. */
   exportStorage?: ExportStorage | undefined;
+  /** GM5-07: almacen privado de documentos (R2) del que sale el PDF adjunto al email de la liquidacion. */
+  documentStorage?: DocumentStorage | undefined;
 }
 
 /** Registra los handlers de `email` (leads L03, facturacion L11, cuenta D29) y `admin_alert` (D21.1) en el registro del worker. */
@@ -82,6 +85,7 @@ export function registerEmailHandlers(registry: HandlerRegistry, deps: EmailHand
     fallbackFromAddress: deps.fallbackFromAddress,
     appBaseUrl: deps.appBaseUrl,
     logoCloudName: deps.logoCloudName,
+    documentStorage: deps.documentStorage,
   });
   // --- /GM3-07 ---
   const adminAlert = createAdminAlertHandler({
