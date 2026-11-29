@@ -124,6 +124,8 @@ interface Shared {
     "ARS" | "USD",
     { surplus: number; deficit: number; covered: boolean }
   > | null;
+  /** Alertas `coverage_deficit` abiertas de A antes de importar (otros E2E-14 dejan alguna de ARS que el cron diario aun no cerro). */
+  coverageAlertsBefore: string[] | null;
   /** La zona horaria que tenia C antes de pasarla a Tokyo. */
   cTimezone: string | null;
 }
@@ -139,6 +141,7 @@ const S: Shared = {
   preexistingCash: null,
   invalidBodies: [],
   coverageBefore: null,
+  coverageAlertsBefore: null,
   cTimezone: null,
 };
 
@@ -1006,6 +1009,9 @@ test("E2E-14g · P3 · L20-05 a L20-09 y L20-18 · G14: la planilla de 44 filas 
   const file = mainFile(ids);
   S.mainFile = file;
   S.coverageBefore = await apiCoverage(api, await loginAs(api, world, A.owner));
+  S.coverageAlertsBefore = (await dbAlerts(db, A.id))
+    .filter((a) => a.type === "coverage_deficit" && a.status === "open")
+    .map((a) => a.id);
   const peopleBefore = await db.count(`SELECT 1 FROM "Person" WHERE "tenantId" = $1`, [A.id]);
   const ledgerBefore = await db.count(`SELECT 1 FROM "LedgerTransaction" WHERE "tenantId" = $1`, [
     A.id,
@@ -2622,10 +2628,16 @@ test("E2E-14g · P14 · L21-09 y O-75 · la apertura de saldos deja la cobertura
     contractId: null,
   });
   expect(deficit[0]!.data).toEqual({ deficitAmount: after.USD.deficit, currency: "USD" });
-  // En pesos no hay faltante por la apertura: ninguna alerta de ARS nueva por esta importacion.
+  // En pesos no hay faltante por la apertura: ninguna alerta de ARS nueva por esta importacion (las que ya estaban abiertas antes de
+  // importar son de otros E2E-14 y las cierra el cron diario, no esta prueba).
   if (after.ARS.covered) {
+    const known = new Set(
+      req(S.coverageAlertsBefore, "las alertas de cobertura de antes de importar"),
+    );
     expect(
-      alerts.filter((a) => a.dedupeKey === "coverage_deficit:ARS" && a.status === "open"),
+      alerts.filter(
+        (a) => a.dedupeKey === "coverage_deficit:ARS" && a.status === "open" && !known.has(a.id),
+      ),
     ).toHaveLength(0);
   }
   expect(await fullFingerprint(db, B.id)).toBe(S.bBefore);
