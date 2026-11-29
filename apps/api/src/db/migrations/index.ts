@@ -57,6 +57,7 @@ import { migration as m065 } from "./065-management-installments-indexes.js";
 import { migration as m066 } from "./066-management-payments.js";
 import { migration as m067 } from "./067-management-settlements-cash.js";
 import { migration as m068 } from "./068-settlement-pay-attempt.js";
+import { migration as m069 } from "./069-management-import-stats.js";
 
 /** Registro explicito y ordenado: funciona igual con `tsx` y con `dist/` (sin globs de archivos). */
 export const MIGRATIONS: readonly Migration[] = [
@@ -118,4 +119,5 @@ export const MIGRATIONS: readonly Migration[] = [
   m066,
   m067,
   m068,
+  m069,
 ];

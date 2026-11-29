@@ -50,6 +50,8 @@ const EXPECTED_TABLES = [
   "ErrorLog",
   "Expense",
   "ExpenseOwnerShare",
+  "ImportJob",
+  "ImportRow",
   "IndexValue",
   "Installment",
   "InstallmentLine",
@@ -71,6 +73,7 @@ const EXPECTED_TABLES = [
   "LoginRateLimit",
   "ManagementSequence",
   "ManagementSettings",
+  "ManagementStats",
   "MetricEvent",
   "MetricRejection",
   "MetricSummary",
@@ -135,6 +138,8 @@ const EXPECTED_TENANT_ID_TABLES: Record<string, "NOT NULL" | "NULLABLE"> = {
   ErrorLog: "NULLABLE",
   Expense: "NOT NULL",
   ExpenseOwnerShare: "NOT NULL",
+  ImportJob: "NOT NULL",
+  ImportRow: "NOT NULL",
   Installment: "NOT NULL",
   InstallmentLine: "NOT NULL",
   Invitation: "NOT NULL",
@@ -153,6 +158,7 @@ const EXPECTED_TENANT_ID_TABLES: Record<string, "NOT NULL" | "NULLABLE"> = {
   ListingTranslation: "NOT NULL",
   ManagementSequence: "NOT NULL",
   ManagementSettings: "NOT NULL",
+  ManagementStats: "NOT NULL",
   MetricEvent: "NOT NULL",
   MetricRejection: "NOT NULL",
   MetricSummary: "NOT NULL",
@@ -298,8 +304,8 @@ describe("esquema base · migraciones, CHECKs y modelos (Postgres real)", () => 
     });
 
     it("toda tabla de tenant tiene un indice compuesto que empieza por tenantId", async () => {
-      // Una fila por tenant (D47, ManagementSettings): su clave primaria es `tenantId` solo y es su unico indice.
-      const ONE_ROW_PER_TENANT = ["ManagementSettings"];
+      // Una fila por tenant (D47, ManagementSettings y ManagementStats): su clave primaria es `tenantId` solo y es su unico indice.
+      const ONE_ROW_PER_TENANT = ["ManagementSettings", "ManagementStats"];
       for (const table of Object.keys(EXPECTED_TENANT_ID_TABLES)) {
         if (ONE_ROW_PER_TENANT.includes(table)) {
           const pk = await client.query<{ cols: string }>(
