@@ -28,7 +28,24 @@ export function writeFeatures(
   const target = `${file}.${tenantId}`;
   const temp = `${target}.${String(process.pid)}.tmp`;
   writeFileSync(temp, JSON.stringify(features));
-  renameSync(temp, target);
+  renameWithRetry(temp, target);
+}
+
+/**
+ * En Windows `rename` sobre un archivo que la API tiene abierto en ese instante (la API lee el archivo en cada consulta)
+ * falla con EPERM/EBUSY/EACCES: el renombrado es atomico, asi que basta con repetirlo unos milisegundos despues.
+ */
+function renameWithRetry(from: string, to: string): void {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      renameSync(from, to);
+      return;
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (attempt >= 20 || (code !== "EPERM" && code !== "EBUSY" && code !== "EACCES")) throw error;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25);
+    }
+  }
 }
 
 export const setFeatures = (tenantId: string, features: readonly FeatureKey[]): void =>
