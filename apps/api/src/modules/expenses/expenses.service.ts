@@ -448,14 +448,10 @@ export function createExpensesService(deps: ExpensesServiceDeps): ExpensesServic
       // para ningun rol, pero se levanta `coverage_deficit` (una por moneda, sin reabrir una descartada). La moneda del libro ya esta
       // bloqueada por `postTransaction`; con `payNow` el pago ya valido la cobertura (`assertThirdPartyCoverage`, O-64).
       if (input.payNow === undefined) {
-        const coverage = await repository.readCoverage(ctx, input.currency);
-        if (coverage.liabilities > coverage.thirdPartyCash) {
-          await repository.raiseCoverageDeficit(ctx, {
-            currency: input.currency,
-            deficitAmount: coverage.liabilities - coverage.thirdPartyCash,
-            at: deps.clock.now(),
-          });
-        }
+        await repository.raiseCoverageDeficit(ctx, {
+          currency: input.currency,
+          at: deps.clock.now(),
+        });
       }
       return { expense: await detailOf(ctx, expenseId), created: true };
     },

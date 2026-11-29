@@ -29,6 +29,8 @@ export interface CoverageSnapshot {
 export interface CoverageTotals {
   thirdPartyCash: bigint;
   liabilities: bigint;
+  /** `computeCoverage(...).deficit`: `max(0, liabilities - thirdPartyCash)`. */
+  deficit: bigint;
 }
 
 function tenantOf(ctx: TenancyContext): string {
@@ -114,10 +116,47 @@ export function createCoverageQueries(sequelize: Sequelize) {
       thirdPartyCashBalances: (snapshot?.cashAccounts ?? []).map((account) => account.balance),
       liabilityBalances: snapshot?.liabilities ?? { "2.1": [], "2.3": [], "2.4": [], "2.7": [] },
     });
-    return { thirdPartyCash: result.thirdPartyCash, liabilities: result.liabilitiesTotal };
+    return {
+      thirdPartyCash: result.thirdPartyCash,
+      liabilities: result.liabilitiesTotal,
+      deficit: result.deficit,
+    };
   }
 
-  return { readSnapshots, readTotals };
+  /**
+   * UNICA vía que levanta la alerta `coverage_deficit` de una moneda fuera del job diario (O-75: reversa del owner de O-49 y gasto
+   * reconocido de O-66). Criterio unico: el deficit de INV-07 de `computeCoverage` (`readTotals`), el mismo que usa el job diario; un
+   * saldo negativo de `2.1` o `2.7` de una persona NO la abre por si solo. Si hay faltante: alerta critica, una por moneda
+   * (`dedupeKey` unico); abierta se actualiza, resuelta se reabre, descartada no se toca. `data` lleva solo faltante y moneda (sin PII).
+   * Corre en la transaccion del contexto, con la moneda ya bloqueada. Devuelve el faltante (0n si no hay).
+   */
+  async function raiseDeficit(
+    ctx: TenancyContext,
+    input: { currency: ManagementCurrency; at: Date },
+  ): Promise<bigint> {
+    const { deficit } = await readTotals(ctx, input.currency);
+    if (deficit <= 0n) return 0n;
+    await sequelize.query(
+      `INSERT INTO "Alert" ("tenantId","type","severity","status","dedupeKey","data","createdAt","updatedAt")
+       VALUES ($1,'coverage_deficit','critical','open',$2,$3::jsonb,$4,$4)
+       ON CONFLICT ("tenantId","dedupeKey") DO UPDATE
+         SET "status" = 'open', "severity" = 'critical', "data" = EXCLUDED."data", "updatedAt" = EXCLUDED."updatedAt"
+       WHERE "Alert"."status" <> 'dismissed'`,
+      {
+        bind: [
+          tenantOf(ctx),
+          `coverage_deficit:${input.currency}`,
+          JSON.stringify({ deficitAmount: Number(deficit), currency: input.currency }),
+          input.at,
+        ],
+        transaction: ctx.transaction,
+        type: QueryTypes.RAW,
+      },
+    );
+    return deficit;
+  }
+
+  return { readSnapshots, readTotals, raiseDeficit };
 }
 
 export type CoverageQueries = ReturnType<typeof createCoverageQueries>;
