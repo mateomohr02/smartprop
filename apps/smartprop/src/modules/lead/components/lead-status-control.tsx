@@ -43,15 +43,37 @@ interface StatusFormValues {
 type Feedback = { tone: "success" | "error"; text: string } | null;
 
 /**
- * Cambio de estado del lead (L04). Las opciones salen de `leadTransitionTargets` y `canTransitionLead` de
+ * Cambio de estado del lead (L04). El aviso del resultado vive ACA, fuera del cuerpo que se remonta con cada estado:
+ * `router.refresh()` trae el estado nuevo y, si el aviso fuera del cuerpo, desapareceria con el remontaje (el usuario
+ * no llegaria a leer que otro usuario movio el lead).
+ */
+export function LeadStatusControl(props: LeadStatusControlProps) {
+  const [feedback, setFeedback] = useState<Feedback>(null);
+  return (
+    // La `key` rearma el selector con el primer destino valido del estado nuevo; el aviso queda en este componente.
+    <LeadStatusControlBody
+      key={props.status}
+      {...props}
+      feedback={feedback}
+      onFeedback={setFeedback}
+    />
+  );
+}
+
+interface BodyProps extends LeadStatusControlProps {
+  feedback: Feedback;
+  onFeedback(feedback: Feedback): void;
+}
+
+/**
+ * Cuerpo del control (L04). Las opciones salen de `leadTransitionTargets` y `canTransitionLead` de
  * `packages/shared` (una sola fuente con la API). "Perdido" pide el motivo (obligatorio, D6) en un dialogo.
  * Un 409 `INVALID_TRANSITION` (otro usuario movio el lead) recarga la pantalla con el estado real.
  */
-export function LeadStatusControl({ leadId, status, role }: LeadStatusControlProps) {
+function LeadStatusControlBody({ leadId, status, role, feedback, onFeedback }: BodyProps) {
   const t = MESSAGES.detail;
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
-  const [feedback, setFeedback] = useState<Feedback>(null);
   const [lostOpen, setLostOpen] = useState(false);
 
   const targets = leadTransitionTargets(status).filter((to) => canTransitionLead(status, to, role));
@@ -70,11 +92,11 @@ export function LeadStatusControl({ leadId, status, role }: LeadStatusControlPro
 
   function send(input: TransitionLead, done: () => void) {
     startTransition(async () => {
-      setFeedback(null);
+      onFeedback(null);
       const result = await transitionLeadAction(leadId, input);
       if (result.ok) {
         done();
-        setFeedback({
+        onFeedback({
           tone: "success",
           text: MESSAGES.done.transitioned(STATUS_LABELS[result.data.status]),
         });
@@ -82,7 +104,7 @@ export function LeadStatusControl({ leadId, status, role }: LeadStatusControlPro
         return;
       }
       done();
-      setFeedback({ tone: "error", text: failureText(result.kind, result.code, result.message) });
+      onFeedback({ tone: "error", text: failureText(result.kind, result.code, result.message) });
       if (result.kind === "conflict" || result.kind === "not_found") router.refresh();
     });
   }
