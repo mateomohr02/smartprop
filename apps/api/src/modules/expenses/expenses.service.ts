@@ -36,6 +36,7 @@ import {
   expenseNotPayable,
   expensePaymentIssueError,
   expenseReimbursementIssued,
+  insufficientOwnCashFunds,
 } from "./expenses.errors.js";
 import {
   buildPayPosting,
@@ -214,6 +215,9 @@ export function createExpensesService(deps: ExpensesServiceDeps): ExpensesServic
       cashAccount: { currency: cash.currency, custody: cash.custody },
       cashBalance: BigInt(funds),
     });
+    if (issue === "INSUFFICIENT_THIRD_PARTY_FUNDS" && cash.custody === "own") {
+      throw insufficientOwnCashFunds();
+    }
     if (issue !== null) throw expensePaymentIssueError(issue);
   }
 
