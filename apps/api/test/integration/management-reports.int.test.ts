@@ -536,6 +536,8 @@ describe("gestion · reportes de morosidad y contratos vigentes (GM5-06)", () =>
         .expect(200);
       expect(spoof.text).not.toContain("Inquilino Secreto de B");
 
+      // Lo que A pidio no cambio nada de B (antes de que B pida el suyo, que si deja su propio AuditLog).
+      expect(diffSnapshots(beforeB, await snapshotTenant(h.migrator, h.seed.b.id))).toEqual([]);
       const own = await delinquency("ownerB");
       expect(own.items.map((r) => r.lessee.name)).toEqual(["Inquilino Secreto de B"]);
       expect(own.items[0]!.property.address).toBe("Calle Secreta de B 999");
@@ -543,8 +545,6 @@ describe("gestion · reportes de morosidad y contratos vigentes (GM5-06)", () =>
       expect(ownText).not.toContain("Inquilino Al Dia");
       expect(ownText).not.toContain("clic");
       expect((await active("ownerB")).rows).toHaveLength(1);
-      // Leer no cambia nada: B igual que antes.
-      expect(diffSnapshots(beforeB, await snapshotTenant(h.migrator, h.seed.b.id))).toEqual([]);
     });
 
     it("sin la feature `management` responde 403 FEATURE_NOT_AVAILABLE", async () => {
@@ -555,6 +555,88 @@ describe("gestion · reportes de morosidad y contratos vigentes (GM5-06)", () =>
       const res = await get("ownerA", `${REPORTS}/delinquency`);
       expect(res.status).toBe(403);
       expect(res.body.code).toBe("FEATURE_NOT_AVAILABLE");
+    });
+  });
+
+  // =====================================================================================================================
+  describe("tope de 5 por hora y AuditLog de los CSV (SEC-32)", () => {
+    const csvUrls = [
+      `${REPORTS}/delinquency?format=csv`,
+      `${REPORTS}/active-contracts?format=csv`,
+    ] as const;
+    const audits = async (tenant: "a" | "b" = "a") =>
+      (
+        await h.migrator.query<{
+          action: string;
+          userId: string;
+          entityId: string;
+          after: unknown;
+        }>(
+          `SELECT "action","userId","entityId","after" FROM "AuditLog"
+            WHERE "tenantId" = $1 AND "action" IN ('management.delinquency.exported','management.active_contracts.exported')
+            ORDER BY "createdAt"`,
+          [h.seed[tenant].id],
+        )
+      ).rows;
+
+    it("cada CSV deja un AuditLog con solo los filtros y la cantidad de filas, sin nombres ni montos", async () => {
+      await portfolio();
+      await get("ownerA", `${REPORTS}/delinquency?format=csv&currency=ARS&minDays=3`).expect(200);
+      await get("adminA", `${REPORTS}/active-contracts?format=csv`).expect(200);
+      const rows = await audits();
+      expect(rows.map((r) => r.action)).toEqual([
+        "management.delinquency.exported",
+        "management.active_contracts.exported",
+      ]);
+      expect(rows[0]).toMatchObject({
+        entityId: h.seed.a.id,
+        after: { asOf: AS_OF, minDays: 3, currency: "ARS", rows: 3 },
+      });
+      expect(rows[1]!.after).toEqual({ currency: null, rows: 5 });
+      const text = JSON.stringify(rows);
+      for (const secret of [...Object.values(HOSTILE), "Inquilino", "Calle", "50000000"]) {
+        expect(text).not.toContain(secret);
+      }
+      expect(await audits("b")).toEqual([]);
+    });
+
+    it("el JSON no tiene tope ni AuditLog", async () => {
+      await portfolio();
+      for (let i = 0; i < 7; i += 1) {
+        await get("ownerA", `${REPORTS}/delinquency`).expect(200);
+        await get("ownerA", `${REPORTS}/active-contracts`).expect(200);
+      }
+      expect(await audits()).toEqual([]);
+    });
+
+    it("el sexto CSV del tenant en una hora responde 429 RATE_LIMITED; el cupo es uno solo para morosidad, vigentes y libro; B tiene el suyo", async () => {
+      await portfolio();
+      await get("ownerA", csvUrls[0]).expect(200);
+      await get("adminA", csvUrls[0]).expect(200);
+      await get("ownerA", csvUrls[1]).expect(200);
+      await get("ownerA", `${REPORTS}/ledger.csv?from=2026-08-01&to=2026-08-31`).expect(200);
+      await get("ownerA", csvUrls[1]).expect(200);
+      for (const url of [...csvUrls, `${REPORTS}/ledger.csv?from=2026-08-01&to=2026-08-31`]) {
+        const blocked = await get("ownerA", url);
+        expect(blocked.status, url).toBe(429);
+        expect(blocked.body.code).toBe("RATE_LIMITED");
+        expect(Number(blocked.headers["retry-after"])).toBeGreaterThan(0);
+        expect(blocked.text).not.toContain("contrato,");
+      }
+      // El JSON sigue andando y los bloqueados no dejaron AuditLog.
+      await get("ownerA", `${REPORTS}/delinquency`).expect(200);
+      expect(await audits()).toHaveLength(4);
+      await get("ownerB", csvUrls[0]).expect(200);
+      expect(await audits("b")).toHaveLength(1);
+    });
+
+    it("una consulta invalida o un rol sin permiso no gastan cupo ni dejan AuditLog", async () => {
+      for (let i = 0; i < 7; i += 1) {
+        await get("ownerA", `${REPORTS}/delinquency?format=csv&minDays=-1`).expect(422);
+        await get("agentA", csvUrls[1]).expect(403);
+      }
+      for (let i = 0; i < 5; i += 1) await get("ownerA", csvUrls[1]).expect(200);
+      expect(await audits()).toHaveLength(5);
     });
   });
 });

@@ -8,7 +8,7 @@ import {
   type LedgerCsvQuery,
   type UserRole,
 } from "@smartprop/shared";
-import type { Response } from "express";
+import type { RequestHandler, Response } from "express";
 import { requireSession } from "../../shared/http/locals.js";
 import { sendResponse } from "../../shared/http/sendResponse.js";
 import { rateLimit, type RateLimiter } from "../../shared/ratelimit/index.js";
@@ -100,6 +100,20 @@ export function registerManagementReportsRoutes(
   deps: ManagementReportsRoutesDeps,
 ): void {
   const { reports, limiter } = deps;
+  // UN solo contador de exportaciones por tenant y hora, compartido por el libro y los CSV de morosidad y contratos vigentes.
+  const exportLimit = rateLimit({
+    limiter,
+    limit: LEDGER_CSV_EXPORTS_PER_HOUR,
+    windowMs: EXPORT_WINDOW_MS,
+    keys: (req) => [
+      { scope: LEDGER_EXPORT_RATE_SCOPE, value: req.res?.locals.session?.tenantId ?? undefined },
+    ],
+  });
+  // El JSON no tiene tope; el CSV (lleva nombres de inquilinos) si.
+  const limitCsvOnly: RequestHandler = (req, res, next) => {
+    if ((res.locals.query as { format?: string }).format === "csv") exportLimit(req, res, next);
+    else next();
+  };
 
   routes
     .defineRoute({
@@ -107,11 +121,18 @@ export function registerManagementReportsRoutes(
       path: "/reports/delinquency",
       roles: REPORT_ROLES,
       lists: "LeaseContract",
-      middlewares: [validateQuery(DelinquencyReportQuerySchema)],
+      middlewares: [validateQuery(DelinquencyReportQuerySchema), limitCsvOnly],
       handler: catchAsync(async (_req, res) => {
         const query = res.locals.query as DelinquencyReportQuery;
         if (query.format === "csv") {
-          sendCsv(res, await reports.delinquencyCsv(requireContext(), query));
+          sendCsv(
+            res,
+            await reports.delinquencyCsv(
+              requireContext(),
+              { userId: requireSession(res).userId },
+              query,
+            ),
+          );
           return;
         }
         sendResponse(res, 200, await reports.delinquency(requireContext(), query));
@@ -122,11 +143,18 @@ export function registerManagementReportsRoutes(
       path: "/reports/active-contracts",
       roles: REPORT_ROLES,
       lists: "LeaseContract",
-      middlewares: [validateQuery(ActiveContractsReportQuerySchema)],
+      middlewares: [validateQuery(ActiveContractsReportQuerySchema), limitCsvOnly],
       handler: catchAsync(async (_req, res) => {
         const query = res.locals.query as ActiveContractsReportQuery;
         if (query.format === "csv") {
-          sendCsv(res, await reports.activeContractsCsv(requireContext(), query));
+          sendCsv(
+            res,
+            await reports.activeContractsCsv(
+              requireContext(),
+              { userId: requireSession(res).userId },
+              query,
+            ),
+          );
           return;
         }
         sendResponse(res, 200, await reports.activeContracts(requireContext(), query));
@@ -137,20 +165,7 @@ export function registerManagementReportsRoutes(
       path: "/reports/ledger.csv",
       roles: REPORT_ROLES,
       lists: "LedgerEntry",
-      middlewares: [
-        validateQuery(LedgerCsvQuerySchema),
-        rateLimit({
-          limiter,
-          limit: LEDGER_CSV_EXPORTS_PER_HOUR,
-          windowMs: EXPORT_WINDOW_MS,
-          keys: (req) => [
-            {
-              scope: LEDGER_EXPORT_RATE_SCOPE,
-              value: req.res?.locals.session?.tenantId ?? undefined,
-            },
-          ],
-        }),
-      ],
+      middlewares: [validateQuery(LedgerCsvQuerySchema), exportLimit],
       handler: catchAsync(async (_req, res) => {
         try {
           await reports.exportLedger(

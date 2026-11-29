@@ -78,12 +78,20 @@ export interface LedgerExportResult {
 
 export interface ManagementReportsService {
   delinquency(ctx: TenancyContext, query: DelinquencyReportQuery): Promise<DelinquencyReportDto>;
-  delinquencyCsv(ctx: TenancyContext, query: DelinquencyReportQuery): Promise<CsvDownload>;
+  delinquencyCsv(
+    ctx: TenancyContext,
+    actor: LedgerExportActor,
+    query: DelinquencyReportQuery,
+  ): Promise<CsvDownload>;
   activeContracts(
     ctx: TenancyContext,
     query: ActiveContractsReportQuery,
   ): Promise<ActiveContractsReportDto>;
-  activeContractsCsv(ctx: TenancyContext, query: ActiveContractsReportQuery): Promise<CsvDownload>;
+  activeContractsCsv(
+    ctx: TenancyContext,
+    actor: LedgerExportActor,
+    query: ActiveContractsReportQuery,
+  ): Promise<CsvDownload>;
   exportLedger(
     ctx: TenancyContext,
     actor: LedgerExportActor,
@@ -195,8 +203,21 @@ export function createManagementReportsService(
       };
     },
 
-    async delinquencyCsv(ctx, query) {
-      const { rows } = await delinquencyRows(ctx, query);
+    async delinquencyCsv(ctx, actor, query) {
+      const { asOf, rows } = await delinquencyRows(ctx, query);
+      // SEC-32: solo los filtros y la cantidad de filas (nunca nombres ni montos), en la transaccion del request.
+      await audit({
+        action: MANAGEMENT_AUDIT_ACTIONS.delinquencyExported,
+        userId: actor.userId,
+        entity: "Tenant",
+        entityId: requireTenant(ctx),
+        after: {
+          asOf,
+          minDays: query.minDays,
+          currency: query.currency ?? null,
+          rows: rows.length,
+        },
+      });
       return {
         fileName: "morosidad.csv",
         body: toCsv(DELINQUENCY_CSV_COLUMNS, orderDelinquency(rows, "desc"), { bom: true }),
@@ -205,8 +226,15 @@ export function createManagementReportsService(
 
     activeContracts,
 
-    async activeContractsCsv(ctx, query) {
+    async activeContractsCsv(ctx, actor, query) {
       const report = await activeContracts(ctx, query);
+      await audit({
+        action: MANAGEMENT_AUDIT_ACTIONS.activeContractsExported,
+        userId: actor.userId,
+        entity: "Tenant",
+        entityId: requireTenant(ctx),
+        after: { currency: query.currency ?? null, rows: report.rows.length },
+      });
       return {
         fileName: "contratos-vigentes.csv",
         body: toCsv(ACTIVE_CONTRACTS_CSV_COLUMNS, report.rows, { bom: true }),

@@ -11,6 +11,10 @@ export const MANAGEMENT_AUDIT_ACTIONS = {
   documentLinkIssued: "management.document.link_issued",
   documentDeleted: "management.document.deleted",
   ledgerExported: "management.ledger.exported",
+  // --- GM5-06 --- exportaciones CSV de morosidad y contratos vigentes (SEC-32): solo filtros y cantidad de filas
+  delinquencyExported: "management.delinquency.exported",
+  activeContractsExported: "management.active_contracts.exported",
+  // --- fin GM5-06 ---
   leaseActivated: "management.lease.activated",
   personCreated: "management.person.created",
   personUpdated: "management.person.updated",
