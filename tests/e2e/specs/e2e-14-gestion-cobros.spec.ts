@@ -211,6 +211,39 @@ async function whenHydrated(locator: Locator): Promise<void> {
   });
 }
 
+/** La bandeja de alertas (G12) pagina de a 20, de lo mas grave a lo menos grave. */
+const ALERTS_PAGE_SIZE = 20;
+
+/**
+ * Cuantos enlaces «Contrato N.º <numero>» hay en TODA la bandeja de abiertas (recorre cada pagina por la URL `?pagina=`). Con la mora
+ * (O-55) y las alertas de otros proyectos (E2E-14c deja decenas de `overdue` en A) las alertas de un contrato pueden no caer en la
+ * primera pagina: mirar solo esa daria un falso negativo (o un falso verde al exigir que no haya ninguna).
+ */
+async function contractAlertLinks(
+  page: Page,
+  db: TestDb,
+  smartpropUrl: string,
+  tenantId: string,
+  contractNumber: number,
+): Promise<number> {
+  const open = await db.count(`SELECT 1 FROM "Alert" WHERE "tenantId" = $1 AND "status" = 'open'`, [
+    tenantId,
+  ]);
+  const pages = Math.max(1, Math.ceil(open / ALERTS_PAGE_SIZE));
+  const link = page.getByRole("link", {
+    name: new RegExp(`^Contrato N\\.º ${String(contractNumber)}$`),
+  });
+  let found = 0;
+  for (let current = 1; current <= pages; current += 1) {
+    await page.goto(
+      `${smartpropUrl}/panel/gestion/alertas${current > 1 ? `?pagina=${current}` : ""}`,
+    );
+    await expect(page.getByRole("heading", { level: 1, name: "Alertas" })).toBeVisible();
+    found += await link.count();
+  }
+  return found;
+}
+
 const paymentPageUrl = (base: string, paymentId: string): string =>
   `${base}/panel/gestion/cobranzas/${paymentId}`;
 const newPaymentUrl = (base: string, leaseId: string): string =>
@@ -347,9 +380,11 @@ test("E2E-14d · P0 · el superadmin habilita `management` en A y C y se dan de 
   S.previousC = await enableManagement(api, adminToken, C.id);
 
   const ownerA = await loginAs(api, world, A.owner);
+  // Los ajustes de A son compartidos con los proyectos que corren antes (E2E-14 libro deja el punto de venta en 7): la prueba fija
+  // los suyos en vez de suponer los valores por defecto, asi no depende del orden de los proyectos.
   const settings = await api.put(SETTINGS_PATH, {
     token: ownerA,
-    data: { agentsCanCollect: false },
+    data: { agentsCanCollect: false, receiptPointOfSale: 1 },
   });
   expect(settings.status, JSON.stringify(settings.body)).toBe(200);
 
@@ -2134,6 +2169,12 @@ test("E2E-14d · P18 · L21-02/03 · O-55 · la mora abre una alerta `overdue` p
   const sevenTen = new Date(`${TODAY}T10:10:00Z`);
   if (worker.clock.now() < sevenTen) worker.clock.advanceTo(sevenTen);
   expect(localHourIn(TZ_CORDOBA, worker.clock.now())).toBeGreaterThanOrEqual(7);
+  // El marcador del dia del job (`alertsLastRunOn`) vive en la base y es de A: E2E-14c (cuotas) corre antes, mueve su reloj al mes
+  // siguiente y deja el marcador en una fecha FUTURA, con lo que el job de hoy daria `skippedNotDue`. Esta prueba parte de «el job
+  // todavia no corrio hoy» fijandolo ella misma, en vez de suponer que ningun proyecto anterior lo toco.
+  await db.exec(`UPDATE "ManagementSettings" SET "alertsLastRunOn" = NULL WHERE "tenantId" = $1`, [
+    A.id,
+  ]);
 
   const overdueAlerts = async (key: string) =>
     (await alertRows(db, A.id)).filter(
@@ -2171,13 +2212,16 @@ test("E2E-14d · P18 · L21-02/03 · O-55 · la mora abre una alerta `overdue` p
 
   // La bandeja del panel las lista con el enlace al contrato.
   await signIn(page, smartpropUrl, world, A.owner);
-  await page.goto(`${smartpropUrl}/panel/gestion/alertas`);
+  // (La bandeja pagina de a 20: se recorre entera y cada contrato aparece una vez por cada alerta abierta suya.)
   for (const key of ["overdue", "ended"]) {
-    await expect(
-      page
-        .getByRole("link", { name: new RegExp(`^Contrato N\\.º ${String(lease(key).number)}$`) })
-        .first(),
-    ).toBeVisible();
+    const openOfLease = (await alertRows(db, A.id)).filter(
+      (a) => a.status === "open" && a.contractId === lease(key).id,
+    ).length;
+    expect(openOfLease, `alertas abiertas de ${key}`).toBeGreaterThan(0);
+    expect(
+      await contractAlertLinks(page, db, smartpropUrl, A.id, lease(key).number),
+      `enlaces de ${key} en la bandeja`,
+    ).toBe(openOfLease);
   }
   // L21-01/L21-10 · el mismo dia local no corre otra vez ni duplica alertas.
   const count = (await alertRows(db, A.id)).length;
@@ -2224,11 +2268,11 @@ test("E2E-14d · P18 · L21-02/03 · O-55 · la mora abre una alerta `overdue` p
       `alertas de ${key}`,
     ).toBe(true);
   }
-  await page.goto(`${smartpropUrl}/panel/gestion/alertas`);
   for (const key of ["overdue", "ended"]) {
-    await expect(
-      page.getByRole("link", { name: new RegExp(`^Contrato N\\.º ${String(lease(key).number)}$`) }),
-    ).toHaveCount(0);
+    expect(
+      await contractAlertLinks(page, db, smartpropUrl, A.id, lease(key).number),
+      `enlaces de ${key} tras resolverse`,
+    ).toBe(0);
   }
   expect(await fullFingerprint(db, B.id)).toBe(S.bBefore);
   expect(await collectionsFootprint(db, B.id)).toBe(S.bCollections);
