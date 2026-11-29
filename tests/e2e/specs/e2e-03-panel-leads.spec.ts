@@ -29,7 +29,11 @@ import type { World, WorldUser } from "../support/world";
  */
 test.describe.configure({ mode: "serial" });
 
-const UNIQUE = Date.now().toString(36);
+// Solo letras: la busqueda de leads (`?q=`) tambien compara los DIGITOS del termino con el telefono del contacto (desde 3 digitos). Con
+// «mx21rmx1» (digitos «211») el lead «Carla» de la carga manual (+54 9 343 422 1100) aparecia en `?q=...&asignado=unassigned`.
+const UNIQUE = Date.now()
+  .toString(36)
+  .replace(/\d/g, (digit) => "abcdefghij"[Number(digit)] ?? "x");
 const LAURA = `Laura ${UNIQUE}`;
 const JORGE = `Jorge ${UNIQUE}`;
 const BETA = `Beta ${UNIQUE}`;
