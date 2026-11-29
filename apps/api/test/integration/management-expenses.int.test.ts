@@ -1,5 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { ExpenseDtoSchema, ExpenseListDtoSchema, type ExpenseDto } from "@smartprop/shared";
+import {
+  CoverageDtoSchema,
+  ExpenseDtoSchema,
+  ExpenseListDtoSchema,
+  type ExpenseDto,
+} from "@smartprop/shared";
 import request from "supertest";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { startAuthHarness, type AuthHarness } from "../../test-utils/auth-harness.js";
@@ -1132,6 +1137,93 @@ describe("gestion · gastos (GM5-03)", () => {
         else outcomes.kept += 1;
       }
       expect(outcomes.deactivated + outcomes.kept).toBe(6);
+    });
+  });
+
+  // =====================================================================================================================
+  describe("cobertura de terceros al reconocer un gasto (O-66, INV-07, L19-13)", () => {
+    const deficitAlerts = (status?: string) =>
+      rows<{ status: string; data: { deficitAmount: number; currency: string } }>(
+        `SELECT "status","data" FROM "Alert"
+          WHERE "tenantId" = $1 AND "type" = 'coverage_deficit' ${status ? `AND "status" = '${status}'` : ""}`,
+        [h.seed.a.id],
+      );
+
+    /** Excedente de cobertura de ARS que informa la API (negativo = deficit). */
+    const surplus = async (): Promise<number> => {
+      const res = await get("ownerA", "/api/v1/management/cash/coverage").expect(200);
+      const ars = CoverageDtoSchema.parse(res.body.data).currencies.find(
+        (x) => x.currency === "ARS",
+      );
+      return ars!.surplus;
+    };
+
+    it("owner y admin: el gasto sin cobertura responde 201 y abre UNA alerta coverage_deficit con el faltante", async () => {
+      for (const as of ["adminA", "ownerA"] as const) {
+        await h.reset();
+        w = await prepareInventoryWorld(h);
+        ({ app } = h.build());
+        await enableManagement(h, "a");
+        await h.migrator.query(`UPDATE "LeaseContract" SET "status" = 'ended'`);
+        h.clock.set("2026-09-12T15:00:00Z");
+        // Caja de terceros con 1.000.000 y un gasto de 4.000.000 a cargo del propietario sin saldo: `2.4` sube 4.000.000 y la
+        // cobertura baja 4.000.000 (la siembra comun deja un excedente propio, por eso el faltante se compara con la API).
+        const s = await scene({ funds: 1_000_000 });
+        const before = await surplus();
+        const res = await create(as, ownerBody(s)).expect(201);
+        expect(parse(res).status).toBe("registered");
+        const after = await surplus();
+        expect(after, as).toBe(before - 4_000_000);
+        expect(after).toBeLessThan(0);
+        const alerts = await deficitAlerts();
+        expect(alerts, as).toHaveLength(1);
+        expect(alerts[0]).toMatchObject({
+          status: "open",
+          data: { deficitAmount: -after, currency: "ARS" },
+        });
+      }
+    });
+
+    it("un segundo gasto sigue con UNA sola alerta, con el faltante actualizado", async () => {
+      const s = await scene({ funds: 1_000_000 });
+      await create("adminA", ownerBody(s)).expect(201);
+      const first = await deficitAlerts();
+      await create("ownerA", ownerBody(s, { amount: 500_000, description: "Otro" })).expect(201);
+      const after = await surplus();
+      const alerts = await deficitAlerts();
+      expect(alerts).toHaveLength(1);
+      expect(Number(alerts[0]!.data.deficitAmount)).toBe(
+        Number(first[0]!.data.deficitAmount) + 500_000,
+      );
+      expect(alerts[0]).toMatchObject({ status: "open", data: { deficitAmount: -after } });
+    });
+
+    it("una alerta descartada no se reabre aunque el deficit se profundice", async () => {
+      const s = await scene({ funds: 1_000_000 });
+      await create("adminA", ownerBody(s)).expect(201);
+      await h.migrator.query(
+        `UPDATE "Alert" SET "status" = 'dismissed' WHERE "tenantId" = $1 AND "type" = 'coverage_deficit'`,
+        [h.seed.a.id],
+      );
+      await create("adminA", ownerBody(s, { amount: 700_000, description: "Mas" })).expect(201);
+      expect(await deficitAlerts("open")).toHaveLength(0);
+      const all = await deficitAlerts();
+      expect(all).toHaveLength(1);
+      expect(all[0]!.status).toBe("dismissed");
+    });
+
+    it("un gasto que no deja deficit (caja con fondos) o que se paga en el acto no abre alerta; el tenant B no cambia", async () => {
+      const s = await scene({ funds: 10_000_000 });
+      const alertsOfB = await countOf("Alert", `"tenantId" = $1`, [h.seed.b.id]);
+      await create("adminA", ownerBody(s)).expect(201);
+      expect(await deficitAlerts()).toHaveLength(0);
+      // Pagado en el acto desde terceros con cobertura: tampoco.
+      await create("adminA", {
+        ...ownerBody(s, { description: "Con pago" }),
+        payNow: { cashAccountId: s.cashId, paidOn: "2026-09-12" },
+      }).expect(201);
+      expect(await deficitAlerts()).toHaveLength(0);
+      expect(await countOf("Alert", `"tenantId" = $1`, [h.seed.b.id])).toBe(alertsOfB);
     });
   });
 });

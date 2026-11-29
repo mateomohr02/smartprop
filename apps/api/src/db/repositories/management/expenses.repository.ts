@@ -574,6 +574,34 @@ export function createExpensesRepository(sequelize: Sequelize) {
       };
     },
 
+    /**
+     * Levanta la alerta `coverage_deficit` de la moneda (O-66; mismo mecanismo que la reversa del owner de O-49): critica, una por
+     * moneda (`dedupeKey` unico). Abierta: actualiza el faltante; resuelta: la reabre; descartada: no la toca. `data` lleva solo el
+     * faltante y la moneda.
+     */
+    async raiseCoverageDeficit(
+      ctx: TenancyContext,
+      input: { currency: ManagementCurrency; deficitAmount: bigint; at: Date },
+    ): Promise<void> {
+      await run(
+        ctx,
+        `INSERT INTO "Alert" ("tenantId","type","severity","status","dedupeKey","data","createdAt","updatedAt")
+         VALUES ($1,'coverage_deficit','critical','open',$2,$3::jsonb,$4,$4)
+         ON CONFLICT ("tenantId","dedupeKey") DO UPDATE
+           SET "status" = 'open', "severity" = 'critical', "data" = EXCLUDED."data", "updatedAt" = EXCLUDED."updatedAt"
+         WHERE "Alert"."status" <> 'dismissed'`,
+        [
+          tenantOf(ctx),
+          `coverage_deficit:${input.currency}`,
+          JSON.stringify({
+            deficitAmount: Number(input.deficitAmount),
+            currency: input.currency,
+          }),
+          input.at,
+        ],
+      );
+    },
+
     /** Cargo de reintegro de cada gasto (el `ContractLineTemplate` con `reimbursesExpenseId`). */
     async listReimbursements(
       ctx: TenancyContext,

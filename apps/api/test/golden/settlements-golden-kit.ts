@@ -225,10 +225,9 @@ export async function settlementPdfText(
 }
 
 /**
- * Junta las filas de la MISMA cuenta, lado y dueño y las ordena. El documento escribe una fila de `2.7` por propietario en el cobro
- * con copropietarios (CO-04 · B filas 5 y 8: 1.800.000 y 1.200.000); el libro guarda UNA sola fila de `2.7` (la cuenta es unica por
- * tenant) con la suma, 3.000.000. Mismo contenido contable, distinta presentacion: HALLAZGO GM5-11-H3 (documento). Solo se usa para
- * ese asiento, y la prueba afirma ademas la fila unica del libro.
+ * Junta las filas de la MISMA cuenta, lado y dueño y las ordena. El libro guarda UNA sola fila de `2.7` en el cobro con copropietarios (la
+ * cuenta es unica por tenant) con la suma (CO-04: 3.000.000; el documento ya la muestra asi, H3 corregido). Las pruebas conservan la
+ * apertura por propietario (1.800.000 y 1.200.000) y comparan fusionado; ademas afirman la fila unica del libro.
  */
 export function mergedByAccount(
   rows: readonly (readonly [string, string, string, string])[],

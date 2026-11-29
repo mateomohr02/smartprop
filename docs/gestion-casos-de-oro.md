@@ -297,11 +297,12 @@ Control: Σ débitos = Σ créditos en cada moneda (ARS).
 | 2 | 1.4 Inquilino – a cobrar · contrato 4 |  | 50.000.000 |
 | 3 | 2.2 Rentas devengadas no cobradas · García | 30.000.000 |  |
 | 4 | 2.1 Propietario – a pagar · García |  | 28.200.000 |
-| 5 | 2.7 Honorarios por retirar |  | 1.800.000 |
-| 6 | 2.2 Rentas devengadas no cobradas · López | 20.000.000 |  |
-| 7 | 2.1 Propietario – a pagar · López |  | 18.800.000 |
-| 8 | 2.7 Honorarios por retirar |  | 1.200.000 |
+| 5 | 2.2 Rentas devengadas no cobradas · López | 20.000.000 |  |
+| 6 | 2.1 Propietario – a pagar · López |  | 18.800.000 |
+| 7 | 2.7 Honorarios por retirar |  | 3.000.000 |
 | | **Total ARS** | **100.000.000** | **100.000.000** |
+
+_Nota: `2.7` es una sola cuenta de la inmobiliaria (no tiene sub-cuenta por propietario), así que el libro guarda **una sola fila** por el total de los honorarios (1.800.000 de García + 1.200.000 de López = 3.000.000), no una por propietario. El contenido contable es el mismo; en CO-04b la fila única es de 2.000.000._
 
 **C · Reconocimiento del gasto (a cargo de los propietarios)** · clave `expense:<gasto>:register`
 
@@ -376,7 +377,7 @@ Control: Σ débitos = Σ créditos en cada moneda (ARS).
 
 **Resultado esperado al centavo:** neto García 25.800.000 · neto López 17.200.000 · honorarios 3.000.000 · el banco de terceros queda en **0** y `2.1` de ambos en 0 (se rindió todo).
 
-**Variante CO-04b · reparto con redondeo.** Alquiler de 33.333.333 ($ 333.333,33), mismos porcentajes. `splitByShares`: García ⌊33.333.333 × 6.000 / 10.000⌋ = **19.999.999**; López 33.333.333 − 19.999.999 = **13.333.334**. Honorarios: García redondeo(19.999.999 × 600 / 10.000) = **1.200.000** (1.199.999,94); López redondeo(13.333.334 × 600 / 10.000) = **800.000** (800.000,04); total 2.000.000. Netos: García 18.799.999; López 12.533.334; 18.799.999 + 12.533.334 + 2.000.000 = 33.333.333. **No queda ningún centavo suelto en `2.2`**: la cuota y el cobro usan la misma división.
+**Variante CO-04b · reparto con redondeo.** Alquiler de 33.333.333 ($ 333.333,33), mismos porcentajes. `splitByShares`: García ⌊33.333.333 × 6.000 / 10.000⌋ = **19.999.999**; López 33.333.333 − 19.999.999 = **13.333.334**. Honorarios: García redondeo(19.999.999 × 600 / 10.000) = **1.200.000** (1.199.999,94); López redondeo(13.333.334 × 600 / 10.000) = **800.000** (800.000,04); total 2.000.000. Netos: García 18.799.999; López 12.533.334; 18.799.999 + 12.533.334 + 2.000.000 = 33.333.333. **No queda ningún centavo suelto en `2.2`**: la cuota y el cobro usan la misma división. En el libro, `2.7` lleva una sola fila de 2.000.000 (1.200.000 + 800.000), como en CO-04.
 
 ---
 
