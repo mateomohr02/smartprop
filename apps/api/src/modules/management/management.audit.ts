@@ -50,6 +50,10 @@ export const MANAGEMENT_AUDIT_ACTIONS = {
   // --- GM4-05 ---
   receiptPdfLinkIssued: "management.receipt.pdf_link_issued",
   // --- fin GM4-05 ---
+  // --- GM6-03 --- importacion desde planilla: solo conteos (nunca filas, valores ni nombres de archivo)
+  importUploaded: "management.import.uploaded",
+  importCancelled: "management.import.cancelled",
+  // --- fin GM6-03 ---
 } as const;
 export type ManagementAuditAction =
   (typeof MANAGEMENT_AUDIT_ACTIONS)[keyof typeof MANAGEMENT_AUDIT_ACTIONS];
