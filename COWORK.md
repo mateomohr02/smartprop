@@ -555,3 +555,14 @@
 | **Decisión humana** | Encadenar GM4 a GM6 sin demos intermedias y avisar al final para ver la demo. |
 | **Verificación** | Aislamiento 880/880, integración, golden CO-03/05/06, propiedades, concurrencia, E2E-14d (38) y E2E-14e (10); verificación final de seguridad APROBADO. CI del PR en el runner propio. |
 | **Pendiente** | PR de GM4 contra `feat/gestion` con el CI verde; validación contable de O-43/O-44/O-50/O-56; demo al final. |
+
+### Entrada 13.6 — GM5 gastos, liquidaciones, traspasos, retiro de fondos propios y reportes (2026-11-29)
+
+| Campo | Registro |
+|---|---|
+| **Propuesta de IA** | GM5 en tareas paralelas: contrato de gastos, liquidaciones, traspasos, cobertura y reportes; migración 067; módulos de gastos, liquidaciones a propietarios, traspasos con retiro de fondos propios y cobertura de terceros, reportes y libro diario en CSV; email de la liquidación con el PDF adjunto; panel G8, G9, G10 y G13. |
+| **Decisión del orquestador** | Huecos resueltos por recomendación (D48 O-57 a O-68). Las propiedades encontraron que reconocer un gasto podía dejar negativa la cobertura de terceros: se registró el gasto igual y se abre la alerta `coverage_deficit` (O-66). La revisión de seguridad estricta encontró que el pago de una liquidación no era idempotente tras una reversa: se guardó la clave por intento (O-67, tabla `SettlementPayAttempt`) y se cerraron los PDF del sistema contra el borrado manual (O-68); quedó APROBADA tras las correcciones. |
+| **Decisión humana** | Hasta ahora ninguna: todo lo del hito es provisorio por recomendación. Se mantiene el pedido de encadenar GM4 a GM6 sin demos intermedias. |
+| **Verificación** | Golden CO-03 (retiro), CO-04 y CO-04b; propiedades INV-07 e INV-12 estables 10/10; aislamiento 938/938; E2E-14f 50/50; revisión de seguridad APROBADA. CI del PR en el runner propio. |
+| **Pendiente** | Validar O-64 a O-68 y la deuda de `docs/desarrollo/estado.md` (código propio para saldo insuficiente de una caja propia, política de retención de los PDF en R2, resumen de deuda duplicado en «Registrar cobro»); permiso para corregir el paso «ignorar build» de Vercel en ramas de gestión; validación contable de O-43/O-44/O-50/O-56; PR de GM5 contra `feat/gestion` con el CI verde; demo al final (GM6). |
+
