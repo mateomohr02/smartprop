@@ -1,2 +1,4 @@
 .state/
 .build-stamp
+.state-gestion/
+.build-stamp-gestion

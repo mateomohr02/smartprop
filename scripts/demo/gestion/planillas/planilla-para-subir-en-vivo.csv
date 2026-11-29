@@ -1,0 +1,17 @@
+#hoja,personas
+nombre,tipo_persona,roles,tipo_documento,numero_documento,email,telefono,domicilio,cbu,alias_cbu
+Gabriela Ponce,fisica,propietario,dni,18222333,gabriela.ponce@example.com,351 555 0501,,,
+Nicolás Herrera,fisica,inquilino,dni,40111222,nicolas.herrera@example.com,,,,
+Ricardo Salvatierra (repetido),fisica,propietario,dni,14250381,,,,,
+Paula Ríos,fisica,inquilino,dni,DNI-sin-numero,,,,,
+
+#hoja,inmuebles
+codigo,direccion,tipo_inmueble,propietario1_tipo_documento,propietario1_documento,propietario1_porcentaje,propietario2_tipo_documento,propietario2_documento,propietario2_porcentaje,propietario3_tipo_documento,propietario3_documento,propietario3_porcentaje,propietario4_tipo_documento,propietario4_documento,propietario4_porcentaje
+INM-101,"Santa Rosa 612, 5A",departamento,dni,18222333,100,,,,,,,,,
+INM-102,"27 de Abril 345, 3C",departamento,dni,18222333,60,dni,16874520,30,,,,,,
+
+#hoja,contratos
+codigo,inmueble,inquilino_tipo_documento,inquilino_documento,regimen,fecha_inicio,fecha_fin,moneda,alquiler,indice,ajuste_cada_meses,ultimo_ajuste,dia_vencimiento,punitorio_diario_porcentaje,punitorio_destino,honorarios_porcentaje,honorarios_base,deposito,primer_periodo
+CTR-101,INM-101,dni,40111222,dnu_70_2023,2026-11-01,2029-10-31,ARS,410000,ipc,3,,10,"0,1",propietario,6,alquiler,,
+CTR-102,INM-999,dni,40111222,ley_27551,2026-11-01,2028-10-31,ARS,300000,icl,6,,10,,,,,,
+CTR-103,INM-101,dni,40111222,ley_27551,2026-11-01,2026-05-01,ARS,300000,icl,6,,10,,,,,,

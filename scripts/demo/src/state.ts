@@ -56,6 +56,8 @@ export interface DemoState {
     /** D44: demos publicas «Costa Norte Propiedades» (editorial) y «Altos del Valle» (essential). */
     costa?: DemoTenantState;
     altos?: DemoTenantState;
+    /** Demo de gestion (`pnpm demo:gestion`): la unica inmobiliaria de esa demo, con la feature `management`. */
+    gestion?: DemoTenantState;
   };
   steps: {
     roles: boolean;
@@ -78,6 +80,10 @@ export interface DemoState {
     costaContent?: boolean;
     altosTenant?: boolean;
     altosContent?: boolean;
+    /** Demo de gestion: cada paso de `gestion-seed.ts`, para poder reanudar. */
+    gestionBase?: boolean;
+    gestionImport?: boolean;
+    gestionMovement?: boolean;
   };
   procs: Record<string, DemoProc>;
 }

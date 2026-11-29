@@ -94,7 +94,14 @@ export async function assertPortsFree(base: number, only?: readonly PortName[]):
 }
 
 export const REPO_ROOT = fileURLToPath(new URL("../../../", import.meta.url));
-export const STATE_DIR = fileURLToPath(new URL("../.state/", import.meta.url));
+/**
+ * Carpeta del estado local. `DEMO_STATE_DIR` (solo un nombre de carpeta junto al paquete, p. ej. `.state-gestion`) permite una
+ * segunda demo con su propio estado (`pnpm demo:gestion`, docs/desarrollo/demo-gestion.md); sin ella, `.state/`.
+ */
+const STATE_DIR_NAME = /^\.state-[a-z0-9-]+$/.test(process.env["DEMO_STATE_DIR"] ?? "")
+  ? (process.env["DEMO_STATE_DIR"] as string)
+  : ".state";
+export const STATE_DIR = fileURLToPath(new URL(`../${STATE_DIR_NAME}/`, import.meta.url));
 /** Proyecto de Compose de la demo. `DEMO_COMPOSE_PROJECT` permite una segunda demo aislada (otra base de puertos Y otro volumen). */
 export const COMPOSE_PROJECT = /^[a-z0-9][a-z0-9_-]*$/.test(
   process.env["DEMO_COMPOSE_PROJECT"] ?? "",

@@ -103,6 +103,8 @@ const SKIP_FILE = new RegExp(
     "^(?:apps|packages|infra|tests)/[^/]+/(?:node_modules|\\.next(?:-[a-z0-9-]+)?|\\.turbo|dist|coverage)/",
     "^\\.claude/worktrees/",
     "^scripts/demo/\\.state/",
+    "^scripts/demo/\\.state-gestion/",
+    "^scripts/demo/gestion/credenciales\\.json$",
     "^apps/[^/]+/\\.env\\.local$",
     "^apps/smartprop/\\.impeccable/questions/",
     "^infra/fakes/src/services\\.ts$",
