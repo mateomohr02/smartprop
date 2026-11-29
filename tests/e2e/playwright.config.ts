@@ -109,6 +109,11 @@ const REVALIDACION_SPECS = /e2e-02-sitio-revalidacion\.spec\.ts$/;
 // de la prueba. Corre solo, despues de `catalogo`.
 const L13_SPECS = /e2e-08-catalogo-l13\.spec\.ts$/;
 
+// El cotejo de la home de A con el prototipo (S1) espera ver su publicacion destacada, y la home muestra solo las 6 destacadas mas recientes:
+// los demas specs del sitio (aislamiento, axe, mobile, privacidad, paginas) siembran destacadas en A todo el tiempo y la sacan de esas 6
+// (captura de CI: las 6 de la home eran de otras pruebas). Corre solo, despues de `catalogo-l13`.
+const PROTOTIPO_SITIO_SPECS = /e2e-02-sitio-prototipo\.spec\.ts$/;
+
 // E2E-14g (gestion v1, GM6-10): importacion desde planilla (L20) y alertas `owner_unsettled` y `coverage_deficit` (L21). Habilita
 // `management` en A y C con su propia semilla, mueve el reloj del worker 40 dias y deja el resumen diario de A: corre DESPUES de E2E-14f
 // (liquidaciones), nunca en paralelo con el. Cada spec corre en UN solo proyecto: tiene que estar en el `testIgnore` de `chromium`.
@@ -182,7 +187,7 @@ const config = defineConfig({
       name: "catalogo",
       use: { ...devices["Desktop Chrome"] },
       testMatch: CATALOG_SPECS,
-      testIgnore: [REVALIDACION_SPECS, L13_SPECS],
+      testIgnore: [REVALIDACION_SPECS, L13_SPECS, PROTOTIPO_SITIO_SPECS],
       dependencies: ["suscripcion"],
     },
     // Despues de `chromium` y antes de `catalogo`: ver SUSCRIPCION_SPECS.
@@ -199,12 +204,19 @@ const config = defineConfig({
       testMatch: L13_SPECS,
       dependencies: ["catalogo"],
     },
-    // Despues de `catalogo-l13` y antes de `aislado`: ver REVALIDACION_SPECS.
+    // Despues de `catalogo-l13`: ver PROTOTIPO_SITIO_SPECS.
+    {
+      name: "prototipo-sitio",
+      use: { ...devices["Desktop Chrome"] },
+      testMatch: PROTOTIPO_SITIO_SPECS,
+      dependencies: ["catalogo-l13"],
+    },
+    // Despues de `prototipo-sitio` y antes de `aislado`: ver REVALIDACION_SPECS.
     {
       name: "revalidacion",
       use: { ...devices["Desktop Chrome"] },
       testMatch: REVALIDACION_SPECS,
-      dependencies: ["catalogo-l13"],
+      dependencies: ["prototipo-sitio"],
     },
     {
       name: "aislado",
