@@ -86,6 +86,11 @@ const GESTION_COBROS_SPECS = /e2e-14-gestion-cobros\.spec\.ts$/;
 // corre DESPUES de E2E-14d, nunca en paralelo con el.
 const GESTION_ANULAR_SPECS = /e2e-14-gestion-anular-cuota\.spec\.ts$/;
 
+// E2E-14f (gestion v1, GM5-12): gastos, liquidaciones a propietarios, caja completa (traspasos, retiro de honorarios, cobertura) y
+// reportes con navegador. Habilita `management` en A y C con su propia semilla y las restaura; manda emails por el worker: corre
+// DESPUES de E2E-14e (anular), nunca en paralelo con el.
+const GESTION_LIQUIDACIONES_SPECS = /e2e-14-gestion-liquidaciones\.spec\.ts$/;
+
 const nextStart = (port: number): string =>
   `pnpm exec next start --hostname ${HOST} --port ${port}`;
 
@@ -231,6 +236,12 @@ export default defineConfig({
       use: { ...devices["Desktop Chrome"] },
       testMatch: GESTION_ANULAR_SPECS,
       dependencies: ["gestion-cobros"],
+    },
+    {
+      name: "gestion-liquidaciones",
+      use: { ...devices["Desktop Chrome"] },
+      testMatch: GESTION_LIQUIDACIONES_SPECS,
+      dependencies: ["gestion-anular"],
     },
   ],
   webServer: [
