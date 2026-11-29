@@ -44,6 +44,10 @@ const ServerOnlyEnvSchema = z.object({
   SITE_API_KEY: z.string().min(32, "SITE_API_KEY debe tener al menos 32 caracteres"),
 });
 
+/** Espera por defecto de la segunda invalidacion (cabe en el `maxDuration` de `app/api/revalidate/route.ts`). */
+export const DEFAULT_REVALIDATE_FOLLOW_UP_MS = 15_000;
+export const MAX_REVALIDATE_FOLLOW_UP_MS = 25_000;
+
 /**
  * Solo para `POST /api/revalidate`: el secreto que usa el worker (distinto de `SITE_API_KEY`). Va aparte de
  * `ServerOnlyEnvSchema` para que una variable ausente rompa la revalidacion (fail closed) y no el render.
@@ -51,6 +55,16 @@ const ServerOnlyEnvSchema = z.object({
 const RevalidateEnvSchema = z.object({
   TENANT_ID: z.uuid(),
   REVALIDATE_SECRET: z.string().min(32, "REVALIDATE_SECRET debe tener al menos 32 caracteres"),
+  /**
+   * Milisegundos que espera la segunda invalidacion de cada pedido (ver `handle-revalidate.ts`). `0` la apaga.
+   * Opcional: por defecto `DEFAULT_REVALIDATE_FOLLOW_UP_MS`.
+   */
+  REVALIDATE_FOLLOW_UP_MS: z
+    .string()
+    .regex(/^\d{1,6}$/, "REVALIDATE_FOLLOW_UP_MS debe ser un entero de milisegundos")
+    .optional()
+    .transform((value) => (value === undefined ? DEFAULT_REVALIDATE_FOLLOW_UP_MS : Number(value)))
+    .pipe(z.number().max(MAX_REVALIDATE_FOLLOW_UP_MS)),
 });
 
 export type PublicEnv = z.output<typeof PublicEnvSchema>;

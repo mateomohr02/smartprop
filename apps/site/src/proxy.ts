@@ -5,7 +5,8 @@ import { buildRuntimeCsp } from "@/config/security-headers";
 import { apiFetch } from "@/lib/api/client";
 import { ApiGoneError } from "@/lib/api/errors";
 import { decideCanonicalRedirect } from "@/lib/routing/canonical-redirect";
-import { createGoneGate, type GoneGateDeps } from "@/lib/routing/gone-gate";
+import { createGoneGate, createLocalesReader, type GoneGateDeps } from "@/lib/routing/gone-gate";
+import { createLocaleGate } from "@/lib/routing/locale-gate";
 import { canonicalizeListingSearch, isListingPathname } from "@/lib/routing/listing-query-redirect";
 
 /**
@@ -13,6 +14,8 @@ import { canonicalizeListingSearch, isListingPathname } from "@/lib/routing/list
  *  1. 301 al dominio canonico (solo en produccion) y a la URL canonica del listado (filtros invalidos, repetidos o
  *     en otra forma). No consulta la API.
  *  2. 410 para una publicacion cerrada (`gone-gate.ts`): Next no deja que una pagina elija su codigo HTTP.
+ *  3. 404 para el prefijo de un idioma que el sitio no tiene habilitado (`locale-gate.ts`), aunque la cache de ISR
+ *     aun guarde la pagina de cuando estaba activo.
  * La reescritura del idioma principal (sin prefijo) vive en `next.config.ts` (`localeRewrites`).
  */
 const deps: GoneGateDeps = {
@@ -33,7 +36,10 @@ const deps: GoneGateDeps = {
   },
   now: () => Date.now(),
 };
-const goneGate = createGoneGate(deps);
+// La compuerta del 410 y la de idiomas apagados comparten la lectura (y la cache) de los idiomas del sitio.
+const readLocales = createLocalesReader(deps);
+const goneGate = createGoneGate(deps, readLocales);
+const isDisabledLocalePath = createLocaleGate({ readLocales });
 
 /**
  * Marca de la subpeticion interna que pide el aviso: valor SECRETO del proceso (no adivinable desde afuera). Si la
@@ -77,7 +83,7 @@ interface Notice {
 const notices = new Map<string, Notice>();
 const noticesInFlight = new Map<string, Promise<Notice | null>>();
 
-async function loadNotice(noticePath: string): Promise<Notice | null> {
+async function loadNotice(noticePath: string, expectedStatus: number): Promise<Notice | null> {
   try {
     // El origen sale SOLO del entorno del servidor (`NEXT_PUBLIC_SITE_URL`), nunca de la cabecera `Host`: sin SSRF.
     const origin = getPublicEnv().NEXT_PUBLIC_SITE_URL;
@@ -86,7 +92,7 @@ async function loadNotice(noticePath: string): Promise<Notice | null> {
       redirect: "manual",
       signal: AbortSignal.timeout(5_000),
     });
-    if (inner.status !== 200) return null;
+    if (inner.status !== expectedStatus) return null;
     const headers: Array<[string, string]> = [];
     inner.headers.forEach((value, name) => {
       if (!SKIPPED_HEADERS.has(name.toLowerCase())) headers.push([name, value]);
@@ -97,15 +103,18 @@ async function loadNotice(noticePath: string): Promise<Notice | null> {
   }
 }
 
-async function goneResponse(
+async function noticeResponse(
   request: NextRequest,
   noticePath: string,
+  status: 404 | 410,
 ): Promise<NextResponse | null> {
   let notice = notices.get(noticePath);
   if (!notice || notice.expires <= Date.now()) {
     let pending = noticesInFlight.get(noticePath);
     if (!pending) {
-      pending = loadNotice(noticePath).finally(() => noticesInFlight.delete(noticePath));
+      pending = loadNotice(noticePath, status === 410 ? 200 : 404).finally(() =>
+        noticesInFlight.delete(noticePath),
+      );
       noticesInFlight.set(noticePath, pending);
     }
     const loaded = await pending;
@@ -115,9 +124,16 @@ async function goneResponse(
     notice = loaded;
   }
   const headers = new Headers(notice.headers);
-  headers.set("cache-control", "public, max-age=0, s-maxage=60");
+  // El 410 es definitivo (D15) y se puede cachear en el borde; el 404 de un idioma apagado puede dejar de serlo en
+  // cuanto se lo vuelva a encender: no se guarda.
+  headers.set(
+    "cache-control",
+    status === 410
+      ? "public, max-age=0, s-maxage=60"
+      : "private, no-cache, no-store, max-age=0, must-revalidate",
+  );
   return new NextResponse(request.method === "HEAD" ? null : notice.body.slice(0), {
-    status: 410,
+    status,
     headers,
   });
 }
@@ -163,9 +179,14 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   }
 
   if (isDocumentRequest(request)) {
+    if (await isDisabledLocalePath(pathname)) {
+      // `/_default/...` es 404 para todo pedido externo (ver `localeRewrites`): el aviso es la pagina 404 del sitio.
+      const response = await noticeResponse(request, "/_default/404", 404);
+      if (response) return withRuntimeCsp(response);
+    }
     const decision = await goneGate(pathname);
     if (decision) {
-      const response = await goneResponse(request, decision.noticePath);
+      const response = await noticeResponse(request, decision.noticePath, 410);
       if (response) return withRuntimeCsp(response);
     }
   }

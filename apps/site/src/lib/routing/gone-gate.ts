@@ -44,21 +44,21 @@ function setBounded<V>(map: Map<string, V>, key: string, value: V, max: number):
   map.set(key, value);
 }
 
-export function createGoneGate(deps: GoneGateDeps) {
-  // `gone` es definitivo y se guarda aparte: un barrido de slugs inexistentes no puede desalojarlo.
-  const gone = new Map<string, number>();
-  const other = new Map<string, number>();
-  // Consultas en vuelo por clave: N pedidos simultaneos de la misma URL hacen UNA llamada a la API.
-  const inFlight = new Map<string, Promise<ListingState>>();
-  let locales: { value: SiteLocalesLike; expires: number } | undefined;
+/**
+ * Lector de los idiomas del sitio con cache LOCAL y una sola consulta en vuelo. Lo comparten la compuerta del 410 y la
+ * de idiomas apagados (`locale-gate.ts`). `maxAgeMs` es cuanto vale lo ya leido para quien pregunta (por defecto
+ * `LOCALES_TTL_MS`): quien necesita enterarse antes de un cambio (idioma recien apagado) pide un plazo mas corto.
+ */
+export function createLocalesReader(deps: Pick<GoneGateDeps, "locales" | "now">) {
+  let locales: { value: SiteLocalesLike; readAt: number } | undefined;
   let localesInFlight: Promise<SiteLocalesLike | null> | undefined;
 
-  function readLocales(): Promise<SiteLocalesLike | null> {
-    if (locales && locales.expires > deps.now()) return Promise.resolve(locales.value);
+  return function readLocales(maxAgeMs: number = LOCALES_TTL_MS): Promise<SiteLocalesLike | null> {
+    if (locales && deps.now() - locales.readAt < maxAgeMs) return Promise.resolve(locales.value);
     localesInFlight ??= deps.locales().then(
       (value) => {
         localesInFlight = undefined;
-        if (value) locales = { value, expires: deps.now() + LOCALES_TTL_MS };
+        if (value) locales = { value, readAt: deps.now() };
         return value;
       },
       () => {
@@ -67,7 +67,18 @@ export function createGoneGate(deps: GoneGateDeps) {
       },
     );
     return localesInFlight;
-  }
+  };
+}
+
+export function createGoneGate(
+  deps: GoneGateDeps,
+  readLocales: ReturnType<typeof createLocalesReader> = createLocalesReader(deps),
+) {
+  // `gone` es definitivo y se guarda aparte: un barrido de slugs inexistentes no puede desalojarlo.
+  const gone = new Map<string, number>();
+  const other = new Map<string, number>();
+  // Consultas en vuelo por clave: N pedidos simultaneos de la misma URL hacen UNA llamada a la API.
+  const inFlight = new Map<string, Promise<ListingState>>();
 
   function stateOf(key: string, locale: Locale, slug: string): Promise<ListingState> {
     const now = deps.now();

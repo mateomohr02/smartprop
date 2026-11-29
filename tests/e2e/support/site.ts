@@ -55,6 +55,34 @@ export async function invalidateSite(
   expect(response.status(), "revalidacion del sitio").toBe(200);
 }
 
+/**
+ * Compuerta entre el sitio de A y la API (`support/api-gate.mjs`): retiene la RESPUESTA de los pedidos que coinciden con la
+ * regla hasta `release()`. La API ya contesto con los datos de ese instante; el sitio los recibe despues. Sirve para provocar
+ * a proposito la carrera de ISR: un render que leyo los datos ANTES de un cambio y termina DESPUES de la invalidacion.
+ * Mientras hay una regla activa afecta a cualquier pedido que coincida (por eso las reglas llevan un marcador unico).
+ */
+export const apiGate = {
+  /** Retiene las respuestas de `GET <path>` cuya URL contiene `includes`, dejando pasar los primeros `skip` que coinciden. */
+  async hold(rule: { path: string; includes: string; skip?: number }): Promise<void> {
+    const response = await fetch(`${URLS.apiGate}/__gate/hold`, {
+      method: "POST",
+      body: JSON.stringify(rule),
+    });
+    expect(response.status, "compuerta: retener").toBe(204);
+  },
+  async state(): Promise<{ holding: boolean; held: number }> {
+    return (await (await fetch(`${URLS.apiGate}/__gate/state`)).json()) as {
+      holding: boolean;
+      held: number;
+    };
+  },
+  /** Libera lo retenido y deja de retener. */
+  async release(): Promise<void> {
+    const response = await fetch(`${URLS.apiGate}/__gate/release`, { method: "POST" });
+    expect(response.status, "compuerta: liberar").toBe(204);
+  },
+};
+
 /** Una foto de 1x1 px para toda imagen de Cloudinary y de teselas: el navegador de la prueba no sale a internet. */
 export async function stubExternalImages(page: Page): Promise<void> {
   await page.route(/^https:\/\/(res\.cloudinary\.com|tiles\.example\.test)\//, (route) =>

@@ -24,6 +24,8 @@ export const PORT_OFFSETS = {
   smartprop: 200,
   /** Segunda instancia del panel (D43): habla con `apiBilling`, para probar cobros contra el simulador de Mercado Pago. */
   smartpropBilling: 201,
+  /** Compuerta entre el sitio de A y la API (`support/api-gate.mjs`): retiene respuestas a pedido para provocar carreras de ISR. */
+  apiGate: 202,
   /** Servidor de fakes HTTP (infra/fakes): hoy solo se usa su Cloudinary. */
   fakes: 300,
   /** Puerto de depuracion del Chrome de Lighthouse (`pnpm test:lighthouse`): 9341 con la base por defecto. */

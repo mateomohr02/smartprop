@@ -280,6 +280,14 @@ export default defineConfig({
       url: `${URLS.apiBilling}/health`,
       env: apiBillingEnv(),
     }),
+    // Compuerta entre el sitio de A y la API: reenvia todo y, a pedido de una prueba, retiene respuestas (ver `support/api-gate.mjs`).
+    server({
+      name: "api-gate",
+      command: "node support/api-gate.mjs",
+      cwd: fileURLToPath(new URL(".", import.meta.url)),
+      url: `${URLS.apiGate}/__gate/state`,
+      env: { GATE_PORT: String(PORTS.apiGate), GATE_TARGET: URLS.api },
+    }),
     server({
       name: "site-a",
       // Cada instancia (A, B y F) corre desde SU copia del build (`.next-a`, `.next-b`, `.next-f`) y `.next` queda
