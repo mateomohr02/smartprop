@@ -118,6 +118,16 @@ export interface SeededTenant {
   alertId: string;
   alertDedupeKey: string;
   /**
+   * Cobro sembrado (D47, GM4-02, migracion 066), sobre la cuota emitida: un cobro `posted` con su asiento, una imputacion a la linea de
+   * alquiler, la parte del propietario y el recibo numero 1. El monto y la clave de idempotencia son UNICOS por tenant (marcadores).
+   */
+  leasePaymentId: string;
+  leasePaymentAmount: number;
+  leasePaymentIdempotencyKey: string;
+  paymentAllocationId: string;
+  paymentOwnerShareId: string;
+  receiptId: string;
+  /**
    * Blog sembrado (M7-02): una nota PUBLICADA con su traduccion en espanol y una mencion a la publicacion sembrada. Titulo y
    * slug son UNICOS por tenant y largos: `tenantMarkers` los busca como marcadores de fuga entre tenants.
    */
@@ -597,11 +607,21 @@ async function seedTenant(
     templateId: peopleContracts.lineTemplateId,
     ledgerTransactionId: management.ledgerTransactionId,
   });
+  const payments = await seedPayments(client, tenantId, key, {
+    contractId: peopleContracts.contractId,
+    cashAccountId: management.cashAccountId,
+    ledgerTransactionId: management.ledgerTransactionId,
+    installmentId: installments.installmentId,
+    installmentLineId: installments.installmentLineId,
+    ownerPersonId: peopleContracts.ownerPersonId,
+    userId: ownerId,
+  });
   return {
     ...inventory,
     ...management,
     ...peopleContracts,
     ...installments,
+    ...payments,
     ...metrics,
     ...crm,
     ...billing,
@@ -976,6 +996,92 @@ async function seedInstallments(
       adjustmentNewAmount,
       alertId,
       alertDedupeKey,
+    };
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  }
+}
+
+/**
+ * Cobro de un tenant (D47, migracion 066) sobre su cuota emitida: el cobro (su asiento es el del libro sembrado: cualquiera del
+ * tenant alcanza para la FK compuesta, y asi no cambian los saldos ni los asientos que cuentan las pruebas del libro), su imputacion
+ * a la linea de alquiler, la parte del propietario y el recibo 1 (la secuencia `receipt` ya esta en 1: la sembro `seedManagement`).
+ * Todo en UNA transaccion: el cobro valida al COMMIT que sus imputaciones suman sus partes (INV-11).
+ */
+async function seedPayments(
+  client: Client,
+  tenantId: string,
+  key: string,
+  refs: {
+    contractId: string;
+    cashAccountId: string;
+    ledgerTransactionId: string;
+    installmentId: string;
+    installmentLineId: string;
+    ownerPersonId: string;
+    userId: string;
+  },
+): Promise<
+  Pick<
+    SeededTenant,
+    | "leasePaymentId"
+    | "leasePaymentAmount"
+    | "leasePaymentIdempotencyKey"
+    | "paymentAllocationId"
+    | "paymentOwnerShareId"
+    | "receiptId"
+  >
+> {
+  const leasePaymentAmount = key === "a" ? 101_010 : 202_020;
+  const leasePaymentIdempotencyKey = `seed-payment-${key}-${tenantId}`;
+  const feeAmount = Math.round(leasePaymentAmount * 0.06);
+  await client.query("BEGIN");
+  try {
+    const leasePaymentId = randomUUID();
+    await client.query(
+      `INSERT INTO "LeasePayment"
+         ("id","tenantId","contractId","cashAccountId","amount","principalAmount","lateFeeAmount","receivedOn","method","reference",
+          "idempotencyKey","requestHash","transactionId","createdBy")
+       VALUES ($1,$2,$3,$4,$5,$5,0,CURRENT_DATE,'cash',NULL,$6,$7,$8,$9)`,
+      [
+        leasePaymentId,
+        tenantId,
+        refs.contractId,
+        refs.cashAccountId,
+        leasePaymentAmount,
+        leasePaymentIdempotencyKey,
+        "b".repeat(64),
+        refs.ledgerTransactionId,
+        refs.userId,
+      ],
+    );
+    const paymentAllocationId = await id(
+      client,
+      `INSERT INTO "PaymentAllocation" ("tenantId","paymentId","installmentId","installmentLineId","kind","amount")
+       VALUES ($1,$2,$3,$4,'line',$5) RETURNING "id"`,
+      [tenantId, leasePaymentId, refs.installmentId, refs.installmentLineId, leasePaymentAmount],
+    );
+    const paymentOwnerShareId = await id(
+      client,
+      `INSERT INTO "PaymentOwnerShare" ("tenantId","paymentId","ownerPersonId","kind","grossAmount","lateFeeAmount","feeAmount")
+       VALUES ($1,$2,$3,'collection',$4,0,$5) RETURNING "id"`,
+      [tenantId, leasePaymentId, refs.ownerPersonId, leasePaymentAmount, feeAmount],
+    );
+    const receiptId = await id(
+      client,
+      `INSERT INTO "Receipt" ("tenantId","paymentId","pointOfSale","number","issuedOn")
+       VALUES ($1,$2,1,1,CURRENT_DATE) RETURNING "id"`,
+      [tenantId, leasePaymentId],
+    );
+    await client.query("COMMIT");
+    return {
+      leasePaymentId,
+      leasePaymentAmount,
+      leasePaymentIdempotencyKey,
+      paymentAllocationId,
+      paymentOwnerShareId,
+      receiptId,
     };
   } catch (error) {
     await client.query("ROLLBACK");

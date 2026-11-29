@@ -48,11 +48,14 @@ export function createManagementAlertsRun(deps: ManagementAlertsRunDeps) {
       today: string,
       settings: AlertsRunSettings,
     ): Promise<AlertsRunResult> {
-      const [existing, adjustments, endingContracts, drafts] = await Promise.all([
+      const [existing, adjustments, endingContracts, drafts, overdue] = await Promise.all([
         repository.listManaged(ctx),
         repository.listOpenAdjustments(ctx),
         repository.listEndingContracts(ctx, today, settings.contractEndAlertDays),
         repository.listDraftInstallments(ctx, `${today.slice(0, 7)}-01`),
+        // --- GM4-07 --- mora (L21-02, L21-03)
+        repository.listOverdueInstallments(ctx, today),
+        // --- fin GM4-07 ---
       ]);
       const { desired, invalid } = computeDesiredAlerts({
         today,
@@ -61,6 +64,7 @@ export function createManagementAlertsRun(deps: ManagementAlertsRunDeps) {
         adjustments,
         endingContracts,
         drafts,
+        overdue,
         existing,
         dayOf: (instant) => localDay(instant, timezone),
       });

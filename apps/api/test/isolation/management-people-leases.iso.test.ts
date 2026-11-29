@@ -851,6 +851,13 @@ function resourceId(model: string, key: TenantKey): string {
     // --- GM3-11 ---
     Installment: t.draftInstallmentId,
     // --- fin GM3-11 ---
+    // --- GM4-03 ---
+    CashAccount: t.cashAccountId,
+    // --- fin GM4-03 ---
+    // --- GM4-05 ---
+    LeasePayment: t.leasePaymentId,
+    Receipt: t.receiptId,
+    // --- fin GM4-05 ---
   };
   const id = ids[model];
   if (!id)
@@ -870,6 +877,9 @@ function urlFor(route: RouteMeta, key: TenantKey, missing = false): string {
     const owner = missing ? randomUUID() : seed[key].contractId;
     url += `?ownerType=lease_contract&ownerId=${owner}`;
   }
+  // --- GM4-07 --- la cuenta corriente del propietario exige la moneda (si no, 422 antes de mirar el recurso)
+  if (route.path === `${MGMT}/ledger/statements/owner/:personId`) url += "?currency=ARS";
+  // --- fin GM4-07 ---
   return url;
 }
 
@@ -910,6 +920,12 @@ const ROUTE_BODIES: Record<string, unknown> = {
   "POST /installments/:id/issue": undefined,
   "POST /installments/:id/void": { reasonCode: "other" },
   // --- fin GM3-11 ---
+  // --- GM4-03 --- cajas: un renombrado valido por su forma
+  "PUT /cash-accounts/:id": { name: "Nombre Cruzado" },
+  // --- fin GM4-03 ---
+  // --- GM4-10a --- reversa de cobro: el motivo codificado valido por su forma
+  "POST /payments/:id/reverse": { reasonCode: "entered_in_error" },
+  // --- fin GM4-10a ---
 };
 
 // ---------------------------------------------------------------------------------------------------------------------------
@@ -926,6 +942,10 @@ describe("SEC-01 / SEC-21 · recurso ajeno = 404 identico a uno inexistente, por
     it(`cada ruta con :id: lo de ${theirs.toUpperCase()} pedido por ${mine.toUpperCase()} (owner, admin y agent donde el diseño lo admite) da el MISMO 404 que un ID inexistente y B no cambia`, async () => {
       const routes = idRoutes();
       expect(routes.length).toBeGreaterThanOrEqual(15);
+      // --- GM4-06 --- las rutas de cobranza del agente (`GET /contracts/:id/debt`) piden `agentsCanCollect`: se prueba ACTIVADO
+      // para que llegue al recurso y el ajeno de 404 (el 403 sin la opcion tiene su prueba mas abajo).
+      await setAgentsCanCollect(true);
+      // --- fin GM4-06 ---
       const before = await bothSnapshots(world);
       for (const route of routes) {
         const key = routeKey(route);
@@ -953,6 +973,7 @@ describe("SEC-01 / SEC-21 · recurso ajeno = 404 identico a uno inexistente, por
         }
       }
       await expectUnchanged(world, before, "404 de recurso ajeno");
+      await setAgentsCanCollect(false); // GM4-06
     });
   }
 
@@ -1202,7 +1223,59 @@ const DESIGN_ROLES: Record<string, readonly Role[]> = {
   [`POST ${MGMT}/installments/:id/issue`]: [O, A],
   [`POST ${MGMT}/installments/:id/void`]: [O, A],
   // --- fin GM3-11 ---
+  // --- GM4-03 --- Cajas y bancos: arquitectura «Caja y bancos, y libro»; solo O y A
+  [`GET ${MGMT}/cash-accounts`]: [O, A, G],
+  [`POST ${MGMT}/cash-accounts`]: [O, A],
+  [`PUT ${MGMT}/cash-accounts/:id`]: [O, A],
+  [`GET ${MGMT}/cash-accounts/:id/movements`]: [O, A],
+  // --- fin GM4-03 ---
+  // --- GM4-05 --- Recibos: O y A; el agente solo con `agentsCanCollect` (sin el, el servicio responde 403)
+  [`GET ${MGMT}/payments/:id/receipt`]: [O, A, G],
+  [`GET ${MGMT}/receipts/:id/pdf`]: [O, A, G],
+  // --- fin GM4-05 ---
+  // --- GM4-10a --- Cobros: O y A; el agente solo con `agentsCanCollect`. La reversa (L22) es solo de O y A.
+  [`POST ${MGMT}/payments`]: [O, A, G],
+  [`GET ${MGMT}/payments`]: [O, A, G],
+  [`GET ${MGMT}/payments/:id`]: [O, A, G],
+  [`POST ${MGMT}/payments/:id/reverse`]: [O, A],
+  // --- fin GM4-10a ---
+  // --- GM4-06 --- Deuda del contrato: O y A; el agente solo con `agentsCanCollect` (sin el, el servicio responde 403)
+  [`GET ${MGMT}/contracts/:id/debt`]: [O, A, G],
+  // --- fin GM4-06 ---
+  // --- GM4-07 --- Cuentas corrientes (arquitectura «Caja y bancos, y libro»): la del inquilino tambien la ve el agente; la del propietario, no
+  [`GET ${MGMT}/ledger/statements/lessee/:contractId`]: [O, A],
+  [`GET ${MGMT}/ledger/statements/owner/:personId`]: [O, A],
+  // --- fin GM4-07 ---
 };
+
+/** Rutas que el agente usa solo si el dueño activo `agentsCanCollect` (D48 O-46/O-47; sin el, 403 sin mirar el recurso). */
+const AGENT_COLLECT_ROUTES: readonly string[] = [
+  // --- GM4-05 ---
+  `GET ${MGMT}/payments/:id/receipt`,
+  `GET ${MGMT}/receipts/:id/pdf`,
+  // --- fin GM4-05 ---
+  // --- GM4-03b ---
+  `GET ${MGMT}/cash-accounts`,
+  // --- fin GM4-03b ---
+  // --- GM4-10a --- `POST /payments` no esta aqui: exige `Idempotency-Key` y esta sonda no manda cabeceras (422 antes del 403);
+  // su 403 sin `agentsCanCollect` se prueba aparte, con la cabecera, en el `it` de GM4-10a de mas abajo.
+  `GET ${MGMT}/payments`,
+  `GET ${MGMT}/payments/:id`,
+  // --- fin GM4-10a ---
+  // --- GM4-06 ---
+  `GET ${MGMT}/contracts/:id/debt`,
+  // --- fin GM4-06 ---
+];
+
+async function setAgentsCanCollect(value: boolean): Promise<void> {
+  for (const tenantId of [seed.a.id, seed.b.id]) {
+    await world.migrator.query(
+      `INSERT INTO "ManagementSettings" ("tenantId","agentsCanCollect") VALUES ($1, $2)
+       ON CONFLICT ("tenantId") DO UPDATE SET "agentsCanCollect" = $2`,
+      [tenantId, value],
+    );
+  }
+}
 
 describe("SEC-29 · matriz de permisos por rol GENERADA del registro de rutas de gestion (cada ruta × owner, admin, agent)", () => {
   const registry = world.buildApp().registry;
@@ -1256,6 +1329,9 @@ describe("SEC-29 · matriz de permisos por rol GENERADA del registro de rutas de
 
   for (const role of ROLES) {
     it(`rol ${role}: 403 FORBIDDEN donde el diseño no lo admite (sin tocar nada); donde lo admite, la ruta lo deja pasar al recurso`, async () => {
+      // Las rutas de cobro del agente dependen de `agentsCanCollect`: la matriz lo prueba ACTIVADO (asi llega al recurso y
+      // el ajeno da 404); el caso apagado tiene su propia prueba abajo.
+      await setAgentsCanCollect(true);
       const before = await bothSnapshots(world);
       const checked = { denied: 0, allowed: 0 };
       for (const route of routes) {
@@ -1283,8 +1359,67 @@ describe("SEC-29 · matriz de permisos por rol GENERADA del registro de rutas de
       }
       expect(checked.denied + checked.allowed).toBe(routes.length);
       await expectUnchanged(world, before, `matriz · ${role}`);
+      await setAgentsCanCollect(false);
     });
   }
+
+  it("sin `agentsCanCollect`, el agente recibe el MISMO 403 en las rutas de cobro con un id propio, ajeno o inexistente, y nada cambia", async () => {
+    await setAgentsCanCollect(false);
+    const before = await bothSnapshots(world);
+    const token = bearer(world.panelToken("a", "agent"));
+    const collectRoutes = routes.filter((route) => AGENT_COLLECT_ROUTES.includes(routeKey(route)));
+    expect(collectRoutes.map(routeKey).sort()).toEqual([...AGENT_COLLECT_ROUTES].sort());
+    for (const route of collectRoutes) {
+      const key = routeKey(route);
+      const body =
+        route.method === "get" || route.method === "delete" ? undefined : probeBody(key, route);
+      const urls = route.path.includes(":")
+        ? [urlFor(route, "a"), urlFor(route, "b"), urlFor(route, "b", true)]
+        : [urlFor(route, "a")];
+      const bodies: unknown[] = [];
+      for (const url of urls) {
+        const res = await send(world.app, route.method, url, token, body);
+        expect(res.status, `${key} · ${url}: ${res.text}`).toBe(403);
+        expect(res.body.code, key).toBe("FORBIDDEN");
+        bodies.push(res.body);
+      }
+      for (const other of bodies) expect(other, `${key}: 403 distinguible`).toEqual(bodies[0]);
+    }
+    await expectUnchanged(world, before, "agente sin agentsCanCollect");
+  });
+
+  // --- GM4-10a --- `POST /payments` necesita `Idempotency-Key` (la sonda de arriba no manda cabeceras: 422 antes del 403).
+  it("sin `agentsCanCollect`, el agente recibe el MISMO 403 al registrar un cobro con un contrato y una caja propios, ajenos o inexistentes, y nada cambia", async () => {
+    await setAgentsCanCollect(false);
+    const before = await bothSnapshots(world);
+    const token = {
+      ...bearer(world.panelToken("a", "agent")),
+      "Idempotency-Key": "iso-gm4-10a-agent-off",
+    };
+    const url = `${MGMT}/payments`;
+    const body = (contractId: string, cashAccountId: string) => ({
+      contractId,
+      cashAccountId,
+      amount: 1000,
+      receivedOn: "2026-11-11",
+      method: "cash",
+    });
+    const bodies: unknown[] = [];
+    for (const payload of [
+      body(seed.a.contractId, seed.a.cashAccountId),
+      body(seed.b.contractId, seed.b.cashAccountId),
+      body(randomUUID(), randomUUID()),
+    ]) {
+      const res = await send(world.app, "post", url, token, payload);
+      expect(res.status, `POST ${url}: ${res.text}`).toBe(403);
+      expect(res.body.code, "POST /payments").toBe("FORBIDDEN");
+      bodies.push(res.body);
+    }
+    for (const other of bodies)
+      expect(other, "POST /payments: 403 distinguible").toEqual(bodies[0]);
+    await expectUnchanged(world, before, "agente sin agentsCanCollect (POST /payments)");
+  });
+  // --- fin GM4-10a ---
 
   it("un agente no activa, rescinde ni borra un contrato, ni toca un contrato ACTIVO, ni mueve dinero: 403 y nada cambia", async () => {
     const before = await bothSnapshots(world);

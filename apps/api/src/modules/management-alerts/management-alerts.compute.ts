@@ -17,13 +17,15 @@ import type {
   ManagedAlertRow,
   NewAlert,
   OpenAdjustmentRow,
+  OverdueInstallmentRow,
 } from "../../db/repositories/management/alerts.repository.js";
+import { computeOverdueAlerts } from "./overdue.js";
 
 /**
- * Condiciones de las alertas de gestion de GM3-06 (L21-04, L21-05, L21-06, L21-08). Funciones PURAS: «hoy» llega como argumento
- * (dia local del tenant, con el `Clock` inyectado) y nada lee la base. Cada condicion se convierte en una alerta DESEADA con su
- * `dedupeKey`, severidad y `data` estricto (solo numeros, fechas y codigos cerrados, validados con el schema de `packages/shared`).
- * Las de mora, propietarios sin liquidar y cobertura (L21-02, 03, 07, 09) son de GM4 y no se calculan aca.
+ * Condiciones de las alertas de gestion de GM3-06 (L21-04, L21-05, L21-06, L21-08) y de mora de GM4-07 (L21-02, L21-03, en
+ * `overdue.ts`). Funciones PURAS: «hoy» llega como argumento (dia local del tenant, con el `Clock` inyectado) y nada lee la base.
+ * Cada condicion se convierte en una alerta DESEADA con su `dedupeKey`, severidad y `data` estricto (solo numeros, fechas y codigos
+ * cerrados, validados con el schema de `packages/shared`). Propietarios sin liquidar y cobertura (L21-07, 09) no se calculan aca.
  */
 
 /** Una alerta que HOY deberia existir abierta. */
@@ -38,6 +40,8 @@ export interface ComputeInput {
   adjustments: readonly OpenAdjustmentRow[];
   endingContracts: readonly EndingContractRow[];
   drafts: readonly DraftInstallmentRow[];
+  /** Cuotas vencidas con capital impago (mora, GM4-07). Sin este dato no se calcula mora. */
+  overdue?: readonly OverdueInstallmentRow[];
   /** Alertas ya existentes (los dias que lleva propuesto un ajuste salen de la fecha de alta de su alerta). */
   existing: readonly ManagedAlertRow[];
   /** Dia local de un instante (la zona horaria del tenant). */
@@ -134,6 +138,12 @@ export function computeDesiredAlerts(input: ComputeInput): ComputeResult {
     });
   }
 
+  // --- GM4-07 --- L21-02: mora (cuotas emitidas o parciales vencidas).
+  const overdue = computeOverdueAlerts(input.overdue ?? [], input.today);
+  desired.push(...overdue.desired);
+  invalid += overdue.invalid;
+  // --- fin GM4-07 ---
+
   return { desired, invalid };
 }
 
@@ -170,7 +180,7 @@ const sameData = (a: unknown, b: unknown): boolean =>
  *  - `resolved` cuya condicion volvio: se reabre;
  *  - `dismissed`: reaparece SOLO si la severidad sube respecto de la que tenia al descartarla; si no, no se toca;
  *  - `open` administrada por el job cuya condicion ya no se cumple: pasa a `resolved`.
- * Las alertas de otros tipos (mora, propietarios, cobertura: GM4) no entran en `existing` y jamas se resuelven aca.
+ * Las alertas de otros tipos (propietarios, cobertura) no entran en `existing` y jamas se resuelven aca.
  */
 export function planAlertActions(
   existing: readonly ManagedAlertRow[],

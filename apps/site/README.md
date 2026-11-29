@@ -167,6 +167,15 @@ prueba de humo: 8 URLs desconocidas nuevas produjeron 16 llamadas a la API antes
   la clave junto con el conjunto de tags: la misma clave con los mismos tags responde 200 sin volver a invalidar; la
   misma clave con otros tags si invalida. Del lado del worker, `revalidate.test.ts` (header = `request.idempotencyKey`)
   y `revalidation.int.test.ts` (el handler pasa `job.idempotencyKey`) ya cubren que viaja esa clave.
+- **Carrera "render en curso" vs invalidacion.** `revalidateTag` vence los tags en el instante T, pero Next da por fresca
+  toda entrada escrita despues de T aunque sus datos se hayan leido antes (un listado que empezo a renderizarse antes de
+  publicar y termina despues se servia viejo hasta su `revalidate`, hasta 1 h). Dos defensas:
+  1. **Generacion en la clave** (`cachedApiCall`, `lib/api/public.ts`): cada lectura de datos lleva en su clave la
+     generacion de sus tags (una entrada centinela que Next regenera tras cada invalidacion). Un render que empezo antes
+     de T guarda bajo la generacion vieja, que nadie vuelve a leer. Exacto para datos y paginas por pedido (listado).
+  2. **Segunda invalidacion diferida** (`REVALIDATE_FOLLOW_UP_MS`, 15 s por defecto, en `after`): descarta una pagina de ISR
+     (home, detalle) cuyo render empezo antes de T. Mejor esfuerzo; sin ella el desfase llega hasta el `revalidate` de la pagina.
+     Prueba: `tests/e2e/specs/e2e-02-sitio-carrera-isr.spec.ts` (provoca la carrera a proposito con `support/api-gate.mjs`).
 
 ## Vista previa protegida (M9-05, L07)
 

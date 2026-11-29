@@ -1,4 +1,7 @@
-/** Rutas del panel de gestion (sin basePath). Pantallas G2 (personas), G3 (inmuebles), G4 (contratos), G7 (ajustes) y G12 (alertas). */
+/**
+ * Rutas del panel de gestion (sin basePath). Pantallas G2 (personas), G3 (inmuebles), G4 (contratos), G7 (ajustes),
+ * G10 (caja), G11 (cuenta corriente) y G12 (alertas).
+ */
 export const MANAGEMENT_ROUTES = {
   home: "/panel/gestion",
   people: "/panel/gestion/personas",
@@ -7,6 +10,8 @@ export const MANAGEMENT_ROUTES = {
   contracts: "/panel/gestion/contratos",
   adjustments: "/panel/gestion/ajustes",
   alerts: "/panel/gestion/alertas",
+  cashBox: "/panel/gestion/caja",
+  statements: "/panel/gestion/cuenta-corriente",
 } as const;
 
 /** Ficha de una persona (G2). */
@@ -52,4 +57,19 @@ export function adjustmentPath(adjustmentId: string): string {
 /** Ajustes de un contrato (G7 filtrada por contrato). */
 export function adjustmentsOfLeasePath(leaseId: string): string {
   return `${MANAGEMENT_ROUTES.adjustments}?contrato=${encodeURIComponent(leaseId)}`;
+}
+
+/** Movimientos de una caja o banco (G10). */
+export function cashAccountPath(accountId: string): string {
+  return `${MANAGEMENT_ROUTES.cashBox}/${accountId}`;
+}
+
+/** Cuenta corriente del inquilino de un contrato (G11). */
+export function lesseeStatementPath(contractId: string): string {
+  return `${MANAGEMENT_ROUTES.statements}/inquilino/${contractId}`;
+}
+
+/** Cuenta corriente de un propietario (G11). */
+export function ownerStatementPath(personId: string): string {
+  return `${MANAGEMENT_ROUTES.statements}/propietario/${personId}`;
 }

@@ -493,6 +493,23 @@ describe("gestion · documentos (GM2-06)", () => {
     });
   });
 
+  describe("recibos (GM4-12b)", () => {
+    it("no se suben: ownerType `receipt` o kind `receipt` dan 422 VALIDATION_ERROR, tambien para owner, y no dejan fila ni objeto", async () => {
+      const file = { data: PDF, name: "a.pdf" };
+      const cases: Array<Record<string, string>> = [
+        { kind: "contract", ownerType: "receipt", ownerId: randomUUID() },
+        { kind: "receipt", ownerType: "lease_contract", ownerId: contractA },
+        { kind: "receipt", ownerType: "receipt", ownerId: randomUUID() },
+      ];
+      for (const fields of cases) {
+        const res = await upload("ownerA", fields, file).expect(422);
+        expect(res.body.code).toBe("VALIDATION_ERROR");
+      }
+      expect(await documents("a")).toEqual([]);
+      expect(storage.calls).toEqual([]);
+    });
+  });
+
   describe("aislamiento de la subida y del listado (SEC-25)", () => {
     it("un dueño de otro tenant, inexistente o de un tipo sin modulo todavia responde 404 y no deja nada", async () => {
       const file = { data: PDF, name: "a.pdf" };

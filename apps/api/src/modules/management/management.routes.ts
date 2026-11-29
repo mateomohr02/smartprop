@@ -38,6 +38,31 @@ import { createAlertsRepository } from "../../db/repositories/management/alerts.
 import { registerManagementAlertsRoutes } from "../management-alerts/management-alerts.routes.js";
 import { createManagementAlertsService } from "../management-alerts/management-alerts.service.js";
 // --- fin GM3-06 ---
+// --- GM4-05 ---
+import { createReceiptsRepository } from "../../db/repositories/management/receipts.repository.js";
+import { registerReceiptsRoutes } from "../receipts/receipts.routes.js";
+import { createReceiptsService } from "../receipts/receipts.service.js";
+// --- fin GM4-05 ---
+
+// --- GM4-03 cash ---
+import { createCashRepository } from "../../db/repositories/management/cash.repository.js";
+import { registerCashRoutes } from "../cash/cash.routes.js";
+import { createCashService } from "../cash/cash.service.js";
+// --- fin GM4-03 ---
+// --- GM4-04 collections ---
+import { createPaymentsRepository } from "../../db/repositories/management/payments.repository.js";
+import { registerCollectionsRoutes } from "../collections/collections.routes.js";
+import { createCollectionsService } from "../collections/collections.service.js";
+// --- fin GM4-04 ---
+// --- GM4-06 ---
+import { createInstallmentsCollectionRepository } from "../../db/repositories/management/installments-collection.repository.js";
+import { createInstallmentDebtService } from "../installments/installments.debt.js";
+import { createInstallmentVoidService } from "../installments/installments.void.js";
+// --- fin GM4-06 ---
+// --- GM4-07 ---
+import { createStatementsRepository } from "../../db/repositories/management/statements.repository.js";
+import { createStatementsService } from "../ledger/statements.service.js";
+// --- fin GM4-07 ---
 
 export interface ManagementRoutesDeps {
   /** Conexion del rol `app`: las consultas corren en la transaccion del contexto del request. */
@@ -72,7 +97,16 @@ export function registerManagementRoutes(
     repository: createLedgerRepository(deps.sequelize),
     clock: deps.clock,
   });
-  registerLedgerRoutes(routes, { ledger });
+  // --- GM4-07 --- cuentas corrientes del inquilino y del propietario (lectura del libro con una etiqueta por fila)
+  registerLedgerRoutes(routes, {
+    ledger,
+    statements: createStatementsService({
+      ledger,
+      repository: createStatementsRepository(deps.sequelize),
+      clock: deps.clock,
+    }),
+  });
+  // --- fin GM4-07 ---
   registerPeopleRoutes(routes, {
     people: createPeopleService({
       repository: createPeopleRepository(deps.sequelize),
@@ -90,13 +124,33 @@ export function registerManagementRoutes(
     }),
   });
   // --- GM3-04 installments ---
+  // --- GM4-06: deuda del contrato, detalle con lo cobrado y anulacion de cuotas emitidas (L22-09/10) ---
+  const installmentsRepository = createInstallmentsRepository(deps.sequelize);
+  const installmentsCollection = createInstallmentsCollectionRepository(deps.sequelize);
+  const installmentsService = createInstallmentsService({
+    repository: installmentsRepository,
+    ledger,
+    clock: deps.clock,
+  });
+  const installmentsDebt = createInstallmentDebtService({
+    collection: installmentsCollection,
+    installments: installmentsRepository,
+    settings: createManagementSettingsRepository(deps.sequelize),
+    clock: deps.clock,
+  });
   registerInstallmentsRoutes(routes, {
-    installments: createInstallmentsService({
-      repository: createInstallmentsRepository(deps.sequelize),
+    installments: installmentsService,
+    debt: installmentsDebt,
+    voids: createInstallmentVoidService({
+      installments: installmentsRepository,
+      collection: installmentsCollection,
+      drafts: installmentsService,
       ledger,
+      details: installmentsDebt,
       clock: deps.clock,
     }),
   });
+  // --- fin GM4-06 ---
   // --- fin GM3-04 ---
   // --- GM2-06 documents (bloque aislado) ---
   registerDocumentsRoutes(routes, {
@@ -130,4 +184,36 @@ export function registerManagementRoutes(
     }),
   });
   // --- fin GM3-06 ---
+  // --- GM4-03 cash ---
+  // cash: cajas y bancos con saldo y movimientos (el alta crea la cuenta del libro de cada caja).
+  registerCashRoutes(routes, {
+    cash: createCashService({
+      repository: createCashRepository(deps.sequelize),
+      ledger,
+    }),
+  });
+  // --- fin GM4-03 ---
+  // --- GM4-05 ---
+  // receipts: recibo de un cobro y su PDF en R2 (el recibo nace con el cobro; aca se lee y se pide el PDF).
+  registerReceiptsRoutes(routes, {
+    receipts: createReceiptsService({
+      sequelize: deps.sequelize,
+      repository: createReceiptsRepository(deps.sequelize),
+      storage: deps.documentStorage,
+      clock: deps.clock,
+    }),
+    limiter: deps.rateLimiter,
+  });
+  // --- fin GM4-05 ---
+  // --- GM4-04 collections ---
+  // cobros de alquiler (L17) y su reversa (L22): un solo asiento del libro, el recibo con su numero y el AuditLog en la misma transaccion.
+  registerCollectionsRoutes(routes, {
+    collections: createCollectionsService({
+      repository: createPaymentsRepository(deps.sequelize),
+      ledger,
+      settings: createManagementSettingsRepository(deps.sequelize),
+      clock: deps.clock,
+    }),
+  });
+  // --- fin GM4-04 ---
 }

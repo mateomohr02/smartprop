@@ -19,3 +19,5 @@ export * from "./index-value.enums.js";
 export * from "./adjustment.enums.js";
 export * from "./alert.enums.js";
 export * from "./management-email.enums.js";
+// GM4 (D47): cobranzas.
+export * from "./payment.enums.js";

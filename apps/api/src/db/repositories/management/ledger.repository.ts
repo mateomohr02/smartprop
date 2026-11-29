@@ -447,6 +447,36 @@ export function createLedgerRepository(sequelize: Sequelize) {
       );
     },
 
+    /** Saldo actual de cada caja de `cashAccountIds` (vista `LedgerBalance`, INV-04). Una caja sin cuenta del libro no aparece. */
+    async balancesByCashAccount(
+      ctx: TenancyContext,
+      cashAccountIds: readonly string[],
+    ): Promise<Array<{ cashAccountId: string; balance: string }>> {
+      if (cashAccountIds.length === 0) return [];
+      return select<{ cashAccountId: string; balance: string }>(
+        ctx,
+        `SELECT a."cashAccountId", COALESCE(sum(b."balance"), 0)::text AS "balance"
+           FROM "LedgerAccount" a
+           JOIN "LedgerBalance" b ON b."accountId" = a."id" AND b."tenantId" = a."tenantId"
+          WHERE a."tenantId" = $1 AND a."cashAccountId" = ANY($2::uuid[])
+          GROUP BY a."cashAccountId"`,
+        [tenantOf(ctx), [...cashAccountIds]],
+      );
+    },
+
+    /** Cuentas del libro de una caja (una por caja desde que `cash` la crea; las sembradas a mano pueden no tenerla). */
+    async findLedgerAccountIdsOfCash(
+      ctx: TenancyContext,
+      cashAccountId: string,
+    ): Promise<string[]> {
+      const rows = await select<{ id: string }>(
+        ctx,
+        `SELECT a."id" FROM "LedgerAccount" a WHERE a."tenantId" = $1 AND a."cashAccountId" = $2 ORDER BY a."createdAt", a."id"`,
+        [tenantOf(ctx), cashAccountId],
+      );
+      return rows.map((row) => row.id);
+    },
+
     /**
      * Totales de cada cuenta hasta el cierre de `asOf` inclusive (`occurredOn <= asOf`), o antes de `before` (exclusive).
      * Suma los movimientos: es la misma cuenta que la vista, con corte de fecha. `onlyWithMovements` omite las cuentas sin

@@ -38,7 +38,7 @@ import type { ManagementSettingsRepository } from "../../db/repositories/managem
 import { localDay, type Clock } from "../../shared/clock/index.js";
 import { forbidden, notFound, validationError } from "../../shared/http/errors.js";
 import type { TenancyContext } from "../../shared/tenancy/index.js";
-import { currencyMismatch } from "../ledger/ledger.errors.js";
+import { accountInactive, currencyMismatch } from "../ledger/ledger.errors.js";
 import { ledgerCodeForCashAccount, type LedgerService } from "../ledger/ledger.service.js";
 import { MANAGEMENT_AUDIT_ACTIONS, writeManagementAudit } from "../management/management.audit.js";
 import {
@@ -229,16 +229,19 @@ export function createLeasesService(deps: LeasesServiceDeps): LeasesService {
     }));
   }
 
-  /** Caja de terceros de la moneda del contrato (404 si no se ve; 422 `CASH_ACCOUNT_CUSTODY_INVALID` / `CURRENCY_MISMATCH`). */
+  /** Caja de terceros de la moneda del contrato, `FOR SHARE` tras el contrato y antes del libro (404 si no se ve; 422 `CASH_ACCOUNT_CUSTODY_INVALID` / `CURRENCY_MISMATCH`). */
   async function requireThirdPartyCash(
     ctx: TenancyContext,
     cashAccountId: string,
     currency: ManagementCurrency,
+    options: { requireActive?: boolean } = {},
   ): Promise<CashAccountStateRow> {
-    const cash = await repository.findCashAccount(ctx, cashAccountId);
+    const cash = await repository.findCashAccount(ctx, cashAccountId, { lock: true });
     if (!cash) throw notFound();
     if (cash.custody !== "third_party") throw cashAccountCustodyInvalid();
     if (cash.currency !== currency) throw currencyMismatch();
+    // Recibir plata nueva exige caja activa (D48 O-45); devolver lo asentado desde una inactiva se permite (como la reversa).
+    if (options.requireActive && !cash.isActive) throw accountInactive();
     return cash;
   }
 
@@ -269,7 +272,10 @@ export function createLeasesService(deps: LeasesServiceDeps): LeasesService {
     row: LeaseRow,
     input: DepositReceive,
   ): Promise<{ transactionId: string; replayed: boolean }> {
-    const cash = await requireThirdPartyCash(ctx, input.cashAccountId, row.currency);
+    // Una repeticion (el deposito ya recibido) devuelve el asiento original aunque la caja se haya dado de baja despues.
+    const cash = await requireThirdPartyCash(ctx, input.cashAccountId, row.currency, {
+      requireActive: row.depositStatus === "pending",
+    });
     const cashAccountId = await cashLedgerAccount(ctx, cash);
     const depositAccountId = (
       await ledger.ensureAccount(ctx, {

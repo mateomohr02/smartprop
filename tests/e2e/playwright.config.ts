@@ -77,6 +77,15 @@ const GESTION_CONTRATOS_SPECS = /e2e-14-gestion-contratos\.spec\.ts$/;
 // E2E-14b (que supone A y C sin la feature al empezar), nunca en paralelo con el.
 const GESTION_CUOTAS_SPECS = /e2e-14-gestion-cuotas-ajustes\.spec\.ts$/;
 
+// E2E-14d (gestion v1, GM4-11): cobranzas, recibos con PDF, reversas, cajas y cuentas corrientes con navegador. Habilita `management`
+// en A y en C, activa `agentsCanCollect`, mueve el reloj del worker un dia y deja alertas de mora y recibos en A: corre DESPUES de
+// E2E-14c, nunca en paralelo con el.
+const GESTION_COBROS_SPECS = /e2e-14-gestion-cobros\.spec\.ts$/;
+
+// E2E-14e (gestion v1, GM4-11b): «Anular cuota» por la interfaz. Habilita `management` en A y C con su propia semilla y las restaura:
+// corre DESPUES de E2E-14d, nunca en paralelo con el.
+const GESTION_ANULAR_SPECS = /e2e-14-gestion-anular-cuota\.spec\.ts$/;
+
 const nextStart = (port: number): string =>
   `pnpm exec next start --hostname ${HOST} --port ${port}`;
 
@@ -126,6 +135,8 @@ export default defineConfig({
         GESTION_SPECS,
         GESTION_CONTRATOS_SPECS,
         GESTION_CUOTAS_SPECS,
+        GESTION_COBROS_SPECS,
+        GESTION_ANULAR_SPECS,
       ],
     },
     // E2E-08 y las pruebas de inventario de M3-07 escriben en el tenant B (barrios, auditoria, outbox e
@@ -209,6 +220,18 @@ export default defineConfig({
       testMatch: GESTION_CUOTAS_SPECS,
       dependencies: ["gestion-contratos"],
     },
+    {
+      name: "gestion-cobros",
+      use: { ...devices["Desktop Chrome"] },
+      testMatch: GESTION_COBROS_SPECS,
+      dependencies: ["gestion-cuotas"],
+    },
+    {
+      name: "gestion-anular",
+      use: { ...devices["Desktop Chrome"] },
+      testMatch: GESTION_ANULAR_SPECS,
+      dependencies: ["gestion-cobros"],
+    },
   ],
   webServer: [
     // Fakes de integraciones (Cloudinary falso por HTTP). Sin build: corre con tsx desde el codigo fuente.
@@ -231,7 +254,9 @@ export default defineConfig({
     // donde M8 conectara `TenantFeature`). Solo la usa el sitio de Omega: ver `support/features-loader`.
     server({
       name: "api-features",
-      command: "node --import ../../tests/e2e/support/features-loader/register.mjs dist/server.js",
+      // `documents-loader` vuelca a disco los PDF que guarda el almacen falso de documentos (E2E-14d lee el texto de los recibos).
+      command:
+        "node --import ../../tests/e2e/support/features-loader/register.mjs --import ../../tests/e2e/support/documents-loader/register.mjs dist/server.js",
       cwd: appDir("api"),
       url: `${URLS.apiFeatures}/health`,
       env: apiFeaturesEnv(),
@@ -243,6 +268,14 @@ export default defineConfig({
       cwd: appDir("api"),
       url: `${URLS.apiBilling}/health`,
       env: apiBillingEnv(),
+    }),
+    // Compuerta entre el sitio de A y la API: reenvia todo y, a pedido de una prueba, retiene respuestas (ver `support/api-gate.mjs`).
+    server({
+      name: "api-gate",
+      command: "node support/api-gate.mjs",
+      cwd: fileURLToPath(new URL(".", import.meta.url)),
+      url: `${URLS.apiGate}/__gate/state`,
+      env: { GATE_PORT: String(PORTS.apiGate), GATE_TARGET: URLS.api },
     }),
     server({
       name: "site-a",

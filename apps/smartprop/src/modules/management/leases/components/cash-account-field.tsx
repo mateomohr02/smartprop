@@ -1,10 +1,12 @@
 "use client";
 
 import type { ManagementCurrency } from "@smartprop/shared";
+import Link from "next/link";
 import type { UseFormRegisterReturn } from "react-hook-form";
 import { Alert } from "@/components/ui/alert";
 import { FormField } from "@/components/ui/form-field";
 import { Select } from "@/components/ui/select";
+import { MANAGEMENT_ROUTES } from "@/modules/management/shared/routes";
 import { MESSAGES } from "../messages";
 import type { CashAccountOption } from "../types/cash-account";
 
@@ -45,7 +47,14 @@ export function CashAccountField({
   }
   const usable = usableCashAccounts(accounts, currency);
   if (usable.length === 0) {
-    return <Alert variant="warning">{t.noAccounts}</Alert>;
+    return (
+      <Alert variant="warning">
+        {t.noAccounts}{" "}
+        <Link href={MANAGEMENT_ROUTES.cashBox} className="font-medium underline underline-offset-2">
+          {t.createAccount}
+        </Link>
+      </Alert>
+    );
   }
   return (
     <FormField id={id} label={label} hint={t.accountHint} error={error}>

@@ -77,6 +77,21 @@ export const MANAGEMENT_AGENT_ROUTES: ReadonlySet<string> = new Set<string>([
   `GET ${MANAGEMENT_BASE_PATH}/installments/:id`,
   `PUT ${MANAGEMENT_BASE_PATH}/installments/:id/lines`,
   // --- fin GM3-04 ---
+  // --- GM4-05 receipts: el agente ve el recibo y pide su PDF solo si el dueño activo `agentsCanCollect` (el servicio responde 403 si no). ---
+  `GET ${MANAGEMENT_BASE_PATH}/payments/:id/receipt`,
+  `GET ${MANAGEMENT_BASE_PATH}/receipts/:id/pdf`,
+  // --- fin GM4-05 ---
+  // --- GM4-04 collections: el agente cobra y ve cobros SOLO si el dueño activo `agentsCanCollect` (el servicio responde 403 si no) y nunca ve los honorarios (O-46). Revertir es de owner y admin. ---
+  `POST ${MANAGEMENT_BASE_PATH}/payments`,
+  `GET ${MANAGEMENT_BASE_PATH}/payments`,
+  `GET ${MANAGEMENT_BASE_PATH}/payments/:id`,
+  // --- fin GM4-04 ---
+  // --- GM4-03b cash: el agente lee las cajas ACTIVAS solo si el dueño activo `agentsCanCollect` (D48 O-47; el servicio responde 403 si no). El resto de las rutas de cajas es de owner y admin. ---
+  `GET ${MANAGEMENT_BASE_PATH}/cash-accounts`,
+  // --- fin GM4-03b ---
+  // --- GM4-06 installments: el agente lee la deuda del contrato (pantalla de cobro G6) SOLO si el dueño activo `agentsCanCollect` (el servicio responde 403 si no). Anular una cuota es de owner y admin. ---
+  `GET ${MANAGEMENT_BASE_PATH}/contracts/:id/debt`,
+  // --- fin GM4-06 ---
 ]);
 
 export class ManagementRouteError extends Error {

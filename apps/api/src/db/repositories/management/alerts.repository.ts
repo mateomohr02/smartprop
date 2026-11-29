@@ -5,6 +5,7 @@ import {
   type AlertStatus,
   type AlertType,
   type InstallmentReviewReason,
+  type ManagementCurrency,
 } from "@smartprop/shared";
 import { QueryTypes, type Sequelize } from "sequelize";
 import { TenancyError, type TenancyContext } from "../../../shared/tenancy/index.js";
@@ -17,12 +18,18 @@ import { TenancyError, type TenancyContext } from "../../../shared/tenancy/index
  * de `packages/shared` y la base con un CHECK). Los nombres que ve el panel salen de un JOIN al leer, nunca de la alerta.
  */
 
-/** Tipos que calcula el job de GM3-06; el resto (mora, propietarios, cobertura) es de GM4 y este job no los toca. */
+/**
+ * Tipos que calcula el job `management-alerts`: los de GM3-06 y la mora (GM4-07). Propietarios sin liquidar y cobertura de
+ * terceros siguen siendo de otros hitos y este job no los toca.
+ */
 export const MANAGED_ALERT_TYPES = [
   "adjustment_pending_index",
   "adjustment_proposed",
   "contract_ending",
   "installment_draft",
+  // --- GM4-07 ---
+  "overdue",
+  // --- fin GM4-07 ---
 ] as const satisfies readonly AlertType[];
 
 /** Alerta con la persona y el contrato resueltos al leer (la API del panel). */
@@ -101,6 +108,20 @@ export interface DraftInstallmentRow {
   periodMonth: string;
   reviewReason: InstallmentReviewReason;
 }
+
+// --- GM4-07 ---
+/** Cuota emitida o parcial, vencida y con saldo de capital impago (candidata a alerta de mora, L21-02). Solo IDs, fechas y numeros. */
+export interface OverdueInstallmentRow {
+  id: string;
+  contractId: string;
+  lesseeId: string;
+  /** `YYYY-MM-DD`. */
+  dueDate: string;
+  /** Saldo de capital impago (`totalAmount - paidAmount`), en la unidad minima de la moneda del contrato. */
+  unpaidAmount: number;
+  currency: ManagementCurrency;
+}
+// --- fin GM4-07 ---
 
 type RawAlertRow = Omit<AlertRow, "contractNumber"> & { contractNumber: number | null };
 
@@ -284,6 +305,33 @@ export function createAlertsRepository(sequelize: Sequelize) {
         [tenantOf(ctx), currentPeriodMonth],
       );
     },
+
+    // --- GM4-07 ---
+    /**
+     * Cuotas `issued` o `partial` cuyo vencimiento es anterior a `today` (el dia local del tenant) y con capital impago (L21-02). No
+     * mira el estado del contrato: una deuda de un contrato rescindido o vencido sigue siendo mora. Una cuota pagada o anulada
+     * (`void`) no entra, y por eso su alerta abierta pasa sola a `resolved`.
+     */
+    async listOverdueInstallments(
+      ctx: TenancyContext,
+      today: string,
+    ): Promise<OverdueInstallmentRow[]> {
+      const rows = await select<
+        Omit<OverdueInstallmentRow, "unpaidAmount"> & { unpaidAmount: string }
+      >(
+        ctx,
+        `SELECT i."id", i."contractId", c."lesseeId", to_char(i."dueDate", 'YYYY-MM-DD') AS "dueDate",
+                (i."totalAmount" - i."paidAmount")::text AS "unpaidAmount", c."currency"
+           FROM "Installment" i
+           JOIN "LeaseContract" c ON c."id" = i."contractId" AND c."tenantId" = i."tenantId"
+          WHERE i."tenantId" = $1 AND i."status" IN ('issued', 'partial') AND i."dueDate" < $2::date
+            AND i."totalAmount" > i."paidAmount"
+          ORDER BY i."dueDate" ASC, i."id" ASC`,
+        [tenantOf(ctx), today],
+      );
+      return rows.map((row) => ({ ...row, unpaidAmount: Number(row.unpaidAmount) }));
+    },
+    // --- fin GM4-07 ---
 
     // -------------------------------------------------------------------------------------------------------------
     // Escrituras del job

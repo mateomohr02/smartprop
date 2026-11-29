@@ -5,6 +5,7 @@ import {
   cacheTags,
 } from "@smartprop/shared/site";
 import { describe, expect, it, vi } from "vitest";
+import { DEFAULT_REVALIDATE_FOLLOW_UP_MS } from "@/config/env";
 import { IdempotencyStore, handleRevalidate, secretsMatch } from "./handle-revalidate";
 
 const TENANT = "3f1c9a52-8d7e-4b1a-9c2d-5e6f7a8b9c0d";
@@ -299,5 +300,77 @@ describe("idempotencia", () => {
     store.remember("c", "f", 1);
     expect(store.lookup("a", "f")).toBeNull();
     expect(store.lookup("c", "f")).toBe(1);
+  });
+});
+
+describe("segunda invalidacion diferida (render de ISR en curso durante la primera)", () => {
+  const tags = [cacheTags.tenant(TENANT, "listings"), cacheTags.tenant(TENANT, "site")];
+
+  function withFollowUp(followUpMs?: number) {
+    const base = setup();
+    const scheduled: Array<() => Promise<void>> = [];
+    const sleep = vi.fn().mockResolvedValue(undefined);
+    const deps = {
+      ...base.deps,
+      getEnv: () => ({
+        TENANT_ID: TENANT,
+        REVALIDATE_SECRET: SECRET,
+        ...(followUpMs === undefined ? {} : { REVALIDATE_FOLLOW_UP_MS: followUpMs }),
+      }),
+      after: (task: () => Promise<void>) => void scheduled.push(task),
+      sleep,
+    };
+    return { ...base, deps, scheduled, sleep };
+  }
+
+  it("invalida al responder y de nuevo, con los mismos tags, cuando pasa la espera", async () => {
+    const { deps, revalidateTag, scheduled, sleep } = withFollowUp(15_000);
+    const res = await handleRevalidate(post(tags), deps);
+    expect(res.status).toBe(200);
+    expect(revalidateTag).toHaveBeenCalledTimes(2);
+    expect(scheduled).toHaveLength(1);
+    expect(sleep).not.toHaveBeenCalled();
+
+    await scheduled[0]?.();
+    expect(sleep).toHaveBeenCalledWith(15_000);
+    expect(revalidateTag).toHaveBeenCalledTimes(4);
+    expect(revalidateTag.mock.calls.slice(2).map(([tag]) => tag)).toEqual(
+      revalidateTag.mock.calls.slice(0, 2).map(([tag]) => tag),
+    );
+    for (const [, profile] of revalidateTag.mock.calls) expect(profile).toEqual({ expire: 0 });
+  });
+
+  it("sin la variable usa la espera por defecto", async () => {
+    const { deps, scheduled, sleep } = withFollowUp();
+    await handleRevalidate(post(tags), deps);
+    await scheduled[0]?.();
+    expect(sleep).toHaveBeenCalledWith(DEFAULT_REVALIDATE_FOLLOW_UP_MS);
+  });
+
+  it("con espera 0 no hay segunda invalidacion", async () => {
+    const { deps, scheduled } = withFollowUp(0);
+    await handleRevalidate(post(tags), deps);
+    expect(scheduled).toHaveLength(0);
+  });
+
+  it("sin `after` (otro entorno) responde igual y no programa nada", async () => {
+    const { deps, revalidateTag } = withFollowUp(15_000);
+    const { after: _after, ...withoutAfter } = deps;
+    expect((await handleRevalidate(post(tags), withoutAfter)).status).toBe(200);
+    expect(revalidateTag).toHaveBeenCalledTimes(2);
+  });
+
+  it("una repeticion de la misma clave no programa otra segunda invalidacion", async () => {
+    const { deps, scheduled } = withFollowUp(15_000);
+    await handleRevalidate(post(tags), deps);
+    await handleRevalidate(post(tags), deps);
+    expect(scheduled).toHaveLength(1);
+  });
+
+  it("un pedido rechazado (sin Bearer o con tags de otro tenant) no programa nada", async () => {
+    const { deps, scheduled } = withFollowUp(15_000);
+    await handleRevalidate(post(tags, { authorization: null }), deps);
+    await handleRevalidate(post([cacheTags.tenant(OTHER, "site")]), deps);
+    expect(scheduled).toHaveLength(0);
   });
 });

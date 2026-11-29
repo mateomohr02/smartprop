@@ -11,6 +11,7 @@ import { LeaseTabs } from "@/modules/management/installments/components/lease-ta
 import { ContractDocuments } from "@/modules/management/documents/components/contract-documents";
 import { DepositPanel } from "@/modules/management/leases/components/deposit-panel";
 import { LeaseActions } from "@/modules/management/leases/components/lease-actions";
+import { LeaseStatementLink } from "@/modules/management/leases/components/lease-statement-link";
 import { LeaseSummary } from "@/modules/management/leases/components/lease-summary";
 import { todayIn } from "@/modules/management/shared/lib/dates";
 import { LEASES_PATH, leasePath } from "@/modules/management/leases/lib/paths";
@@ -105,6 +106,7 @@ export default async function LeaseDetailPage({ params }: { params: Promise<{ id
         <p className="text-sm text-muted-foreground">
           {`Contrato N.º ${data.number} · ${data.lessee.name}`}
         </p>
+        <LeaseStatementLink leaseId={data.id} status={data.status} role={role} />
       </div>
 
       <LeaseTabs leaseId={data.id} active="summary" role={role} />

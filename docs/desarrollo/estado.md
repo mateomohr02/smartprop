@@ -22,8 +22,9 @@
 | GM0 | 🔄 preparación de la gestión v1 (D47): diseño detallado integrado en `feat/gestion`; pendientes del humano (R2, contador, planilla de un piloto) | — |
 | GM1 | ✅ integrado en `feat/gestion` (PR #5 a #9): libro, ajustes, router con la feature, pruebas y revisión de seguridad (dos pasadas) | pendiente (demo) |
 | GM2 | ✅ cerrado en `feat/gm2-modulos` (PR #10 y #11): personas, titulares, contratos, depósito, documentos en R2, panel, aislamiento, E2E-14b y tres pasadas de seguridad | pendiente (demo) |
-| GM3 | ✅ cerrado en `feat/gm3-modulos` (PR pendiente del CI en el runner propio): cuotas, índices, ajustes, alertas, emails, backoffice de índices, panel G5/G7/G12/B5, aislamiento, casos de oro, E2E-14c y dos pasadas de seguridad | pendiente (demo) |
-| GM4–GM6 | ⏳ pendientes (plan en `plan-gestion.md`); se integran en `feat/gestion`, **no en `main`** | — |
+| GM3 | ✅ integrado en `feat/gestion` (PR #13, CI verde en el runner propio): cuotas, índices, ajustes, alertas, emails, backoffice de índices, panel G5/G7/G12/B5, aislamiento, casos de oro, E2E-14c y dos pasadas de seguridad | pendiente (demo) |
+| GM4 | ✅ cerrado en `feat/gm4-cobranzas` (PR contra `feat/gestion` con el CI en el runner propio): cajas, cobranzas, recibos PDF, anulación de cuotas, deuda, mora, cuentas corrientes, panel G6/G10/G11, aislamiento, golden, propiedades, E2E-14d/e y circuito estricto de pagos | demo al final (GM6) |
+| GM5–GM6 | ⏳ pendientes (plan en `plan-gestion.md`); se integran en `feat/gestion`, **no en `main`** | — |
 | GM7 | ⏳ validación y PR único `feat/gestion` → `main` (D47.8) | — |
 
 Fuera del plan de hitos y ya integrado: decisiones D28 a D37 (login con Google, token de emails, cuentas reales en la demo, emails HTML, filtros y financiación, visitas, métricas por publicación, Inicio, tema de once colores y demo de SmartProp). El detalle está en «Estado actual (2026-11-23)».
@@ -64,7 +65,18 @@ Fuera del plan de hitos y ya integrado: decisiones D28 a D37 (login con Google, 
 
 **CI (2026-11-28):** se agotaron los minutos de GitHub Actions del ciclo. Hasta que se renueve, el CI corre en un runner propio en la PC del humano (variable `CI_RUNNER`); el CI al subir ramas corre solo en `main`. **Al renovarse el ciclo:** el humano pone un tope de gasto de USD 10–20 en Billing → Budgets, el orquestador borra `CI_RUNNER` y baja el runner (pasos en la documentación del runner).
 
-**Siguiente:** GM4 (cajas, cobranzas con imputación y punitorios, recibo PDF, cuentas corrientes y mora).
+**GM4 (cobranzas) — 2026-11-28.** Rama `feat/gm4-cobranzas`: contrato de shared (`allocatePayment`, `computeLateFee`, `computeFee`, `computeOwnerShares`; CO-03/05/06), migración 066 (`LeasePayment`, `PaymentAllocation`, `PaymentOwnerShare`, `Receipt` con disparadores: INV-11 diferido, recibos sin saltos, append-only), módulos `cash`, `collections` (idempotencia por clave y tenant, orden de bloqueos contrato → cuotas → caja → moneda → secuencia), `receipts` + `shared/pdf` (pdfmake 0.3.14, PDF en R2, «ANULADO» como documento aparte), anulación de cuotas emitidas y deuda, mora (`overdue`) y cuentas corrientes; panel G6 cobranzas, G10 caja y bancos, G11 cuentas corrientes, anular cuota. Calidad: aislamiento 880/880 con `agentsCanCollect` activado y apagado, golden CO-03/05/06, propiedades INV-05/10/11/13 (encontraron H1 y H2 en el reparto por propietario, corregidos con O-56), concurrencia (10 pedidos), E2E-14d (38) y E2E-14e (10). Seguridad con el circuito estricto: revisión APROBADO CON OBSERVACIONES (1 medio: carrera baja de caja ∥ cobro; 5 bajos), correcciones y verificación final **APROBADO**. Decisiones nuevas: D48 O-42 a O-56.
+
+**Deuda registrada de GM4 (no bloquea):**
+- Primera generación del PDF de un recibo: retiene una conexión y abre otra (fila `pending` independiente); una ráfaga de recibos nuevos puede agotar el pool (error, no bloqueo). Medir en k6 (GM6-09); si molesta, renderizar fuera de la transacción.
+- El admin no puede revertir ningún cobro en una moneda que ya tiene déficit de cobertura (falla cerrada; el owner sí puede). El panel debería explicar el rechazo.
+- `PaymentOwnerShare` guarda un bruto por cobro y propietario, no por cuota (O-56): con cobros de varias cuotas y reversas intermedias, el cierre por cuota puede diferir en centavos (el `2.2` del contrato cierra en 0).
+- `DocumentUploadFieldsSchema` debería excluir `receipt` en un *contract* posterior (hoy lo rechaza el servicio).
+- Devolver un depósito desde una caja inactiva lo rechaza el libro (casi inalcanzable: desactivar con saldo da 409).
+- Prototipo sin G6, G10 ni G11 (GM0-04).
+- A validar con el contador: O-43/O-56 (reparto y neto negativo al Debe de `2.1`), O-44, O-50.
+
+**Siguiente:** GM5 (gastos, liquidaciones, traspasos, retiro de honorarios, cobertura, reportes y CSV). Por pedido del humano (2026-11-28), GM4 a GM6 se encadenan sin demo intermedia; la demo es al final.
 
 **Pendiente del humano (no bloquea GM1):**
 1. GM0-01: cuenta de Cloudflare R2 con un bucket privado y un token limitado a ese bucket (hasta entonces se usa el almacenamiento falso).

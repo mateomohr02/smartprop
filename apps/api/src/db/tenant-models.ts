@@ -220,6 +220,14 @@ export const MODEL_REGISTRY = {
   Installment: { scope: "tenant-column", appPrivileges: ["SELECT", "INSERT", "UPDATE"] },
   InstallmentLine: { scope: "tenant-column" },
   Alert: { scope: "tenant-column", appPrivileges: ["SELECT", "INSERT", "UPDATE"] },
+  // Gestion inmobiliaria v1 (D47, GM4-02, migracion 066). Sin acceso de superadmin ni de system (D47.5, SEC-19/SEC-20). Ninguna admite
+  // DELETE. `PaymentAllocation` es APPEND-ONLY (INV-02, SEC-22): solo SELECT e INSERT, con disparadores que lanzan ante UPDATE, DELETE y
+  // TRUNCATE para cualquier rol. `LeasePayment` solo pasa de posted a reversed; `PaymentOwnerShare` solo cambia `settlementId` y
+  // `voidedAt`; `Receipt` solo `voidedAt` y `documentId` (y no se borra nunca: la numeracion no tiene saltos).
+  LeasePayment: { scope: "tenant-column", appPrivileges: ["SELECT", "INSERT", "UPDATE"] },
+  PaymentAllocation: { scope: "tenant-column", appPrivileges: ["SELECT", "INSERT"] },
+  PaymentOwnerShare: { scope: "tenant-column", appPrivileges: ["SELECT", "INSERT", "UPDATE"] },
+  Receipt: { scope: "tenant-column", appPrivileges: ["SELECT", "INSERT", "UPDATE"] },
   IndexValue: {
     scope: "global",
     globalRls: "index",
