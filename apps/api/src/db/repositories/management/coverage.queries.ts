@@ -2,10 +2,28 @@ import {
   type CashAccountKind,
   type CoverageLiabilityCode,
   computeCoverage,
+  parseAlertData,
+  type AlertData,
   type ManagementCurrency,
 } from "@smartprop/shared";
 import { QueryTypes, type Sequelize } from "sequelize";
 import { TenancyError, type TenancyContext } from "../../../shared/tenancy/index.js";
+
+/**
+ * `Alert.data` de `coverage_deficit`, validado con el mismo schema que el job diario (`management-alerts/coverage.ts`): el faltante es
+ * un entero seguro entre 1 y `MAX_MANAGEMENT_AMOUNT`. `null` si no cumple (un faltante fuera de rango no es un monto representable):
+ * mismo criterio que el job, la alerta no se escribe en vez de guardar un `Number` sin validar en el `jsonb`.
+ */
+export function coverageDeficitAlertData(
+  deficit: bigint,
+  currency: ManagementCurrency,
+): AlertData<"coverage_deficit"> | null {
+  try {
+    return parseAlertData("coverage_deficit", { deficitAmount: Number(deficit), currency });
+  } catch {
+    return null;
+  }
+}
 
 /**
  * UNICA consulta de la cobertura de terceros (INV-07, D48 O-18; GM5-13). Antes habia tres lecturas (gastos, cobros y traspasos) con
@@ -136,6 +154,8 @@ export function createCoverageQueries(sequelize: Sequelize) {
   ): Promise<bigint> {
     const { deficit } = await readTotals(ctx, input.currency);
     if (deficit <= 0n) return 0n;
+    const data = coverageDeficitAlertData(deficit, input.currency);
+    if (data === null) return deficit;
     await sequelize.query(
       `INSERT INTO "Alert" ("tenantId","type","severity","status","dedupeKey","data","createdAt","updatedAt")
        VALUES ($1,'coverage_deficit','critical','open',$2,$3::jsonb,$4,$4)
@@ -143,12 +163,7 @@ export function createCoverageQueries(sequelize: Sequelize) {
          SET "status" = 'open', "severity" = 'critical', "data" = EXCLUDED."data", "updatedAt" = EXCLUDED."updatedAt"
        WHERE "Alert"."status" <> 'dismissed'`,
       {
-        bind: [
-          tenantOf(ctx),
-          `coverage_deficit:${input.currency}`,
-          JSON.stringify({ deficitAmount: Number(deficit), currency: input.currency }),
-          input.at,
-        ],
+        bind: [tenantOf(ctx), `coverage_deficit:${input.currency}`, JSON.stringify(data), input.at],
         transaction: ctx.transaction,
         type: QueryTypes.RAW,
       },

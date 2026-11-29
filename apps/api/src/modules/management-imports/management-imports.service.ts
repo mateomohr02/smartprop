@@ -33,7 +33,7 @@ import {
   importInvalidTransition,
   toImportHttpError,
 } from "./management-imports.errors.js";
-import { parseImportFile } from "./management-imports.parse.js";
+import { parseImportFileOffThread } from "./management-imports.parse-runner.js";
 import {
   computeImportOpening,
   summarizeRows,
@@ -163,9 +163,9 @@ export function createManagementImportsService(
       const sha256 = createHash("sha256").update(file).digest("hex");
       if (await repository.existsBlockingSha(ctx, sha256)) throw importDuplicateFile();
 
-      let parsed: ReturnType<typeof parseImportFile>;
+      let parsed: Awaited<ReturnType<typeof parseImportFileOffThread>>;
       try {
-        parsed = parseImportFile(file);
+        parsed = await parseImportFileOffThread(file);
       } catch (error) {
         throw error instanceof ImportFileError ? toImportHttpError(error) : error;
       }
