@@ -179,7 +179,7 @@ export function registerManagementImportsRoutes(
         const { userId } = requireSession(res);
         sendResponse(
           res,
-          200,
+          202,
           await imports.confirm(
             requireContext(),
             { userId },

@@ -117,7 +117,7 @@ interface Shared {
   mainFile: UploadFile | null;
   /** Personas y cajas que existian antes de importar. */
   preexistingCash: string | null;
-  /** Cuerpos de las respuestas 422 `IMPORT_FILE_INVALID` de P11 (los mira BUG-GM610-2). */
+  /** Cuerpos de las respuestas 422 `IMPORT_FILE_INVALID` de P11 (los mira P11b). */
   invalidBodies: unknown[];
   /** Sobrante de la cobertura de terceros de A por moneda, antes de importar. */
   coverageBefore: Record<
@@ -2220,7 +2220,7 @@ test("E2E-14g · P10 · L20-12 y L20-17 · a los 8 dias el barrido vence la impo
 
 /**
  * Un rechazo del archivo (413 o 422): el estado y el codigo del diseño. NO exige el contrato `ApiFailSchema` en las respuestas 422
- * `IMPORT_FILE_INVALID`: eso lo mira BUG-GM610-2 con los cuerpos que se guardan aca.
+ * `IMPORT_FILE_INVALID`: eso lo mira P11b con los cuerpos que se guardan aca.
  */
 function expectInvalid(result: ApiResult, status: number, code: string): void {
   expect(result.status, JSON.stringify(result.body)).toBe(status);
@@ -2365,19 +2365,15 @@ test("E2E-14g · P11 · L20-01, L20-02 y L20-03 · la API rechaza con el codigo 
 });
 
 // ---------------------------------------------------------------------------------------------------------------
-// P11b · defecto BUG-GM610-2 · el contrato de error de `IMPORT_FILE_INVALID`
+// P11b · defecto el contrato de error de `IMPORT_FILE_INVALID`
 // ---------------------------------------------------------------------------------------------------------------
 
-// BUG-GM610-2 2026-11-29
-test.fail(
-  "E2E-14g · P11b · BUG-GM610-2 · toda respuesta 422 IMPORT_FILE_INVALID cumple el contrato de error `ApiFailSchema` (cada error con su `field`)",
-  () => {
-    expect(S.invalidBodies.length, "P11 junto las respuestas 422").toBeGreaterThanOrEqual(5);
-    for (const body of S.invalidBodies) {
-      expect(ApiFailSchema.safeParse(body).success, JSON.stringify(body)).toBe(true);
-    }
-  },
-);
+test("E2E-14g · P11b · toda respuesta 422 IMPORT_FILE_INVALID cumple el contrato de error `ApiFailSchema` (cada error con su `field`)", () => {
+  expect(S.invalidBodies.length, "P11 junto las respuestas 422").toBeGreaterThanOrEqual(5);
+  for (const body of S.invalidBodies) {
+    expect(ApiFailSchema.safeParse(body).success, JSON.stringify(body)).toBe(true);
+  }
+});
 
 // ---------------------------------------------------------------------------------------------------------------
 // P12 · L20-16 y L20-19 · permisos y otra inmobiliaria
@@ -2485,34 +2481,34 @@ test("E2E-14g · P12 · L20-16 y L20-19 · el agente recibe 403 y G14 se lo expl
 });
 
 // ---------------------------------------------------------------------------------------------------------------
-// P13 · defecto BUG-GM610-1 · el contrato de `POST /imports/:id/confirm`
+// P13 · defecto el contrato de `POST /imports/:id/confirm`
 // ---------------------------------------------------------------------------------------------------------------
 
-// BUG-GM610-1 2026-11-29
-test.fail(
-  "E2E-14g · P13 · BUG-GM610-1 · `POST /imports/:id/confirm` responde 202 (arquitectura, «Alertas, reportes, importacion y ajustes»), no 200",
-  async ({ world, db, api, playwright, worker }) => {
-    const { A } = world.tenants;
-    const ownerA = await loginAs(api, world, A.owner);
-    const file = csvFile(
-      `contrato-${U}.csv`,
-      buildCsv({ people: [onePerson(`Contrato de la API ${U}`)] }),
-    );
-    const uploaded = await apiUploadImport(playwright, ownerA, file);
-    expect(uploaded.status, JSON.stringify(uploaded.body)).toBe(201);
-    const jobId = ImportPreviewDtoSchema.parse(envelope(uploaded).data).job.id;
-    const confirm = await api.post(`${IMPORTS_PATH}/${jobId}/confirm`, { token: ownerA, data: {} });
-    // El diseño: `POST /imports/:id/confirm` · `ImportConfirmSchema` → **202** `ImportJobDto` (la aplicacion es asincrona, la hace el worker).
-    expect
-      .soft(confirm.status, "la confirmacion encola el trabajo y responde 202 Accepted")
-      .toBe(202);
-    expect(ImportJobDtoSchema.parse(envelope(confirm).data).status).toBe("confirmed");
-    // Se deja la cola como estaba: el worker aplica la importacion de una persona.
-    await worker.runOnce({ tenantIds: [A.id] });
-    expect((await apiImport(api, ownerA, jobId)).status).toBe("completed");
-    expect(await importCount(db, A.id)).toBeGreaterThan(0);
-  },
-);
+test("E2E-14g · P13 · `POST /imports/:id/confirm` responde 202 (arquitectura, «Alertas, reportes, importacion y ajustes»), no 200", async ({
+  world,
+  db,
+  api,
+  playwright,
+  worker,
+}) => {
+  const { A } = world.tenants;
+  const ownerA = await loginAs(api, world, A.owner);
+  const file = csvFile(
+    `contrato-${U}.csv`,
+    buildCsv({ people: [onePerson(`Contrato de la API ${U}`)] }),
+  );
+  const uploaded = await apiUploadImport(playwright, ownerA, file);
+  expect(uploaded.status, JSON.stringify(uploaded.body)).toBe(201);
+  const jobId = ImportPreviewDtoSchema.parse(envelope(uploaded).data).job.id;
+  const confirm = await api.post(`${IMPORTS_PATH}/${jobId}/confirm`, { token: ownerA, data: {} });
+  // El diseño: `POST /imports/:id/confirm` · `ImportConfirmSchema` → **202** `ImportJobDto` (la aplicacion es asincrona, la hace el worker).
+  expect(confirm.status, "la confirmacion encola el trabajo y responde 202 Accepted").toBe(202);
+  expect(ImportJobDtoSchema.parse(envelope(confirm).data).status).toBe("confirmed");
+  // Se deja la cola como estaba: el worker aplica la importacion de una persona.
+  await worker.runOnce({ tenantIds: [A.id] });
+  expect((await apiImport(api, ownerA, jobId)).status).toBe("completed");
+  expect(await importCount(db, A.id)).toBeGreaterThan(0);
+});
 
 // ---------------------------------------------------------------------------------------------------------------
 // L21 · alertas de propietarios sin liquidar y de cobertura de terceros (O-66, O-74, O-75)
@@ -2825,7 +2821,7 @@ test("E2E-14g · P16 · L21-12 · el resumen diario llega al dueño y al adminis
     const typeLines: Array<[string, string]> = [
       ["overdue", "Cuotas vencidas"],
       ["owner_unsettled", "Propietarios sin liquidar"],
-      ["coverage_deficit", "Cobertura de fondos de terceros negativa"],
+      ["coverage_deficit", "Fondos de terceros insuficientes"],
       ["installment_draft", "Cuotas en borrador"],
     ];
     for (const [type, label] of typeLines) {

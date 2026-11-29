@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import {
+  ApiFailSchema,
   IMPORT_SHEETS,
   ImportJobDtoSchema,
   ImportPreviewDtoSchema,
@@ -22,6 +23,11 @@ import { startAuthHarness, type AuthHarness } from "../../test-utils/auth-harnes
 import { buildCsv, type SheetRows } from "../../test-utils/import-fixtures.js";
 import { prepareInventoryWorld, type InventoryWorld } from "../../test-utils/inventory-fixtures.js";
 import { diffSnapshots, snapshotTenant } from "../../test-utils/isolation-world.js";
+
+/** Contrato de error de `packages/shared`: cada detalle lleva `field`. */
+function expectApiFail(body: unknown): void {
+  expect(ApiFailSchema.safeParse(body).success, JSON.stringify(body)).toBe(true);
+}
 
 /**
  * Importacion desde planilla, parte 2: confirmar y aplicar en el worker (GM6-04; L20-10 a L20-15; FUN-27; INV-01..14 aplicables).
@@ -361,16 +367,16 @@ describe("gestion · importacion desde planilla: confirmar y aplicar (GM6-04)", 
   async function confirmedFull(): Promise<string> {
     const preview = await uploadOk(fullSheets());
     expect(preview.job.rowsError).toBe(0);
-    await confirm("ownerA", preview.job.id).expect(200);
+    await confirm("ownerA", preview.job.id).expect(202);
     return preview.job.id;
   }
 
   // ===================================================================================================================
   describe("confirmar (L20-10, L20-11, L20-12)", () => {
-    it("confirmar sin errores: 200 `confirmed` y UN job en el outbox con solo el id del trabajo; la base no se toca hasta que corre el worker", async () => {
+    it("confirmar sin errores: 202 `confirmed` y UN job en el outbox con solo el id del trabajo; la base no se toca hasta que corre el worker", async () => {
       const preview = await uploadOk(fullSheets());
       const before = await writtenByImport();
-      const res = await confirm("ownerA", preview.job.id).expect(200);
+      const res = await confirm("ownerA", preview.job.id).expect(202);
       const dto = ImportJobDtoSchema.parse(res.body.data);
       expect(dto).toMatchObject({
         id: preview.job.id,
@@ -400,6 +406,7 @@ describe("gestion · importacion desde planilla: confirmar y aplicar (GM6-04)", 
       expect(preview.job.rowsError).toBe(1);
       const res = await confirm("ownerA", preview.job.id).expect(409);
       expect(res.body.code).toBe("IMPORT_HAS_ERRORS");
+      expectApiFail(res.body);
       expect(await outbox()).toEqual([]);
       expect((await jobOf(preview.job.id)).status).toBe("validated");
     });
@@ -408,7 +415,7 @@ describe("gestion · importacion desde planilla: confirmar y aplicar (GM6-04)", 
       const sheets = fullSheets();
       sheets.people.push(person("Eva Rota", "propietario", "123"));
       const preview = await uploadOk(sheets);
-      await confirm("ownerA", preview.job.id, { skipInvalidRows: true }).expect(200);
+      await confirm("ownerA", preview.job.id, { skipInvalidRows: true }).expect(202);
       await work();
       const job = await jobOf(preview.job.id);
       expect(job).toMatchObject({ status: "completed", skipInvalidRows: true, failureCode: null });
@@ -446,14 +453,16 @@ describe("gestion · importacion desde planilla: confirmar y aplicar (GM6-04)", 
 
     it("L20-12 · confirmar dos veces la misma importación: la segunda es 409 IMPORT_DUPLICATE_FILE y el outbox tiene un solo job", async () => {
       const preview = await uploadOk(fullSheets());
-      await confirm("ownerA", preview.job.id).expect(200);
+      await confirm("ownerA", preview.job.id).expect(202);
       const second = await confirm("adminA", preview.job.id).expect(409);
       expect(second.body.code).toBe("IMPORT_DUPLICATE_FILE");
+      expectApiFail(second.body);
       expect(await outbox()).toHaveLength(1);
       await work();
       // También una vez completada.
       const third = await confirm("ownerA", preview.job.id).expect(409);
       expect(third.body.code).toBe("IMPORT_DUPLICATE_FILE");
+      expectApiFail(third.body);
       expect(await outbox()).toHaveLength(1);
     });
 
@@ -461,9 +470,10 @@ describe("gestion · importacion desde planilla: confirmar y aplicar (GM6-04)", 
       const first = await uploadOk(fullSheets());
       const second = await uploadOk(fullSheets());
       expect(second.job.id).not.toBe(first.job.id);
-      await confirm("ownerA", first.job.id).expect(200);
+      await confirm("ownerA", first.job.id).expect(202);
       const res = await confirm("ownerA", second.job.id).expect(409);
       expect(res.body.code).toBe("IMPORT_DUPLICATE_FILE");
+      expectApiFail(res.body);
       expect((await jobOf(second.job.id)).status).toBe("validated");
       expect(await outbox()).toHaveLength(1);
     });
@@ -473,6 +483,7 @@ describe("gestion · importacion desde planilla: confirmar y aplicar (GM6-04)", 
       h.clock.advance(8 * DAY_MS);
       const res = await confirm("ownerA", expired.job.id).expect(409);
       expect(res.body.code).toBe("IMPORT_EXPIRED");
+      expectApiFail(res.body);
       const cancelled = await uploadOk({ ...fullSheets(), opening_cash: [] } as SheetRows);
       await request(app)
         .post(`${IMPORTS}/${cancelled.job.id}/cancel`)
@@ -483,13 +494,13 @@ describe("gestion · importacion desde planilla: confirmar y aplicar (GM6-04)", 
       expect(await outbox()).toEqual([]);
     });
 
-    it("dos confirmaciones SIMULTANEAS del mismo trabajo: una gana (200), la otra 409, un solo job encolado y una sola aplicación", async () => {
+    it("dos confirmaciones SIMULTANEAS del mismo trabajo: una gana (202), la otra 409, un solo job encolado y una sola aplicación", async () => {
       const preview = await uploadOk(fullSheets());
       const results = await Promise.all([
         confirm("ownerA", preview.job.id),
         confirm("adminA", preview.job.id),
       ]);
-      expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+      expect(results.map((r) => r.status).sort()).toEqual([202, 409]);
       expect(await outbox()).toHaveLength(1);
       await work();
       expect((await jobOf(preview.job.id)).status).toBe("completed");
@@ -503,7 +514,7 @@ describe("gestion · importacion desde planilla: confirmar y aplicar (GM6-04)", 
       await request(app).post(`${IMPORTS}/${preview.job.id}/confirm`).send({}).expect(401);
       expect((await jobOf(preview.job.id)).status).toBe("validated");
       expect(await outbox()).toEqual([]);
-      await confirm("adminA", preview.job.id).expect(200);
+      await confirm("adminA", preview.job.id).expect(202);
       expect((await jobOf(preview.job.id)).confirmedBy).toBe(
         (
           await q<{ id: string }>(
@@ -526,7 +537,7 @@ describe("gestion · importacion desde planilla: confirmar y aplicar (GM6-04)", 
     it("crea personas, inmuebles con 2 propietarios 60/40, contratos activos con su ancla, cuotas emitidas, cajas y los asientos de apertura contra 3.1", async () => {
       const preview = await uploadOk(fullSheets());
       const jobId = preview.job.id;
-      await confirm("ownerA", jobId).expect(200);
+      await confirm("ownerA", jobId).expect(202);
       h.clock.advance(60 * 60 * 1000);
       const summary = await work();
       expect(summary).toMatchObject({ claimed: 1, done: 1 });
@@ -889,7 +900,7 @@ describe("gestion · importacion desde planilla: confirmar y aplicar (GM6-04)", 
         coverageSurplus: -1_000_000,
         warnings: ["OPENING_COVERAGE_DEFICIT", "OPENING_EQUITY_NEGATIVE"],
       });
-      await confirm("ownerA", preview.job.id).expect(200);
+      await confirm("ownerA", preview.job.id).expect(202);
       await work();
       expect((await jobOf(preview.job.id)).status).toBe("completed");
       // 3.1 al Debe por 1.000.000: Debe 1.000.000 (caja) + 1.000.000 (3.1) = Haber 1.500.000 + 500.000.
@@ -935,7 +946,7 @@ describe("gestion · importacion desde planilla: confirmar y aplicar (GM6-04)", 
           },
         ],
       });
-      await confirm("ownerA", preview.job.id).expect(200);
+      await confirm("ownerA", preview.job.id).expect(202);
       h.clock.advance(3 * 60 * 60 * 1000); // el worker corre a las 02:30 hora local del 12/11
       await work();
       expect((await jobOf(preview.job.id)).status).toBe("completed");
@@ -953,6 +964,7 @@ describe("gestion · importacion desde planilla: confirmar y aplicar (GM6-04)", 
       const after = { written: await writtenByImport(), nets: await nets() };
       const again = await upload("ownerA", fullSheets()).expect(409);
       expect(again.body.code).toBe("IMPORT_DUPLICATE_FILE");
+      expectApiFail(again.body);
       expect(await writtenByImport()).toEqual(after.written);
       expect(await nets()).toEqual(after.nets);
     });
@@ -1018,7 +1030,7 @@ describe("gestion · importacion desde planilla: confirmar y aplicar (GM6-04)", 
 
     it("falla en la fila N de las personas (otra persona con ese documento apareció después de la vista previa): STATE_CHANGED y no queda ninguna persona del archivo", async () => {
       const preview = await uploadOk(fullSheets());
-      await confirm("ownerA", preview.job.id).expect(200);
+      await confirm("ownerA", preview.job.id).expect(202);
       // Aparece la 4.ª persona del archivo (Dario, fila 4) antes de que corra el worker: las filas 1 a 3 ya se habrian insertado.
       await h.migrator.query(
         `INSERT INTO "Person" ("tenantId","kind","name","documentType","documentNumber","roles") VALUES ($1,'natural','Preexistente','dni','31222333','{lessee}')`,
@@ -1042,7 +1054,7 @@ describe("gestion · importacion desde planilla: confirmar y aplicar (GM6-04)", 
 
     it("falla tarde, con personas, inmuebles, contratos, cuotas y asientos A ya escritos (una caja con ese nombre apareció): rollback completo", async () => {
       const preview = await uploadOk(fullSheets());
-      await confirm("ownerA", preview.job.id).expect(200);
+      await confirm("ownerA", preview.job.id).expect(202);
       await h.migrator.query(
         `INSERT INTO "CashAccount" ("tenantId","name","kind","custody","currency") VALUES ($1,'Banco propio','bank','own','ARS')`,
         [A()],
@@ -1071,7 +1083,7 @@ describe("gestion · importacion desde planilla: confirmar y aplicar (GM6-04)", 
         ],
       });
       expect(preview.job.rowsError).toBe(0);
-      await confirm("ownerA", preview.job.id).expect(200);
+      await confirm("ownerA", preview.job.id).expect(202);
       const before = await writtenByImport();
       await work();
       await expectFailedWithoutTrace(preview.job.id, "AMOUNT_LIMIT_EXCEEDED", before);
@@ -1092,7 +1104,7 @@ describe("gestion · importacion desde planilla: confirmar y aplicar (GM6-04)", 
           },
         ],
       });
-      await confirm("ownerA", preview.job.id).expect(200);
+      await confirm("ownerA", preview.job.id).expect(202);
       await h.migrator.query(`UPDATE "Person" SET "archivedAt" = now() WHERE "tenantId" = $1`, [
         A(),
       ]);
@@ -1103,7 +1115,7 @@ describe("gestion · importacion desde planilla: confirmar y aplicar (GM6-04)", 
 
     it("una falla transitoria reintenta con backoff y deja la importación `confirmed`; en el último intento queda `failed` INTERNAL_ERROR", async () => {
       const preview = await uploadOk(fullSheets());
-      await confirm("ownerA", preview.job.id).expect(200);
+      await confirm("ownerA", preview.job.id).expect(202);
       const registry = new HandlerRegistry().register(
         "management_import",
         createManagementImportHandler({
@@ -1198,7 +1210,7 @@ describe("gestion · importacion desde planilla: confirmar y aplicar (GM6-04)", 
         },
         "ownerB",
       );
-      await confirm("ownerB", previewB.job.id).expect(200);
+      await confirm("ownerB", previewB.job.id).expect(202);
       const before = await snapshotTenant(h.migrator, B());
       await handler()(jobContext(previewB.job.id));
       expect(diffSnapshots(before, await snapshotTenant(h.migrator, B()))).toEqual([]);
@@ -1230,7 +1242,7 @@ describe("gestion · importacion desde planilla: confirmar y aplicar (GM6-04)", 
       const beforeB = await snapshotTenant(h.migrator, B());
       const cashB = await count("CashAccount", "b");
       const txB = await count("LedgerTransaction", "b");
-      await confirm("ownerA", previewA.job.id).expect(200);
+      await confirm("ownerA", previewA.job.id).expect(202);
       await work();
       expect((await jobOf(previewA.job.id)).status).toBe("completed");
       expect(diffSnapshots(beforeB, await snapshotTenant(h.migrator, B()))).toEqual([]);
@@ -1323,6 +1335,7 @@ describe("gestion · importacion desde planilla: confirmar y aplicar (GM6-04)", 
       // Una importacion vencida no se puede confirmar ni aplicar.
       const confirmRes = await confirm("ownerA", a.job.id).expect(409);
       expect(confirmRes.body.code).toBe("IMPORT_EXPIRED");
+      expectApiFail(confirmRes.body);
     });
   });
 

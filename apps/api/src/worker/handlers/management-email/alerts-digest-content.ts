@@ -1,5 +1,6 @@
 import {
   ALERT_SEVERITIES,
+  ALERT_TYPE_LABELS,
   ALERT_TYPES,
   AlertsDigestContentSchema,
   type AlertSeverity,
@@ -19,15 +20,6 @@ import { formatLocalDay } from "./format.js";
  */
 
 const SUBJECT = "Resumen diario de alertas de gestión";
-const TYPE_LABELS: Record<AlertType, string> = {
-  overdue: "Cuotas vencidas",
-  adjustment_pending_index: "Ajustes a la espera de un índice",
-  adjustment_proposed: "Ajustes para confirmar",
-  contract_ending: "Contratos por vencer",
-  owner_unsettled: "Propietarios sin liquidar",
-  installment_draft: "Cuotas en borrador",
-  coverage_deficit: "Cobertura de fondos de terceros negativa",
-};
 const SEVERITY_LABELS: Record<AlertSeverity, string> = {
   critical: "críticas",
   warning: "de advertencia",
@@ -74,7 +66,7 @@ export function buildAlertsDigestEmail(input: AlertsDigestInput): BuiltEmail {
       value: String(bySeverity[severity]),
     }));
   const typeRows = ALERT_TYPES.filter((type) => byType[type] > 0).map((type) => ({
-    label: TYPE_LABELS[type],
+    label: ALERT_TYPE_LABELS[type],
     value: String(byType[type]),
   }));
   const closing = "El detalle está en el panel; este resumen no incluye nombres ni montos.";

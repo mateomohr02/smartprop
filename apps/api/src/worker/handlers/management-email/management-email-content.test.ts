@@ -1,5 +1,6 @@
 import {
   ALERT_SEVERITIES,
+  ALERT_TYPE_LABELS,
   ALERT_TYPES,
   type AlertSeverity,
   type AlertType,
@@ -172,6 +173,17 @@ describe("buildAlertsDigestEmail", () => {
       mail.text.indexOf("Alertas informativas: 1"),
     );
     expect(mail.html).toContain(`href="${input.panelUrl}"`);
+  });
+
+  it("rotula cada tipo con la misma definición que el panel (`ALERT_TYPE_LABELS`)", () => {
+    const all = Object.fromEntries(ALERT_TYPES.map((t) => [t, 1])) as Record<AlertType, number>;
+    const mail = buildAlertsDigestEmail({ ...noLink, byType: all });
+    for (const type of ALERT_TYPES) {
+      expect(mail.text).toContain(`${ALERT_TYPE_LABELS[type]}: 1`);
+      expect(mail.html).toContain(ALERT_TYPE_LABELS[type]);
+    }
+    expect(mail.text).toContain("Fondos de terceros insuficientes: 1");
+    expect(mail.text).not.toContain("Cobertura de fondos de terceros negativa");
   });
 
   it("singular y sin enlace si no hay origen configurado", () => {

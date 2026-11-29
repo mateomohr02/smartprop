@@ -2748,7 +2748,7 @@ Object.assign(MANAGEMENT_CASES, {
     params: async (world) => ({
       id: { own: await seedValidatedImport(world), foreign: world.seed.b.importJobId },
     }),
-    ownStatus: [200, 409],
+    ownStatus: [202, 409],
   },
 } satisfies Record<string, RouteCase>);
 // --- fin GM6-04 ---
