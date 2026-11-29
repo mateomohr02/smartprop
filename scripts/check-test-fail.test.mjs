@@ -40,6 +40,26 @@ describe("analyzeSource", () => {
     assert.deepEqual(analyzeSource("apps/api/src/a.test.ts", src).errors, []);
   });
 
+  it("detecta it.fails y test.fails de Vitest: con marca BUG se cuentan y sin marca fallan", () => {
+    const ok = analyzeSource(
+      "apps/api/test/a.test.ts",
+      `// BUG-GM5-1 2026-11-28\nit.fails("x", () => {});\n`,
+    );
+    assert.deepEqual(ok.errors, []);
+    assert.equal(ok.failMarks.length, 1);
+    const bare = analyzeSource(
+      "a.test.ts",
+      `it.fails("x", () => {});\ntest.fails("y", () => {});\n`,
+    );
+    assert.equal(bare.failMarks.length, 2);
+    assert.equal(bare.errors.length, 2);
+    assert.match(bare.errors[0], /sin comentario/);
+    const release = analyzeSource("a.test.ts", `// BUG-1 2026-11-12\nit.fails("x", () => {});\n`, {
+      release: true,
+    });
+    assert.match(release.errors[0], /--release/);
+  });
+
   it("rechaza test.fail sin comentario", () => {
     const { errors } = analyzeSource("a.test.ts", `test.fail("x", () => {});\n`);
     assert.equal(errors.length, 1);
