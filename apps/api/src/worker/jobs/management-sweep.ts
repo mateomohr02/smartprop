@@ -11,6 +11,10 @@ import { createDocumentsRepository } from "../../db/repositories/management/docu
 // --- GM6-05 ---
 import { createImportSweepRepository } from "../../db/repositories/management/import-sweep.repository.js";
 // --- fin GM6-05 ---
+// --- GM6-04 ---
+import { createImportsRepository } from "../../db/repositories/management/imports.repository.js";
+import { createManagementImportsService } from "../../modules/management-imports/management-imports.service.js";
+// --- fin GM6-04 ---
 import { TenantModel } from "../../db/models/tenant.model.js";
 import {
   DocumentStorageError,
@@ -96,6 +100,13 @@ export async function sweepManagementDocuments(
   // --- GM6-05 ---
   const importSweep = createImportSweepRepository(sequelize);
   // --- fin GM6-05 ---
+  // --- GM6-04 ---
+  // UNA sola logica de vencimiento (L20-17): la del servicio de importaciones, con el reloj de esta pasada.
+  const importsService = createManagementImportsService({
+    repository: createImportsRepository(sequelize),
+    clock,
+  });
+  // --- fin GM6-04 ---
 
   for (const tenantId of tenantIds) {
     // --- GM6-05 ---
@@ -103,13 +114,21 @@ export async function sweepManagementDocuments(
     // las `completed`/`failed` a los 7 dias y borra las filas a los 30. Una transaccion propia: un fallo aca no frena a los documentos.
     try {
       const at = clock.now();
-      const counts = await withTenantContext(sequelize, tenantId, (ctx) =>
-        importSweep.sweep(ctx, {
+      const counts = await withTenantContext(sequelize, tenantId, async (ctx) => {
+        // --- GM6-04 --- vence con `expireDue` (vacia el dato al instante) y despues corre la retencion de las ya terminadas
+        const due = await importsService.expireDue(ctx);
+        // --- fin GM6-04 ---
+        const swept = await importSweep.sweep(ctx, {
           now: at,
           dataCutoff: new Date(at.getTime() - IMPORT_ROW_DATA_RETENTION_DAYS * MS_PER_DAY),
           deleteCutoff: new Date(at.getTime() - IMPORT_ROW_DELETE_AFTER_DAYS * MS_PER_DAY),
-        }),
-      );
+        });
+        return {
+          expired: due.expired,
+          dataCleared: due.dataCleared + swept.dataCleared,
+          rowsDeleted: swept.rowsDeleted,
+        };
+      });
       summary.imports.expired += counts.expired;
       summary.imports.dataCleared += counts.dataCleared;
       summary.imports.rowsDeleted += counts.rowsDeleted;

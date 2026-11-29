@@ -100,6 +100,10 @@ export interface LeasesService {
     actor: LeaseActor,
     id: string,
     input: ContractActivate,
+    // --- GM6-04 ---
+    /** Solo la importacion (L20): el ancla del ajuste de un contrato importado es el ultimo ajuste conocido (modelo-datos). */
+    options?: { adjustmentAnchor?: string },
+    // --- fin GM6-04 ---
   ): Promise<LeaseContractDetailDto>;
   terminate(
     ctx: TenancyContext,
@@ -619,7 +623,7 @@ export function createLeasesService(deps: LeasesServiceDeps): LeasesService {
       return detailOf(ctx, id);
     },
 
-    async activate(ctx, actor, id, input) {
+    async activate(ctx, actor, id, input, options = {}) {
       const row = await requireLease(ctx, id, true);
       if (row.status !== "draft") throw invalidLeaseTransition("not_draft");
       if (input.deposit !== undefined && row.depositAmount === 0) {
@@ -652,7 +656,9 @@ export function createLeasesService(deps: LeasesServiceDeps): LeasesService {
       const activated = await repository.activate(ctx, id, {
         userId: actor.userId,
         firstInstallmentPeriod,
-        adjustmentAnchor: row.startDate,
+        // --- GM6-04 ---
+        adjustmentAnchor: options.adjustmentAnchor ?? row.startDate,
+        // --- fin GM6-04 ---
       });
       if (!activated) throw contractOverlap();
 

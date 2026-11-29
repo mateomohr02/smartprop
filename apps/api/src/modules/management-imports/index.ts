@@ -21,3 +21,20 @@ export {
   importFileTooLarge,
   importInvalidTransition,
 } from "./management-imports.errors.js";
+// --- GM6-04 --- confirmar y aplicar en el worker (todo o nada)
+export {
+  classifyApplyError,
+  createImportApplier,
+  type ApplyOutcome,
+  type ImportApplier,
+  type ImportApplierDeps,
+} from "./management-imports.apply.js";
+export {
+  planOpeningEntries,
+  type OpeningAccountRef,
+  type OpeningLine,
+  type OpeningPlan,
+  type OpeningPlanInput,
+} from "./management-imports.apply-plan.js";
+export { ImportApplyError, importExpired, importHasErrors } from "./management-imports.errors.js";
+// --- fin GM6-04 ---

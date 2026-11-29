@@ -1,5 +1,9 @@
 import {
   IMPORT_RATE_LIMIT_PER_HOUR,
+  // --- GM6-04 ---
+  ImportConfirmSchema,
+  type ImportConfirm,
+  // --- fin GM6-04 ---
   ImportRowListQuerySchema,
   ImportTemplateQuerySchema,
   type ImportRowListQuery,
@@ -163,5 +167,27 @@ export function registerManagementImportsRoutes(
           await imports.cancel(requireContext(), { userId }, param(req, "id")),
         );
       }),
+    })
+    // --- GM6-04 ---
+    .defineRoute({
+      method: "post",
+      path: "/imports/:id/confirm",
+      roles: IMPORT_ROLES,
+      resource: { param: "id", model: "ImportJob" },
+      body: ImportConfirmSchema,
+      handler: catchAsync(async (req, res) => {
+        const { userId } = requireSession(res);
+        sendResponse(
+          res,
+          200,
+          await imports.confirm(
+            requireContext(),
+            { userId },
+            param(req, "id"),
+            req.body as ImportConfirm,
+          ),
+        );
+      }),
     });
+  // --- fin GM6-04 ---
 }

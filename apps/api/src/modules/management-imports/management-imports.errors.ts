@@ -1,3 +1,4 @@
+import type { ImportFailureCode } from "@smartprop/shared";
 import type { ErrorDetail } from "../../shared/errors/AppError.js";
 import { CodedError } from "../../shared/http/errors.js";
 
@@ -21,6 +22,35 @@ export const importDuplicateFile = (): CodedError =>
 /** 409: la importacion no esta en un estado que admita la accion (cancelar una ya cancelada, vencida o confirmada). */
 export const importInvalidTransition = (): CodedError =>
   new CodedError("La importación ya no admite esta acción", 409, "INVALID_TRANSITION");
+
+// --- GM6-04 ---
+/** 409: se confirma con filas con error sin omitirlas (L20-10). */
+export const importHasErrors = (): CodedError =>
+  new CodedError(
+    "El archivo tiene filas con error: corregilo u omití las filas inválidas",
+    409,
+    "IMPORT_HAS_ERRORS",
+  );
+
+/** 409: la importación venció sin confirmarse (L20-12): hay que volver a subir el archivo. */
+export const importExpired = (): CodedError =>
+  new CodedError("La importación venció: volvé a subir el archivo", 409, "IMPORT_EXPIRED");
+
+/**
+ * Lo que impide aplicar una importacion (L20-15): lleva el `failureCode` (sin datos personales) con que queda el trabajo. `sheet` y
+ * `rowNo` son solo para el log (hoja y numero de fila: no personales). El mensaje es fijo: nunca un valor de la planilla.
+ */
+export class ImportApplyError extends Error {
+  constructor(
+    readonly failureCode: ImportFailureCode,
+    readonly where?: { sheet: string; rowNo: number },
+    options?: { cause?: unknown },
+  ) {
+    super(`import apply failed: ${failureCode}`, options);
+    this.name = "ImportApplyError";
+  }
+}
+// --- fin GM6-04 ---
 
 /**
  * Lo que el lector (CSV o `.xlsx`) lanza: `too_large` -> 413, `invalid` -> 422. `details` son textos fijos (con el nombre de la hoja o
