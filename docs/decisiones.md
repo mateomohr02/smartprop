@@ -1336,4 +1336,6 @@ Además: el rol `owner` en `Invitation` solo lo crea `migrator` (script de onboa
 
 - **O-76** Importación (GM6-04): los saldos de apertura se asientan en una transacción por moneda con la clave `import:<job>:opening:<moneda>` (L20-14). Confirmar una importación ya confirmada responde 409 `IMPORT_DUPLICATE_FILE` sin encolar otro job (L20-12); una cancelada o fallida, 409 `INVALID_TRANSITION`. La vista previa valida el teléfono igual que al aplicar (`INVALID_PHONE`), para que una fila válida no falle después.
 
-O-69 a O-76 son provisorias por recomendación del orquestador; las valida el humano al cierre de gestión.
+- **O-77** Apertura de una importación con muchos saldos (BUG-GM609-1): como un asiento admite hasta 100 movimientos (O-22), la apertura de cada moneda se parte en varios asientos balanceados contra `3.1`, cada uno de hasta 100 movimientos, con la clave `import:<job>:opening:<moneda>:<n>`. Todos van en la misma transacción del job, así que la importación sigue siendo todo o nada. Corrige O-76, que decía un asiento por moneda.
+
+O-69 a O-77 son provisorias por recomendación del orquestador; las valida el humano al cierre de gestión.
