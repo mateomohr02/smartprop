@@ -620,6 +620,81 @@ describe("gestion · documentos (GM2-06)", () => {
     });
   });
 
+  describe("documentos del sistema no se borran (O-68)", () => {
+    /** Un PDF que genera el sistema (recibo o liquidacion), sembrado como `migrator`. */
+    async function seedSystemDocument(kind: "receipt" | "settlement"): Promise<string> {
+      const id = randomUUID();
+      await h.migrator.query(
+        `INSERT INTO "Document" ("id","tenantId","kind","ownerType","ownerId","fileName","mimeType","sizeBytes","storageKey","sha256",
+                                 "status","uploadedBy","createdAt","updatedAt")
+         VALUES ($1,$2,$3,$4,$5,'sistema.pdf','application/pdf',$6,$7,$8,'available',$9,$10,$10)`,
+        [
+          id,
+          h.seed.a.id,
+          kind,
+          kind === "receipt" ? "receipt" : "owner_settlement",
+          randomUUID(),
+          PDF.length,
+          documentStorageKey(h.seed.a.id, id),
+          sha256(PDF),
+          w.userId.ownerA,
+          h.clock.now(),
+        ],
+      );
+      return id;
+    }
+
+    it.each([
+      ["owner", "ownerA"],
+      ["admin", "adminA"],
+    ] as const)(
+      "%s: borrar un recibo o una liquidacion da 422 VALIDATION_ERROR, sin escrituras ni AuditLog",
+      async (_role, user) => {
+        const ids = [await seedSystemDocument("receipt"), await seedSystemDocument("settlement")];
+        const audits = Number(
+          (
+            await h.migrator.query(
+              `SELECT count(*) AS n FROM "AuditLog" WHERE "action" LIKE '%document%'`,
+            )
+          ).rows[0].n,
+        );
+        for (const id of ids) {
+          const res = await request(app).delete(`${DOCS}/${id}`).set(w.as(user)).expect(422);
+          expect(res.body.code).toBe("VALIDATION_ERROR");
+          expect(await docRow(id)).toMatchObject({ status: "available", deletedAt: null });
+        }
+        expect(
+          Number(
+            (
+              await h.migrator.query(
+                `SELECT count(*) AS n FROM "AuditLog" WHERE "action" LIKE '%document%'`,
+              )
+            ).rows[0].n,
+          ),
+        ).toBe(audits);
+      },
+    );
+
+    it("los demas documentos se siguen borrando (contrato) y uno ya borrado del sistema sigue dando 422", async () => {
+      const doc = await uploadOk();
+      await request(app).delete(`${DOCS}/${doc.id}`).set(w.as("ownerA")).expect(204);
+      expect((await docRow(doc.id))?.status).toBe("deleted");
+      const system = await seedSystemDocument("settlement");
+      await h.migrator.query(
+        `UPDATE "Document" SET "status" = 'deleted', "deletedAt" = now() WHERE "id" = $1`,
+        [system],
+      );
+      await request(app).delete(`${DOCS}/${system}`).set(w.as("ownerA")).expect(422);
+    });
+
+    it("un recibo o una liquidacion de otro tenant da 404, igual que uno inexistente", async () => {
+      const id = await seedSystemDocument("settlement");
+      await request(app).delete(`${DOCS}/${id}`).set(w.as("ownerB")).expect(404);
+      await request(app).delete(`${DOCS}/${randomUUID()}`).set(w.as("ownerB")).expect(404);
+      expect((await docRow(id))?.status).toBe("available");
+    });
+  });
+
   describe("enlace firmado (SEC-24, SEC-25)", () => {
     it("emite una URL de 5 minutos que fuerza la descarga; vence a los 300 s y una firma alterada no sirve", async () => {
       const doc = await uploadOk({ data: PDF, name: "Contrato López.pdf" });
