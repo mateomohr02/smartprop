@@ -24,7 +24,10 @@ import { adminLogin, expectFail, loginAs } from "../support/catalog";
 import { setFeatures } from "../support/features";
 import type { TestDb } from "../support/db";
 import { clearFaults, failResend } from "../support/inquiry";
+import { fullMailsTo } from "../support/mailpit";
 import { clickAndWaitAction, submitLogin } from "../support/ui";
+import type { SentEmail } from "../support/worker";
+import { extractPdfText } from "../../../apps/api/test-utils/pdf-text.js";
 import type { World, WorldUser } from "../support/world";
 import { hasHorizontalOverflow, seriousViolations } from "../support/axe";
 import {
@@ -1265,4 +1268,747 @@ test("E2E-14f · P6 · L19-08/09/11/12 · el gasto del propietario con resultado
 
   expect(await fullFingerprint(db, B.id)).toBe(S.bBefore);
   expect(await gm5Footprint(db, B.id)).toBe(S.bGm5);
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// Ayudas de las liquidaciones
+// ---------------------------------------------------------------------------------------------------------------
+
+const settlementPageUrl = (base: string, id: string): string =>
+  panelUrl(base, `/liquidaciones/${id}`);
+
+const newSettlementUrl = (base: string, ownerId: string, cutoff?: string): string =>
+  panelUrl(
+    base,
+    `/liquidaciones/nueva?propietario=${ownerId}&moneda=ARS${cutoff ? `&corte=${cutoff}` : ""}`,
+  );
+
+const NBSP = / /g;
+
+/** Lo que dice la interfaz con los espacios duros normalizados (los importes salen con `$` y un espacio). */
+const pageText = async (page: Page): Promise<string> =>
+  flat(((await page.locator("main").textContent()) ?? "").replace(NBSP, " "));
+
+/** «Nueva liquidacion»: abre lo pendiente de un propietario y crea el borrador. Devuelve el id de la liquidacion. */
+async function uiCreateDraft(
+  page: Page,
+  base: string,
+  ownerId: string,
+  cutoff?: string,
+): Promise<string> {
+  await page.goto(newSettlementUrl(base, ownerId, cutoff));
+  await expect(page.getByRole("heading", { level: 1, name: "Nueva liquidación" })).toBeVisible();
+  const create = page.getByRole("button", { name: "Crear borrador" });
+  await whenHydrated(create);
+  await create.click();
+  await expect(page).toHaveURL(/\/liquidaciones\/[0-9a-f-]{36}$/);
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Borrador de liquidación");
+  return /\/liquidaciones\/([0-9a-f-]{36})$/.exec(page.url())?.[1] ?? "";
+}
+
+/** Emite el borrador abierto desde su pantalla (confirmando el dialogo). Devuelve el numero asignado. */
+async function uiIssue(page: Page): Promise<number> {
+  const open = page.getByRole("button", { name: "Emitir liquidación" });
+  await whenHydrated(open);
+  await open.click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("heading", { name: "Emitir la liquidación" })).toBeVisible();
+  await dialog.getByRole("button", { name: "Emitir", exact: true }).click();
+  const notice = page.getByText(/^Liquidación \d+ emitida\. El PDF ya está disponible\.$/);
+  await expect(notice).toBeVisible();
+  return Number(/Liquidación (\d+) emitida/.exec((await notice.textContent()) ?? "")?.[1]);
+}
+
+interface UiSettlementPay {
+  /** Id de la caja de terceros (si el neto es positivo). */
+  accountId?: string;
+  reference?: string;
+}
+
+/** Abre el dialogo de pago de una liquidacion emitida y lo completa (sin enviarlo). */
+async function openPayDialog(page: Page, pay: UiSettlementPay): Promise<Locator> {
+  const open = page
+    .getByRole("region", { name: "Acciones" })
+    .getByRole("button", { name: /^(Registrar pago|Cerrar sin transferencia)$/ });
+  await whenHydrated(open);
+  await open.click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+  if (pay.accountId) {
+    await dialog.getByLabel("Caja de pago").selectOption({ value: pay.accountId });
+  }
+  if (pay.reference) await dialog.getByLabel("Referencia").fill(pay.reference);
+  return dialog;
+}
+
+/** Los emails que recibio una direccion, con su texto aplanado. */
+async function emailsOf(
+  address: string,
+): Promise<Array<{ subject: string; text: string; to: string[] }>> {
+  return (await fullMailsTo(address)).map((mail) => ({
+    subject: mail.Subject,
+    text: flat(mail.Text.replace(NBSP, " ")),
+    to: mail.To.map((to) => to.Address),
+  }));
+}
+
+/** Los trabajos del outbox de un tenant que llevan el id de la liquidacion en el payload. */
+async function outboxOf(
+  db: TestDb,
+  tenantId: string,
+  id: string,
+): Promise<Array<{ type: string; status: string; payload: Record<string, unknown> }>> {
+  return db.rows(
+    `SELECT "type", "status", "payload" FROM "OutboxJob"
+      WHERE "tenantId" = $1 AND "payload"->>'settlementId' = $2 ORDER BY "createdAt", "id"`,
+    [tenantId, id],
+  );
+}
+
+/** El PDF que se bajo con el navegador: el almacen falso entrega la URL firmada y la prueba lee lo que guardo la API. */
+async function downloadSettlementPdf(
+  page: Page,
+  base: string,
+  id: string,
+  label: string,
+): Promise<{ key: string; text: string; bytes: Buffer; url: URL }> {
+  const requested: string[] = [];
+  await page.route("https://fake-r2.test/**", async (route) => {
+    requested.push(route.request().url());
+    await route.fulfill({ status: 204 });
+  });
+  try {
+    await page.goto(settlementPageUrl(base, id));
+    const button = page.getByRole("button", { name: `Descargar PDF de ${label}` });
+    await whenHydrated(button);
+    await button.click();
+    await expect.poll(() => requested.length).toBe(1);
+  } finally {
+    await page.unroute("https://fake-r2.test/**");
+  }
+  const url = new URL(requested[0] ?? "");
+  const key = decodeURIComponent(url.pathname.replace(/^\//, ""));
+  const { text, bytes } = await storedPdfText(key);
+  return { key, text: flat(text.replace(NBSP, " ")), bytes, url };
+}
+
+const sha256 = (bytes: Buffer): string => createHash("sha256").update(bytes).digest("hex");
+
+// ---------------------------------------------------------------------------------------------------------------
+// P7 · L18-01, L18-02 · nueva liquidacion: sin nada pendiente no hay borrador; con borrador abierto se sigue ese
+// ---------------------------------------------------------------------------------------------------------------
+
+test("E2E-14f · P7 · L18-02 · un propietario sin nada pendiente no puede liquidar: la pantalla lo dice y la API responde 422 NOTHING_TO_LIQUIDATE sin crear borrador", async ({
+  page,
+  api,
+  world,
+  db,
+  smartpropUrl,
+}) => {
+  const { A, B } = world.tenants;
+  const token = await loginAs(api, world, A.owner);
+  await signIn(page, smartpropUrl, world, A.owner);
+
+  // El formulario (GET sin JavaScript): propietario, moneda y corte.
+  await page.goto(panelUrl(smartpropUrl, "/liquidaciones/nueva"));
+  await expect(page.getByRole("heading", { level: 1, name: "Nueva liquidación" })).toBeVisible();
+  await page.getByLabel("Propietario").selectOption({ label: person("nada").name });
+  await page.getByLabel("Fecha de corte").fill(TODAY);
+  await page.getByRole("button", { name: "Ver lo pendiente" }).click();
+  await expect(page.getByText("No hay nada pendiente", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Crear borrador" })).toHaveCount(0);
+
+  const before = await db.count(`SELECT 1 FROM "OwnerSettlement" WHERE "tenantId" = $1`, [A.id]);
+  const rejected = await api.post(SETTLEMENTS_PATH, {
+    token,
+    data: { ownerPersonId: person("nada").id, currency: "ARS", cutoffDate: TODAY },
+  });
+  expectFail(rejected, 422, "NOTHING_TO_LIQUIDATE");
+  expect(await db.count(`SELECT 1 FROM "OwnerSettlement" WHERE "tenantId" = $1`, [A.id])).toBe(
+    before,
+  );
+
+  // Un propietario inexistente (o de otra inmobiliaria) es 404.
+  expectFail(
+    await api.post(SETTLEMENTS_PATH, {
+      token,
+      data: { ownerPersonId: req(S.c, "C").ownerPersonId, currency: "ARS", cutoffDate: TODAY },
+    }),
+    404,
+  );
+  expectFail(
+    await api.get(`${MANAGEMENT}/owners/${req(S.c, "C").ownerPersonId}/pending?currency=ARS`, {
+      token,
+    }),
+    404,
+  );
+  // Un cuerpo invalido (fecha de corte mal escrita) es 422.
+  expectFail(
+    await api.post(SETTLEMENTS_PATH, {
+      token,
+      data: { ownerPersonId: person("garcia").id, currency: "ARS", cutoffDate: "ayer" },
+    }),
+    422,
+  );
+
+  expect(await fullFingerprint(db, B.id)).toBe(S.bBefore);
+  expect(await gm5Footprint(db, B.id)).toBe(S.bGm5);
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// P8 · CO-04 · L18-03, L18-06, L18-01 · liquidacion de Garcia: pendiente, borrador y totales al centavo
+// ---------------------------------------------------------------------------------------------------------------
+
+test("E2E-14f · P8 · CO-04 · L18-03/06/01 · liquidacion de García (60 %): lo pendiente, el borrador con cobro 300.000, honorarios 18.000 y gasto 24.000 = neto 258.000; crear otra devuelve el mismo borrador", async ({
+  page,
+  api,
+  world,
+  db,
+  smartpropUrl,
+}) => {
+  const { A, B } = world.tenants;
+  const token = await loginAs(api, world, A.owner);
+  await signIn(page, smartpropUrl, world, A.owner);
+  const garcia = person("garcia");
+
+  // Lo pendiente (antes de crear nada): el cobro de septiembre, el gasto y el neto estimado al centavo.
+  await page.goto(newSettlementUrl(smartpropUrl, garcia.id));
+  await expect(
+    page.getByRole("heading", { name: `Pendiente de liquidar · ${garcia.name}` }),
+  ).toBeVisible();
+  const pending = await pageText(page);
+  for (const amount of [CO04.garciaGross, CO04.garciaFee, CO04.garciaExpense, CO04.garciaNet]) {
+    expect(pending, `lo pendiente muestra ${fmt(amount)}`).toContain(fmt(amount).replace("-", ""));
+  }
+  const pendingApi = OwnerPendingDtoSchema.parse(
+    envelope(await api.get(`${MANAGEMENT}/owners/${garcia.id}/pending?currency=ARS`, { token }))
+      .data,
+  );
+  expect(pendingApi).toMatchObject({
+    estimatedNet: CO04.garciaNet,
+    payableBalance: CO04.garciaNet,
+    draftSettlementId: null,
+  });
+  expect(pendingApi.payments).toHaveLength(1);
+  expect(pendingApi.payments[0]).toMatchObject({
+    grossAmount: CO04.garciaGross,
+    lateFeeAmount: 0,
+    feeAmount: CO04.garciaFee,
+    netAmount: CO04.garciaNetShare,
+    withinCutoff: true,
+  });
+  expect(pendingApi.expenses.map((e) => e.amount)).toEqual([CO04.garciaExpense]);
+
+  // Crear el borrador por la interfaz.
+  const id = await uiCreateDraft(page, smartpropUrl, garcia.id);
+  S.settlements.garcia = id;
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(garcia.name);
+  const text = await pageText(page);
+  expect(text).toContain("Borrador");
+  expect(text).toContain("Vista previa: los importes se recalculan al emitir y quedan fijos.");
+  for (const amount of [CO04.garciaGross, CO04.garciaFee, CO04.garciaExpense, CO04.garciaNet]) {
+    expect(text, `el borrador muestra ${fmt(amount)}`).toContain(fmt(amount).replace("-", ""));
+  }
+  expect(text).toContain("Se le transfiere al propietario.");
+  expect(text).toContain("Liquidación de uso interno, no es un comprobante fiscal");
+  // Las lineas se agrupan por inmueble y llevan su tipo.
+  await expect(page.getByRole("heading", { level: 3, name: lease("co04").address })).toBeVisible();
+
+  const dto = await apiSettlement(api, token, id);
+  expect(dto).toMatchObject({
+    status: "draft",
+    number: null,
+    currency: "ARS",
+    netAmount: CO04.garciaNet,
+    hasPdf: false,
+    emailedAt: null,
+  });
+  expect(dto.owner.id).toBe(garcia.id);
+  expect(dto.totals).toEqual({
+    grossAmount: CO04.garciaGross,
+    lateFeeAmount: 0,
+    feeAmount: CO04.garciaFee,
+    expenseAmount: CO04.garciaExpense,
+    carryoverAmount: 0,
+    netAmount: CO04.garciaNet,
+  });
+  expect(dto.lines.map((l) => [l.kind, l.amount]).sort()).toEqual(
+    [
+      ["collection", CO04.garciaGross],
+      ["expense", -CO04.garciaExpense],
+      ["fee", -CO04.garciaFee],
+    ].sort(),
+  );
+
+  // L18-01 · pedir otro borrador del mismo propietario y moneda devuelve el que ya hay (200), y la pantalla ofrece seguirlo.
+  const again = await api.post(SETTLEMENTS_PATH, {
+    token,
+    data: { ownerPersonId: garcia.id, currency: "ARS", cutoffDate: TODAY },
+  });
+  expect(again.status, JSON.stringify(again.body)).toBe(200);
+  expect(SettlementDetailDtoSchema.parse(envelope(again).data).id).toBe(id);
+  expect(
+    await db.count(
+      `SELECT 1 FROM "OwnerSettlement" WHERE "tenantId" = $1 AND "ownerPersonId" = $2`,
+      [A.id, garcia.id],
+    ),
+  ).toBe(1);
+  await page.goto(newSettlementUrl(smartpropUrl, garcia.id));
+  await expect(
+    page.getByText("Ya hay un borrador abierto para este propietario y esta moneda."),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Crear borrador" })).toHaveCount(0);
+  await page.getByRole("link", { name: "Seguir con el borrador" }).click();
+  await expect(page).toHaveURL(settlementPageUrl(smartpropUrl, id));
+
+  // La lista la muestra como borrador.
+  await page.goto(panelUrl(smartpropUrl, "/liquidaciones"));
+  const row = rowWith(page, garcia.name);
+  await expect(row).toContainText("Borrador");
+  await expect(row).toContainText(fmt(CO04.garciaNet));
+
+  expect(await fullFingerprint(db, B.id)).toBe(S.bBefore);
+  expect(await gm5Footprint(db, B.id)).toBe(S.bGm5);
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// P9 · L18-04 · excluir un item del borrador lo deja libre para la proxima liquidacion
+// ---------------------------------------------------------------------------------------------------------------
+
+test("E2E-14f · P9 · CO-04 · L18-04 · liquidacion de López: dejar el gasto para la proxima baja el borrador a 188.000 y lo vuelve a pendiente; incluirlo de nuevo da 172.000", async ({
+  page,
+  api,
+  world,
+  db,
+  smartpropUrl,
+}) => {
+  const { A, B } = world.tenants;
+  const token = await loginAs(api, world, A.owner);
+  await signIn(page, smartpropUrl, world, A.owner);
+  const lopez = person("lopez");
+  const id = await uiCreateDraft(page, smartpropUrl, lopez.id);
+  S.settlements.lopez = id;
+  expect((await apiSettlement(api, token, id)).netAmount).toBe(CO04.lopezNet);
+
+  const expenseBox = page.getByRole("checkbox", { name: new RegExp(`Plomero CO-04 ${U}`) });
+  await whenHydrated(page.getByRole("heading", { name: "Ítems de la liquidación" }));
+  await expect(expenseBox).toBeChecked();
+  await expenseBox.uncheck();
+  await expect(page.getByText("1 cambio sin aplicar")).toBeVisible();
+  // «Descartar cambios» deja todo como estaba.
+  await page.getByRole("button", { name: "Descartar cambios" }).click();
+  await expect(expenseBox).toBeChecked();
+  await expenseBox.uncheck();
+  await page.getByRole("button", { name: "Aplicar cambios" }).click();
+  await expect(
+    page.getByText("Listo: el borrador se recalculó con los ítems elegidos."),
+  ).toBeVisible();
+
+  let dto = await apiSettlement(api, token, id);
+  expect(dto.netAmount, "sin el gasto: 188.000").toBe(CO04.lopezNetShare);
+  expect(dto.excludedItems).toHaveLength(1);
+  expect(dto.excludedItems[0]).toMatchObject({ referenceType: "expense_owner_share" });
+  expect(dto.lines.some((l) => l.kind === "expense")).toBe(false);
+  expect(await pageText(page)).toContain(fmt(CO04.lopezNetShare));
+
+  // El gasto sigue pendiente de liquidar para López (L18-04: queda libre para la proxima).
+  const pending = OwnerPendingDtoSchema.parse(
+    envelope(await api.get(`${MANAGEMENT}/owners/${lopez.id}/pending?currency=ARS`, { token }))
+      .data,
+  );
+  expect(pending.expenses.map((e) => e.amount)).toEqual([CO04.lopezExpense]);
+  expect(pending.draftSettlementId).toBe(id);
+
+  // Incluirlo de nuevo: vuelve al neto de CO-04.
+  // El panel recarga los datos despues de aplicar: se espera a que termine para no marcar la casilla de la version vieja.
+  await page.waitForLoadState("networkidle");
+  const box = page.getByRole("checkbox", { name: new RegExp(`Plomero CO-04 ${U}`) });
+  await expect(box).not.toBeChecked();
+  await box.check();
+  await page.getByRole("button", { name: "Aplicar cambios" }).click();
+  await expect(
+    page.getByText("Listo: el borrador se recalculó con los ítems elegidos."),
+  ).toBeVisible();
+  // El aviso de «Listo» sigue en pantalla de la vez anterior: se espera el efecto en los datos.
+  await expect
+    .poll(async () => (await apiSettlement(api, token, id)).netAmount)
+    .toBe(CO04.lopezNet);
+  dto = await apiSettlement(api, token, id);
+  expect(dto.excludedItems).toHaveLength(0);
+  expect(await pageText(page)).toContain(fmt(CO04.lopezNet));
+
+  expect(await fullFingerprint(db, B.id)).toBe(S.bBefore);
+  expect(await gm5Footprint(db, B.id)).toBe(S.bGm5);
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// P10 · CO-04 · L18-09, L18-10 · emitir la liquidacion de Garcia: numero, PDF y email con el PDF adjunto
+// ---------------------------------------------------------------------------------------------------------------
+
+/** Numero de cada liquidacion emitida por la prueba (clave de `S.settlements`). */
+const NUMBERS: Record<string, number> = {};
+const numberOf = (key: string): number => req(NUMBERS[key], `el numero de la liquidacion ${key}`);
+const labelOf = (key: string): string => `Liquidación ${String(numberOf(key))}`;
+
+/** Los envios que el worker de la prueba le entrego al proveedor para esa direccion, con sus adjuntos. */
+const sentTo = (worker: { sentEmails: ReadonlyArray<SentEmail> }, address: string): SentEmail[] =>
+  worker.sentEmails.filter((email) => email.to.includes(address));
+
+test("E2E-14f · P10 · CO-04 · L18-09/10 · emitir la liquidacion de García: numero, PDF, un OutboxJob solo con el id y un email con el PDF adjunto (importes al centavo) que sale una sola vez", async ({
+  page,
+  api,
+  world,
+  db,
+  worker,
+  smartpropUrl,
+}) => {
+  const { A, B } = world.tenants;
+  const token = await loginAs(api, world, A.owner);
+  const garcia = person("garcia");
+  const id = settlementId("garcia");
+  await signIn(page, smartpropUrl, world, A.owner);
+  await page.goto(settlementPageUrl(smartpropUrl, id));
+  await expect(page.getByText("El propietario no tiene email")).toHaveCount(0);
+
+  const number = await uiIssue(page);
+  NUMBERS.garcia = number;
+  expect(number).toBeGreaterThanOrEqual(1);
+  const dto = await apiSettlement(api, token, id);
+  expect(dto).toMatchObject({
+    status: "issued",
+    number,
+    issuedOn: TODAY,
+    hasPdf: true,
+    emailedAt: null,
+    netAmount: CO04.garciaNet,
+  });
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(
+    `${labelOf("garcia")} · ${garcia.name}`,
+  );
+  await expect(page.getByText("Emitida", { exact: true }).first()).toBeVisible();
+
+  // L18-10 · el trabajo del outbox lleva SOLO el id de la liquidacion: ni email ni nombre ni importes.
+  const jobs = await outboxOf(db, A.id, id);
+  expect(jobs).toHaveLength(1);
+  expect(jobs[0]).toMatchObject({
+    type: "email",
+    status: "pending",
+    payload: { template: "settlement_issued", settlementId: id },
+  });
+  const serialized = JSON.stringify(jobs[0]?.payload);
+  expect(serialized).not.toContain("@");
+  expect(serialized).not.toContain(garcia.name);
+  expect(serialized).not.toContain("258");
+
+  // El worker de la prueba corre el MISMO handler `email`: el mensaje llega a Mailpit y el PDF viaja adjunto.
+  await worker.runOnce({ tenantIds: [A.id] });
+  const mails = await emailsOf(req(garcia.email, "el email de García"));
+  expect(mails).toHaveLength(1);
+  expect(mails[0]?.subject).toBe(`Liquidación N° ${String(number)}`);
+  expect(mails[0]?.text).toContain(`Neto a transferir: ${fmt(CO04.garciaNet)}`);
+  expect(mails[0]?.text).toContain(`Adjunto: ${settlementPdfFileName(number)}`);
+  // El email no lleva honorarios ni importes de otros propietarios.
+  expect(mails[0]?.text).not.toContain(fmt(CO04.garciaFee));
+  expect(mails[0]?.text).not.toContain(fmt(CO04.lopezNet));
+  const sent = sentTo(worker, req(garcia.email, "el email de García"));
+  expect(sent).toHaveLength(1);
+  const attachment = req(sent[0]?.attachments[0], "el adjunto del email");
+  expect(attachment).toMatchObject({
+    filename: settlementPdfFileName(number),
+    contentType: "application/pdf",
+  });
+  expect(attachment.content.subarray(0, 5).toString("latin1")).toBe("%PDF-");
+  S.settlements.garciaPdfSha = sha256(attachment.content);
+
+  // El texto del PDF adjunto: la liquidacion de García y nada de López, importes al centavo.
+  const { pages } = await extractPdfText(attachment.content);
+  const pdf = flat(pages.join(" ").replace(NBSP, " "));
+  for (const expected of [
+    "LIQUIDACIÓN",
+    labelOf("garcia"),
+    garcia.name,
+    lease("co04").address,
+    `Cobrado: ${fmt(CO04.garciaGross)}`,
+    `Honorarios de administración: -${fmt(CO04.garciaFee)}`,
+    `Gastos: -${fmt(CO04.garciaExpense)}`,
+    fmt(CO04.garciaNet),
+    `Gasto: Plomero CO-04 ${U}`,
+    "Liquidación de uso interno, no es un comprobante fiscal",
+  ]) {
+    expect(pdf, `el PDF dice «${expected}»`).toContain(expected);
+  }
+  for (const other of [person("lopez").name, fmt(CO04.lopezNet), fmt(CO04.lopezFee)]) {
+    expect(pdf, `el PDF de García no dice «${other}»`).not.toContain(other);
+  }
+
+  // Una pasada mas del worker no reenvia nada (una sola vez); el panel ya muestra el envio.
+  await worker.runOnce({ tenantIds: [A.id] });
+  expect(await emailsOf(req(garcia.email, "el email de García"))).toHaveLength(1);
+  expect(sentTo(worker, req(garcia.email, "el email de García"))).toHaveLength(1);
+  expect((await outboxOf(db, A.id, id))[0]?.status).toBe("done");
+  const emailed = await apiSettlement(api, token, id);
+  expect(emailed.emailedAt).not.toBeNull();
+  await page.goto(settlementPageUrl(smartpropUrl, id));
+  await expect(page.getByText("Todavía no se envió")).toHaveCount(0);
+  await page.goto(panelUrl(smartpropUrl, "/liquidaciones"));
+  const row = rowWith(page, garcia.name);
+  await expect(row).toContainText("Emitida");
+  await expect(row).toContainText("Enviado");
+
+  expect(await fullFingerprint(db, B.id)).toBe(S.bBefore);
+  expect(await gm5Footprint(db, B.id)).toBe(S.bGm5);
+});
+
+test("E2E-14f · P11 · L18-27 · el PDF se baja desde el panel con un enlace firmado de 5 minutos: es el mismo archivo que viajo por email y dice lo mismo", async ({
+  page,
+  api,
+  world,
+  db,
+  smartpropUrl,
+}) => {
+  const { A, B } = world.tenants;
+  const token = await loginAs(api, world, A.owner);
+  const id = settlementId("garcia");
+  await signIn(page, smartpropUrl, world, A.owner);
+
+  const pdf = await downloadSettlementPdf(page, smartpropUrl, id, labelOf("garcia"));
+  expect(sha256(pdf.bytes), "el mismo PDF que el del email").toBe(S.settlements.garciaPdfSha);
+  for (const expected of [labelOf("garcia"), fmt(CO04.garciaNet), person("garcia").name]) {
+    expect(pdf.text, `el PDF dice «${expected}»`).toContain(expected);
+  }
+  expect(pdf.url.origin, "nunca una URL publica del bucket").toBe("https://fake-r2.test");
+
+  // El enlace vence a lo sumo en 5 minutos.
+  const link = await api.get(`${SETTLEMENTS_PATH}/${id}/pdf`, { token });
+  expect(link.status, JSON.stringify(link.body)).toBe(200);
+  const { expiresAt } = SettlementPdfLinkDtoSchema.parse(envelope(link).data);
+  const seconds = (new Date(expiresAt).getTime() - Date.now()) / 1000;
+  expect(seconds).toBeGreaterThan(0);
+  expect(seconds).toBeLessThanOrEqual(300 + 5);
+  // Un borrador no tiene PDF (409) y la liquidacion de otra inmobiliaria es 404 (L18-26).
+  expectFail(await api.get(`${SETTLEMENTS_PATH}/${settlementId("lopez")}/pdf`, { token }), 409);
+  expectFail(
+    await api.get(`${SETTLEMENTS_PATH}/${req(S.c, "C").settlementId}/pdf`, { token }),
+    404,
+  );
+
+  expect(await fullFingerprint(db, B.id)).toBe(S.bBefore);
+  expect(await gm5Footprint(db, B.id)).toBe(S.bGm5);
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// P12 · L18-12 · el proveedor de email falla: reintentos con espera creciente y la liquidacion no cambia
+// ---------------------------------------------------------------------------------------------------------------
+
+test("E2E-14f · P12 · L18-12 · si el proveedor de email falla al enviar la liquidacion de López, el trabajo se reintenta con espera y sale una sola vez; la liquidacion sigue emitida", async ({
+  page,
+  api,
+  world,
+  db,
+  worker,
+  smartpropUrl,
+}) => {
+  const { A, B } = world.tenants;
+  const token = await loginAs(api, world, A.owner);
+  const lopez = person("lopez");
+  const email = req(lopez.email, "el email de López");
+  const id = settlementId("lopez");
+  await signIn(page, smartpropUrl, world, A.owner);
+  await page.goto(settlementPageUrl(smartpropUrl, id));
+  await clearFaults();
+  await failResend(500, 1);
+  const number = await uiIssue(page);
+  NUMBERS.lopez = number;
+
+  // Primera pasada: el proveedor responde 500. No sale nada, el trabajo queda para reintentar y la liquidacion no cambia.
+  await worker.runOnce({ tenantIds: [A.id] });
+  expect(await emailsOf(email)).toHaveLength(0);
+  expect(sentTo(worker, email)).toHaveLength(0);
+  const [failed] = await db.rows<{ status: string; attempts: number; lastError: string | null }>(
+    `SELECT "status", "attempts", "lastError" FROM "OutboxJob"
+      WHERE "tenantId" = $1 AND "payload"->>'settlementId' = $2`,
+    [A.id, id],
+  );
+  expect(failed?.status, "no esta hecho: queda para reintentar").not.toBe("done");
+  expect(failed?.attempts).toBe(1);
+  expect(failed?.lastError, "el error no lleva datos personales").not.toContain(email);
+  expect(failed?.lastError ?? "").not.toContain(lopez.name);
+  let dto = await apiSettlement(api, token, id);
+  expect(dto).toMatchObject({
+    status: "issued",
+    number,
+    emailedAt: null,
+    netAmount: CO04.lopezNet,
+  });
+  await page.reload();
+  await expect(page.getByText("Todavía no se envió")).toBeVisible();
+
+  // Sin esperar de verdad: el reloj de la prueba pasa el tiempo de espera y el reintento sale (una sola vez).
+  await worker.runOnce({ tenantIds: [A.id] });
+  expect(await emailsOf(email), "antes de que pase la espera no se reintenta").toHaveLength(0);
+  worker.advance(120_000);
+  await worker.runOnce({ tenantIds: [A.id] });
+  const mails = await emailsOf(email);
+  expect(mails).toHaveLength(1);
+  expect(mails[0]?.subject).toBe(`Liquidación N° ${String(number)}`);
+  expect(mails[0]?.text).toContain(`Neto a transferir: ${fmt(CO04.lopezNet)}`);
+  const sent = sentTo(worker, email);
+  expect(sent).toHaveLength(1);
+  expect(sent[0]?.attachments[0]?.filename).toBe(settlementPdfFileName(number));
+  expect((await outboxOf(db, A.id, id))[0]?.status).toBe("done");
+  dto = await apiSettlement(api, token, id);
+  expect(dto.emailedAt).not.toBeNull();
+  await page.reload();
+  await expect(page.getByText("Todavía no se envió")).toHaveCount(0);
+
+  expect(await fullFingerprint(db, B.id)).toBe(S.bBefore);
+  expect(await gm5Footprint(db, B.id)).toBe(S.bGm5);
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// P13 · CO-04 · L18-14, L18-15, L18-20 · pagar la liquidacion de Garcia
+// ---------------------------------------------------------------------------------------------------------------
+
+test("E2E-14f · P13 · CO-04 · L18-14/15/20 · pagar la liquidacion de García: una caja sin saldo se rechaza, con el banco de terceros sale el asiento D de 258.000 y una pagada no se anula", async ({
+  page,
+  api,
+  world,
+  db,
+  smartpropUrl,
+}) => {
+  const { A, B } = world.tenants;
+  const token = await loginAs(api, world, A.owner);
+  const garcia = person("garcia");
+  const id = settlementId("garcia");
+  const key = newKey();
+  await signIn(page, smartpropUrl, world, A.owner);
+  await page.goto(settlementPageUrl(smartpropUrl, id));
+
+  // La caja de terceros sin saldo (L18-15): 409 y la liquidacion no cambia.
+  let dialog = await openPayDialog(page, { accountId: account("cash3").id });
+  await dialog.getByRole("button", { name: "Registrar pago" }).click();
+  await expect(
+    dialog.getByText("La caja no tiene fondos de terceros suficientes para este pago"),
+  ).toBeVisible();
+  expect((await apiSettlement(api, token, id)).status).toBe("issued");
+  // Solo se ofrecen cajas de terceros: ni el banco operativo ni la caja propia.
+  const options = await dialog.getByLabel("Caja de pago").locator("option").allTextContents();
+  expect(options.some((o) => o.includes(account("bank3").name))).toBe(true);
+  expect(options.some((o) => o.includes(account("bankOwn").name))).toBe(false);
+  expect(options.some((o) => o.includes(account("cashOwn").name))).toBe(false);
+
+  // Con el banco de terceros: asiento D (Debe 2.1 del propietario, Haber la caja) por el neto, con fecha y referencia.
+  const bankBefore = await balanceOf(api, token, "bank3");
+  const reference = `TRF-${U}`;
+  await dialog.getByLabel("Caja de pago").selectOption({ value: account("bank3").id });
+  await dialog.getByLabel("Referencia").fill(reference);
+  await dialog.getByRole("button", { name: "Registrar pago" }).click();
+  await expect(page.getByText("Pago registrado: la liquidación quedó pagada.")).toBeVisible();
+
+  const dto = await apiSettlement(api, token, id);
+  expect(dto).toMatchObject({
+    status: "paid",
+    paidOn: TODAY,
+    paymentReference: reference,
+    netAmount: CO04.garciaNet,
+  });
+  expect(dto.paidCashAccount?.id).toBe(account("bank3").id);
+  const [payTx] = await txsOf(db, A.id, "settlement_payment", id);
+  expect(sumLines(await entriesOf(db, req(payTx, "el asiento D")))).toEqual({
+    [sumKey("2.1", "debit", { personId: garcia.id })]: CO04.garciaNet,
+    [sumKey("1.2", "credit")]: CO04.garciaNet,
+  });
+  expect(await balanceOf(api, token, "bank3")).toBe(bankBefore - CO04.garciaNet);
+  expect(
+    (await ledgerBalance(db, A.id, { code: "2.1", personId: garcia.id })).net,
+    "se le rindio todo: su saldo 2.1 queda en cero (CO-04)",
+  ).toBe(0);
+  await page.reload();
+  await expect(page.getByText("Pagada", { exact: true }).first()).toBeVisible();
+  await expect(page.getByText(account("bank3").name).first()).toBeVisible();
+  await expect(page.getByText(reference).first()).toBeVisible();
+  // Una liquidacion pagada ya no se paga ni se anula desde la pantalla.
+  await expect(page.getByRole("button", { name: "Anular liquidación" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Registrar pago" })).toHaveCount(0);
+
+  // L18-20 · anular una pagada es 409 (se revierte primero el pago); pagar de nuevo tambien (ya esta pagada).
+  expectFail(
+    await api.post(`${SETTLEMENTS_PATH}/${id}/void`, { token }),
+    409,
+    "INVALID_TRANSITION",
+  );
+  expectFail(
+    await api.post(`${SETTLEMENTS_PATH}/${id}/pay`, {
+      token,
+      data: { cashAccountId: account("bank3").id, paidOn: TODAY },
+      headers: { "idempotency-key": key },
+    }),
+    409,
+    "INVALID_TRANSITION",
+  );
+  // Sin `Idempotency-Key` el pago ni se mira (422).
+  expectFail(
+    await api.post(`${SETTLEMENTS_PATH}/${settlementId("lopez")}/pay`, {
+      token,
+      data: { cashAccountId: account("bank3").id, paidOn: TODAY },
+    }),
+    422,
+  );
+  expect(await txsOf(db, A.id, "settlement_payment", id)).toHaveLength(1);
+
+  expect(await fullFingerprint(db, B.id)).toBe(S.bBefore);
+  expect(await gm5Footprint(db, B.id)).toBe(S.bGm5);
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// P14 · L18-13 · reenviar el email de una liquidacion
+// ---------------------------------------------------------------------------------------------------------------
+
+test("E2E-14f · P14 · L18-13 · reenviar el email de la liquidacion de García desde el panel: un trabajo nuevo con otra clave, un segundo email con el mismo PDF", async ({
+  page,
+  api,
+  world,
+  db,
+  worker,
+  smartpropUrl,
+}) => {
+  const { A, B } = world.tenants;
+  const garcia = person("garcia");
+  const email = req(garcia.email, "el email de García");
+  const id = settlementId("garcia");
+  await signIn(page, smartpropUrl, world, A.owner);
+  await page.goto(settlementPageUrl(smartpropUrl, id));
+  const resend = page.getByRole("button", { name: "Reenviar email" });
+  await whenHydrated(resend);
+  await resend.click();
+  await expect(
+    page.getByText("El reenvío quedó en cola: el propietario lo va a recibir en unos minutos."),
+  ).toBeVisible();
+
+  const jobs = await outboxOf(db, A.id, id);
+  expect(jobs).toHaveLength(2);
+  const keys = await db.rows<{ idempotencyKey: string }>(
+    `SELECT "idempotencyKey" FROM "OutboxJob" WHERE "tenantId" = $1 AND "payload"->>'settlementId' = $2`,
+    [A.id, id],
+  );
+  expect(new Set(keys.map((k) => k.idempotencyKey)).size, "claves distintas").toBe(2);
+  expect(jobs.every((j) => JSON.stringify(j.payload).includes("@") === false)).toBe(true);
+
+  await worker.runOnce({ tenantIds: [A.id] });
+  const mails = await emailsOf(email);
+  expect(mails).toHaveLength(2);
+  const sent = sentTo(worker, email);
+  expect(sent).toHaveLength(2);
+  expect(sent.map((e) => sha256(req(e.attachments[0], "adjunto").content))).toEqual([
+    S.settlements.garciaPdfSha,
+    S.settlements.garciaPdfSha,
+  ]);
+  expect(new Set(sent.map((e) => e.idempotencyKey)).size).toBe(2);
+  // Una pasada mas no manda nada nuevo.
+  await worker.runOnce({ tenantIds: [A.id] });
+  expect(await emailsOf(email)).toHaveLength(2);
+
+  expect(await fullFingerprint(db, B.id)).toBe(S.bBefore);
+  expect(await gm5Footprint(db, B.id)).toBe(S.bGm5);
+  expect(api).toBeDefined();
 });
