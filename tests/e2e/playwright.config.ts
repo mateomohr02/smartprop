@@ -94,8 +94,15 @@ const GESTION_LIQUIDACIONES_SPECS = /e2e-14-gestion-liquidaciones\.spec\.ts$/;
 
 // E2E-06 (panel de suscripcion, M8-05): carga los planes y siembra la suscripcion PREMIUM de A (con `i18n`, `blog`...) y la borra directo en la
 // base. Mientras dura, el sitio de A tiene `/pt` (otras pruebas suponen que A NO lo tiene: E2E-09) y, al borrarla, la compuerta de idiomas
-// del sitio tarda hasta 5 s en volver a dar 404. Cambia el estado global de A: corre al final y solo.
+// del sitio tarda hasta 5 s en volver a dar 404. Cambia el estado global de A: corre solo, DESPUES de `chromium`. Su ultima prueba («plan al
+// dia») deja a A con Premium y los proyectos siguientes lo suponen (el cotejo del sitio con el prototipo espera «Blog» en el menu de A): por
+// eso va antes de `catalogo` y no al final de la cadena.
 const SUSCRIPCION_SPECS = /e2e-06-panel-suscripcion\.spec\.ts$/;
+
+// E2E-02 FUN-06 comprueba que, mientras el worker no corre, el sitio SIGUE sirviendo la pagina vieja: cualquier otra prueba que revalide A
+// (`invalidateSite`, y su segunda invalidacion 4 s despues) la refresca antes de tiempo. Las demas pruebas de `catalogo` revalidan A todo el
+// tiempo, asi que esta corre sola.
+const REVALIDACION_SPECS = /e2e-02-sitio-revalidacion\.spec\.ts$/;
 
 const nextStart = (port: number): string =>
   `pnpm exec next start --hostname ${HOST} --port ${port}`;
@@ -159,13 +166,28 @@ const config = defineConfig({
       name: "catalogo",
       use: { ...devices["Desktop Chrome"] },
       testMatch: CATALOG_SPECS,
+      testIgnore: [REVALIDACION_SPECS],
+      dependencies: ["suscripcion"],
+    },
+    // Despues de `chromium` y antes de `catalogo`: ver SUSCRIPCION_SPECS.
+    {
+      name: "suscripcion",
+      use: { ...devices["Desktop Chrome"] },
+      testMatch: SUSCRIPCION_SPECS,
       dependencies: ["chromium"],
+    },
+    // Despues de `catalogo` y antes de `aislado`: ver REVALIDACION_SPECS.
+    {
+      name: "revalidacion",
+      use: { ...devices["Desktop Chrome"] },
+      testMatch: REVALIDACION_SPECS,
+      dependencies: ["catalogo"],
     },
     {
       name: "aislado",
       use: { ...devices["Desktop Chrome"] },
       testMatch: ALONE_SPECS,
-      dependencies: ["catalogo"],
+      dependencies: ["revalidacion"],
     },
     {
       name: "correo",
@@ -250,12 +272,6 @@ const config = defineConfig({
       use: { ...devices["Desktop Chrome"] },
       testMatch: GESTION_LIQUIDACIONES_SPECS,
       dependencies: ["gestion-anular"],
-    },
-    {
-      name: "suscripcion",
-      use: { ...devices["Desktop Chrome"] },
-      testMatch: SUSCRIPCION_SPECS,
-      dependencies: ["gestion-liquidaciones"],
     },
   ],
   webServer: [
