@@ -3,6 +3,7 @@ import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { LATE_FEE_DESTINATION_LABELS } from "@/modules/management/leases/messages";
 import { LINE_KIND_LABELS } from "@/modules/management/installments/messages";
+import { Fact, Facts } from "@/modules/management/shared/components/facts";
 import {
   formatInstantDay,
   formatLocalDay,
@@ -25,15 +26,6 @@ export interface PaymentDetailProps {
   payment: LeasePaymentDto;
   role: UserRole;
   timeZone: string;
-}
-
-function Row({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div>
-      <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className="font-medium break-words">{children}</dd>
-    </div>
-  );
 }
 
 /**
@@ -65,21 +57,23 @@ export function PaymentDetail({ payment, role, timeZone }: PaymentDetailProps) {
             {PAYMENT_STATUS_LABELS[payment.status]}
           </Badge>
         </div>
-        <p className="text-2xl font-bold tabular-nums">{money(payment.amount)}</p>
-        <dl className="grid gap-3 sm:grid-cols-2">
-          <Row label={t.contract}>
+        <p className="num-display text-2xl font-bold">{money(payment.amount)}</p>
+        <Facts>
+          <Fact label={t.contract}>
             {`N.º ${payment.contractNumber} · ${payment.property.address}`}
-          </Row>
-          <Row label={t.lessee}>{payment.lessee.name}</Row>
-          <Row label={t.method}>{METHOD_LABELS[payment.method]}</Row>
-          <Row label={t.account}>{payment.cashAccountName}</Row>
-          {payment.reference ? <Row label={t.reference}>{payment.reference}</Row> : null}
-          <Row label={t.toCapital}>{money(payment.principalAmount)}</Row>
-          <Row label={t.toLateFee}>{money(payment.lateFeeAmount)}</Row>
+          </Fact>
+          <Fact label={t.lessee}>{payment.lessee.name}</Fact>
+          <Fact label={t.method}>{METHOD_LABELS[payment.method]}</Fact>
+          <Fact label={t.account}>{payment.cashAccountName}</Fact>
+          {payment.reference ? <Fact label={t.reference}>{payment.reference}</Fact> : null}
+          <Fact label={t.toCapital}>{money(payment.principalAmount)}</Fact>
+          <Fact label={t.toLateFee}>{money(payment.lateFeeAmount)}</Fact>
           {payment.lateFeeAmount > 0 ? (
-            <Row label={t.lateFeeTo}>{LATE_FEE_DESTINATION_LABELS[payment.lateFeeDestination]}</Row>
+            <Fact label={t.lateFeeTo}>
+              {LATE_FEE_DESTINATION_LABELS[payment.lateFeeDestination]}
+            </Fact>
           ) : null}
-        </dl>
+        </Facts>
       </section>
 
       <section aria-labelledby="cobro-recibo" className="card space-y-3 p-4 md:p-5">
@@ -116,7 +110,7 @@ export function PaymentDetail({ payment, role, timeZone }: PaymentDetailProps) {
                 <th scope="col" className="px-3 py-2 font-medium">
                   {t.allocationColumns.concept}
                 </th>
-                <th scope="col" className="px-3 py-2 font-medium">
+                <th scope="col" className="px-3 py-2 text-right font-medium">
                   {t.allocationColumns.amount}
                 </th>
               </tr>
@@ -133,7 +127,7 @@ export function PaymentDetail({ payment, role, timeZone }: PaymentDetailProps) {
                       : LINE_KIND_LABELS[allocation.lineKind]}
                   </td>
                   <td
-                    className="px-3 py-2 whitespace-nowrap tabular-nums"
+                    className="px-3 py-2 whitespace-nowrap tabular-nums md:text-right"
                     data-label={t.allocationColumns.amount}
                   >
                     {money(allocation.amount)}
@@ -158,16 +152,16 @@ export function PaymentDetail({ payment, role, timeZone }: PaymentDetailProps) {
                   <th scope="col" className="px-3 py-2 font-medium">
                     {t.sharesColumns.owner}
                   </th>
-                  <th scope="col" className="px-3 py-2 font-medium">
+                  <th scope="col" className="px-3 py-2 text-right font-medium">
                     {t.sharesColumns.gross}
                   </th>
-                  <th scope="col" className="px-3 py-2 font-medium">
+                  <th scope="col" className="px-3 py-2 text-right font-medium">
                     {t.sharesColumns.lateFee}
                   </th>
-                  <th scope="col" className="px-3 py-2 font-medium">
+                  <th scope="col" className="px-3 py-2 text-right font-medium">
                     {t.sharesColumns.fee}
                   </th>
-                  <th scope="col" className="px-3 py-2 font-medium">
+                  <th scope="col" className="px-3 py-2 text-right font-medium">
                     {t.sharesColumns.net}
                   </th>
                 </tr>
@@ -178,20 +172,26 @@ export function PaymentDetail({ payment, role, timeZone }: PaymentDetailProps) {
                     <th scope="row" className="px-3 py-2 font-normal">
                       {share.owner.name}
                     </th>
-                    <td className="px-3 py-2 whitespace-nowrap" data-label={t.sharesColumns.gross}>
+                    <td
+                      className="px-3 py-2 whitespace-nowrap md:text-right"
+                      data-label={t.sharesColumns.gross}
+                    >
                       {money(share.grossAmount)}
                     </td>
                     <td
-                      className="px-3 py-2 whitespace-nowrap"
+                      className="px-3 py-2 whitespace-nowrap md:text-right"
                       data-label={t.sharesColumns.lateFee}
                     >
                       {money(share.lateFeeAmount)}
                     </td>
-                    <td className="px-3 py-2 whitespace-nowrap" data-label={t.sharesColumns.fee}>
+                    <td
+                      className="px-3 py-2 whitespace-nowrap md:text-right"
+                      data-label={t.sharesColumns.fee}
+                    >
                       {money(share.feeAmount)}
                     </td>
                     <td
-                      className="px-3 py-2 font-medium whitespace-nowrap"
+                      className="px-3 py-2 font-medium whitespace-nowrap md:text-right"
                       data-label={t.sharesColumns.net}
                     >
                       {money(share.netAmount)}
@@ -211,14 +211,16 @@ export function PaymentDetail({ payment, role, timeZone }: PaymentDetailProps) {
           </h2>
           <dl className="grid gap-3 sm:grid-cols-2">
             {payment.reversedAt ? (
-              <Row label={t.reversedOn}>{formatInstantDay(payment.reversedAt, timeZone)}</Row>
+              <Fact label={t.reversedOn}>{formatInstantDay(payment.reversedAt, timeZone)}</Fact>
             ) : null}
             {payment.reversalReasonCode ? (
-              <Row label={t.reversalReason}>
+              <Fact label={t.reversalReason}>
                 {REVERSAL_REASON_LABELS[payment.reversalReasonCode]}
-              </Row>
+              </Fact>
             ) : null}
-            {payment.reversalNote ? <Row label={t.reversalNote}>{payment.reversalNote}</Row> : null}
+            {payment.reversalNote ? (
+              <Fact label={t.reversalNote}>{payment.reversalNote}</Fact>
+            ) : null}
           </dl>
         </section>
       ) : null}

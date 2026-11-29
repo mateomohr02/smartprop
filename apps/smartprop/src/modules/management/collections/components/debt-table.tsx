@@ -32,13 +32,13 @@ export function DebtTable({ debt }: DebtTableProps) {
               <th scope="col" className="px-3 py-2 font-medium">
                 {t.columns.status}
               </th>
-              <th scope="col" className="px-3 py-2 font-medium">
+              <th scope="col" className="px-3 py-2 text-right font-medium">
                 {t.columns.capital}
               </th>
-              <th scope="col" className="px-3 py-2 font-medium">
+              <th scope="col" className="px-3 py-2 text-right font-medium">
                 {t.columns.lateFee}
               </th>
-              <th scope="col" className="px-3 py-2 font-medium">
+              <th scope="col" className="px-3 py-2 text-right font-medium">
                 {t.columns.total}
               </th>
             </tr>
@@ -62,14 +62,20 @@ export function DebtTable({ debt }: DebtTableProps) {
                     {item.status === "partial" ? <Badge tone="warn">{t.partial}</Badge> : null}
                   </div>
                 </td>
-                <td className="px-3 py-3 whitespace-nowrap" data-label={t.columns.capital}>
+                <td
+                  className="px-3 py-3 whitespace-nowrap md:text-right"
+                  data-label={t.columns.capital}
+                >
                   {money(item.capitalPending)}
                 </td>
-                <td className="px-3 py-3 whitespace-nowrap" data-label={t.columns.lateFee}>
+                <td
+                  className="px-3 py-3 whitespace-nowrap md:text-right"
+                  data-label={t.columns.lateFee}
+                >
                   {money(item.lateFeeDue)}
                 </td>
                 <td
-                  className="px-3 py-3 font-medium whitespace-nowrap"
+                  className="px-3 py-3 font-medium whitespace-nowrap md:text-right"
                   data-label={t.columns.total}
                 >
                   {money(item.totalDue)}

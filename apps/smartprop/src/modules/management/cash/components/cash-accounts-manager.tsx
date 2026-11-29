@@ -114,7 +114,7 @@ export function CashAccountsManager({
                 {totals.map((entry) => (
                   <div key={entry.currency}>
                     <dt className="text-xs text-muted-foreground">{entry.currency}</dt>
-                    <dd className="text-lg font-semibold whitespace-nowrap">
+                    <dd className="num-display text-xl font-bold whitespace-nowrap">
                       {formatMoney(entry.total, entry.currency)}
                     </dd>
                   </div>
@@ -229,13 +229,17 @@ function AccountRow({
         <span className="font-medium break-words">{account.name}</span>
         {bank ? <p className="text-xs break-words text-muted-foreground">{bank}</p> : null}
       </th>
-      <td className="px-3 py-3" data-label={t.columns.kind}>
+      <td className="px-3 py-3 whitespace-nowrap" data-label={t.columns.kind}>
         {KIND_LABELS[account.kind]}
       </td>
-      <td className="px-3 py-3" data-label={t.columns.custody}>
+      <td className="px-3 py-3 whitespace-nowrap" data-label={t.columns.custody}>
         {CUSTODY_LABELS[account.custody]}
       </td>
-      <td className="px-3 py-3" data-label={t.columns.currency}>
+      <td
+        className="px-3 py-3 whitespace-nowrap"
+        data-label={t.columns.currency}
+        data-mobile="hide"
+      >
         {account.currency}
       </td>
       <td
@@ -249,7 +253,7 @@ function AccountRow({
           {account.isActive ? t.active : t.inactive}
         </Badge>
       </td>
-      <td className="px-3 py-3" data-label={t.columns.actions}>
+      <td className="px-3 py-3" data-label="">
         <div className="flex flex-wrap gap-2">
           <Link
             href={cashAccountPath(account.id)}

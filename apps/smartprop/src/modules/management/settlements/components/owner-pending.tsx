@@ -81,16 +81,16 @@ export function OwnerPending({ pending }: { pending: OwnerPendingDto }) {
                   <th scope="col" className="px-3 py-2 font-medium">
                     {t.columns.property}
                   </th>
-                  <th scope="col" className="px-3 py-2 font-medium">
+                  <th scope="col" className="px-3 py-2 text-right font-medium">
                     {t.columns.gross}
                   </th>
-                  <th scope="col" className="px-3 py-2 font-medium">
+                  <th scope="col" className="px-3 py-2 text-right font-medium">
                     {t.columns.lateFee}
                   </th>
-                  <th scope="col" className="px-3 py-2 font-medium">
+                  <th scope="col" className="px-3 py-2 text-right font-medium">
                     {t.columns.fee}
                   </th>
-                  <th scope="col" className="px-3 py-2 font-medium">
+                  <th scope="col" className="px-3 py-2 text-right font-medium">
                     {t.columns.net}
                   </th>
                 </tr>
@@ -113,25 +113,25 @@ export function OwnerPending({ pending }: { pending: OwnerPendingDto }) {
                       </p>
                     </td>
                     <td
-                      className="px-3 py-3 whitespace-nowrap tabular-nums"
+                      className="px-3 py-3 whitespace-nowrap tabular-nums md:text-right"
                       data-label={t.columns.gross}
                     >
                       {money(share.grossAmount)}
                     </td>
                     <td
-                      className="px-3 py-3 whitespace-nowrap tabular-nums"
+                      className="px-3 py-3 whitespace-nowrap tabular-nums md:text-right"
                       data-label={t.columns.lateFee}
                     >
                       {money(share.lateFeeAmount)}
                     </td>
                     <td
-                      className="px-3 py-3 whitespace-nowrap tabular-nums"
+                      className="px-3 py-3 whitespace-nowrap tabular-nums md:text-right"
                       data-label={t.columns.fee}
                     >
                       {money(-share.feeAmount)}
                     </td>
                     <td
-                      className="px-3 py-3 font-medium whitespace-nowrap tabular-nums"
+                      className="px-3 py-3 font-medium whitespace-nowrap tabular-nums md:text-right"
                       data-label={t.columns.net}
                     >
                       {money(share.netAmount)}
@@ -160,7 +160,7 @@ export function OwnerPending({ pending }: { pending: OwnerPendingDto }) {
                   <th scope="col" className="px-3 py-2 font-medium">
                     {t.columns.description}
                   </th>
-                  <th scope="col" className="px-3 py-2 font-medium">
+                  <th scope="col" className="px-3 py-2 text-right font-medium">
                     {t.columns.amount}
                   </th>
                 </tr>
@@ -183,7 +183,7 @@ export function OwnerPending({ pending }: { pending: OwnerPendingDto }) {
                       ) : null}
                     </td>
                     <td
-                      className="px-3 py-3 whitespace-nowrap tabular-nums"
+                      className="px-3 py-3 whitespace-nowrap tabular-nums md:text-right"
                       data-label={t.columns.amount}
                     >
                       {money(-share.amount)}
