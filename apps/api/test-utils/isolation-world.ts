@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { FEATURE_KEYS, type UserRole } from "@smartprop/shared";
 import type { Express } from "express";
 import type { Client } from "pg";
-import { pino } from "pino";
+import { pino, type Logger } from "pino";
 import type { Sequelize } from "sequelize";
 import { createApp } from "../src/app.js";
 import { MODEL_REGISTRY, tenantColumnTables } from "../src/db/tenant-models.js";
@@ -109,7 +109,7 @@ export interface IsolationWorld {
   /** Arma una app nueva (y su registro) con el cableado de produccion mas rutas extra opcionales. */
   buildApp(
     extraRoutes?: (registry: RouteRegistry) => void,
-    options?: { errorLog?: ErrorRecorder },
+    options?: { errorLog?: ErrorRecorder; logger?: Logger },
   ): {
     app: Express;
     registry: RouteRegistry;
@@ -166,12 +166,12 @@ export async function startIsolationWorld(): Promise<IsolationWorld> {
   // No se usa `harness.build()`: agrega rutas de sondeo y el registro dejaria de ser el de produccion.
   const buildApp = (
     extraRoutes?: (registry: RouteRegistry) => void,
-    options?: { errorLog?: ErrorRecorder },
+    options?: { errorLog?: ErrorRecorder; logger?: Logger },
   ) => {
     const registry = createRouteRegistry();
     const app = createApp({
       env: { NODE_ENV: "test", CORS_ORIGINS: [PANEL_ORIGIN] },
-      logger: pino({ level: "silent" }),
+      logger: options?.logger ?? pino({ level: "silent" }),
       clock,
       registry,
       rateLimiter: harness.limiter,
