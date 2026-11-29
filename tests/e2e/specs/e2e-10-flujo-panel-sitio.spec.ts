@@ -7,6 +7,7 @@ import type { TestDb } from "../support/db";
 import { setFeatures } from "../support/features";
 import { PNG_1X1 } from "../support/inventory";
 import { omegaUrl } from "../support/omega";
+import { waitForQuietSite } from "../support/revalidation-ledger";
 import { hreflangLinks, parseSitemap, siteUrlOf, stubExternalImages } from "../support/site";
 import { submitLogin } from "../support/ui";
 
@@ -224,6 +225,8 @@ test("editar el titulo en el panel: la pagina cacheada NO cambia hasta que el wo
   await submitLogin(page, smartpropUrl, F.owner.email, world.password);
   await openEditor(page, `${smartpropUrl}/panel/blog/${state.postId}/editar`);
   await page.getByLabel("Título", { exact: true }).fill(TITLE_EDITED);
+  // Despues de guardar se afirma que la pagina sigue vieja hasta que corra el worker: sin segunda invalidacion de Omega pendiente.
+  await waitForQuietSite(omegaUrl());
   await page.getByRole("button", { name: "Guardar cambios" }).click();
   await expect(page.getByText("Guardamos los cambios.")).toBeVisible();
   const es = await translation(db, "es");

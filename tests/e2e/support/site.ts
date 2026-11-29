@@ -13,6 +13,7 @@ import {
   type Draft,
   type DraftOptions,
 } from "./inventory";
+import { recordRevalidation } from "./revalidation-ledger";
 import type { World } from "./world";
 
 /**
@@ -53,6 +54,7 @@ export async function invalidateSite(
     data: { tags: tagsFor(tenant.id) },
   });
   expect(response.status(), "revalidacion del sitio").toBe(200);
+  recordRevalidation(siteUrlOf(key));
 }
 
 /**
