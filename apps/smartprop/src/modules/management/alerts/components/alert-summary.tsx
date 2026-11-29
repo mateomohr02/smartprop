@@ -32,7 +32,7 @@ export function AlertSummary({ summary, filters = NO_FILTERS }: AlertSummaryProp
     alertListHref({ status: "open", severity: filters.severity, type: filters.type, ...next });
 
   return (
-    <section aria-labelledby="resumen-alertas" className="card space-y-3 p-4 md:p-5">
+    <section aria-labelledby="resumen-alertas" className="card space-y-2.5 p-4">
       <h2 id="resumen-alertas" className="text-base font-semibold md:text-lg">
         {t.title}
       </h2>
@@ -40,25 +40,27 @@ export function AlertSummary({ summary, filters = NO_FILTERS }: AlertSummaryProp
         <p className="text-sm text-muted-foreground">{t.none}</p>
       ) : (
         <>
-          <p className="text-sm font-medium">{t.total(summary.total)}</p>
-          <nav aria-label={t.bySeverityLabel}>
-            <ul className="flex flex-wrap gap-2">
-              {severities.map((severity) => {
-                const active = openOnly && filters.severity === severity;
-                return (
-                  <li key={severity}>
-                    <Link
-                      href={hrefFor({ severity: active ? "" : severity })}
-                      aria-current={active ? "true" : undefined}
-                      className="chip tabular-nums"
-                    >
-                      {`${summary.bySeverity[severity]} ${ALERT_SEVERITY_LABELS[severity].toLowerCase()}`}
-                    </Link>
-                  </li>
-                );
-              })}
-            </ul>
-          </nav>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <p className="text-sm font-medium">{t.total(summary.total)}</p>
+            <nav aria-label={t.bySeverityLabel}>
+              <ul className="flex flex-wrap gap-2">
+                {severities.map((severity) => {
+                  const active = openOnly && filters.severity === severity;
+                  return (
+                    <li key={severity}>
+                      <Link
+                        href={hrefFor({ severity: active ? "" : severity })}
+                        aria-current={active ? "true" : undefined}
+                        className="chip tabular-nums"
+                      >
+                        {`${summary.bySeverity[severity]} ${ALERT_SEVERITY_LABELS[severity].toLowerCase()}`}
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            </nav>
+          </div>
           <nav aria-label={t.byTypeLabel}>
             <ul className="flex flex-wrap gap-2">
               {types.map((type) => {
