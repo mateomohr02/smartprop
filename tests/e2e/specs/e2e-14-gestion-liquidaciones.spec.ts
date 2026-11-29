@@ -1715,7 +1715,9 @@ test("E2E-14f · P10 · CO-04 · L18-09/10 · emitir la liquidacion de García: 
     status: "pending",
     payload: { template: "settlement_issued", settlementId: id },
   });
-  const serialized = JSON.stringify(jobs[0]?.payload);
+  // Solo esas dos claves (ni importes ni datos personales) y, sin el id (un UUID al azar puede llevar «258» en sus hex), ningun importe.
+  expect(Object.keys(jobs[0]?.payload as object).sort()).toEqual(["settlementId", "template"]);
+  const serialized = JSON.stringify(jobs[0]?.payload).replace(id, "");
   expect(serialized).not.toContain("@");
   expect(serialized).not.toContain(garcia.name);
   expect(serialized).not.toContain("258");
@@ -2984,8 +2986,12 @@ test("E2E-14f · P23 · G10 · INV-07 · la vista de cobertura muestra las cajas
     page.getByRole("heading", { level: 1, name: "Cobertura de fondos de terceros" }),
   ).toBeVisible();
   await expect(page.getByText("Cubierto", { exact: true }).first()).toBeVisible();
+  // La API de arriba es la de ARS: el aviso es el de SU region. Con cajas o pasivos en USD (otros E2E-14 corren antes en la
+  // cadena y dejan movimientos en USD en A) la pantalla trae una region por moneda con el mismo texto.
   await expect(
-    page.getByText("Los fondos de terceros alcanzan para cubrir todo lo que debés."),
+    page
+      .getByRole("region", { name: "Cobertura en ARS" })
+      .getByText("Los fondos de terceros alcanzan para cubrir todo lo que debés."),
   ).toBeVisible();
   const text = await pageText(page);
   for (const [label, amount] of [
@@ -3462,8 +3468,12 @@ test("E2E-14f · P26 · G13 · FUN-31 · SEC-32 · morosidad: la fila del contra
     report.totals.find((t) => t.currency === "ARS"),
     "el total en ARS",
   );
-  expect(ars.contracts).toBe(report.total);
-  expect(ars.totalDue).toBe(report.items.reduce((sum, r) => sum + r.totalDue, 0));
+  // El universo del total en ARS son las filas en ARS: los E2E-14 anteriores dejan en A morosos en otras monedas y en ARS que no son de
+  // esta prueba. `pageSize=100` trae todo el reporte (si no, `report.total` supera a las filas y el cotejo de abajo no seria entre iguales).
+  expect(report.items.length, "el reporte entero entra en una pagina").toBe(report.total);
+  const arsItems = report.items.filter((r) => r.currency === "ARS");
+  expect(ars.contracts).toBe(arsItems.length);
+  expect(ars.totalDue).toBe(arsItems.reduce((sum, r) => sum + r.totalDue, 0));
 
   // La pantalla: la fila con el nombre tal cual (sin neutralizar: la neutralizacion es del CSV) y los totales por moneda.
   await page.goto(reportUrl(smartpropUrl, "reporte=morosidad"));
@@ -3487,9 +3497,14 @@ test("E2E-14f · P26 · G13 · FUN-31 · SEC-32 · morosidad: la fila del contra
   await expect(rowWith(page, lesseeName)).toHaveCount(0);
   await page.goto(reportUrl(smartpropUrl, `reporte=morosidad&fecha=${dayOf(PM1, 6)}`));
   await expect(rowWith(page, lesseeName)).toContainText(fmt(10_000_000));
-  // En dolares no hay morosos en esta corrida.
+  // En dolares no hay morosos DE ESTA PRUEBA (los de otros E2E-14, si hay, son de la API: la pantalla muestra exactamente esos).
   await page.goto(reportUrl(smartpropUrl, "reporte=morosidad&moneda=USD"));
-  await expect(page.getByText("No hay resultados con esos filtros")).toBeVisible();
+  await expect(rowWith(page, lesseeName)).toHaveCount(0);
+  if (report.items.some((r) => r.currency === "USD")) {
+    await expect(page.getByText("No hay resultados con esos filtros")).toHaveCount(0);
+  } else {
+    await expect(page.getByText("No hay resultados con esos filtros")).toBeVisible();
+  }
 
   // CSV: todo el reporte (no solo la pagina), con BOM, encabezados y la celda del inquilino neutralizada (SEC-32).
   await page.goto(reportUrl(smartpropUrl, "reporte=morosidad"));
@@ -3592,8 +3607,14 @@ test("E2E-14f · P27 · G13 · FUN-31 · contratos vigentes: la fila de CO-04 co
     "el total en ARS",
   );
   expect(await pageText(page)).toContain(fmt(ars.currentRentTotal));
+  // En dolares, lo que diga la API (otros E2E-14 dejan contratos en USD en A): ni CO-04 ni nada de esta prueba, y el aviso de vacio solo si no hay.
   await page.goto(reportUrl(smartpropUrl, "reporte=contratos&moneda=USD"));
-  await expect(page.getByText("No hay contratos en esa moneda")).toBeVisible();
+  await expect(rowWith(page, co04.address)).toHaveCount(0);
+  if (report.rows.some((r) => r.currency === "USD")) {
+    await expect(page.getByText("No hay contratos en esa moneda")).toHaveCount(0);
+  } else {
+    await expect(page.getByText("No hay contratos en esa moneda")).toBeVisible();
+  }
 
   // CSV: una fila por contrato; los propietarios con su porcentaje; el alquiler en decimal.
   await page.goto(reportUrl(smartpropUrl, "reporte=contratos"));
@@ -3967,7 +3988,20 @@ test("E2E-14f · P29 · SEC-01 · L18-26 · L22-02 · otra inmobiliaria: gastos,
     envelope(await api.get(`${SETTLEMENTS_PATH}?pageSize=100`, { token: tokenC })).data,
   );
   expect(cSettlements.items.map((s) => s.id)).toEqual([c.settlementId]);
-  expect((await apiCoverage(api, tokenC)).cashAccounts.map((a) => a.id).sort()).toHaveLength(2);
+  // La cobertura de C trae exactamente las cajas de terceros en ARS de C (otros E2E-14 le dejan cajas propias: se cotejan con su lista) y
+  // ninguna de A.
+  const coverageIdsC = (await apiCoverage(api, tokenC)).cashAccounts.map((a) => a.id).sort();
+  const thirdPartyC = (await apiCashAccounts(api, tokenC))
+    .filter((a) => a.custody === "third_party" && a.currency === "ARS" && a.isActive)
+    .map((a) => a.id)
+    .sort();
+  expect(coverageIdsC).toEqual(thirdPartyC);
+  expect(coverageIdsC).toContain(c.accountId);
+  expect(
+    coverageIdsC.some((id) =>
+      (S.accounts ? Object.values(S.accounts) : []).some((a) => a.id === id),
+    ),
+  ).toBe(false);
 
   // Nada cambio en ninguna de las dos.
   expect(await gm5Footprint(db, C.id)).toBe(cBefore);

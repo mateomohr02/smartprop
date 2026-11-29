@@ -45,7 +45,7 @@ export function LeadDetail({ lead, role, timeZone, assignees, convertHref }: Lea
             {statusText(lead.status, lead.lostReason)}
           </Badge>
         </div>
-        <LeadStatusControl key={lead.status} leadId={lead.id} status={lead.status} role={role} />
+        <LeadStatusControl leadId={lead.id} status={lead.status} role={role} />
       </header>
 
       <div className="grid gap-4 lg:grid-cols-2">
