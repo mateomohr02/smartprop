@@ -8,6 +8,7 @@ import { FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { StateCard } from "@/components/ui/state-card";
+import { getSessionView } from "@/lib/auth/session";
 import { resolveTimezone } from "@/modules/lead/lib/datetime";
 import { loadPeople } from "@/modules/management/people/server/loaders";
 import { OwnerPending } from "@/modules/management/settlements/components/owner-pending";
@@ -61,7 +62,8 @@ export default async function NewSettlementPage({
   const cutoffParam = first(search.corte);
   const returnTo = SETTLEMENT_NEW_PATH;
 
-  const [panel, owners] = await Promise.all([
+  const [session, panel, owners] = await Promise.all([
+    getSessionView(),
     loadPanelSession(returnTo),
     loadPeople("?role=owner&pageSize=100", returnTo),
   ]);
@@ -87,6 +89,9 @@ export default async function NewSettlementPage({
   );
 
   if (isFeatureOff(owners)) return <FeatureUnavailable />;
+  // Las liquidaciones son de dueño y administrador: al agente se le explica de entrada, sin mostrarle el formulario. La API
+  // sigue decidiendo (su 403 se atiende igual abajo); esto solo evita ofrecer una pantalla que no va a poder usar.
+  if (session?.profile.role === "agent") return <NoPermission />;
   if (!owners.ok && owners.statusCode === 403) return <NoPermission />;
 
   const pending =

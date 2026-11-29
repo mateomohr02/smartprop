@@ -2810,8 +2810,11 @@ test("E2E-14f · P21 · CO-04 · CO-03 · L18-22 · retiro de honorarios por la 
     reference: ownRef,
   });
   await ownDialog.getByRole("button", { name: "Registrar retiro" }).click();
+  // Solo fondos propios (sin honorarios): el aviso no dice que los honorarios pasan a ser ingreso.
   await expect(
-    page.getByText("Retiro registrado. Los honorarios retirados ya figuran como ingreso."),
+    page.getByText(
+      "Retiro registrado. Eran fondos propios ya reconocidos (punitorios, intereses): no suman ingresos nuevos.",
+    ),
   ).toBeVisible();
   const ownRow = rowWith(page, ownRef);
   await expect(ownRow).toContainText(`Honorarios: ${fmt(0)}`);
@@ -3393,20 +3396,20 @@ async function downloadCsv(
 const reportCall = (api: Api, token: string, path: string): Promise<ApiResult> =>
   api.get(`${REPORTS_PATH}/${path}`, { token });
 
-// BUG-GM512-1 2026-11-28
-test.fail(
-  "E2E-14f · P25b · L18-25 · el agente en «Nueva liquidación»: la pantalla le dice que no tiene permiso, como el resto de G8, G9, G10 y G13 (BUG-GM512-1)",
-  async ({ page, world, smartpropUrl }) => {
-    // Esperado (L18-25: ninguna ruta de liquidaciones admite al agente; las demas pantallas de GM5 muestran «No tenés permiso»): lo
-    // mismo aca. Obtenido: se muestra el formulario con la lista de propietarios y recien al pedir lo pendiente responde la API 403.
-    await signIn(page, smartpropUrl, world, req(world.tenants.A.agent, "el agente de A"));
-    await page.goto(panelUrl(smartpropUrl, "/liquidaciones/nueva"));
-    await expect(
-      page.getByRole("heading", { level: 1, name: "No tenés permiso para ver esta pantalla" }),
-    ).toBeVisible();
-    await expect(page.getByRole("button", { name: "Ver lo pendiente" })).toHaveCount(0);
-  },
-);
+test("E2E-14f · P25b · L18-25 · el agente en «Nueva liquidación»: la pantalla le dice que no tiene permiso, como el resto de G8, G9, G10 y G13", async ({
+  page,
+  world,
+  smartpropUrl,
+}) => {
+  // Esperado (L18-25: ninguna ruta de liquidaciones admite al agente; las demas pantallas de GM5 muestran «No tenés permiso»): lo
+  // mismo aca. Obtenido: se muestra el formulario con la lista de propietarios y recien al pedir lo pendiente responde la API 403.
+  await signIn(page, smartpropUrl, world, req(world.tenants.A.agent, "el agente de A"));
+  await page.goto(panelUrl(smartpropUrl, "/liquidaciones/nueva"));
+  await expect(
+    page.getByRole("heading", { level: 1, name: "No tenés permiso para ver esta pantalla" }),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Ver lo pendiente" })).toHaveCount(0);
+});
 
 // ---------------------------------------------------------------------------------------------------------------
 // P26 · G13 · morosidad: pantalla, filtros y CSV (con neutralizacion de formulas)
@@ -4016,8 +4019,6 @@ interface Screen {
   name: string;
   path: () => string;
   ready: (page: Page) => Locator;
-  /** Defecto abierto que hace fallar la prueba de axe de esta pantalla (`test.fail`). */
-  bug?: "GM512-3";
 }
 
 const heading1 = (page: Page, name: string | RegExp): Locator =>
@@ -4084,13 +4085,11 @@ const SCREENS: Screen[] = [
     name: "reporte de morosidad",
     path: () => "/reportes?reporte=morosidad",
     ready: (p) => p.getByRole("heading", { name: "Morosidad", level: 2 }),
-    bug: "GM512-3",
   },
   {
     name: "reporte de contratos vigentes",
     path: () => "/reportes?reporte=contratos",
     ready: (p) => p.getByRole("heading", { name: "Contratos vigentes", level: 2 }),
-    bug: "GM512-3",
   },
   {
     name: "libro diario",
@@ -4164,26 +4163,24 @@ async function overflowingElements(page: Page): Promise<string[]> {
   });
 }
 
-// BUG-GM512-2 2026-11-28
-test.fail(
-  "E2E-14f · P30b · movil 375 px · traspasos del dueño con filas en la lista: sin desborde horizontal (BUG-GM512-2)",
-  async ({ page, world, smartpropUrl }) => {
-    // Esperado (NF-08 y la regla del proyecto: «375 px sin desborde» en toda pantalla nueva): la lista de traspasos se acomoda al ancho.
-    // Obtenido: con filas, la tabla (encabezado «Acciones» y las celdas de la fila) se pasa del ancho de la ventana y la pagina se ensancha.
-    await page.setViewportSize({ width: 375, height: 812 });
-    await signIn(page, smartpropUrl, world, world.tenants.A.owner);
-    await page.goto(transfersUrl(smartpropUrl));
-    await expect(
-      page.getByRole("heading", { level: 1, name: "Traspasos entre cajas" }),
-    ).toBeVisible();
-    const overflow = await hasHorizontalOverflow(page);
-    if (overflow)
-      console.log(
-        `BUG-GM512-2 elementos que se pasan: ${(await overflowingElements(page)).join(" || ")}`,
-      );
-    expect(overflow, "traspasos: sin desborde horizontal").toBe(false);
-  },
-);
+test("E2E-14f · P30b · movil 375 px · traspasos del dueño con filas en la lista: sin desborde horizontal", async ({
+  page,
+  world,
+  smartpropUrl,
+}) => {
+  // Esperado (NF-08 y la regla del proyecto: «375 px sin desborde» en toda pantalla nueva): la lista de traspasos se acomoda al ancho.
+  // Obtenido: con filas, la tabla (encabezado «Acciones» y las celdas de la fila) se pasa del ancho de la ventana y la pagina se ensancha.
+  await page.setViewportSize({ width: 375, height: 812 });
+  await signIn(page, smartpropUrl, world, world.tenants.A.owner);
+  await page.goto(transfersUrl(smartpropUrl));
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Traspasos entre cajas" }),
+  ).toBeVisible();
+  const overflow = await hasHorizontalOverflow(page);
+  if (overflow)
+    console.log(`elementos que se pasan: ${(await overflowingElements(page)).join(" || ")}`);
+  expect(overflow, "traspasos: sin desborde horizontal").toBe(false);
+});
 
 for (const screen of SCREENS) {
   test(`E2E-14f · P30 · axe en movil 375 px · ${screen.name}: sin violaciones graves`, async ({
@@ -4191,11 +4188,6 @@ for (const screen of SCREENS) {
     world,
     smartpropUrl,
   }) => {
-    // BUG-GM512-3 2026-11-28
-    test.fail(
-      screen.bug === "GM512-3",
-      "BUG-GM512-3: el enlace «Descargar CSV» tiene un nombre accesible que no contiene su texto visible",
-    );
     await page.setViewportSize({ width: 375, height: 812 });
     await signIn(page, smartpropUrl, world, world.tenants.A.owner);
     await page.goto(panelUrl(smartpropUrl, screen.path()));

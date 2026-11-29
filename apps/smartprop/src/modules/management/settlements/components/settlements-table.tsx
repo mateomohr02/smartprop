@@ -32,7 +32,7 @@ export function SettlementsTable({ items }: { items: readonly SettlementSummaryD
             <th scope="col" className="px-3 py-2 font-medium">
               {t.columns.cutoff}
             </th>
-            <th scope="col" className="px-3 py-2 font-medium">
+            <th scope="col" className="px-3 py-2 text-right font-medium">
               {t.columns.net}
             </th>
             <th scope="col" className="px-3 py-2 font-medium">
@@ -63,7 +63,10 @@ export function SettlementsTable({ items }: { items: readonly SettlementSummaryD
                 <td className="px-3 py-3 whitespace-nowrap" data-label={t.columns.cutoff}>
                   {formatLocalDay(item.cutoffDate)}
                 </td>
-                <td className="px-3 py-3 whitespace-nowrap tabular-nums" data-label={t.columns.net}>
+                <td
+                  className="px-3 py-3 whitespace-nowrap tabular-nums md:text-right"
+                  data-label={t.columns.net}
+                >
                   {formatMoney(item.netAmount, item.currency)}
                 </td>
                 <td className="px-3 py-3" data-label={t.columns.status}>

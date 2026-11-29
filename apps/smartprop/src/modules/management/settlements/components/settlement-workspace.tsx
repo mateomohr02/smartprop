@@ -13,6 +13,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import type { ActionResult } from "@/modules/management/leases/types/action-result";
+import { Fact, Facts } from "@/modules/management/shared/components/facts";
 import { formatInstant, formatLocalDay } from "@/modules/management/shared/lib/dates";
 import { formatMoney } from "@/modules/management/shared/lib/money";
 import {
@@ -44,15 +45,6 @@ export interface SettlementWorkspaceProps {
   cashAccounts: readonly CashAccountDto[] | null;
   /** Hoy en la zona de la inmobiliaria (`AAAA-MM-DD`). */
   today: string;
-}
-
-function Row({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div>
-      <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className="font-medium break-words">{children}</dd>
-    </div>
-  );
 }
 
 type Dialog = "issue" | "void" | "pay" | "reverse" | null;
@@ -146,30 +138,30 @@ export function SettlementWorkspace({
           </h2>
           <Badge tone={SETTLEMENT_STATUS_TONES[status]}>{SETTLEMENT_STATUS_LABELS[status]}</Badge>
         </div>
-        <dl className="grid gap-3 sm:grid-cols-2">
-          <Row label={t.owner}>{settlement.owner.name}</Row>
-          <Row label={t.currency}>{settlement.currency}</Row>
-          <Row label={t.cutoff}>{formatLocalDay(settlement.cutoffDate)}</Row>
+        <Facts>
+          <Fact label={t.owner}>{settlement.owner.name}</Fact>
+          <Fact label={t.currency}>{settlement.currency}</Fact>
+          <Fact label={t.cutoff}>{formatLocalDay(settlement.cutoffDate)}</Fact>
           {settlement.issuedOn ? (
-            <Row label={t.issuedOn}>{formatLocalDay(settlement.issuedOn)}</Row>
+            <Fact label={t.issuedOn}>{formatLocalDay(settlement.issuedOn)}</Fact>
           ) : null}
           {settlement.paidOn ? (
-            <Row label={t.paidOn}>{formatLocalDay(settlement.paidOn)}</Row>
+            <Fact label={t.paidOn}>{formatLocalDay(settlement.paidOn)}</Fact>
           ) : null}
           {settlement.paidCashAccount ? (
-            <Row label={t.paidCash}>{settlement.paidCashAccount.name}</Row>
+            <Fact label={t.paidCash}>{settlement.paidCashAccount.name}</Fact>
           ) : null}
           {settlement.paymentReference ? (
-            <Row label={t.paymentReference}>{settlement.paymentReference}</Row>
+            <Fact label={t.paymentReference}>{settlement.paymentReference}</Fact>
           ) : null}
           {status === "issued" || status === "paid" ? (
-            <Row label={t.emailedAt}>
+            <Fact label={t.emailedAt}>
               {settlement.emailedAt
                 ? formatInstant(settlement.emailedAt, timeZone)
                 : t.emailNotSent}
-            </Row>
+            </Fact>
           ) : null}
-        </dl>
+        </Facts>
         {status === "draft" ? (
           <p className="text-sm text-muted-foreground">{t.previewNote}</p>
         ) : null}

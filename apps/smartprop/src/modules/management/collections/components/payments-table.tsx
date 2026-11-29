@@ -38,7 +38,7 @@ export function PaymentsTable({ items, showContract = true }: PaymentsTableProps
                 {t.columns.contract}
               </th>
             ) : null}
-            <th scope="col" className="px-3 py-2 font-medium">
+            <th scope="col" className="px-3 py-2 text-right font-medium">
               {t.columns.amount}
             </th>
             <th scope="col" className="px-3 py-2 font-medium">
@@ -67,14 +67,17 @@ export function PaymentsTable({ items, showContract = true }: PaymentsTableProps
                   </Link>
                 </th>
                 {showContract ? (
-                  <td className="px-3 py-3" data-label={t.columns.contract}>
+                  <td className="px-3 py-3" data-label={t.columns.contract} data-title="true">
                     <p className="font-medium">{`N.º ${item.contractNumber}`}</p>
                     <p className="text-xs break-words text-muted-foreground">
                       {`${item.property.address} · ${item.lessee.name}`}
                     </p>
                   </td>
                 ) : null}
-                <td className="px-3 py-3 whitespace-nowrap" data-label={t.columns.amount}>
+                <td
+                  className="px-3 py-3 whitespace-nowrap md:text-right"
+                  data-label={t.columns.amount}
+                >
                   {formatMoney(item.amount, item.currency)}
                   {item.lateFeeAmount > 0 ? (
                     <p className="text-xs text-muted-foreground">

@@ -52,19 +52,27 @@ function StatementSection({ section }: { section: StatementSectionDto }) {
       <dl className="flex flex-wrap gap-x-8 gap-y-2 text-sm">
         <div>
           <dt className="text-xs text-muted-foreground">{t.opening}</dt>
-          <dd className="font-medium whitespace-nowrap">{money(section.openingBalance)}</dd>
+          <dd className="font-medium whitespace-nowrap tabular-nums">
+            {money(section.openingBalance)}
+          </dd>
         </div>
         <div>
           <dt className="text-xs text-muted-foreground">{t.debit}</dt>
-          <dd className="font-medium whitespace-nowrap">{money(section.totalDebit)}</dd>
+          <dd className="font-medium whitespace-nowrap tabular-nums">
+            {money(section.totalDebit)}
+          </dd>
         </div>
         <div>
           <dt className="text-xs text-muted-foreground">{t.credit}</dt>
-          <dd className="font-medium whitespace-nowrap">{money(section.totalCredit)}</dd>
+          <dd className="font-medium whitespace-nowrap tabular-nums">
+            {money(section.totalCredit)}
+          </dd>
         </div>
         <div>
           <dt className="text-xs text-muted-foreground">{t.closing}</dt>
-          <dd className="font-semibold whitespace-nowrap">{money(section.closingBalance)}</dd>
+          <dd className="font-semibold whitespace-nowrap tabular-nums">
+            {money(section.closingBalance)}
+          </dd>
         </div>
       </dl>
 

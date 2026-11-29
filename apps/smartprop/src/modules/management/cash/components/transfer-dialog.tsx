@@ -4,6 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import {
   canonicalCashTransferRequest,
   type CashAccountDto,
+  type CashTransferDto,
   type CashTransferKind,
   type CoverageDto,
 } from "@smartprop/shared";
@@ -72,7 +73,7 @@ export interface TransferDialogProps {
   today: string;
   createAction: CreateCashTransferAction;
   onClose: () => void;
-  onDone: (kind: CashTransferKind) => void;
+  onDone: (transfer: CashTransferDto) => void;
 }
 
 /**
@@ -171,7 +172,7 @@ function TransferForm({
       const result = await createAction(body, key);
       if (result.ok) {
         keys.clear();
-        onDone(result.data.kind);
+        onDone(result.data);
         return;
       }
       const retry = isRetryableFailure(result.kind);

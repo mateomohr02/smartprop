@@ -251,6 +251,30 @@ describe("G10 · retiro de fondos propios", () => {
     ).toBeTruthy();
   });
 
+  it("el aviso del retiro depende de lo que se retira (BUG-GM512 hallazgo menor)", async () => {
+    const onlyOwn = vi.fn().mockResolvedValue({
+      ok: true,
+      data: withdrawalDto(9, { feesRecognizedAmount: 0, ownFundsAmount: 300_000 }),
+    });
+    const a = setup({}, { create: onlyOwn });
+    const dialog = await openWithdrawal(a.user);
+    await a.user.type(within(dialog).getByLabelText("Monto"), "3.000,00");
+    await a.user.click(within(dialog).getByRole("button", { name: "Registrar retiro" }));
+    expect(await screen.findByText(/Eran fondos propios ya reconocidos/)).toBeTruthy();
+    expect(screen.queryByText(/Los honorarios retirados ya figuran como ingreso/)).toBeNull();
+    a.view.unmount();
+
+    const mixed = vi.fn().mockResolvedValue({
+      ok: true,
+      data: withdrawalDto(9, { feesRecognizedAmount: 100_000, ownFundsAmount: 200_000 }),
+    });
+    const b = setup({}, { create: mixed });
+    const dialogB = await openWithdrawal(b.user);
+    await b.user.type(within(dialogB).getByLabelText("Monto"), "3.000,00");
+    await b.user.click(within(dialogB).getByRole("button", { name: "Registrar retiro" }));
+    expect(await screen.findByText(/el resto son fondos propios/)).toBeTruthy();
+  });
+
   it("solo ofrece cajas de terceros de origen y propias de destino", async () => {
     const { user } = setup();
     await user.click(screen.getByRole("button", { name: "Retirar fondos propios" }));

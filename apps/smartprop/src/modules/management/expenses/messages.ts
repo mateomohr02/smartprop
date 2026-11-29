@@ -142,9 +142,15 @@ export const EXPENSE_MESSAGES = {
     open: "Ver el gasto",
     another: "Registrar otro gasto",
     list: "Volver a gastos",
+    deficitTitle: "Este gasto deja los fondos de terceros sin cobertura",
+    deficitText: (amount: string) =>
+      `Hoy faltan ${amount} para cubrir lo que le debés a terceros. Abrimos una alerta y, hasta cubrirlo, no se puede retirar nada, tampoco honorarios.`,
+    deficitLink: "Ver la cobertura",
   },
   detail: {
     back: "Volver a gastos",
+    heading: (description: string) => `Gasto: ${description}`,
+    dataTitle: "Datos del gasto",
     notFoundCta: "Volver a gastos",
     loading: "Cargando gasto",
     errorTitle: "No pudimos cargar el gasto",
