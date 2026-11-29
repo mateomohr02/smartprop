@@ -368,6 +368,14 @@ export const OUTBOX_JOB_CASES: Record<OutboxJobType, JobCase> = {
       await world.migrator.query(
         `INSERT INTO "PropertyType" ("slug","name") VALUES ('departamento','Departamento') ON CONFLICT DO NOTHING`,
       );
+      // Al aplicar se revalida que el tenant siga con la gestion (revision GM6-11, O-78): quien confirmo una importacion la tenia.
+      for (const tenant of [world.seed.a.id, world.seed.b.id]) {
+        await world.migrator.query(
+          `INSERT INTO "TenantFeature" ("tenantId","featureKey","enabled","source") VALUES ($1,'management',true,'addon')
+             ON CONFLICT DO NOTHING`,
+          [tenant],
+        );
+      }
     },
     async payloadFor(world, tenantId) {
       const own = world.seed.a.id === tenantId ? world.seed.a : world.seed.b;

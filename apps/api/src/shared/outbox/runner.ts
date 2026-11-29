@@ -315,6 +315,7 @@ export function createOutboxRunner(deps: RunnerDeps): OutboxRunner {
     const everyMs = Math.max(1, config.heartbeatEveryMs ?? Math.floor(config.leaseMs / 3));
     let timer: NodeJS.Timeout | undefined;
     let beat: NodeJS.Timeout | undefined;
+    let finished = false; // una renovacion que vuelve tarde no aborta a un handler que ya termino
     const guard = new Promise<never>((_, reject) => {
       timer = setTimeout(() => {
         controller.abort();
@@ -326,7 +327,7 @@ export function createOutboxRunner(deps: RunnerDeps): OutboxRunner {
         renewing = true;
         renewTenantLease(job, clock)
           .then((affected) => {
-            if (affected === 0) {
+            if (affected === 0 && !finished) {
               controller.abort();
               reject(new Error("LeaseLost: la reserva del job ya no es de este runner"));
             }
@@ -359,6 +360,7 @@ export function createOutboxRunner(deps: RunnerDeps): OutboxRunner {
         guard,
       ]);
     } finally {
+      finished = true;
       clearTimeout(timer);
       clearInterval(beat);
     }
