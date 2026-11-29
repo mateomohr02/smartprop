@@ -10,6 +10,10 @@ import {
 } from "@smartprop/shared";
 import { Op, QueryTypes, Sequelize } from "sequelize";
 import { ImportJobModel } from "../../models/import-job.model.js";
+// --- GM6-04 ---
+import { PropertyModel } from "../../models/property.model.js";
+import { databaseErrorInfo } from "../../../shared/errorlog/db-error.js";
+// --- fin GM6-04 ---
 import { ImportRowModel, type ImportRowErrorEntry } from "../../models/import-row.model.js";
 import { sqlList } from "../../sql.js";
 import { TenancyError, type TenancyContext } from "../../../shared/tenancy/index.js";
@@ -47,6 +51,33 @@ export interface ImportRowRecord {
   createdEntityType: ImportCreatedEntityType | null;
   createdEntityId: string | null;
 }
+
+// --- GM6-04 ---
+/** Lo que el worker necesita de la importacion para aplicarla (con el bloqueo de la fila tomado). */
+export interface ImportJobApplyRow {
+  id: string;
+  status: ImportStatus;
+  skipInvalidRows: boolean;
+  confirmedBy: string | null;
+  confirmedAt: Date | null;
+  summary: ImportSummary;
+}
+
+/** Una fila CON su dato personal: solo la lee el worker al aplicar. */
+export interface ImportApplyRowRecord {
+  id: string;
+  sheet: ImportSheet;
+  rowNo: number;
+  status: ImportRowStatus;
+  data: Record<string, unknown> | null;
+}
+
+/**
+ * `confirmJob`: `confirmed` si paso a confirmada; `duplicate` si otro trabajo con el mismo SHA-256 ya esta confirmado; `not_validated`
+ * si ya no estaba `validated`.
+ */
+export type ConfirmJobResult = "confirmed" | "duplicate" | "not_validated";
+// --- fin GM6-04 ---
 
 export interface NewImportJob {
   fileFormat: ImportFormat;
@@ -155,11 +186,11 @@ export function createImportsRepository(sequelize: Sequelize) {
     async findPeopleByDocuments(
       ctx: TenancyContext,
       documents: readonly { documentType: string; documentNumber: string }[],
-    ): Promise<{ documentType: string; documentNumber: string; usable: boolean }[]> {
+    ): Promise<{ id: string; documentType: string; documentNumber: string; usable: boolean }[]> {
       if (documents.length === 0) return [];
       return select(
         ctx,
-        `SELECT p."documentType", p."documentNumber",
+        `SELECT p."id", p."documentType", p."documentNumber",
                 (p."archivedAt" IS NULL AND p."anonymizedAt" IS NULL) AS "usable"
            FROM "Person" p
            JOIN unnest($2::text[], $3::text[]) AS k("t", "n")
@@ -327,10 +358,212 @@ export function createImportsRepository(sequelize: Sequelize) {
       return updated.map((job) => job.id);
     },
 
-    /** Vacia el dato personal de las filas de las importaciones (queda `NULL`; la fila y sus errores se conservan). */
-    async clearRowData(ctx: TenancyContext, jobIds: readonly string[], now: Date): Promise<void> {
-      if (jobIds.length === 0) return;
-      await ImportRowModel.update(
+    // --- GM6-04 ---------------------------------------------------------------------------------------------------------
+
+    /** Otra importacion del tenant (no esta) confirmada, en curso o completada con el MISMO SHA-256 que esta (L20-04, L20-12). */
+    async existsOtherBlockingSha(ctx: TenancyContext, jobId: string): Promise<boolean> {
+      const rows = await select<{ id: string }>(
+        ctx,
+        `SELECT o."id" FROM "ImportJob" j
+           JOIN "ImportJob" o ON o."tenantId" = j."tenantId" AND o."fileSha256" = j."fileSha256" AND o."id" <> j."id"
+          WHERE j."tenantId" = $1 AND j."id" = $2 AND o."status" IN (${sqlList(SHA_BLOCKING_STATUSES)})
+          LIMIT 1`,
+        [tenantOf(ctx), jobId],
+      );
+      return rows.length > 0;
+    },
+
+    /**
+     * `validated -> confirmed` (L20-10..12): fija quien confirma, cuando y si se omiten las filas con error. Una sola sentencia con
+     * `status = 'validated'` en el `WHERE`: de dos confirmaciones concurrentes gana una y la otra ve `not_validated`. Si el indice unico
+     * del SHA-256 salta (otro trabajo con el mismo archivo se confirmo en el medio) devuelve `duplicate`: la transaccion queda abortada y
+     * el llamador debe terminar con el error (el pedido hace rollback).
+     */
+    async confirmJob(
+      ctx: TenancyContext,
+      id: string,
+      input: { skipInvalidRows: boolean; confirmedBy: string; now: Date },
+    ): Promise<ConfirmJobResult> {
+      try {
+        const rows = await select<{ id: string }>(
+          ctx,
+          `UPDATE "ImportJob"
+              SET "status" = 'confirmed', "skipInvalidRows" = $3, "confirmedBy" = $4, "confirmedAt" = $5, "updatedAt" = $5
+            WHERE "tenantId" = $1 AND "id" = $2 AND "status" = 'validated'
+            RETURNING "id"`,
+          [tenantOf(ctx), id, input.skipInvalidRows, input.confirmedBy, input.now],
+        );
+        return rows.length > 0 ? "confirmed" : "not_validated";
+      } catch (error) {
+        if (databaseErrorInfo(error)?.constraint === "ImportJob_fileSha256_key") return "duplicate";
+        throw error;
+      }
+    },
+
+    /** La importacion con su fila BLOQUEADA (`FOR UPDATE`): dos ejecuciones del mismo job se serializan y la segunda ve el estado final. */
+    async lockJobForApply(ctx: TenancyContext, id: string): Promise<ImportJobApplyRow | null> {
+      const model = await ImportJobModel.findOne({
+        where: { id, tenantId: tenantOf(ctx) },
+        transaction: ctx.transaction,
+        lock: ctx.transaction.LOCK.UPDATE,
+      });
+      return model
+        ? {
+            id: model.id,
+            status: model.status,
+            skipInvalidRows: model.skipInvalidRows,
+            confirmedBy: model.confirmedBy,
+            confirmedAt: model.confirmedAt,
+            summary: model.summary,
+          }
+        : null;
+    },
+
+    /** `confirmed -> running`. `false` si ya no estaba confirmada. */
+    async markRunning(ctx: TenancyContext, id: string, now: Date): Promise<boolean> {
+      const [count] = await ImportJobModel.update(
+        { status: "running", updatedAt: now },
+        {
+          where: { id, tenantId: tenantOf(ctx), status: "confirmed" },
+          transaction: ctx.transaction,
+        },
+      );
+      return count > 0;
+    },
+
+    /** `running -> completed` con los conteos finales por hoja. */
+    async markCompleted(
+      ctx: TenancyContext,
+      id: string,
+      input: { summary: ImportSummary; now: Date },
+    ): Promise<boolean> {
+      const [count] = await ImportJobModel.update(
+        {
+          status: "completed",
+          summary: input.summary,
+          finishedAt: input.now,
+          updatedAt: input.now,
+        },
+        {
+          where: { id, tenantId: tenantOf(ctx), status: "running" },
+          transaction: ctx.transaction,
+        },
+      );
+      return count > 0;
+    },
+
+    /** `confirmed|running -> failed` con el codigo (sin datos personales). Va en una transaccion APARTE de la que hizo rollback. */
+    async markFailed(
+      ctx: TenancyContext,
+      id: string,
+      input: { failureCode: ImportFailureCode; now: Date },
+    ): Promise<boolean> {
+      const [count] = await ImportJobModel.update(
+        {
+          status: "failed",
+          failureCode: input.failureCode,
+          finishedAt: input.now,
+          updatedAt: input.now,
+        },
+        {
+          where: { id, tenantId: tenantOf(ctx), status: { [Op.in]: ["confirmed", "running"] } },
+          transaction: ctx.transaction,
+        },
+      );
+      return count > 0;
+    },
+
+    /** Las filas de la importacion CON su dato, en el orden de aplicacion de las hojas. Solo las lee el worker. */
+    async readRowsForApply(ctx: TenancyContext, jobId: string): Promise<ImportApplyRowRecord[]> {
+      const models = await ImportRowModel.findAll({
+        where: { tenantId: tenantOf(ctx), jobId },
+        attributes: ["id", "sheet", "rowNo", "status", "data"],
+        order: [
+          [SHEET_ORDER, "ASC"],
+          ["rowNo", "ASC"],
+        ],
+        transaction: ctx.transaction,
+      });
+      return models.map((m) => ({
+        id: m.id,
+        sheet: m.sheet,
+        rowNo: m.rowNo,
+        status: m.status,
+        data: m.data,
+      }));
+    },
+
+    /** `valid -> applied` de varias filas, con la entidad que cada una creo (o ninguna). */
+    async markRowsApplied(
+      ctx: TenancyContext,
+      jobId: string,
+      items: readonly {
+        id: string;
+        entityType: ImportCreatedEntityType | null;
+        entityId: string | null;
+      }[],
+      now: Date,
+    ): Promise<number> {
+      if (items.length === 0) return 0;
+      const rows = await select<{ id: string }>(
+        ctx,
+        `UPDATE "ImportRow" r
+            SET "status" = 'applied', "createdEntityType" = t."entityType", "createdEntityId" = t."entityId", "updatedAt" = $3
+           FROM unnest($4::uuid[], $5::text[], $6::uuid[]) AS t("id", "entityType", "entityId")
+          WHERE r."tenantId" = $1 AND r."jobId" = $2 AND r."id" = t."id" AND r."status" = 'valid'
+          RETURNING r."id"`,
+        [
+          tenantOf(ctx),
+          jobId,
+          now,
+          items.map((i) => i.id),
+          items.map((i) => i.entityType),
+          items.map((i) => i.entityId),
+        ],
+      );
+      return rows.length;
+    },
+
+    /** `error -> skipped` de todas las filas con error de la importacion (se confirmo omitiendolas). */
+    async markErrorRowsSkipped(ctx: TenancyContext, jobId: string, now: Date): Promise<number> {
+      const rows = await select<{ id: string }>(
+        ctx,
+        `UPDATE "ImportRow" SET "status" = 'skipped', "updatedAt" = $3
+          WHERE "tenantId" = $1 AND "jobId" = $2 AND "status" = 'error' RETURNING "id"`,
+        [tenantOf(ctx), jobId, now],
+      );
+      return rows.length;
+    },
+
+    /** Inmueble minimo (tipo y direccion; la localidad y el resto se completan despues). La RLS y el guard del ORM lo ligan al tenant. */
+    async insertMinimalProperty(
+      ctx: TenancyContext,
+      input: { propertyTypeId: string; address: string },
+    ): Promise<string> {
+      const created = await PropertyModel.create(
+        { tenantId: tenantOf(ctx), propertyTypeId: input.propertyTypeId, address: input.address },
+        { transaction: ctx.transaction },
+      );
+      return created.id;
+    },
+
+    /**
+     * Despues de `PeopleRepository.replaceOwners` (que hace `SET CONSTRAINTS ALL IMMEDIATE` para validar los titulares en el acto): vuelve
+     * a diferir los disparadores de la base hasta el commit. Sin esto, el balance del libro (diferido) se evaluaria sentencia a sentencia
+     * y el asiento fallaria entre el encabezado y sus movimientos.
+     */
+    async deferConstraints(ctx: TenancyContext): Promise<void> {
+      await sequelize.query(`SET CONSTRAINTS ALL DEFERRED`, { transaction: ctx.transaction });
+    },
+    // --- fin GM6-04 -----------------------------------------------------------------------------------------------------
+
+    /**
+     * Vacia el dato personal de las filas de las importaciones (queda `NULL`; la fila y sus errores se conservan). Devuelve cuantas filas
+     * vacio (GM6-04: el barrido las suma a su resumen).
+     */
+    async clearRowData(ctx: TenancyContext, jobIds: readonly string[], now: Date): Promise<number> {
+      if (jobIds.length === 0) return 0;
+      const [cleared] = await ImportRowModel.update(
         { data: null, updatedAt: now },
         {
           where: {
@@ -341,6 +574,7 @@ export function createImportsRepository(sequelize: Sequelize) {
           transaction: ctx.transaction,
         },
       );
+      return cleared;
     },
   };
 }

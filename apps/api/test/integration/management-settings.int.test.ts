@@ -95,6 +95,9 @@ describe("gestion · router raiz y ajustes (GM1-04)", () => {
           "GET /api/v1/management/imports/:id/rows",
           "POST /api/v1/management/imports/:id/cancel",
           // --- fin GM6-03 ---
+          // --- GM6-04 ---
+          "POST /api/v1/management/imports/:id/confirm",
+          // --- fin GM6-04 ---
           // GM2-06 documents
           "GET /api/v1/management/documents",
           "POST /api/v1/management/documents",

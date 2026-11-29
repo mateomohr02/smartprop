@@ -898,14 +898,15 @@ describe("gestion · importacion desde planilla (GM6-03)", () => {
       const run = () =>
         withTenantContext(h.sequelize, h.seed.a.id, () => service().expireDue(requireContext()));
       h.clock.advance(IMPORT_EXPIRES_AFTER_DAYS * DAY_MS - 1_000);
-      expect(await run()).toEqual({ expired: 0 });
+      expect(await run()).toEqual({ expired: 0, dataCleared: 0 });
       expect((await jobs())[0]!.status).toBe("validated");
       h.clock.advance(1_000);
-      expect(await run()).toEqual({ expired: 1 });
+      // GM6-04: el resultado informa tambien cuantas filas se vaciaron (las 7 hojas del ejemplo, una fila cada una).
+      expect(await run()).toEqual({ expired: 1, dataCleared: 7 });
       const [job] = await jobs();
       expect(job).toMatchObject({ status: "expired", finishedAt: h.clock.now() });
       expect((await rowsData(preview.job.id)).every((d) => d === null)).toBe(true);
-      expect(await run()).toEqual({ expired: 0 });
+      expect(await run()).toEqual({ expired: 0, dataCleared: 0 });
     });
 
     it("el barrido de un tenant no toca las importaciones vencidas de otro", async () => {
@@ -915,7 +916,7 @@ describe("gestion · importacion desde planilla (GM6-03)", () => {
       const result = await withTenantContext(h.sequelize, h.seed.a.id, () =>
         service().expireDue(requireContext()),
       );
-      expect(result).toEqual({ expired: 1 });
+      expect(result).toEqual({ expired: 1, dataCleared: 7 });
       expect((await jobs("a"))[0]!.status).toBe("expired");
       expect((await jobs("b"))[0]!.status).toBe("validated");
       expect((await rowsData(b.job.id)).every((d) => d !== null)).toBe(true);
@@ -932,7 +933,7 @@ describe("gestion · importacion desde planilla (GM6-03)", () => {
       const result = await withTenantContext(h.sequelize, h.seed.a.id, () =>
         service().expireDue(requireContext()),
       );
-      expect(result).toEqual({ expired: 0 });
+      expect(result).toEqual({ expired: 0, dataCleared: 0 });
       expect((await jobs())[0]!.status).toBe("cancelled");
     });
 

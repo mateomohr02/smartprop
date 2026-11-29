@@ -479,3 +479,27 @@ describe("saldos iniciales", () => {
     expect(opening.map((o) => o.currency)).toEqual(["ARS", "USD"]);
   });
 });
+
+// --- GM6-04 ---
+describe("telefono de una persona: la vista previa dice lo mismo que el worker (GM6-04)", () => {
+  const person = (phone: string): SheetRows => ({
+    people: [{ ...exampleRows().people[0]!, phone }],
+  });
+
+  it("un telefono que no se puede normalizar a E.164 es INVALID_PHONE en la vista previa, no una falla al aplicar", () => {
+    // 8 digitos pasan el schema crudo (solo mira caracteres y largo) pero no son un numero argentino posible.
+    const [row] = of(run(person("1234 5678")), "people");
+    expect(row!.status).toBe("error");
+    expect(codes(row)).toEqual(["phone:INVALID_PHONE"]);
+    expect(row!.data).toBeNull();
+  });
+
+  it("un telefono argentino valido, con o sin codigo de pais, pasa", () => {
+    for (const phone of ["351 555 0100", "+54 9 351 555 0100", "(0351) 15 555 0100"]) {
+      const [row] = of(run(person(phone)), "people");
+      expect(codes(row), phone).toEqual([]);
+      expect(row!.status).toBe("valid");
+    }
+  });
+});
+// --- fin GM6-04 ---

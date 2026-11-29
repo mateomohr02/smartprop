@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import {
   ManagementImportPayloadSchema,
+  emptyImportSummary,
   OUTBOX_JOB_TYPES,
   type OutboxJobType,
 } from "@smartprop/shared";
@@ -12,6 +13,9 @@ import { createDefaultCatalogReferenceRegistry } from "../../../src/modules/cata
 import { createAesGcmCipher } from "../../../src/shared/crypto/index.js";
 import { createAdminAlertHandler } from "../../../src/worker/handlers/admin-alert.handler.js";
 import { createEmailHandler } from "../../../src/worker/handlers/email.handler.js";
+// --- GM6-04 ---
+import { createManagementImportHandler } from "../../../src/worker/handlers/management-import.handler.js";
+// --- fin GM6-04 ---
 import { createRevalidateHandler } from "../../../src/worker/handlers/revalidate.handler.js";
 import { reassignMergedNeighborhoods } from "../../../src/worker/jobs/reassign-neighborhoods.js";
 import { checkMetricPartitionHorizon } from "../../../src/worker/jobs/check-metric-partition-horizon.js";
@@ -356,34 +360,129 @@ export const OUTBOX_JOB_CASES: Record<OutboxJobType, JobCase> = {
       };
     },
   },
-  // --- GM6-02 ---
+  // --- GM6-04 ---
   management_import: {
     description:
-      "Aplicacion de una importacion de gestion (D47, L20, GM6-02): el handler REAL llega con GM6-04; hasta entonces corre el patron que debe seguir. El payload lleva SOLO el id del trabajo (SEC-30) y el job abre la transaccion del tenant del job: ve las importaciones y filas de SU tenant, no encuentra el trabajo de OTRO tenant aunque conozca su id, y no modifica sus filas. GM6-04 reemplaza este `handler` por el real y suma la aplicacion (personas, asientos de apertura) a la verificacion.",
+      "Aplicacion de una importacion de gestion (D47, L20, GM6-04): el handler REAL aplica en la transaccion del tenant del job una importacion confirmada (una persona, un inmueble con su propietario y una caja de terceros con saldo: crea entidades y el asiento de apertura contra 3.1). El payload lleva SOLO el id del trabajo (SEC-30). Con A solo se escribe en A: ninguna fila de B cambia, el job de A no ve ni encuentra el trabajo de B aunque conozca su id, y no modifica sus filas.",
+    async prepare(world) {
+      await world.migrator.query(
+        `INSERT INTO "PropertyType" ("slug","name") VALUES ('departamento','Departamento') ON CONFLICT DO NOTHING`,
+      );
+    },
     async payloadFor(world, tenantId) {
       const own = world.seed.a.id === tenantId ? world.seed.a : world.seed.b;
-      return { importJobId: own.importJobId };
+      // Una importacion CONFIRMADA nueva por tenant (sembrada como `migrator`, que pasa los guardas de estado). `confirmedAt` es una
+      // hora antes del reloj de la suite (2026-11-11T12:00Z): el dia de apertura nunca es futuro.
+      const document = String(30_000_000 + Math.floor(Math.random() * 9_000_000));
+      const sheetCounts = (n: number) => ({ total: n, valid: n, error: 0, skipped: 0, applied: 0 });
+      const summary = emptyImportSummary();
+      summary.sheets.people = sheetCounts(1);
+      summary.sheets.properties = sheetCounts(1);
+      summary.sheets.opening_cash = sheetCounts(1);
+      const job = (
+        await world.migrator.query<{ id: string }>(
+          `INSERT INTO "ImportJob" ("tenantId","status","fileFormat","sizeBytes","fileSha256","rowsTotal","rowsError","summary","expiresAt",
+                                    "createdBy","confirmedBy","confirmedAt")
+           VALUES ($1,'confirmed','csv',512,$2,3,0,$3::jsonb,'2026-11-18T12:00:00Z',$4,$4,'2026-11-11T11:00:00Z') RETURNING "id"`,
+          [tenantId, randomBytes(32).toString("hex"), JSON.stringify(summary), own.ownerId],
+        )
+      ).rows[0]!.id;
+      const rows: Array<[string, number, Record<string, unknown>]> = [
+        [
+          "people",
+          1,
+          {
+            name: `Persona de importacion ${document}`,
+            kind: "natural",
+            roles: ["owner"],
+            documentType: "dni",
+            documentNumber: document,
+            email: null,
+            phone: null,
+            address: null,
+            cbu: null,
+            cbuAlias: null,
+          },
+        ],
+        [
+          "properties",
+          1,
+          {
+            ref: "INM-ISO",
+            address: `Calle de aislamiento ${document}`,
+            propertyType: "departamento",
+            owners: [{ documentType: "dni", documentNumber: document, shareBp: 10000 }],
+          },
+        ],
+        [
+          "opening_cash",
+          1,
+          {
+            name: `Caja de aislamiento ${document}`,
+            kind: "bank",
+            custody: "third_party",
+            currency: "ARS",
+            amount: 100_000,
+            bankName: null,
+            accountLast4: null,
+          },
+        ],
+      ];
+      for (const [sheet, rowNo, data] of rows) {
+        await world.migrator.query(
+          `INSERT INTO "ImportRow" ("tenantId","jobId","sheet","rowNo","status","data") VALUES ($1,$2,$3,$4,'valid',$5::jsonb)`,
+          [tenantId, job, sheet, rowNo, JSON.stringify(data)],
+        );
+      }
+      return { importJobId: job };
     },
     handler: (world, observe) => {
+      const real = createManagementImportHandler({
+        sequelize: world.sequelize,
+        logger: { info() {}, warn() {}, error() {} },
+        maxAttempts: 3,
+      });
       return async (job: JobContext) => {
         const payload = ManagementImportPayloadSchema.parse(job.payload);
         expect(Object.keys(job.payload), "el payload lleva solo el id del trabajo").toEqual([
           "importJobId",
         ]);
+        await real(job);
         const foreign = [world.seed.a, world.seed.b].find((seed) => seed.id !== job.tenantId)!;
         const seen = new Set<string>();
         let crossTenantWrites = 0;
         await withTenantContext(world.sequelize, job.tenantId!, async ({ transaction }) => {
-          const own = await selectRows<{ id: string; tenantId: string }>(
+          const own = await selectRows<{ id: string; status: string }>(
             world.sequelize,
-            `SELECT "id", "tenantId" FROM "ImportJob" WHERE "id" = $1 AND "tenantId" = $2`,
+            `SELECT "id", "status" FROM "ImportJob" WHERE "id" = $1 AND "tenantId" = $2`,
             { bind: [payload.importJobId, job.tenantId], transaction },
           );
-          expect(
-            own.map((row) => row.id),
-            "el job ve el trabajo de su payload",
-          ).toEqual([payload.importJobId]);
-          for (const table of ["ImportJob", "ImportRow", "ManagementStats"]) {
+          expect(own, "el job ve y aplica el trabajo de su payload").toEqual([
+            { id: payload.importJobId, status: "completed" },
+          ]);
+          // Lo aplicado quedo en el tenant del job: persona, inmueble, caja y el asiento de apertura balanceado contra 3.1.
+          const written = await selectRows<{
+            people: number;
+            properties: number;
+            cash: number;
+            opening: number;
+          }>(
+            world.sequelize,
+            `WITH d AS (SELECT "data"->>'documentNumber' AS doc FROM "ImportRow" WHERE "jobId" = $2 AND "sheet" = 'people')
+             SELECT (SELECT count(*)::int FROM "Person" p, d WHERE p."tenantId" = $1 AND p."documentNumber" = d.doc) AS "people",
+                    (SELECT count(*)::int FROM "Property" pr, d WHERE pr."tenantId" = $1 AND pr."address" = 'Calle de aislamiento ' || d.doc) AS "properties",
+                    (SELECT count(*)::int FROM "CashAccount" c, d WHERE c."tenantId" = $1 AND c."name" = 'Caja de aislamiento ' || d.doc) AS "cash",
+                    (SELECT count(*)::int FROM "LedgerTransaction" t WHERE t."tenantId" = $1 AND t."idempotencyKey" LIKE 'import:' || $2::text || ':opening:%') AS "opening"`,
+            { bind: [job.tenantId, payload.importJobId], transaction },
+          );
+          expect(written[0]).toEqual({ people: 1, properties: 1, cash: 1, opening: 1 });
+          for (const table of [
+            "ImportJob",
+            "ImportRow",
+            "Person",
+            "LedgerTransaction",
+            "CashAccount",
+          ]) {
             const rows = await selectRows<{ tenantId: string }>(
               world.sequelize,
               `SELECT DISTINCT "tenantId" FROM "${table}"`,
@@ -413,7 +512,7 @@ export const OUTBOX_JOB_CASES: Record<OutboxJobType, JobCase> = {
       };
     },
   },
-  // --- fin GM6-02 ---
+  // --- fin GM6-04 ---
 };
 
 async function expectHorizonAlert(world: IsolationWorld): Promise<void> {

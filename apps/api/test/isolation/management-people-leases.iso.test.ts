@@ -1261,6 +1261,9 @@ const DESIGN_ROLES: Record<string, readonly Role[]> = {
   [`GET ${MGMT}/imports/:id/rows`]: [O, A],
   [`POST ${MGMT}/imports/:id/cancel`]: [O, A],
   // --- fin GM6-03 ---
+  // --- GM6-04 --- confirmar y aplicar: solo O y A (L20-19: el agente, 403)
+  [`POST ${MGMT}/imports/:id/confirm`]: [O, A],
+  // --- fin GM6-04 ---
   [`GET ${MGMT}/alerts`]: [O, A],
   [`GET ${MGMT}/alerts/summary`]: [O, A],
   [`POST ${MGMT}/alerts/:id/dismiss`]: [O, A],

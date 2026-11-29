@@ -11,8 +11,6 @@ import { TenancyError, type TenancyContext } from "../../../shared/tenancy/index
  * no se modifica, `data` solo se vacia y las filas solo se borran con el trabajo terminado.
  */
 export interface ImportSweepCounts {
-  /** `validated` vencidas (`expiresAt <= ahora`) que pasaron a `expired`. */
-  expired: number;
   /** Filas a las que se les vacio `data` (datos personales). */
   dataCleared: number;
   /** Filas borradas (trabajo terminado hace 30 dias o mas). */
@@ -47,20 +45,6 @@ export function createImportSweepRepository(sequelize: Sequelize) {
   }
 
   return {
-    /**
-     * Vence (`expired`) las importaciones `validated` pasadas de su `expiresAt` (L20-17). Un `confirm` concurrente sobre la misma fila
-     * se serializa por el bloqueo del `UPDATE`: el que llega segundo vuelve a evaluar `status = 'validated'` y no hace nada.
-     */
-    expireValidated(ctx: TenancyContext, now: Date): Promise<number> {
-      return rowsOf(
-        ctx,
-        `UPDATE "ImportJob" SET "status" = 'expired', "finishedAt" = $2, "updatedAt" = $2
-          WHERE "tenantId" = $1 AND "status" = 'validated' AND "expiresAt" <= $2
-          RETURNING "id"`,
-        [tenantOf(ctx), now],
-      );
-    },
-
     /**
      * Vacia `data` de las filas de trabajos `cancelled` o `expired` (al instante, O-73: red de seguridad de la cancelacion y del
      * vencimiento de recien) y de los `completed`/`failed` terminados hasta `dataCutoff`.
@@ -98,12 +82,15 @@ export function createImportSweepRepository(sequelize: Sequelize) {
       );
     },
 
-    /** Las tres pasadas en orden: vencer, vaciar `data` y borrar. Idempotente: una segunda vez no encuentra nada. */
+    /**
+     * Las dos pasadas de retencion: vaciar `data` y borrar. El VENCIMIENTO de las `validated` ya no vive aca (GM6-04): es
+     * `ManagementImportsService.expireDue`, la misma logica que usa cualquier otro llamador; el barrido la corre antes de esta pasada.
+     * Idempotente: una segunda vez no encuentra nada.
+     */
     async sweep(ctx: TenancyContext, cutoffs: ImportSweepCutoffs): Promise<ImportSweepCounts> {
-      const expired = await this.expireValidated(ctx, cutoffs.now);
       const dataCleared = await this.clearRowData(ctx, cutoffs.dataCutoff, cutoffs.now);
       const rowsDeleted = await this.deleteRows(ctx, cutoffs.deleteCutoff);
-      return { expired, dataCleared, rowsDeleted };
+      return { dataCleared, rowsDeleted };
     },
   };
 }

@@ -3,6 +3,9 @@ import {
   IMPORT_EXPIRES_AFTER_DAYS,
   IMPORT_PREVIEW_ERROR_SAMPLE_SIZE,
   ImportPreviewDtoSchema,
+  // --- GM6-04 ---
+  type ImportConfirm,
+  // --- fin GM6-04 ---
   type ImportJobDto,
   type ImportPreviewDto,
   type ImportRowDto,
@@ -16,10 +19,17 @@ import type {
 import { localDay, type Clock } from "../../shared/clock/index.js";
 import { notFound } from "../../shared/http/errors.js";
 import type { TenancyContext } from "../../shared/tenancy/index.js";
+// --- GM6-04 ---
+import { enqueue } from "../../shared/outbox/index.js";
+// --- fin GM6-04 ---
 import { MANAGEMENT_AUDIT_ACTIONS, writeManagementAudit } from "../management/management.audit.js";
 import {
   ImportFileError,
   importDuplicateFile,
+  // --- GM6-04 ---
+  importExpired,
+  importHasErrors,
+  // --- fin GM6-04 ---
   importInvalidTransition,
   toImportHttpError,
 } from "./management-imports.errors.js";
@@ -62,12 +72,28 @@ export interface ManagementImportsService {
   ): Promise<Paginated<ImportRowDto>>;
   /** `POST /imports/:id/cancel` (L20-17): `validated -> cancelled` y vacia el dato de las filas al instante. Otro estado: 409. */
   cancel(ctx: TenancyContext, actor: ImportActor, id: string): Promise<ImportJobDto>;
+  // --- GM6-04 ---
+  /**
+   * `POST /imports/:id/confirm` (L20-10..12): `validated -> confirmed` y el `OutboxJob` `management_import` (solo el id del trabajo) en
+   * la MISMA transaccion; lo aplica el worker, todo o nada. Con filas con error y sin `skipInvalidRows`: 409 `IMPORT_HAS_ERRORS`; vencida:
+   * 409 `IMPORT_EXPIRED`; ya confirmada, en curso o completada, o con el mismo archivo ya confirmado en otro trabajo: 409
+   * `IMPORT_DUPLICATE_FILE`; cancelada o fallida: 409 `INVALID_TRANSITION`. Dos confirmaciones del mismo trabajo se serializan por el
+   * bloqueo de la fila: una sola encola, la otra ve el estado nuevo. Otro tenant: 404.
+   */
+  confirm(
+    ctx: TenancyContext,
+    actor: ImportActor,
+    id: string,
+    input: ImportConfirm,
+  ): Promise<ImportJobDto>;
+  // --- fin GM6-04 ---
   /**
    * Vencimiento (L20-17, O-73): las importaciones `validated` del tenant del contexto cuyo plazo (7 dias) paso pasan a `expired` y su
-   * dato personal se vacia en la misma transaccion. Lo ejecuta el barrido `management-sweep` (GM6-05), una transaccion por tenant.
+   * dato personal se vacia en la misma transaccion (`dataCleared` = filas vaciadas). Lo ejecuta el barrido `management-sweep` (GM6-05,
+   * unificado en GM6-04: UNA sola logica de vencimiento), una transaccion por tenant.
    * Idempotente: sin importaciones vencidas no hace nada.
    */
-  expireDue(ctx: TenancyContext): Promise<{ expired: number }>;
+  expireDue(ctx: TenancyContext): Promise<{ expired: number; dataCleared: number }>;
 }
 
 export interface ManagementImportsServiceDeps {
@@ -239,11 +265,61 @@ export function createManagementImportsService(
       return toImportJobDto(updated);
     },
 
+    // --- GM6-04 ---
+    async confirm(ctx, actor, id, input) {
+      const found = await repository.findJob(ctx, id, { lock: true });
+      if (!found) throw notFound();
+      const job = await settleExpiry(ctx, found);
+      if (job.status === "expired") throw importExpired();
+      if (job.status === "confirmed" || job.status === "running" || job.status === "completed") {
+        throw importDuplicateFile();
+      }
+      if (job.status !== "validated") throw importInvalidTransition();
+      if (job.rowsError > 0 && !input.skipInvalidRows) throw importHasErrors();
+      if (await repository.existsOtherBlockingSha(ctx, id)) throw importDuplicateFile();
+
+      const now = clock.now();
+      const result = await repository.confirmJob(ctx, id, {
+        skipInvalidRows: input.skipInvalidRows,
+        confirmedBy: actor.userId,
+        now,
+      });
+      if (result === "duplicate") throw importDuplicateFile();
+      if (result === "not_validated") throw importInvalidTransition();
+
+      // El efecto va por outbox, en esta misma transaccion: confirmada y encolada, o ninguna. Solo el id del trabajo (SEC-30).
+      await enqueue(
+        {
+          type: "management_import",
+          idempotencyKey: `management-import:${id}`,
+          payload: { importJobId: id },
+        },
+        clock,
+      );
+      await writeManagementAudit({
+        action: MANAGEMENT_AUDIT_ACTIONS.importConfirmed,
+        userId: actor.userId,
+        entity: "ImportJob",
+        entityId: id,
+        before: { status: "validated" },
+        after: {
+          status: "confirmed",
+          rowsTotal: job.rowsTotal,
+          rowsError: job.rowsError,
+          skipInvalidRows: input.skipInvalidRows,
+        },
+      });
+      const updated = await repository.findJob(ctx, id);
+      if (!updated) throw notFound();
+      return toImportJobDto(updated);
+    },
+    // --- fin GM6-04 ---
+
     async expireDue(ctx) {
       const now = clock.now();
       const ids = await repository.expireDue(ctx, now);
-      await repository.clearRowData(ctx, ids, now);
-      return { expired: ids.length };
+      const dataCleared = await repository.clearRowData(ctx, ids, now);
+      return { expired: ids.length, dataCleared };
     },
   };
 }
