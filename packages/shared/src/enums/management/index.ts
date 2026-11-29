@@ -26,3 +26,5 @@ export * from "./expense.enums.js";
 export * from "./settlement.enums.js";
 export * from "./cash-transfer.enums.js";
 export * from "./report.enums.js";
+// GM6 (D47): importación desde planilla.
+export * from "./import.enums.js";

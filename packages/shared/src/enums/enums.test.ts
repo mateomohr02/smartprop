@@ -72,7 +72,14 @@ describe("enums de dominio", () => {
   });
 
   it("OutboxJobType y OutboxJobStatus", () => {
-    expect([...OUTBOX_JOB_TYPES]).toEqual(["email", "revalidate", "admin_alert", "export"]);
+    expect([...OUTBOX_JOB_TYPES]).toEqual([
+      "email",
+      "revalidate",
+      "admin_alert",
+      "export",
+      "management_import",
+    ]);
+    expect(OutboxJobTypeSchema.safeParse("management_import").success).toBe(true);
     expect([...OUTBOX_JOB_STATUSES]).toEqual(["pending", "done", "failed"]);
     expect(OutboxJobTypeSchema.safeParse("revalidate").success).toBe(true);
     expect(OutboxJobTypeSchema.safeParse("sms").success).toBe(false);
