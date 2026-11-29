@@ -141,6 +141,19 @@ describe("gestion · router raiz y ajustes (GM1-04)", () => {
           "GET /api/v1/management/reports/active-contracts",
           "GET /api/v1/management/reports/ledger.csv",
           // --- fin GM5-06 ---
+          // --- GM5-04 liquidaciones a propietarios ---
+          "GET /api/v1/management/owners/:personId/pending",
+          "GET /api/v1/management/settlements",
+          "POST /api/v1/management/settlements",
+          "GET /api/v1/management/settlements/:id",
+          "PUT /api/v1/management/settlements/:id/exclusions",
+          "POST /api/v1/management/settlements/:id/issue",
+          "POST /api/v1/management/settlements/:id/pay",
+          "POST /api/v1/management/settlements/:id/void",
+          "POST /api/v1/management/settlements/:id/reverse-payment",
+          "POST /api/v1/management/settlements/:id/resend-email",
+          "GET /api/v1/management/settlements/:id/pdf",
+          // --- fin GM5-04 ---
         ].sort(),
       );
       for (const route of routes) {

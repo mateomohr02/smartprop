@@ -1829,3 +1829,280 @@ Object.assign(MANAGEMENT_CASES, {
   [`GET ${REPORTS}/ledger.csv`]: ledgerCsvExport,
 } satisfies Record<string, RouteCase>);
 // --- fin GM5-06 ---
+
+// --- GM5-04 settlements (bloque aislado). SEC-01 con las rutas REALES de `/api/v1/management/settlements` y `/owners/:personId/pending`.
+// Las liquidaciones se arman por la API (borrador -> emitida -> pagada) con un propietario NUEVO y una parte de cobro en cero sobre el
+// cobro sembrado de cada tenant: una parte en cero se liquida (neto 0) y se cierra sin transferencia, asi que cada estado se alcanza
+// sin armar el libro del propietario. El agente no entra a ninguna ruta (el motor prueba el 403 de todo rol no permitido).
+const SETTLEMENTS = "/api/v1/management/settlements";
+/** Propietario de A que usa el alta (el body de un caso es estatico: el id es fijo). */
+const SETTLEMENT_OWNER_A_ID = "5a5a0000-0000-4000-8000-0000000000d1";
+
+type SettlementState = "draft" | "issued" | "paid";
+
+/** Propietario nuevo con una parte de cobro en cero sin liquidar sobre el cobro sembrado del tenant. */
+async function seedZeroOwner(
+  world: IsolationWorld,
+  tenant: TenantKey,
+  options: { id?: string; email?: boolean } = {},
+): Promise<string> {
+  const ownerId = await seedPersonRow(
+    world,
+    tenant,
+    `Propietario Liquidacion ${tenant.toUpperCase()} ${randomUUID().slice(0, 8)}`,
+    ["owner"],
+    options.id,
+  );
+  if (options.email) {
+    await world.migrator.query(`UPDATE "Person" SET "emailNorm" = $2 WHERE "id" = $1`, [
+      ownerId,
+      `${ownerId.slice(0, 8)}@example.com`,
+    ]);
+  }
+  const share = await world.migrator.query(
+    `SELECT 1 FROM "PaymentOwnerShare" WHERE "paymentId" = $1 AND "ownerPersonId" = $2`,
+    [world.seed[tenant].leasePaymentId, ownerId],
+  );
+  if (!share.rowCount) {
+    await world.migrator.query(
+      `INSERT INTO "PaymentOwnerShare" ("tenantId","paymentId","ownerPersonId","kind","grossAmount","lateFeeAmount","feeAmount")
+       VALUES ($1,$2,$3,'collection',0,0,0)`,
+      [world.seed[tenant].id, world.seed[tenant].leasePaymentId, ownerId],
+    );
+  }
+  return ownerId;
+}
+
+const settlementKey = (): string => `iso-gm5-04-${randomUUID().slice(0, 12)}`;
+
+/** Dia del reloj de prueba (UTC) y el anterior: el pago de una liquidacion no puede ser futuro ni de mas de 62 dias (salvo el owner). */
+const isoDay = (world: IsolationWorld, minusDays = 0): string =>
+  new Date(world.clock.now().getTime() - minusDays * 86_400_000).toISOString().slice(0, 10);
+
+/** Una liquidacion nueva del tenant en el estado pedido, armada por la API con el token de su `owner`. */
+async function settlementIn(
+  world: IsolationWorld,
+  tenant: TenantKey,
+  state: SettlementState,
+  options: { email?: boolean } = {},
+): Promise<string> {
+  const auth = { Authorization: `Bearer ${world.panelToken(tenant, "owner")}` };
+  const ownerPersonId = await seedZeroOwner(world, tenant, options);
+  const created = await request(world.app)
+    .post(SETTLEMENTS)
+    .set(auth)
+    .send({ ownerPersonId, currency: "ARS", cutoffDate: "2099-12-31" });
+  const id = (created.body as { data?: { id?: string } }).data?.id;
+  if (created.status !== 201 || !id) {
+    throw new Error(
+      `no se pudo armar la liquidacion de ${tenant}: ${String(created.status)} ${created.text}`,
+    );
+  }
+  if (state === "draft") return id;
+  const issued = await request(world.app).post(`${SETTLEMENTS}/${id}/issue`).set(auth).send({});
+  if (issued.status !== 200) {
+    throw new Error(`no se pudo emitir: ${String(issued.status)} ${issued.text}`);
+  }
+  if (state === "issued") return id;
+  const paid = await request(world.app)
+    .post(`${SETTLEMENTS}/${id}/pay`)
+    .set(auth)
+    .set("Idempotency-Key", settlementKey())
+    .send({ paidOn: isoDay(world) });
+  if (paid.status !== 200) {
+    throw new Error(`no se pudo cerrar: ${String(paid.status)} ${paid.text}`);
+  }
+  return id;
+}
+
+/** Ids propios (A) y ajenos (B) de una liquidacion en ese estado. */
+const settlementPair =
+  (state: SettlementState, options: { email?: boolean } = {}) =>
+  async (world: IsolationWorld): Promise<ParamFixtures> => ({
+    id: {
+      own: await settlementIn(world, "a", state, options),
+      foreign: await settlementIn(world, "b", state, options),
+    },
+  });
+
+/**
+ * `POST /settlements/:id/pay` (cabecera `Idempotency-Key`; `PanelCase` no admite cabeceras). Por rol (owner y admin): la liquidacion de
+ * B da el MISMO 404 que una inexistente y B no cambia; la propia se cierra (200), su reintento identico tambien (idempotente) y otro
+ * cuerpo sobre una pagada da 409; la caja de B usada por A nunca se obedece. El agente recibe 403 y la autenticacion se prueba aparte.
+ */
+const payCase: CustomCase = {
+  kind: "custom",
+  covers: ["SEC-01"],
+  async run(world, route) {
+    const out: string[] = [];
+    const foreignId = await settlementIn(world, "b", "issued");
+    const beforeB = await snapshotTenant(world.migrator, world.seed.b.id);
+    const markersB = [...tenantMarkers(world, "b"), world.seed.b.cashAccountId, foreignId];
+    const leak = (label: string, text: string) => {
+      const found = markersB.filter((m) => text.includes(m));
+      if (found.length > 0) {
+        out.push(`${label}: la respuesta contiene datos de B: ${found.join(", ")}`);
+      }
+    };
+    const shapeOf = (res: request.Response) =>
+      JSON.stringify({
+        status: res.status,
+        message: (res.body as { message?: unknown }).message,
+        code: (res.body as { code?: unknown }).code,
+      });
+    const pay = (token: string, id: string, body: Record<string, unknown>) =>
+      request(world.app)
+        .post(`${SETTLEMENTS}/${id}/pay`)
+        .set("Authorization", `Bearer ${token}`)
+        .set("Idempotency-Key", settlementKey())
+        .send(body);
+    const body = { paidOn: isoDay(world) };
+
+    const authCases: [string, Record<string, string>, number][] = [
+      ["sin token", {}, 401],
+      ["token invalido", { Authorization: "Bearer aaaa.bbbb.cccc" }, 401],
+      ["token de superadmin", { Authorization: `Bearer ${world.superadminToken()}` }, 403],
+      [
+        "token de A con tid de B",
+        { Authorization: `Bearer ${world.forgedTenantToken("a", "b")}` },
+        401,
+      ],
+    ];
+    for (const [what, headers, expected] of authCases) {
+      const res = await request(world.app)
+        .post(`${SETTLEMENTS}/${foreignId}/pay`)
+        .set(headers)
+        .set("Idempotency-Key", settlementKey())
+        .send(body);
+      if (res.status !== expected) {
+        out.push(
+          `POST pay · ${what}: respondio ${String(res.status)}, se esperaba ${String(expected)}`,
+        );
+      }
+      leak(`POST pay · ${what}`, res.text);
+    }
+    const denied = await pay(world.panelToken("a", "agent"), foreignId, body);
+    if (denied.status !== 403) {
+      out.push(`POST pay [agent de A]: respondio ${String(denied.status)}, se esperaba 403`);
+    }
+
+    for (const role of route.roles as ("owner" | "admin")[]) {
+      const token = world.panelToken("a", role);
+      const label = `POST /settlements/:id/pay [${role} de A]`;
+      const foreign = await pay(token, foreignId, body);
+      const missing = await pay(token, randomUUID(), body);
+      if (foreign.status !== 404) {
+        out.push(
+          `${label} liquidacion de B: respondio ${String(foreign.status)}, se esperaba 404 (nunca 403)`,
+        );
+      }
+      if (shapeOf(foreign) !== shapeOf(missing)) {
+        out.push(
+          `${label} liquidacion de B: se distingue de una inexistente (${shapeOf(foreign)} vs ${shapeOf(missing)})`,
+        );
+      }
+      leak(`${label} liquidacion de B`, foreign.text);
+
+      const own = await settlementIn(world, "a", "issued");
+      // Una caja de B en el cuerpo nunca se obedece (con neto 0 ni se mira: 422; nunca 200).
+      const foreignCash = await pay(token, own, {
+        ...body,
+        cashAccountId: world.seed.b.cashAccountId,
+      });
+      if (foreignCash.status === 200) {
+        out.push(`${label} caja de B: respondio 200 (se obedecio una caja ajena)`);
+      }
+      leak(`${label} caja de B`, foreignCash.text);
+      const control = await pay(token, own, body);
+      if (control.status !== 200) {
+        out.push(
+          `${label} control propio: respondio ${String(control.status)} ${control.text}, se esperaba 200 (la ruta no funciona o el caso esta mal armado)`,
+        );
+      }
+      leak(`${label} control propio`, control.text);
+      const retry = await pay(token, own, body);
+      if (retry.status !== 200) {
+        out.push(`${label} reintento identico: respondio ${String(retry.status)}, se esperaba 200`);
+      }
+      const other = await pay(token, own, { paidOn: isoDay(world, 1) });
+      if (other.status !== 409) {
+        out.push(
+          `${label} otro cuerpo sobre una pagada: respondio ${String(other.status)}, se esperaba 409`,
+        );
+      }
+    }
+    const changedB = diffSnapshots(beforeB, await snapshotTenant(world.migrator, world.seed.b.id));
+    if (changedB.length > 0) {
+      out.push(`POST /settlements/:id/pay: el tenant B CAMBIO: ${changedB.join(", ")}`);
+    }
+    return out;
+  },
+};
+
+Object.assign(MANAGEMENT_CASES, {
+  "GET /api/v1/management/owners/:personId/pending": {
+    kind: "panel",
+    params: (world) => ({
+      personId: { own: world.seed.a.ownerPersonId, foreign: world.seed.b.ownerPersonId },
+    }),
+    query: { currency: "ARS" },
+    ownStatus: [200],
+    expectOwnMarkers: (world) => [world.seed.a.ownerPersonName],
+  },
+  [`GET ${SETTLEMENTS}`]: {
+    kind: "panel",
+    // La liquidacion anulada sembrada de A es del propietario sembrado: su nombre es el marcador propio.
+    ownStatus: [200],
+    expectOwnMarkers: (world) => [world.seed.a.ownerPersonName],
+  },
+  [`POST ${SETTLEMENTS}`]: {
+    kind: "panel",
+    params: async (world) => {
+      await seedZeroOwner(world, "a", { id: SETTLEMENT_OWNER_A_ID });
+      return {};
+    },
+    body: { ownerPersonId: SETTLEMENT_OWNER_A_ID, currency: "ARS", cutoffDate: "2099-12-31" },
+    // El primer rol crea el borrador (201); el segundo abre el mismo (200).
+    ownStatus: [200, 201],
+  },
+  [`GET ${SETTLEMENTS}/:id`]: {
+    kind: "panel",
+    params: settlementPair("issued"),
+    ownStatus: [200],
+  },
+  [`PUT ${SETTLEMENTS}/:id/exclusions`]: {
+    kind: "panel",
+    params: settlementPair("draft"),
+    body: { excluded: [] },
+    ownStatus: [200],
+  },
+  [`POST ${SETTLEMENTS}/:id/issue`]: {
+    kind: "panel",
+    params: settlementPair("draft"),
+    // El primer rol la emite (200); el segundo ya la encuentra emitida (409).
+    ownStatus: [200, 409],
+  },
+  [`POST ${SETTLEMENTS}/:id/pay`]: payCase,
+  [`POST ${SETTLEMENTS}/:id/void`]: {
+    kind: "panel",
+    params: settlementPair("issued"),
+    ownStatus: [200, 409],
+  },
+  [`POST ${SETTLEMENTS}/:id/reverse-payment`]: {
+    kind: "panel",
+    params: settlementPair("paid"),
+    body: { reasonCode: "entered_in_error" },
+    ownStatus: [200, 409],
+  },
+  [`POST ${SETTLEMENTS}/:id/resend-email`]: {
+    kind: "panel",
+    params: settlementPair("issued", { email: true }),
+    ownStatus: [202],
+  },
+  [`GET ${SETTLEMENTS}/:id/pdf`]: {
+    kind: "panel",
+    params: settlementPair("issued"),
+    ownStatus: [200],
+  },
+} satisfies Record<string, RouteCase>);
+// --- fin GM5-04 ---

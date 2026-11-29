@@ -63,6 +63,13 @@ import { createInstallmentVoidService } from "../installments/installments.void.
 import { createStatementsRepository } from "../../db/repositories/management/statements.repository.js";
 import { createStatementsService } from "../ledger/statements.service.js";
 // --- fin GM4-07 ---
+
+// --- GM5-04 ---
+import { createSettlementLookup } from "../collections/collections.settlements.js";
+import { createSettlementsRepository } from "../../db/repositories/management/settlements.repository.js";
+import { registerSettlementsRoutes } from "../settlements/settlements.routes.js";
+import { createSettlementsService } from "../settlements/settlements.service.js";
+// --- fin GM5-04 ---
 // --- GM5-05 ---
 import { createCashTransfersRepository } from "../../db/repositories/management/cash-transfers.repository.js";
 import { registerCashTransfersRoutes } from "../cash/cash.transfers.routes.js";
@@ -215,6 +222,9 @@ export function registerManagementRoutes(
     limiter: deps.rateLimiter,
   });
   // --- fin GM4-05 ---
+  // --- GM5-04 --- repositorio de liquidaciones (lo usan los cobros para saber si una parte esta liquidada y el propio modulo)
+  const settlementsRepository = createSettlementsRepository(deps.sequelize);
+  // --- fin GM5-04 ---
   // --- GM4-04 collections ---
   // cobros de alquiler (L17) y su reversa (L22): un solo asiento del libro, el recibo con su numero y el AuditLog en la misma transaccion.
   registerCollectionsRoutes(routes, {
@@ -222,10 +232,28 @@ export function registerManagementRoutes(
       repository: createPaymentsRepository(deps.sequelize),
       ledger,
       settings: createManagementSettingsRepository(deps.sequelize),
+      // --- GM5-04 --- consulta REAL del estado de las liquidaciones (L22-06, L22-07)
+      settlements: createSettlementLookup(settlementsRepository),
+      // --- fin GM5-04 ---
       clock: deps.clock,
     }),
   });
   // --- fin GM4-04 ---
+  // --- GM5-04 ---
+  // settlements: liquidaciones a propietarios (L18): borrador, emision (numero, partes, PDF, email), pago (asiento D), anulacion y
+  // reversa del pago. El libro, la secuencia y el almacen de PDF son los mismos del resto de la gestion.
+  registerSettlementsRoutes(routes, {
+    settlements: createSettlementsService({
+      sequelize: deps.sequelize,
+      repository: settlementsRepository,
+      ledger,
+      settings: createManagementSettingsRepository(deps.sequelize),
+      storage: deps.documentStorage,
+      clock: deps.clock,
+    }),
+    limiter: deps.rateLimiter,
+  });
+  // --- fin GM5-04 ---
   // --- GM5-05 ---
   // cash (parte 2): traspasos entre cajas, retiro de fondos propios (asiento E), reversa y cobertura de terceros.
   registerCashTransfersRoutes(routes, {

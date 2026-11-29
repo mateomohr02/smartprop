@@ -56,7 +56,7 @@ import {
   type PostingAccount,
 } from "./collections.logic.js";
 import { toPaymentDto, toPaymentSummaryDto } from "./collections.mapper.js";
-import { conservativeSettlementLookup, type SettlementLookup } from "./collections.settlements.js";
+import type { SettlementLookup } from "./collections.settlements.js";
 
 /** Quien actua desde el panel: sale de la sesion (nunca del body). */
 export interface PaymentActor {
@@ -94,8 +94,8 @@ export interface CollectionsServiceDeps {
   >;
   /** Ajustes del modulo (`agentsCanCollect`, punto de numeracion) y la secuencia `receipt`. */
   settings: Pick<ManagementSettingsRepository, "getOrCreate" | "nextNumber">;
-  /** Estado de las liquidaciones de las partes de un cobro (GM5). Por defecto: toda parte liquidada cuenta como emitida. */
-  settlements?: SettlementLookup;
+  /** Estado de las liquidaciones de las partes de un cobro (L22-06, L22-07): `createSettlementLookup` en produccion. */
+  settlements: SettlementLookup;
   clock: Clock;
 }
 
@@ -135,8 +135,7 @@ function accountKey(account: PostingAccount): string {
  * tener antes su contrato.
  */
 export function createCollectionsService(deps: CollectionsServiceDeps): CollectionsService {
-  const { repository, ledger, settings, clock } = deps;
-  const settlements = deps.settlements ?? conservativeSettlementLookup;
+  const { repository, ledger, settings, settlements, clock } = deps;
 
   async function todayOf(ctx: TenancyContext): Promise<string> {
     const timezone = await repository.findTimezone(ctx);
