@@ -204,7 +204,7 @@ describe("CASO DE ORO · importacion de una planilla: saldos de apertura al cent
       .post(`${IMPORTS}/${jobId}/confirm`)
       .set(g.as("ownerA"))
       .send({});
-    expect(confirm.status, confirm.text).toBe(200);
+    expect(confirm.status, confirm.text).toBe(202);
     g.h.clock.advance(60 * 60 * 1000);
     expect(await work()).toMatchObject({ claimed: 1, done: 1 });
     const job = await g.q<{ status: string }>(`SELECT "status" FROM "ImportJob" WHERE "id" = $1`, [

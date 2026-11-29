@@ -522,7 +522,7 @@ beforeAll(async () => {
   flow.importJobId = uploaded.body.data.job.id as string;
   ok(
     await api("post", `${MGMT}/imports/${flow.importJobId}/confirm`, { skipInvalidRows: true }),
-    200,
+    202,
     "confirmar planilla",
   );
   await runOutbox();

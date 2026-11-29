@@ -334,7 +334,7 @@ describe("importacion · propiedades de aplicar una planilla (FUN-27, INV-01, IN
       const preview = ImportPreviewDtoSchema.parse((await upload(planilla.sheets)).body.data);
       expect(preview.job.rowsError, JSON.stringify(preview.job.summary)).toBe(0);
       const confirmed = await confirm(preview.job.id);
-      expect(confirmed.status, confirmed.text).toBe(200);
+      expect(confirmed.status, confirmed.text).toBe(202);
       g.h.clock.advance(60_000);
       expect(await work()).toMatchObject({ claimed: 1, done: 1 });
 
@@ -438,7 +438,7 @@ describe("importacion · propiedades de aplicar una planilla (FUN-27, INV-01, IN
       expect(uploaded.status, uploaded.text).toBe(201);
       const preview = ImportPreviewDtoSchema.parse(uploaded.body.data);
       expect(preview.job.rowsError, JSON.stringify(preview.job.summary)).toBe(0);
-      expect((await confirm(preview.job.id)).status).toBe(200);
+      expect((await confirm(preview.job.id)).status).toBe(202);
       // Una de las personas del archivo (al azar: la primera, una del medio o la ultima) aparece ANTES de que corra el worker.
       const victim = prng.pick(planilla.documents);
       await g.h.migrator.query(

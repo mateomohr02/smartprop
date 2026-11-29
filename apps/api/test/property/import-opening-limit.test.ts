@@ -73,7 +73,7 @@ describe("importacion · la apertura de una moneda con mas de 100 movimientos (B
       .post(`${MGMT}/imports/${preview.job.id}/confirm`)
       .set(g.as("ownerA"))
       .send({});
-    expect(confirm.status, confirm.text).toBe(200);
+    expect(confirm.status, confirm.text).toBe(202);
     g.h.clock.advance(60_000);
     await createOutboxRunner({
       sequelize: g.h.sequelize,
