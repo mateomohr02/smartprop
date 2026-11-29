@@ -88,6 +88,13 @@ describe("gestion · router raiz y ajustes (GM1-04)", () => {
           "GET /api/v1/management/alerts/summary",
           "POST /api/v1/management/alerts/:id/dismiss",
           // --- fin GM3-06 ---
+          // --- GM6-03 management-imports ---
+          "GET /api/v1/management/imports/template",
+          "POST /api/v1/management/imports",
+          "GET /api/v1/management/imports/:id",
+          "GET /api/v1/management/imports/:id/rows",
+          "POST /api/v1/management/imports/:id/cancel",
+          // --- fin GM6-03 ---
           // GM2-06 documents
           "GET /api/v1/management/documents",
           "POST /api/v1/management/documents",

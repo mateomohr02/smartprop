@@ -871,6 +871,9 @@ function resourceId(model: string, key: TenantKey): string {
     // --- GM5-03 ---
     Expense: t.expenseId,
     // --- fin GM5-03 ---
+    // --- GM6-03 ---
+    ImportJob: t.importJobId,
+    // --- fin GM6-03 ---
   };
   const id = ids[model];
   if (!id)
@@ -1251,6 +1254,13 @@ const DESIGN_ROLES: Record<string, readonly Role[]> = {
   [`POST ${MGMT}/adjustments/:id/revert`]: [O, A],
   // --- fin GM3-05 ---
   // --- GM3-06 --- Alertas: arquitectura «Alertas, reportes, importacion y ajustes»; las ven y descartan solo O y A
+  // --- GM6-03 --- Importacion: arquitectura «Alertas, reportes, importacion y ajustes»; solo O y A (L20-19: el agente, 403)
+  [`GET ${MGMT}/imports/template`]: [O, A],
+  [`POST ${MGMT}/imports`]: [O, A],
+  [`GET ${MGMT}/imports/:id`]: [O, A],
+  [`GET ${MGMT}/imports/:id/rows`]: [O, A],
+  [`POST ${MGMT}/imports/:id/cancel`]: [O, A],
+  // --- fin GM6-03 ---
   [`GET ${MGMT}/alerts`]: [O, A],
   [`GET ${MGMT}/alerts/summary`]: [O, A],
   [`POST ${MGMT}/alerts/:id/dismiss`]: [O, A],

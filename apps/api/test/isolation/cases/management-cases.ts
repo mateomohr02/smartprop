@@ -8,6 +8,10 @@ import {
 } from "../../../test-utils/isolation-world.js";
 import type { CustomCase, PanelCase, ParamFixtures, RouteCase } from "../engine/cases.js";
 import { tenantMarkers } from "../engine/routes-engine.js";
+// --- GM6-03 ---
+import { emptyImportSummary } from "@smartprop/shared";
+import { buildCsv, buildXlsx, exampleRows } from "../../../test-utils/import-fixtures.js";
+// --- fin GM6-03 ---
 
 /**
  * Siembra (como `migrator`, en UNA transaccion: el trigger de sellado exige que asiento y movimientos nazcan juntos) un asiento
@@ -2588,3 +2592,145 @@ Object.assign(MANAGEMENT_CASES, {
   [`POST ${EXPENSES}/:id/void`]: voidExpenseCase,
 } satisfies Record<string, RouteCase>);
 // --- fin GM5-03 ---
+
+// --- GM6-03 management-imports (bloque aislado). SEC-01 / SEC-31 con las rutas REALES de `/api/v1/management/imports`. ---
+const IMPORTS = "/api/v1/management/imports";
+
+/** Importacion `validated` NUEVA de A, con una fila con datos (para el caso que la cancela: el sembrado comun se conserva). */
+async function seedValidatedImport(world: IsolationWorld): Promise<string> {
+  const tenantId = world.seed.a.id;
+  const sha = randomUUID().replaceAll("-", "").repeat(2);
+  const job = (
+    await world.migrator.query<{ id: string }>(
+      `INSERT INTO "ImportJob" ("tenantId","fileFormat","sizeBytes","fileSha256","rowsTotal","rowsError","summary","expiresAt","createdBy")
+       VALUES ($1,'csv',512,$2,1,0,$3::jsonb, now() + interval '7 days', $4) RETURNING "id"`,
+      [tenantId, sha, JSON.stringify(emptyImportSummary()), world.seed.a.ownerId],
+    )
+  ).rows[0]!.id;
+  await world.migrator.query(
+    `INSERT INTO "ImportRow" ("tenantId","jobId","sheet","rowNo","status","data") VALUES ($1,$2,'people',1,'valid',$3::jsonb)`,
+    [tenantId, job, JSON.stringify({ name: "Persona de importacion de aislamiento" })],
+  );
+  return job;
+}
+
+const importOwnAndForeign = (world: IsolationWorld): ParamFixtures => ({
+  id: { own: world.seed.a.importJobId, foreign: world.seed.b.importJobId },
+});
+
+/**
+ * La subida lleva un archivo (no hay un `:id` que el motor pueda reemplazar): caso propio. Un archivo de A que se refiere a una persona
+ * que solo existe en B no la resuelve; un `tenantId` o un `x-tenant-id` de B no cambian a quien pertenece la importacion; B no cambia;
+ * y nada de B aparece en la respuesta (SEC-01). Un `.xlsx` con formulas se rechaza sin guardar nada (SEC-31).
+ */
+const importUpload: CustomCase = {
+  kind: "custom",
+  covers: ["SEC-01", "SEC-31"],
+  async run(world, route) {
+    const out: string[] = [];
+    const key = `${route.method.toUpperCase()} ${route.path}`;
+    const token = world.panelToken("a", "owner");
+    const b = world.seed.b;
+    await world.migrator.query(
+      `INSERT INTO "PropertyType" ("slug","name") VALUES ('departamento','Departamento') ON CONFLICT DO NOTHING`,
+    );
+    const foreignDocument = "31999888";
+    await world.migrator.query(
+      `INSERT INTO "Person" ("tenantId","kind","name","documentType","documentNumber","roles") VALUES ($1,'natural','Persona Exclusiva de B','dni',$2,'{owner}')
+       ON CONFLICT DO NOTHING`,
+      [b.id, foreignDocument],
+    );
+    // La siembra de arriba es de la prueba: la foto de B se toma DESPUES, asi solo se mide lo que hace la ruta.
+    const before = await snapshotTenant(world.migrator, b.id);
+    const send = () =>
+      request(world.app)
+        .post(route.path)
+        .set("Authorization", `Bearer ${token}`)
+        .set("x-tenant-id", b.id);
+    const rows = exampleRows();
+    const jobsOf = async (tenantId: string) =>
+      Number(
+        (
+          await world.migrator.query(
+            `SELECT count(*)::int AS n FROM "ImportJob" WHERE "tenantId" = $1`,
+            [tenantId],
+          )
+        ).rows[0].n,
+      );
+    const jobsA = await jobsOf(world.seed.a.id);
+
+    // Control propio: una importacion valida de A se crea en A.
+    const own = await send().attach("file", buildCsv(rows), "a.csv");
+    if (own.status !== 201)
+      out.push(`${key}: el control propio respondio ${own.status}, se esperaba 201`);
+    if ((await jobsOf(world.seed.a.id)) !== jobsA + 1)
+      out.push(`${key}: la importacion no quedo en A`);
+    if ((await jobsOf(b.id)) !== 1) out.push(`${key}: B cambio de cantidad de importaciones`);
+
+    // El propietario del inmueble existe solo en B: en A no se resuelve.
+    const foreign = await send().attach(
+      "file",
+      buildCsv({
+        properties: [{ ...rows.properties[0]!, owner1DocumentNumber: foreignDocument }],
+      }),
+      "b.csv",
+    );
+    if (foreign.status !== 201)
+      out.push(`${key}: el archivo con una persona de B respondio ${foreign.status}`);
+    if (!foreign.text.includes("REFERENCE_NOT_FOUND")) {
+      out.push(`${key}: la persona de B se resolvio desde A (se esperaba REFERENCE_NOT_FOUND)`);
+    }
+    for (const marker of [
+      ...tenantMarkers(world, "b"),
+      "Persona Exclusiva de B",
+      foreignDocument,
+    ]) {
+      if (own.text.includes(marker) || foreign.text.includes(marker)) {
+        out.push(`${key}: la respuesta contiene datos de B: ${marker}`);
+      }
+    }
+    // Un `tenantId` del cliente no se acepta.
+    const forged = await send().field("tenantId", b.id).attach("file", buildCsv(rows), "c.csv");
+    if (forged.status !== 422)
+      out.push(`${key}: un tenantId del cliente respondio ${forged.status}, se esperaba 422`);
+    // SEC-31: un xlsx con formulas se rechaza sin guardar nada.
+    const count = await jobsOf(world.seed.a.id);
+    const formula = await send().attach(
+      "file",
+      buildXlsx([
+        {
+          name: "depositos",
+          rows: [
+            ["contrato", "monto"],
+            ["X", { formula: "1+1" }],
+          ],
+        },
+      ]),
+      "f.xlsx",
+    );
+    if (formula.status !== 422)
+      out.push(`${key}: un xlsx con formulas respondio ${formula.status}, se esperaba 422`);
+    if ((await jobsOf(world.seed.a.id)) !== count)
+      out.push(`${key}: un xlsx con formulas dejo una importacion`);
+
+    const changed = diffSnapshots(before, await snapshotTenant(world.migrator, b.id));
+    if (changed.length > 0) out.push(`${key}: el tenant B CAMBIO: ${changed.join(", ")}`);
+    return out;
+  },
+};
+
+Object.assign(MANAGEMENT_CASES, {
+  [`GET ${IMPORTS}/template`]: { kind: "panel", ownStatus: [200] },
+  [`POST ${IMPORTS}`]: importUpload,
+  [`GET ${IMPORTS}/:id`]: { kind: "panel", params: importOwnAndForeign, ownStatus: [200] },
+  [`GET ${IMPORTS}/:id/rows`]: { kind: "panel", params: importOwnAndForeign, ownStatus: [200] },
+  // Cancelar: la llamada de control corre una vez por rol; la segunda encuentra la importacion ya cancelada (409).
+  [`POST ${IMPORTS}/:id/cancel`]: {
+    kind: "panel",
+    params: async (world) => ({
+      id: { own: await seedValidatedImport(world), foreign: world.seed.b.importJobId },
+    }),
+    ownStatus: [200, 409],
+  },
+} satisfies Record<string, RouteCase>);
+// --- fin GM6-03 ---
