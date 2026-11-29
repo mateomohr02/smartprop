@@ -179,6 +179,33 @@ export function createInstallmentsRepository(sequelize: Sequelize) {
     await sequelize.query(sql, { bind, transaction: ctx.transaction });
   }
 
+  /** Agrega las lineas de un borrador RECIEN creado (sin nada que borrar): una sola sentencia. */
+  async function insertLines(
+    ctx: TenancyContext,
+    installmentId: string,
+    lines: readonly NewInstallmentLine[],
+  ): Promise<void> {
+    if (lines.length === 0) return;
+    await run(
+      ctx,
+      `INSERT INTO "InstallmentLine"
+         ("tenantId","installmentId","position","kind","description","amount","templateId","reimbursesExpenseId")
+       SELECT $1, $2, t."position", t."kind", t."description", t."amount", t."templateId", t."reimbursesExpenseId"
+         FROM unnest($3::int[], $4::text[], $5::text[], $6::bigint[], $7::uuid[], $8::uuid[])
+           AS t("position", "kind", "description", "amount", "templateId", "reimbursesExpenseId")`,
+      [
+        tenantOf(ctx),
+        installmentId,
+        lines.map((_, index) => index + 1),
+        lines.map((line) => line.kind),
+        lines.map((line) => line.description),
+        lines.map((line) => line.amount),
+        lines.map((line) => line.templateId),
+        lines.map((line) => line.reimbursesExpenseId),
+      ],
+    );
+  }
+
   return {
     async findTimezone(ctx: TenancyContext): Promise<string | null> {
       const rows = await select<{ timezone: string }>(
@@ -282,32 +309,15 @@ export function createInstallmentsRepository(sequelize: Sequelize) {
       installmentId: string,
       lines: readonly NewInstallmentLine[],
     ): Promise<void> {
-      const tenantId = tenantOf(ctx);
       await run(
         ctx,
         `DELETE FROM "InstallmentLine" WHERE "tenantId" = $1 AND "installmentId" = $2`,
-        [tenantId, installmentId],
+        [tenantOf(ctx), installmentId],
       );
-      if (lines.length === 0) return;
-      await run(
-        ctx,
-        `INSERT INTO "InstallmentLine"
-           ("tenantId","installmentId","position","kind","description","amount","templateId","reimbursesExpenseId")
-         SELECT $1, $2, t."position", t."kind", t."description", t."amount", t."templateId", t."reimbursesExpenseId"
-           FROM unnest($3::int[], $4::text[], $5::text[], $6::bigint[], $7::uuid[], $8::uuid[])
-             AS t("position", "kind", "description", "amount", "templateId", "reimbursesExpenseId")`,
-        [
-          tenantId,
-          installmentId,
-          lines.map((_, index) => index + 1),
-          lines.map((line) => line.kind),
-          lines.map((line) => line.description),
-          lines.map((line) => line.amount),
-          lines.map((line) => line.templateId),
-          lines.map((line) => line.reimbursesExpenseId),
-        ],
-      );
+      await insertLines(ctx, installmentId, lines);
     },
+
+    insertLines,
 
     /** Total provisional de un borrador (Σ de las lineas con monto). */
     async setDraftTotal(

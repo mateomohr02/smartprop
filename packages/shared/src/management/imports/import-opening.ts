@@ -14,8 +14,9 @@ import { NonNegativeAmountSchema, SignedAmountSchema, bigIntToAmount } from "../
 
 /**
  * Los **saldos iniciales** de una importación (L20-14, modelo-datos §8.3.1 y `gestion-inmobiliaria.md` §4). Se
- * asientan como **una transacción `opening_balance` por moneda** (`import:<jobId>:opening`, origen `import_job`),
- * que balancea contra `3.1 Patrimonio`:
+ * asientan por moneda como transacciones `opening_balance` (`import:<jobId>:opening:<moneda>:<n>`, origen `import_job`);
+ * como un asiento admite hasta `MAX_LEDGER_ENTRIES` movimientos (O-22), una moneda con muchos saldos se parte en varios
+ * asientos (O-77), cada uno balanceado contra `3.1 Patrimonio`, y la suma de sus líneas de `3.1` es la diferencia:
  *
  * - cuota adeudada de un inquilino: débito `1.4` del contrato y crédito `2.2` del propietario (asiento A: la cuota
  *   nace emitida; no mueve el patrimonio);

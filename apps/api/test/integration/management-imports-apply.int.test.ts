@@ -728,14 +728,14 @@ describe("gestion · importacion desde planilla: confirmar y aplicar (GM6-04)", 
       expect(opening).toEqual([
         {
           occurredOn: "2026-11-11",
-          idempotencyKey: `import:${jobId}:opening:ARS`,
+          idempotencyKey: `import:${jobId}:opening:ARS:1`,
           sourceType: "import_job",
           sourceId: jobId,
           entries: "7",
         },
         {
           occurredOn: "2026-11-11",
-          idempotencyKey: `import:${jobId}:opening:USD`,
+          idempotencyKey: `import:${jobId}:opening:USD:1`,
           sourceType: "import_job",
           sourceId: jobId,
           entries: "4",
@@ -1302,13 +1302,23 @@ describe("gestion · importacion desde planilla: confirmar y aplicar (GM6-04)", 
       h.clock.advance(8 * DAY_MS);
       const first = await sweep();
       // Vencida: 1 trabajo y su fila; completada hace 8 dias: sus 21 filas.
-      expect(first.imports).toEqual({ expired: 1, dataCleared: 22, rowsDeleted: 0 });
+      expect(first.imports).toEqual({
+        expired: 1,
+        dataCleared: 22,
+        rowsDeleted: 0,
+        failedStuck: 0,
+      });
       expect((await jobOf(stale.job.id)).status).toBe("expired");
       expect((await rowsOf(stale.job.id)).every((r) => r.data === null)).toBe(true);
       expect((await rowsOf(done)).every((r) => r.data === null)).toBe(true);
       expect((await jobOf(done)).status).toBe("completed");
       // Idempotente.
-      expect((await sweep()).imports).toEqual({ expired: 0, dataCleared: 0, rowsDeleted: 0 });
+      expect((await sweep()).imports).toEqual({
+        expired: 0,
+        dataCleared: 0,
+        rowsDeleted: 0,
+        failedStuck: 0,
+      });
       h.clock.advance(30 * DAY_MS);
       expect((await sweep()).imports).toMatchObject({ rowsDeleted: 22 });
       expect(await rowsOf(done)).toEqual([]);

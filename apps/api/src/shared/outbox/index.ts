@@ -1,6 +1,12 @@
 export { computeBackoffMs, type BackoffOptions } from "./backoff.js";
 export { enqueue, OutboxEnqueueError, type EnqueueInput } from "./enqueue.js";
-export { HandlerRegistry, type JobContext, type JobHandler } from "./handlers.js";
+export {
+  HandlerRegistry,
+  type HandlerOptions,
+  type JobContext,
+  type JobHandler,
+  type LongRunningOptions,
+} from "./handlers.js";
 export { IdempotencyKeySchema, OutboxPayloadSchema, type OutboxPayload } from "./payload.js";
 export {
   createOutboxRunner,

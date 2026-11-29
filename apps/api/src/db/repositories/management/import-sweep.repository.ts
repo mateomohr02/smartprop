@@ -83,6 +83,33 @@ export function createImportSweepRepository(sequelize: Sequelize) {
     },
 
     /**
+     * Importaciones `confirmed` o `running` sin progreso desde `cutoff` (la reserva del job se perdio o se agotaron sus intentos sin que
+     * el handler llegara a cerrarlas): pasan a `failed` con `INTERNAL_ERROR`, asi el archivo (su SHA-256) puede volver a subirse. Salta
+     * (`SKIP LOCKED`) las que otra transaccion tiene bloqueadas: una aplicacion viva nunca se pisa. Devuelve id y quien confirmo.
+     */
+    async failStuck(
+      ctx: TenancyContext,
+      input: { cutoff: Date; now: Date },
+    ): Promise<{ id: string; confirmedBy: string | null }[]> {
+      return sequelize.query<{ id: string; confirmedBy: string | null }>(
+        `UPDATE "ImportJob" j
+            SET "status" = 'failed', "failureCode" = 'INTERNAL_ERROR', "finishedAt" = $3, "updatedAt" = $3
+          WHERE j."tenantId" = $1
+            AND j."id" IN (
+              SELECT s."id" FROM "ImportJob" s
+               WHERE s."tenantId" = $1 AND s."status" IN ('confirmed', 'running') AND s."updatedAt" <= $2
+                 FOR UPDATE SKIP LOCKED
+            )
+          RETURNING j."id", j."confirmedBy"`,
+        {
+          bind: [tenantOf(ctx), input.cutoff, input.now],
+          transaction: ctx.transaction,
+          type: QueryTypes.SELECT,
+        },
+      );
+    },
+
+    /**
      * Las dos pasadas de retencion: vaciar `data` y borrar. El VENCIMIENTO de las `validated` ya no vive aca (GM6-04): es
      * `ManagementImportsService.expireDue`, la misma logica que usa cualquier otro llamador; el barrido la corre antes de esta pasada.
      * Idempotente: una segunda vez no encuentra nada.

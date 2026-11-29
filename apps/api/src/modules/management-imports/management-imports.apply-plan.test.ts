@@ -1,4 +1,4 @@
-import { MAX_MANAGEMENT_AMOUNT } from "@smartprop/shared";
+import { MAX_LEDGER_ENTRIES, MAX_MANAGEMENT_AMOUNT } from "@smartprop/shared";
 import { describe, expect, it } from "vitest";
 import { CodedError } from "../../shared/http/errors.js";
 import {
@@ -9,7 +9,9 @@ import {
 import { classifyApplyError } from "./management-imports.apply.js";
 import {
   planOpeningEntries,
+  splitOpeningLines,
   verifyOpeningPlan,
+  verifyOpeningTransactions,
   type OpeningLine,
   type OpeningPlanInput,
 } from "./management-imports.apply-plan.js";
@@ -246,5 +248,85 @@ describe("classifyApplyError · que falla se reintenta y cual deja la importacio
     expect(classifyApplyError({ parent: { code: "40P01" } })).toBeNull();
     expect(classifyApplyError(new Error("se cayo la conexion"))).toBeNull();
     expect(classifyApplyError(new CodedError("x", 500, "INTERNAL_ERROR"))).toBeNull();
+  });
+});
+
+describe("splitOpeningLines · la apertura de una moneda en asientos de hasta 100 movimientos (O-77)", () => {
+  const personId = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+  const owners = (count: number, amount = 1_000) =>
+    Array.from({ length: count }, (_, n) => ({
+      currency: "ARS" as const,
+      personId: personId(n + 1),
+      amount,
+    }));
+  const bank = {
+    currency: "ARS" as const,
+    custody: "third_party" as const,
+    ledgerCode: "1.2" as const,
+    cashAccountId: K1,
+    amount: 500_000,
+  };
+  const net3_1 = (lines: readonly OpeningLine[]): bigint =>
+    lines
+      .filter((l) => l.account.code === "3.1")
+      .reduce((acc, l) => acc + (l.direction === "credit" ? l.amount : -l.amount), 0n);
+
+  it("hasta 99 saldos: un solo asiento, igual al de siempre", () => {
+    const [plan] = planOpeningEntries({ ...empty, owners: owners(98), cash: [bank] });
+    expect(plan!.transactions).toHaveLength(1);
+    expect(plan!.transactions[0]).toEqual(plan!.lines);
+    expect(plan!.transactions[0]).toHaveLength(100); // 99 saldos + 3.1
+  });
+
+  it("100 saldos o mas: varios asientos de hasta 100 movimientos, cada uno balanceado, y los 3.1 suman el patrimonio", () => {
+    const [plan] = planOpeningEntries({ ...empty, owners: owners(250), cash: [bank] });
+    // 251 saldos = 99 + 99 + 53; cada uno suma su 3.1
+    expect(plan!.transactions.map((t) => t.length)).toEqual([100, 100, 54]);
+    for (const lines of plan!.transactions) {
+      expect(lines.length).toBeLessThanOrEqual(MAX_LEDGER_ENTRIES);
+      expect(sumOf(lines, "debit")).toBe(sumOf(lines, "credit"));
+    }
+    const equity = 500_000n - 250n * 1_000n;
+    expect(plan!.balance.equity).toBe(Number(equity));
+    expect(plan!.transactions.reduce((acc, t) => acc + net3_1(t), 0n)).toBe(equity);
+    // cada saldo aparece exactamente una vez (nada se pierde ni se duplica)
+    const flat = plan!.transactions.flat().filter((l) => l.account.code !== "3.1");
+    expect(flat).toEqual(plan!.lines.filter((l) => l.account.code !== "3.1"));
+  });
+
+  it("un grupo que ya balancea no lleva 3.1, y uno solo de pasivos lo lleva al Debe", () => {
+    const lines: OpeningLine[] = [
+      { account: { code: "1.2", cashAccountId: K1 }, direction: "debit", amount: 5n },
+      { account: { code: "2.1", personId: P1 }, direction: "credit", amount: 5n },
+      { account: { code: "2.1", personId: P2 }, direction: "credit", amount: 7n },
+    ];
+    expect(splitOpeningLines(lines, 3)).toEqual([
+      lines.slice(0, 2),
+      [lines[2]!, { account: { code: "3.1" }, direction: "debit", amount: 7n }],
+    ]);
+  });
+
+  it("sin saldos no hay asientos; los mismos saldos dan siempre el mismo reparto", () => {
+    expect(splitOpeningLines([])).toEqual([]);
+    const input = { ...empty, owners: owners(150), cash: [bank] };
+    expect(planOpeningEntries(input)[0]!.transactions).toEqual(
+      planOpeningEntries(input)[0]!.transactions,
+    );
+  });
+
+  it("verifyOpeningTransactions rechaza un asiento desbalanceado, uno de mas de 100 movimientos y un patrimonio distinto", () => {
+    const [plan] = planOpeningEntries({ ...empty, owners: owners(150), cash: [bank] });
+    const ok = plan!.transactions;
+    expect(() => verifyOpeningTransactions(plan!.balance, ok)).not.toThrow();
+    const unbalanced = [ok[0]!.slice(0, -1), ...ok.slice(1)];
+    expect(() => verifyOpeningTransactions(plan!.balance, unbalanced)).toThrowError(
+      expect.objectContaining({ failureCode: "OPENING_UNBALANCED" }),
+    );
+    expect(() =>
+      verifyOpeningTransactions(plan!.balance, [plan!.transactions.flat()]),
+    ).toThrowError(expect.objectContaining({ failureCode: "OPENING_UNBALANCED" }));
+    expect(() => verifyOpeningTransactions(plan!.balance, ok.slice(1))).toThrowError(
+      expect.objectContaining({ failureCode: "OPENING_UNBALANCED" }),
+    );
   });
 });

@@ -9,8 +9,15 @@ import { createLedgerRepository } from "../../db/repositories/management/ledger.
 import { createManagementSettingsRepository } from "../../db/repositories/management/management-settings.repository.js";
 import { createPeopleRepository } from "../../db/repositories/management/people.repository.js";
 import type { Clock } from "../../shared/clock/index.js";
-import { sanitizeError, type JobContext, type JobHandler } from "../../shared/outbox/index.js";
+import { PANEL_OPEN } from "../../shared/middlewares/validateSubscription.js";
+import {
+  sanitizeError,
+  type HandlerRegistry,
+  type JobContext,
+  type JobHandler,
+} from "../../shared/outbox/index.js";
 import { withTenantContext } from "../../shared/tenancy/index.js";
+import { createEffectiveFeatureReader } from "../../modules/billing/billing.features.js";
 import { createCashService } from "../../modules/cash/cash.service.js";
 import { createInstallmentsService } from "../../modules/installments/installments.service.js";
 import { createLeasesService } from "../../modules/leases/leases.service.js";
@@ -39,6 +46,24 @@ export interface ManagementImportHandlerDeps {
   maxAttempts: number;
   /** Solo pruebas: reemplaza el armado del aplicador (por defecto, los servicios reales del dominio). */
   buildApplier?: (sequelize: Sequelize, clock: Clock) => ImportApplier;
+  /** Solo pruebas: tope de espera del bloqueo de la fila del trabajo (ms). */
+  lockTimeoutMs?: number;
+}
+
+/**
+ * Tiempo maximo de una aplicacion (la registra `worker.ts` como trabajo largo): NF-07 pide 5.000 filas en menos de 60 s, y la reserva del
+ * outbox (`WORKER_LEASE_MS`) es de 60 s; el latido la renueva mientras la transaccion sigue viva y este tope corta una colgada.
+ */
+export const MANAGEMENT_IMPORT_MAX_RUNTIME_MS = 15 * 60_000;
+
+/** Registra el handler como trabajo LARGO: el runner renueva su reserva mientras la transaccion de la importacion sigue viva. */
+export function registerManagementImportHandler(
+  registry: HandlerRegistry,
+  deps: ManagementImportHandlerDeps,
+): void {
+  registry.register("management_import", createManagementImportHandler(deps), {
+    longRunning: { maxRuntimeMs: MANAGEMENT_IMPORT_MAX_RUNTIME_MS },
+  });
 }
 
 export class ManagementImportJobError extends Error {
@@ -49,9 +74,26 @@ export class ManagementImportJobError extends Error {
 }
 
 /** Arma el aplicador con los servicios REALES del dominio, ligados al reloj del job (el mismo que mueven las pruebas). */
-export function buildImportApplier(sequelize: Sequelize, clock: Clock): ImportApplier {
+export function buildImportApplier(
+  sequelize: Sequelize,
+  clock: Clock,
+  options: { lockTimeoutMs?: number } = {},
+): ImportApplier {
   const ledger = createLedgerService({ repository: createLedgerRepository(sequelize), clock });
+  const imports = createImportsRepository(sequelize);
+  const features = createEffectiveFeatureReader();
   return createImportApplier({
+    ...(options.lockTimeoutMs !== undefined ? { lockTimeoutMs: options.lockTimeoutMs } : {}),
+    access: {
+      // Mismas dos condiciones que el panel (`validateSubscription` + `requireFeature('management')`), leidas al aplicar.
+      async isManagementAllowed(ctx) {
+        const status = await imports.findTenantStatus(ctx);
+        if (status === null || !PANEL_OPEN.has(status)) return false;
+        if (ctx.tenantId === null) return false;
+        const enabled = await features.effectiveFeatures(ctx.tenantId);
+        return enabled.includes("management");
+      },
+    },
     repository: createImportsRepository(sequelize),
     people: createPeopleRepository(sequelize),
     leases: createLeasesService({
@@ -127,9 +169,14 @@ export function createManagementImportHandler(deps: ManagementImportHandlerDeps)
     const importJobId = parsed.data.importJobId;
 
     try {
-      const applier = (deps.buildApplier ?? buildImportApplier)(sequelize, job.clock);
+      const applier = deps.buildApplier
+        ? deps.buildApplier(sequelize, job.clock)
+        : buildImportApplier(sequelize, job.clock, {
+            ...(deps.lockTimeoutMs !== undefined ? { lockTimeoutMs: deps.lockTimeoutMs } : {}),
+          });
+      // `job.signal`: si el runner da por perdida la reserva, la aplicacion corta y la transaccion hace rollback.
       const result = await withTenantContext(sequelize, tenantId, (ctx) =>
-        applier.applyJob(ctx, importJobId),
+        applier.applyJob(ctx, importJobId, { signal: job.signal }),
       );
       if (result.outcome === "applied") {
         logger.info(

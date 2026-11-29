@@ -1,4 +1,8 @@
 import { z } from "zod";
+import {
+  ManagementCurrencySchema,
+  type ManagementCurrency,
+} from "../../enums/management/ledger-currency.enum.js";
 
 /**
  * Clave idempotente de un asiento (`LedgerTransaction.idempotencyKey`): 1 a 200 caracteres ASCII visibles,
@@ -38,5 +42,12 @@ export const ledgerIdempotencyKey = {
   depositReceived: (contractId: string) => keyOf(`deposit:${contractId}:received`, contractId),
   /** Devolución del depósito en garantía (asiento F inverso, CO-05): `deposit:<contrato>:returned`. */
   depositReturned: (contractId: string) => keyOf(`deposit:${contractId}:returned`, contractId),
-  importOpening: (jobId: string) => keyOf(`import:${jobId}:opening`, jobId),
+  /**
+   * Apertura de una importación (O-77): la de cada moneda se parte en asientos de hasta `MAX_LEDGER_ENTRIES` movimientos,
+   * numerados desde 1: `import:<trabajo>:opening:<moneda>:<n>`.
+   */
+  importOpening: (jobId: string, currency: ManagementCurrency, n: number) => {
+    if (!Number.isInteger(n) || n < 1) throw new RangeError("El número de asiento debe ser >= 1");
+    return keyOf(`import:${jobId}:opening:${ManagementCurrencySchema.parse(currency)}:${n}`, jobId);
+  },
 } as const;

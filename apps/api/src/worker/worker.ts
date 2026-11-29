@@ -23,7 +23,7 @@ import { createOutboxRunner, HandlerRegistry } from "../shared/outbox/index.js";
 import { PgAdvisoryLocker } from "./advisory-lock.js";
 import { registerEmailHandlers } from "./handlers/index.js";
 // --- GM6-04 ---
-import { createManagementImportHandler } from "./handlers/management-import.handler.js";
+import { registerManagementImportHandler } from "./handlers/management-import.handler.js";
 // --- fin GM6-04 ---
 import { createRevalidateHandler } from "./handlers/revalidate.handler.js";
 import { anonymizeCommercialInquiries } from "./jobs/anonymize-commercial-inquiries.js";
@@ -199,14 +199,11 @@ async function main(): Promise<void> {
   });
   // --- GM6-04 ---
   // D47, L20: aplica una importacion confirmada (personas, inmuebles, contratos, cuotas y saldos iniciales), todo o nada.
-  registry.register(
-    "management_import",
-    createManagementImportHandler({
-      sequelize,
-      logger,
-      maxAttempts: env.WORKER_MAX_ATTEMPTS,
-    }),
-  );
+  registerManagementImportHandler(registry, {
+    sequelize,
+    logger,
+    maxAttempts: env.WORKER_MAX_ATTEMPTS,
+  });
   // --- fin GM6-04 ---
   const runner = createOutboxRunner({
     sequelize,
