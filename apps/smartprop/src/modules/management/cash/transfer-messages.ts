@@ -76,6 +76,10 @@ export const TRANSFER_MESSAGES = {
     reversedOn: (date: string) => `Revertido el ${date}`,
     created: "Traspaso registrado.",
     createdWithdrawal: "Retiro registrado. Los honorarios retirados ya figuran como ingreso.",
+    createdWithdrawalMixed:
+      "Retiro registrado. Los honorarios retirados ya figuran como ingreso; el resto son fondos propios que ya estaban reconocidos.",
+    createdWithdrawalOwnFunds:
+      "Retiro registrado. Eran fondos propios ya reconocidos (punitorios, intereses): no suman ingresos nuevos.",
     reversed: "Traspaso revertido.",
   },
   form: {

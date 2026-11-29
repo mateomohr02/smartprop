@@ -167,6 +167,10 @@ describe("G9 · ficha de un gasto (pantalla)", () => {
     expect(screen.getByRole("button", { name: "Pagar" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Anular" })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Partes por propietario" })).toBeTruthy();
+    // El h1 identifica el gasto (no repite «Gastos»).
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
+      `Gasto: ${expenseDto().description}`,
+    );
     expect(await seriousViolations(view.container)).toEqual([]);
   });
 

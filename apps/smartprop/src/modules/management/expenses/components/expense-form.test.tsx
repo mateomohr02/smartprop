@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { seriousViolations } from "@/test/axe";
 import { cashAccountDto } from "@/test/management-cash";
+import { coverage, coverageCurrency } from "@/modules/management/cash/transfer-fixtures";
 import { TODAY, expenseDto, leaseSummary, uuid } from "../fixtures";
 
 import { ExpenseForm, type ExpenseFormProps } from "./expense-form";
@@ -111,6 +112,71 @@ describe("G9 · alta de gasto", () => {
     expect(screen.getByRole("link", { name: "Ver el gasto" }).getAttribute("href")).toContain(
       "/panel/gestion/gastos/",
     );
+  });
+
+  describe("cobertura de terceros tras guardar (O-66)", () => {
+    async function registerOwnerExpense(user: ReturnType<typeof userEvent.setup>) {
+      await choose(user, "Inmueble", "San", "San Martín");
+      await choose(user, "Proveedor", "Plo", "Plomería");
+      await fillCommon(user);
+      await submit(user);
+    }
+
+    it("avisa con el monto que falta si el gasto dejó la cobertura negativa", async () => {
+      const readCoverageAction = vi.fn().mockResolvedValue({
+        ok: true,
+        data: coverage(
+          coverageCurrency({ covered: false, deficit: 1_250_000, surplus: -1_250_000 }),
+        ),
+      });
+      const { user } = setup({ readCoverageAction: readCoverageAction as never });
+      await registerOwnerExpense(user);
+      expect(await screen.findByText("Gasto registrado")).toBeTruthy();
+      expect(
+        await screen.findByText("Este gasto deja los fondos de terceros sin cobertura"),
+      ).toBeTruthy();
+      expect(screen.getByText(/Hoy faltan \$.12\.500,00 para cubrir/)).toBeTruthy();
+      expect(screen.getByRole("link", { name: "Ver la cobertura" }).getAttribute("href")).toBe(
+        "/panel/gestion/caja/cobertura",
+      );
+    });
+
+    it("no avisa si la cobertura sigue en orden", async () => {
+      const covered = vi.fn().mockResolvedValue({ ok: true, data: coverage(coverageCurrency()) });
+      const { user } = setup({ readCoverageAction: covered as never });
+      await registerOwnerExpense(user);
+      expect(await screen.findByText("Gasto registrado")).toBeTruthy();
+      await waitFor(() => expect(covered).toHaveBeenCalledTimes(1));
+      expect(screen.queryByText("Este gasto deja los fondos de terceros sin cobertura")).toBeNull();
+    });
+
+    it("no avisa si no se pudo leer la cobertura", async () => {
+      const broken = vi.fn().mockResolvedValue({ ok: false, kind: "server", statusCode: 500 });
+      const { user } = setup({ readCoverageAction: broken as never });
+      await registerOwnerExpense(user);
+      expect(await screen.findByText("Gasto registrado")).toBeTruthy();
+      await waitFor(() => expect(broken).toHaveBeenCalledTimes(1));
+      expect(screen.queryByText("Este gasto deja los fondos de terceros sin cobertura")).toBeNull();
+    });
+
+    it("no consulta si el gasto se pagó en el acto", async () => {
+      const deficit = vi.fn().mockResolvedValue({
+        ok: true,
+        data: coverage(coverageCurrency({ covered: false, deficit: 100 })),
+      });
+      const paid = vi.fn().mockResolvedValue({
+        ok: true,
+        data: expenseDto({
+          status: "paid",
+          paidOn: TODAY,
+          paidCashAccount: { id: third.id, name: third.name },
+        }),
+      });
+      const { user } = setup({ readCoverageAction: deficit as never, createAction: paid as never });
+      await registerOwnerExpense(user);
+      expect(await screen.findByText("Gasto registrado y pagado")).toBeTruthy();
+      expect(deficit).not.toHaveBeenCalled();
+    });
   });
 
   it("a cargo del inquilino exige el contrato, toma su moneda y no deja cambiarla", async () => {

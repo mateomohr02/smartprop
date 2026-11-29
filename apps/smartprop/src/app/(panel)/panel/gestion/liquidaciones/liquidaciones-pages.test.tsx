@@ -305,6 +305,18 @@ describe("G8 · nueva liquidación y pendiente por propietario", () => {
     expect(screen.getByText(/Todavía no hay personas con rol propietario/)).toBeTruthy();
   });
 
+  it("un agente ve «No tenés permiso» de entrada, sin el formulario (BUG-GM512-1)", async () => {
+    as("agent");
+    mocks.loadPeople.mockResolvedValue(owners);
+    render(await NewSettlementPage({ searchParams: Promise.resolve({}) }));
+    expect(
+      screen.getByRole("heading", { name: "No tenés permiso para ver esta pantalla", level: 1 }),
+    ).toBeTruthy();
+    expect(screen.queryByLabelText("Propietario")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Ver lo pendiente" })).toBeNull();
+    expect(mocks.loadOwnerPending).not.toHaveBeenCalled();
+  });
+
   it("fecha de corte inválida en la URL: avisa y no consulta", async () => {
     as("owner");
     mocks.loadPeople.mockResolvedValue(owners);

@@ -30,6 +30,8 @@ import {
 import { Select } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import type { CallResult } from "@/lib/api/server/action-call";
+import type { ReadCoverageAction } from "@/modules/management/cash/actions/cash.actions";
+import { CASH_COVERAGE_PATH } from "@/modules/management/cash/lib/paths";
 import { useAttemptKeys } from "@/modules/management/leases/lib/idempotency";
 import { formatMoney } from "@/modules/management/shared/lib/money";
 import type { CreateExpenseAction } from "../actions/expenses.actions";
@@ -91,6 +93,11 @@ export interface ExpenseFormProps {
   searchPropertiesAction: (query: string) => Promise<CallResult<ManagedPropertyDto[]>>;
   searchSuppliersAction: (query: string) => Promise<CallResult<PersonSummaryDto[]>>;
   listLeasesAction: (propertyId: string) => Promise<CallResult<LeaseContractSummaryDto[]>>;
+  /**
+   * Lee la cobertura de terceros al guardar un gasto sin pago en el acto: la respuesta del alta no dice si lo dejo en deficit
+   * (O-66), asi que se consulta. Si falla o no se pasa, simplemente no se avisa.
+   */
+  readCoverageAction?: ReadCoverageAction;
 }
 
 /**
@@ -106,6 +113,7 @@ export function ExpenseForm({
   searchPropertiesAction,
   searchSuppliersAction,
   listLeasesAction,
+  readCoverageAction,
 }: ExpenseFormProps) {
   const keys = useAttemptKeys();
   const sending = useRef(false);
@@ -114,6 +122,7 @@ export function ExpenseForm({
   const [banner, setBanner] = useState<{ text: string; retry: boolean } | null>(null);
   const [unconfirmed, setUnconfirmed] = useState(false);
   const [done, setDone] = useState<ExpenseDto | null>(null);
+  const [deficit, setDeficit] = useState<string | null>(null);
   const [property, setProperty] = useState<ComboboxItem | null>(null);
   const [supplier, setSupplier] = useState<ComboboxItem | null>(null);
   const [leaseResult, setLeaseResult] = useState<{ propertyId: string; state: LeaseState } | null>(
@@ -233,6 +242,7 @@ export function ExpenseForm({
         keys.clear();
         setPending(null);
         setDone(result.data);
+        void checkCoverage(result.data);
         return;
       }
       const retry = isRetryable(result.kind);
@@ -263,8 +273,23 @@ export function ExpenseForm({
     }
   }
 
+  /** Un gasto reconocido sin pago en el acto sube `2.4`: si la cobertura de su moneda quedo negativa, se avisa (O-66). */
+  async function checkCoverage(expense: ExpenseDto) {
+    setDeficit(null);
+    if (!readCoverageAction || expense.status !== "registered") return;
+    try {
+      const coverage = await readCoverageAction();
+      if (!coverage.ok) return;
+      const entry = coverage.data.currencies.find((item) => item.currency === expense.currency);
+      if (entry && !entry.covered) setDeficit(formatMoney(entry.deficit, entry.currency));
+    } catch {
+      // Sin la lectura no se puede afirmar nada: el gasto ya esta registrado y la alerta, si corresponde, esta en «Alertas».
+    }
+  }
+
   function another() {
     setDone(null);
+    setDeficit(null);
     setBanner(null);
     setProperty(null);
     setSupplier(null);
@@ -281,6 +306,18 @@ export function ExpenseForm({
           </h2>
           <p>{EXPENSE_MESSAGES.done.text}</p>
         </Alert>
+        {deficit !== null ? (
+          <Alert variant="warning">
+            <p className="font-semibold">{EXPENSE_MESSAGES.done.deficitTitle}</p>
+            <p>{EXPENSE_MESSAGES.done.deficitText(deficit)}</p>
+            <Link
+              href={CASH_COVERAGE_PATH}
+              className="inline-flex min-h-11 items-center font-medium underline underline-offset-2"
+            >
+              {EXPENSE_MESSAGES.done.deficitLink}
+            </Link>
+          </Alert>
+        ) : null}
         <div className="flex flex-wrap gap-2">
           <Link href={expensePath(done.id)} className={cn(buttonVariants())}>
             {EXPENSE_MESSAGES.done.open}

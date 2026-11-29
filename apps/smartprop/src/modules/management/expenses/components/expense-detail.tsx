@@ -1,6 +1,7 @@
 import type { ExpenseDto } from "@smartprop/shared";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
+import { Fact, Facts } from "@/modules/management/shared/components/facts";
 import {
   formatInstantDay,
   formatLocalDay,
@@ -35,12 +36,12 @@ export function ExpenseDetail({
 
       <section aria-labelledby="gasto-datos" className="card space-y-3 p-4 md:p-5">
         <div className="flex flex-wrap items-center gap-2">
-          <h2 id="gasto-datos" className="text-base font-semibold break-words md:text-lg">
-            {expense.description}
+          <h2 id="gasto-datos" className="text-base font-semibold md:text-lg">
+            {t.dataTitle}
           </h2>
           <Badge tone={STATUS_TONES[expense.status]}>{STATUS_LABELS[expense.status]}</Badge>
         </div>
-        <dl className="grid gap-3 sm:grid-cols-2">
+        <Facts>
           <Item label={t.labels.amount} value={money(expense.amount)} strong />
           <Item label={t.labels.chargedTo} value={CHARGED_TO_LABELS[expense.chargedTo]} />
           <Item label={t.labels.category} value={CATEGORY_LABELS[expense.category]} />
@@ -63,7 +64,7 @@ export function ExpenseDetail({
           {expense.voidedAt ? (
             <Item label={t.labels.voidedAt} value={formatInstantDay(expense.voidedAt, timeZone)} />
           ) : null}
-        </dl>
+        </Facts>
       </section>
 
       {expense.shares.length > 0 ? (
@@ -142,9 +143,8 @@ function Item({
   strong?: boolean;
 }) {
   return (
-    <div>
-      <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className={strong ? "font-bold tabular-nums" : "break-words"}>{value}</dd>
-    </div>
+    <Fact label={label} strong={strong}>
+      {value}
+    </Fact>
   );
 }

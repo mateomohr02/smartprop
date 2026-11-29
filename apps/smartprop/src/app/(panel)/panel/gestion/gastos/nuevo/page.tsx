@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { getSessionView } from "@/lib/auth/session";
 import { resolveTimezone } from "@/modules/lead/lib/datetime";
+import { readCoverageAction } from "@/modules/management/cash/actions/cash.actions";
 import { loadCashAccounts } from "@/modules/management/cash/server/loaders";
 import {
   createExpenseAction,
@@ -64,6 +65,7 @@ export default async function NewExpensePage() {
           searchPropertiesAction={searchManagedPropertiesAction}
           searchSuppliersAction={searchSuppliersAction}
           listLeasesAction={listPropertyLeasesAction}
+          readCoverageAction={readCoverageAction}
         />
       )}
     </section>

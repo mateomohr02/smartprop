@@ -64,7 +64,7 @@ export default async function ExpensePage({ params }: { params: Promise<{ id: st
           </Link>
         </p>
         <h1 id="titulo-gasto" className="text-2xl font-bold break-words md:text-3xl">
-          {EXPENSE_MESSAGES.list.title}
+          {t.heading(expense.data.description)}
         </h1>
       </div>
       <ExpenseActions

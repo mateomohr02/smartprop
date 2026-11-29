@@ -1,12 +1,6 @@
 "use client";
 
-import type {
-  CashAccountDto,
-  CashTransferDto,
-  CashTransferKind,
-  CoverageDto,
-  UserRole,
-} from "@smartprop/shared";
+import type { CashAccountDto, CashTransferDto, CoverageDto, UserRole } from "@smartprop/shared";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Alert } from "@/components/ui/alert";
@@ -31,6 +25,15 @@ import {
 import { TransferDialog, type TransferDialogMode } from "./transfer-dialog";
 
 const t = TRANSFER_MESSAGES.list;
+
+/** El aviso del alta depende de lo que se movio: honorarios (pasan a ser ingreso), fondos propios ya reconocidos, o ambos. */
+function createdNotice(transfer: CashTransferDto): string {
+  if (transfer.kind !== "own_funds_withdrawal") return t.created;
+  const fees = transfer.feesRecognizedAmount > 0;
+  const own = transfer.ownFundsAmount > 0;
+  if (fees && own) return t.createdWithdrawalMixed;
+  return fees ? t.createdWithdrawal : t.createdWithdrawalOwnFunds;
+}
 
 export interface TransfersManagerProps {
   transfers: readonly CashTransferDto[];
@@ -65,9 +68,9 @@ export function TransfersManager({
   const [notice, setNotice] = useState<string | null>(null);
   const isOwner = role === "owner";
 
-  function done(kind: CashTransferKind) {
+  function done(transfer: CashTransferDto) {
     setDialog(null);
-    setNotice(kind === "own_funds_withdrawal" ? t.createdWithdrawal : t.created);
+    setNotice(createdNotice(transfer));
     router.refresh();
   }
 
@@ -133,29 +136,32 @@ export function TransfersManager({
                       {day}
                     </th>
                     <td className="px-3 py-3" data-label={t.columns.kind}>
-                      {TRANSFER_KIND_LABELS[transfer.kind]}
-                      {transfer.reference ? (
-                        <p className="text-xs break-words text-muted-foreground">
-                          {transfer.reference}
-                        </p>
-                      ) : null}
+                      <div className="min-w-0 break-words">
+                        {TRANSFER_KIND_LABELS[transfer.kind]}
+                        {transfer.reference ? (
+                          <p className="text-xs text-muted-foreground">{transfer.reference}</p>
+                        ) : null}
+                      </div>
                     </td>
-                    <td className="px-3 py-3 break-words" data-label={t.columns.route}>
-                      {t.route(transfer.from.name, transfer.to.name)}
+                    <td className="px-3 py-3" data-label={t.columns.route}>
+                      <div className="min-w-0 break-words">
+                        {t.route(transfer.from.name, transfer.to.name)}
+                      </div>
                     </td>
-                    <td
-                      className="px-3 py-3 font-medium whitespace-nowrap md:text-right"
-                      data-label={t.columns.amount}
-                    >
-                      {formatMoney(transfer.amount, transfer.currency)}
-                      {transfer.kind === "own_funds_withdrawal" ? (
-                        <p className="text-xs font-normal text-muted-foreground">
-                          {`${t.columns.fees}: ${formatMoney(transfer.feesRecognizedAmount, transfer.currency)}`}
-                          {transfer.ownFundsAmount > 0
-                            ? ` · ${t.ownFunds(formatMoney(transfer.ownFundsAmount, transfer.currency))}`
-                            : ""}
-                        </p>
-                      ) : null}
+                    <td className="px-3 py-3 md:text-right" data-label={t.columns.amount}>
+                      <div className="min-w-0">
+                        <span className="font-medium whitespace-nowrap">
+                          {formatMoney(transfer.amount, transfer.currency)}
+                        </span>
+                        {transfer.kind === "own_funds_withdrawal" ? (
+                          <p className="text-xs break-words text-muted-foreground">
+                            {`${t.columns.fees}: ${formatMoney(transfer.feesRecognizedAmount, transfer.currency)}`}
+                            {transfer.ownFundsAmount > 0
+                              ? ` · ${t.ownFunds(formatMoney(transfer.ownFundsAmount, transfer.currency))}`
+                              : ""}
+                          </p>
+                        ) : null}
+                      </div>
                     </td>
                     <td className="px-3 py-3" data-label={t.columns.status}>
                       <Badge tone={TRANSFER_STATUS_TONES[transfer.status]}>
@@ -163,7 +169,7 @@ export function TransfersManager({
                       </Badge>
                     </td>
                     {isOwner ? (
-                      <td className="px-3 py-3" data-label={t.columns.actions}>
+                      <td className="px-3 py-3" data-label="">
                         {transfer.status === "posted" ? (
                           <Button
                             type="button"

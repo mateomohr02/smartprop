@@ -34,7 +34,6 @@ export const REPORT_MESSAGES = {
     USD: "Dólares (USD)",
   },
   csv: {
-    download: "Descargar CSV",
     downloadFor: (report: string) => `Descargar ${report} en CSV`,
     hint: "El archivo incluye todo el reporte, no solo esta página, y se abre en cualquier planilla.",
   },

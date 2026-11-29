@@ -69,6 +69,9 @@ describe("G13 · morosidad", () => {
       "/smartprop/panel/gestion/reportes/descargar?reporte=morosidad&moneda=ARS&dias=30",
     );
     expect(csv.hasAttribute("download")).toBe(true);
+    // El nombre accesible es el texto visible (BUG-GM512-3: `label-content-name-mismatch`).
+    expect(csv.hasAttribute("aria-label")).toBe(false);
+    expect(csv.textContent).toBe("Descargar Morosidad en CSV");
     expect(await seriousViolations(view.container)).toEqual([]);
   });
 
