@@ -762,6 +762,57 @@ describe("gestion · gastos (GM5-03)", () => {
       expect(await cashBalance(h, s.cashId)).toBe(5_000_000n);
     });
 
+    it("gasto de la inmobiliaria con caja PROPIA sin saldo: 409 con el codigo de saldo insuficiente de caja y un mensaje que no habla de terceros; no escribe nada", async () => {
+      const supplierId = await seedSupplier(h, "a");
+      const own = await seedFundedCash(h, "a", 20_000, { custody: "own", kind: "bank" });
+      const body = {
+        chargedTo: "agency",
+        supplierId,
+        category: "other",
+        description: "Limpieza",
+        amount: 50_000,
+        currency: "ARS",
+        incurredOn: "2026-09-12",
+      };
+      const before = await footprint();
+      // Alta con pago en el acto: 409 y no se crea nada.
+      const now = await create("ownerA", {
+        ...body,
+        payNow: { cashAccountId: own, paidOn: "2026-09-12" },
+      }).expect(409);
+      expect(now.body.code).toBe("INSUFFICIENT_THIRD_PARTY_FUNDS");
+      expect(now.body.message).not.toMatch(/terceros/i);
+      expect(await footprint()).toEqual(before);
+      // Alta sin pago y pago despues con /pay: el mismo rechazo y el gasto queda registrado, sin pagar.
+      const created = parse(await create("ownerA", body).expect(201));
+      const afterCreate = await footprint();
+      const pay = await payExpense("ownerA", created.id, {
+        cashAccountId: own,
+        paidOn: "2026-09-12",
+      }).expect(409);
+      expect(pay.body.code).toBe("INSUFFICIENT_THIRD_PARTY_FUNDS");
+      expect(pay.body.message).not.toMatch(/terceros/i);
+      expect(await footprint()).toEqual(afterCreate);
+      expect(await cashBalance(h, own)).toBe(20_000n);
+      // Con saldo justo se paga.
+      await fundCash(h, "a", own, 30_000);
+      await payExpense("ownerA", created.id, { cashAccountId: own, paidOn: "2026-09-12" }).expect(
+        200,
+      );
+      expect(await cashBalance(h, own)).toBe(0n);
+    });
+
+    it("el rechazo por saldo de una caja de TERCEROS conserva su mensaje de fondos de terceros", async () => {
+      const s = await scene({ funds: 1_000_000 });
+      const created = parse(await create("ownerA", ownerBody(s)).expect(201));
+      const pay = await payExpense("ownerA", created.id, {
+        cashAccountId: s.cashId,
+        paidOn: "2026-09-12",
+      }).expect(409);
+      expect(pay.body.code).toBe("INSUFFICIENT_THIRD_PARTY_FUNDS");
+      expect(pay.body.message).toMatch(/terceros/i);
+    });
+
     it("INV-07 no frena a un gasto de la inmobiliaria pagado con caja PROPIA aunque falte cobertura de terceros", async () => {
       const s = await scene({ funds: 1_000_000 });
       const other = await seedSupplier(h, "a", ["owner"]);

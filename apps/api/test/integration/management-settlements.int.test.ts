@@ -1278,6 +1278,59 @@ describe("gestion · liquidaciones (GM5-04)", () => {
         expect(await countOf("LedgerEntry")).toBe(entries);
       });
 
+      it("pagar con K1, reintentar con K2 (mismo cuerpo): 200 y K2 queda registrada; al revertir, K2 da 409 ALREADY_REVERSED sin asiento", async () => {
+        const s = await issued();
+        const body = { cashAccountId: s.c.cashId, paidOn: "2026-09-30", reference: "TRF 1" };
+        const k1 = key();
+        const k2 = key();
+        const first = parse(await payS("ownerA", s.id, body, k1).expect(200));
+        const transactions = await countOf("LedgerTransaction");
+        const entries = await countOf("LedgerEntry");
+
+        // K2 con el mismo cuerpo sobre el pago vigente: 200, el mismo resultado, sin otro asiento, y queda anotada en el intento 1.
+        const replay = parse(await payS("adminA", s.id, body, k2).expect(200));
+        expect(replay).toEqual(first);
+        expect(await countOf("LedgerTransaction")).toBe(transactions);
+        expect(await countOf("LedgerEntry")).toBe(entries);
+        expect((await attemptsOf(s.id)).map((a) => [a.attempt, a.idempotencyKey])).toEqual(
+          expect.arrayContaining([
+            [1, k1],
+            [1, k2],
+          ]),
+        );
+        expect(await attemptsOf(s.id)).toHaveLength(2);
+        // K2 repetida con el pago vigente: sigue siendo 200 (y no duplica la fila).
+        await payS("ownerA", s.id, body, k2).expect(200);
+        expect(await attemptsOf(s.id)).toHaveLength(2);
+        // K2 con otro cuerpo: 409 IDEMPOTENCY_CONFLICT.
+        expect(
+          (await payS("ownerA", s.id, { ...body, reference: "OTRA" }, k2).expect(409)).body.code,
+        ).toBe("IDEMPOTENCY_CONFLICT");
+
+        await reversePay("ownerA", s.id).expect(200);
+        const ledgerBefore = await rows(
+          `SELECT "id", "idempotencyKey", "kind" FROM "LedgerTransaction" ORDER BY "id"`,
+        );
+        const entriesBefore = await countOf("LedgerEntry");
+        const auditBefore = await countOf("AuditLog");
+        const stateBefore = await statusOf(s.id);
+
+        // Reintento tardio con K2: la liquidacion volvio a `issued`, y K2 era del intento revertido: 409, sin asiento ni intento nuevo.
+        for (const as of ["ownerA", "adminA"] as const) {
+          expect((await payS(as, s.id, body, k2).expect(409)).body.code).toBe("ALREADY_REVERSED");
+        }
+        expect(
+          await rows(
+            `SELECT "id", "idempotencyKey", "kind" FROM "LedgerTransaction" ORDER BY "id"`,
+          ),
+        ).toEqual(ledgerBefore);
+        expect(await countOf("LedgerEntry")).toBe(entriesBefore);
+        expect(await countOf("AuditLog")).toBe(auditBefore);
+        expect(await statusOf(s.id)).toEqual(stateBefore);
+        expect(await attemptsOf(s.id)).toHaveLength(2);
+        expect((await statusOf(s.id)).status).toBe("issued");
+      });
+
       it("el intento guardado no se puede modificar ni borrar, ni siquiera con el dueño de las tablas (append-only)", async () => {
         const s = await issued();
         await payS("ownerA", s.id, { cashAccountId: s.c.cashId, paidOn: "2026-09-30" }).expect(200);

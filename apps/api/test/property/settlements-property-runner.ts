@@ -48,6 +48,14 @@ import {
  *  - los totales de cada liquidacion salen de sus lineas, el arrastre pasa una sola vez y la numeracion no tiene saltos;
  *  - un rechazo (409, 422, 403) no escribe nada en el libro.
  *
+ * COBERTURA GARANTIZADA POR SEMILLA. Las ramas de pago de una liquidacion (pago con caja, cierre sin caja, reintento tardio de un pago
+ * vigente y de uno revertido) dependen de que la corrida al azar llegue a ellas; en una corrida normal se ven 2 o 3 veces en las 8
+ * semillas y una corrida sin ellas hacia fallar la prueba «el generador no es vacuo» «por azar». Por eso, al terminar las operaciones
+ * al azar, CADA semilla recorre un escenario determinista sobre un contrato propio (`guaranteedScenario`): cobra, emite, paga con caja,
+ * revierte y repaga, anota una clave nueva sobre el pago vigente (O-67), carga gastos y cierra sin caja una liquidacion en negativo.
+ * Los estados esperados del escenario se afirman con `expect` (un rechazo ahi es un hallazgo, no un azar) y al final de la semilla se
+ * exige que ESA semilla haya ejercitado cada rama (no solo el total de la corrida).
+ *
  * Reproducir una falla: el nombre de cada prueba lleva su semilla; el generador es deterministico y el reloj es falso. NO se debilita una
  * propiedad para que pase: un contraejemplo es un hallazgo.
  */
@@ -243,6 +251,8 @@ export function registerSettlementsProperty(options: SettlementsPropertyOptions)
         setNow();
         const tenantId = h.seed.a.id;
         const history: string[] = [];
+        /** Las estadisticas al empezar la semilla: al final se exige que ESTA semilla haya ejercitado cada rama de pago. */
+        const statsAtStart = { ...stats };
         /** Pagos de liquidaciones que salieron bien: la clave, el cuerpo y el intento, para reintentarlos tarde (O-67). */
         const settlePays: { settlementId: string; key: string; body: object; attempt: number }[] =
           [];
@@ -463,7 +473,9 @@ export function registerSettlementsProperty(options: SettlementsPropertyOptions)
           sql: string,
           params: unknown[],
         ): Promise<T | null> => {
-          const rows = await q<T>(sql, params);
+          // Orden por creacion: los UUID cambian en cada corrida y el orden fisico de la tabla no esta garantizado; asi la misma semilla
+          // elige las mismas filas.
+          const rows = await q<T>(`${sql} ORDER BY "createdAt", "id"`, params);
           return rows.length === 0 ? null : prng.pick(rows);
         };
         const role = (): Role => prng.pick(["ownerA", "adminA"] as const);
@@ -486,6 +498,201 @@ export function registerSettlementsProperty(options: SettlementsPropertyOptions)
         const topUp = (baseCoverage.surplus < 0n ? -baseCoverage.surplus : 0n) + buffer;
         if (topUp > 0n) await fundCash(h, "a", t1, Number(topUp));
         let covBefore = await coverageApi();
+
+        /**
+         * ESCENARIO DETERMINISTA de cada semilla (ver la cabecera). Corre DESPUES de las operaciones al azar, sobre un contrato propio con
+         * dos propietarios (60 / 40) que el azar no toco. Los estados esperados se afirman: un rechazo aca no es azar, es un hallazgo.
+         *  1. sin deficit previo (se fondea una caja de terceros, como la escena);
+         *  2. dos cobros (uno parcial y el resto) a la caja de terceros;
+         *  3. O1: borrador con una exclusion, emision, PAGO CON CAJA (clave K1), reversa del pago y pago otra vez (K2, intento 2), una
+         *     clave nueva K3 con el mismo cuerpo sobre el pago vigente (200, queda anotada: O-67) y una segunda reversa: K1, K2 y K3
+         *     quedan como claves de intentos revertidos (el reintento tardio de cada una es 409 ALREADY_REVERSED);
+         *  4. gastos del propietario (grande), de la inmobiliaria y del inquilino;
+         *  5. O2: su neto queda en negativo, se emite y se CIERRA SIN CAJA (clave vigente: su reintento tardio es 200); un borrador de O1 con lo
+         *     que sigue pendiente se anula.
+         */
+        const guaranteedScenario = async (): Promise<void> => {
+          const tag = `seed ${String(seed)} escenario`;
+          const must = (res: request.Response, status: number, what: string): void => {
+            if (res.status !== status) {
+              throw new Error(
+                `${tag}: ${what} respondio ${String(res.status)} ${res.text} (esperaba ${String(status)})\nHistorial:\n${history.join("\n")}`,
+              );
+            }
+          };
+          // 1.
+          const base = await coverageFromLedger(db(), tenantId);
+          if (base.surplus < 0n) await fundCash(h, "a", t1, Number(-base.surplus));
+
+          // 2. Un contrato propio, con cuotas vencidas a hoy.
+          const first = new Date(now);
+          first.setUTCDate(1);
+          first.setUTCMonth(first.getUTCMonth() - 2);
+          const start = first.toISOString().slice(0, 10);
+          const own2 = await seedActiveContract(h, {
+            tenant: "a",
+            startDate: start,
+            endDate: "2035-12-31",
+            baseRent: prng.int(5_000_000, 40_000_000),
+            first: start,
+            dueDay: 5,
+            shares: [6_000, 4_000],
+          });
+          await setContractTerms(h, own2.id, {
+            lateFeeDailyBp: 0,
+            lateFeeDestination: "agency",
+            adminFeeBp: 600,
+            adminFeeBase: "rent",
+          });
+          ids.push(own2.id);
+          const [o1, o2] = own2.ownerIds as [string, string];
+          owners.push(o1, o2);
+          await generate();
+          const debt = async () => {
+            const res = await get("ownerA", `${MGMT}/contracts/${own2.id}/debt?asOf=${today()}`);
+            expect(res.status, res.text).toBe(200);
+            return ContractDebtDtoSchema.parse(res.body.data);
+          };
+          const collect = (amount: number) =>
+            post(
+              "ownerA",
+              `${MGMT}/payments`,
+              {
+                contractId: own2.id,
+                cashAccountId: t1,
+                method: "bank_transfer",
+                amount,
+                receivedOn: today(),
+              },
+              `prop-${randomUUID()}`,
+            );
+          const due = (await debt()).totalDue;
+          if (due < 2)
+            throw new Error(`${tag}: el contrato propio no tiene deuda a hoy (${String(due)})`);
+          const partial = Math.floor(due / 2);
+          must(await collect(partial), 201, "el cobro parcial");
+          hit("pay_partial");
+          const rest = (await debt()).totalDue;
+          must(await collect(rest), 201, "el cobro del resto");
+          hit("pay_everything");
+          history.push(`escenario: cobros ${String(partial)} y ${String(rest)}`);
+
+          const create = async (ownerId: string) => {
+            const res = await post("ownerA", `${MGMT}/settlements`, {
+              ownerPersonId: ownerId,
+              currency: "ARS",
+              cutoffDate: today(),
+            });
+            must(res, 201, "crear el borrador");
+            hit("settle_create_201");
+            return SettlementDetailDtoSchema.parse(res.body.data).id;
+          };
+          const issue = async (id: string) => {
+            must(await post("ownerA", `${MGMT}/settlements/${id}/issue`), 200, "emitir");
+            hit("settle_issue_200");
+          };
+          const netOf = async (id: string): Promise<bigint> =>
+            BigInt(
+              (
+                await q<{ n: string }>(
+                  `SELECT "netAmount"::text AS n FROM "OwnerSettlement" WHERE "tenantId" = $1 AND "id" = $2`,
+                  [tenantId, id],
+                )
+              )[0]!.n,
+            );
+          const pay = async (id: string, body: object, key: string, attempt: number) => {
+            must(await post("ownerA", `${MGMT}/settlements/${id}/pay`, body, key), 200, "pagar");
+            settlePays.push({ settlementId: id, key, body, attempt });
+          };
+          const reversePay = async (id: string) => {
+            must(
+              await post("ownerA", `${MGMT}/settlements/${id}/reverse-payment`, {
+                reasonCode: "entered_in_error",
+              }),
+              200,
+              "revertir el pago",
+            );
+            hit("settle_reverse_pay_200");
+          };
+
+          // 3. O1.
+          const s1 = await create(o1);
+          const pending = OwnerPendingDtoSchema.parse(
+            (await get("ownerA", `${MGMT}/owners/${o1}/pending?currency=ARS&cutoffDate=${today()}`))
+              .body.data,
+          );
+          const firstItem = pending.payments[0];
+          if (!firstItem || pending.payments.length < 2) {
+            throw new Error(
+              `${tag}: O1 debia tener dos cobros pendientes y tiene ${String(pending.payments.length)}`,
+            );
+          }
+          must(
+            await put("ownerA", `${MGMT}/settlements/${s1}/exclusions`, {
+              excluded: [{ referenceType: "payment_owner_share", referenceId: firstItem.id }],
+            }),
+            200,
+            "excluir un cobro",
+          );
+          hit("settle_exclude_some");
+          await issue(s1);
+          if ((await netOf(s1)) <= 0n) throw new Error(`${tag}: el neto de O1 debia ser positivo`);
+          const transfer = { cashAccountId: t1, paidOn: today(), reference: "TRF ESC" };
+          const k1 = `prop-${randomUUID()}`;
+          const k2 = `prop-${randomUUID()}`;
+          const k3 = `prop-${randomUUID()}`;
+          await pay(s1, transfer, k1, 1);
+          hit("settle_pay_transfer");
+          await reversePay(s1);
+          await pay(s1, transfer, k2, 2);
+          hit("settle_pay_transfer");
+          await pay(s1, transfer, k3, 2); // clave nueva, mismo cuerpo, pago vigente: 200 y queda anotada en el intento 2 (O-67)
+          await reversePay(s1);
+          history.push("escenario: O1 pagada con caja, revertida, repagada y revertida otra vez");
+
+          // 4. Gastos (despues de los pagos con caja: reconocerlos puede dejar la cobertura en negativo, O-66).
+          const expense = (chargedTo: "owner" | "agency" | "lessee", amount: number) =>
+            post(
+              "ownerA",
+              `${MGMT}/expenses`,
+              {
+                chargedTo,
+                propertyId: own2.propertyId,
+                contractId: own2.id,
+                supplierId: suppliers[0],
+                category: "repair",
+                description: `Gasto escenario ${chargedTo}`,
+                amount,
+                currency: "ARS",
+                incurredOn: today(),
+              },
+              `prop-${randomUUID()}`,
+            );
+          must(await expense("owner", (partial + rest) * 3), 201, "el gasto del propietario");
+          hit("expense_owner_201");
+          must(
+            await expense("agency", prng.int(1_000, 50_000)),
+            201,
+            "el gasto de la inmobiliaria",
+          );
+          hit("expense_agency_201");
+          must(await expense("lessee", prng.int(1_000, 50_000)), 201, "el gasto del inquilino");
+          hit("expense_lessee_201");
+
+          // 5. O2: neto negativo, cierre sin caja; un borrador de O1 con lo que sigue pendiente se anula.
+          const s2 = await create(o2);
+          await issue(s2);
+          if ((await netOf(s2)) > 0n)
+            throw new Error(`${tag}: el neto de O2 debia ser cero o negativo`);
+          await pay(s2, { paidOn: today() }, `prop-${randomUUID()}`, 1);
+          hit("settle_pay_close");
+          // El arrastre solo no alcanza para un borrador (no hay nada que liquidar): el borrador es de O1, con el cobro excluido y su parte
+          // del gasto del propietario, que siguen pendientes.
+          const s3 = await create(o1);
+          must(await post("ownerA", `${MGMT}/settlements/${s3}/void`), 200, "anular el borrador");
+          hit("settle_void_200");
+          history.push("escenario: O2 cerrada sin caja y un borrador anulado");
+        };
 
         // ------------------------------------------------------------------------------------------------------------------------------------
         for (let step = 1; step <= options.opsPerSeed; step += 1) {
@@ -626,14 +833,15 @@ export function registerSettlementsProperty(options: SettlementsPropertyOptions)
                 chargedTo: string;
                 idempotencyKey: string;
               }>(
-                `SELECT "id","chargedTo","idempotencyKey" FROM "Expense" WHERE "tenantId" = $1 AND "status" = 'registered'`,
+                // El gasto que la siembra comun deja en A (`seed-expense-*`) es una fila de fixture del suite de aislamiento: su asiento es el
+                // de apertura del libro sembrado (a proposito, para no cambiar los saldos ni los asientos que cuentan las pruebas del
+                // libro; ver `seedSettlementsCash`), SIN reconocimiento que acredite 2.4. Pagarlo deja 2.4 en negativo y mueve el excedente,
+                // y no es un gasto del sistema: no entra en la eleccion.
+                `SELECT "id","chargedTo","idempotencyKey" FROM "Expense"
+                  WHERE "tenantId" = $1 AND "status" = 'registered' AND "idempotencyKey" NOT LIKE 'seed-expense-%'`,
                 [tenantId],
               );
               if (!target) break;
-              // El gasto que la siembra comun deja en A (`seed-expense-*`) es una fila de fixture SIN asiento de reconocimiento (no acredita
-              // 2.4): pagarlo deja 2.4 en negativo y mueve el excedente, y no es un gasto del sistema. Se descarta DESPUES de elegirlo, asi
-              // el generador consume lo mismo de siempre y las secuencias de las semillas no cambian.
-              if (target.idempotencyKey.startsWith("seed-expense-")) break;
               actor = role();
               const cash = target.chargedTo === "agency" ? own : prng.pick([t1, t2]);
               if (target.chargedTo !== "agency") sensitive = "expense_pay_third";
@@ -1101,12 +1309,26 @@ export function registerSettlementsProperty(options: SettlementsPropertyOptions)
           if (surplusNegative(covAfter)) hit("deficit_state");
           if (step % CHECK_EVERY === 0) await book(label);
         }
+        await guaranteedScenario();
+        await book(`seed ${String(seed)} escenario`);
         // O-67: al final de la semilla (sin tocar sus trayectorias) se reintenta CADA pago con su clave vieja: el vigente da 200 y el
         // revertido 409 ALREADY_REVERSED, sin escribir. Despues, `book` verifica que nunca haya dos asientos D vigentes.
         for (const [index, old] of settlePays.entries()) {
           await lateRetry(`seed ${String(seed)} reintento tardio ${String(index + 1)}`, old);
         }
         await book(`seed ${String(seed)} final`);
+        // Cada semilla (no solo la corrida entera) ejercito las ramas de pago de una liquidacion.
+        for (const branch of [
+          "settle_pay_transfer",
+          "settle_pay_close",
+          "settle_late_retry_current_200",
+          "settle_late_retry_reverted_409",
+        ]) {
+          expect(
+            (stats[branch] ?? 0) - (statsAtStart[branch] ?? 0),
+            `seed ${String(seed)}: ${branch}`,
+          ).toBeGreaterThan(0);
+        }
         expect(
           diffSnapshots(bBefore, await snapshotTenant(h.migrator, h.seed.b.id)),
           `seed ${String(seed)}: B no cambia`,

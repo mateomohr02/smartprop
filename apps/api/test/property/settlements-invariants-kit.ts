@@ -129,16 +129,19 @@ export async function checkSettlementsBook(
       "reintento",
       `la liquidacion ${row.id} tiene ${String(row.n)} asientos D vigentes (pago doble)`,
     );
-  const attemptGaps = await db.query<{ id: string; pay: number; saved: number }>(
-    `SELECT s."id", s."payAttempt" AS pay, count(a."id")::int AS saved
+  // Cada intento 1..payAttempt tiene al menos una clave guardada (un intento puede tener mas de una: una clave nueva con el mismo
+  // cuerpo sobre el pago vigente se anota en ese intento, O-67) y ninguna clave apunta a un intento que no existe.
+  const attemptGaps = await db.query<{ id: string; pay: number; saved: number; top: number }>(
+    `SELECT s."id", s."payAttempt" AS pay, count(DISTINCT a."attempt")::int AS saved, COALESCE(max(a."attempt"), 0)::int AS top
        FROM "OwnerSettlement" s LEFT JOIN "SettlementPayAttempt" a ON a."settlementId" = s."id" AND a."tenantId" = s."tenantId"
-      WHERE s."tenantId" = $1 AND s."payAttempt" > 0 GROUP BY s."id" HAVING s."payAttempt" <> count(a."id")`,
+      WHERE s."tenantId" = $1 AND s."payAttempt" > 0
+      GROUP BY s."id" HAVING s."payAttempt" <> count(DISTINCT a."attempt") OR s."payAttempt" <> COALESCE(max(a."attempt"), 0)`,
     [tenantId],
   );
   for (const row of attemptGaps)
     fail(
       "reintento",
-      `la liquidacion ${row.id} va por el pago ${String(row.pay)} pero guarda ${String(row.saved)} intentos con su clave`,
+      `la liquidacion ${row.id} va por el pago ${String(row.pay)} pero guarda ${String(row.saved)} intentos distintos con su clave (el ultimo es el ${String(row.top)})`,
     );
 
   // --- Datos de liquidaciones ---------------------------------------------------------------------------------------------------

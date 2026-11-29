@@ -303,7 +303,7 @@ describe("gestion · liquidaciones · concurrencia (GM5-04)", () => {
     ).toHaveLength(1);
   });
 
-  it("O-67 · pagar con claves DISTINTAS y el mismo cuerpo, a la vez: un solo asiento y un solo intento (el otro ve la liquidacion pagada)", async () => {
+  it("O-67 · pagar con claves DISTINTAS y el mismo cuerpo, a la vez: un solo asiento y un solo intento, con las tres claves anotadas en ese intento (el otro ve la liquidacion pagada)", async () => {
     const { c, id } = await drafted();
     await post("ownerA", `${SETTLEMENTS}/${id}/issue`).expect(200);
     const body = { cashAccountId: c.cashId, paidOn: "2026-09-30" };
@@ -314,7 +314,14 @@ describe("gestion · liquidaciones · concurrencia (GM5-04)", () => {
     ]);
     expect(statuses(results)).toEqual([200, 200, 200]);
     expect((await status(id)).payAttempt).toBe(1);
-    expect(await countOf("SettlementPayAttempt", `"settlementId" = $1`, [id])).toBe(1);
+    // Una clave por pedido, todas contra el MISMO intento (O-67): ninguna abre otro pago si luego se revierte el vigente.
+    expect(
+      await rows(
+        `SELECT DISTINCT "attempt" FROM "SettlementPayAttempt" WHERE "settlementId" = $1`,
+        [id],
+      ),
+    ).toEqual([{ attempt: 1 }]);
+    expect(await countOf("SettlementPayAttempt", `"settlementId" = $1`, [id])).toBe(3);
     expect(
       await rows(
         `SELECT 1 FROM "LedgerTransaction" WHERE "kind" = 'settlement_payment' AND "sourceId" = $1`,

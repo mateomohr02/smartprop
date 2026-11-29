@@ -53,6 +53,18 @@ export const expenseReimbursementIssued = (): CodedError =>
 export const expenseFieldInvalid = (field: string, message: string): CodedError =>
   validationError([{ field, message }]);
 
+/**
+ * 409 `INSUFFICIENT_THIRD_PARTY_FUNDS`: la caja PROPIA de la inmobiliaria no tiene saldo para pagar el gasto (L19-11). El diseno no tiene
+ * un codigo aparte: `arquitectura.md` define este como «la caja o la cobertura de terceros no alcanza». El codigo es el mismo; el
+ * mensaje no habla de terceros, porque la caja es propia.
+ */
+export const insufficientOwnCashFunds = (): CodedError =>
+  new CodedError(
+    "La caja no tiene saldo suficiente para pagar el gasto",
+    409,
+    "INSUFFICIENT_THIRD_PARTY_FUNDS",
+  );
+
 /** Traduce el problema de la caja del pago (`checkExpensePayment`) a su error de la API. */
 export function expensePaymentIssueError(issue: ExpensePaymentIssue): CodedError {
   switch (issue) {
