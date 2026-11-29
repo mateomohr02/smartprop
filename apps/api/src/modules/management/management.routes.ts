@@ -86,6 +86,12 @@ import { registerExpensesRoutes } from "../expenses/expenses.routes.js";
 import { createExpensesService } from "../expenses/expenses.service.js";
 // --- fin GM5-03 ---
 
+// --- GM6-03 ---
+import { createImportsRepository } from "../../db/repositories/management/imports.repository.js";
+import { registerManagementImportsRoutes } from "../management-imports/management-imports.routes.js";
+import { createManagementImportsService } from "../management-imports/management-imports.service.js";
+// --- fin GM6-03 ---
+
 export interface ManagementRoutesDeps {
   /** Conexion del rol `app`: las consultas corren en la transaccion del contexto del request. */
   sequelize: Sequelize;
@@ -290,4 +296,16 @@ export function registerManagementRoutes(
     limiter: deps.rateLimiter,
   });
   // --- fin GM5-03 ---
+  // --- GM6-03 ---
+  // management-imports (parte 1): plantilla, subida con validacion en memoria, vista previa, filas, cancelar y vencer (L20). Confirmar y
+  // aplicar suma GM6-04.
+  registerManagementImportsRoutes(routes, {
+    imports: createManagementImportsService({
+      repository: createImportsRepository(deps.sequelize),
+      clock: deps.clock,
+    }),
+    limiter: deps.rateLimiter,
+    uploadLimits: { concurrency: Math.min(2, defaultUploadConcurrency(deps.sequelize)) },
+  });
+  // --- fin GM6-03 ---
 }
