@@ -38,6 +38,9 @@ const MANAGER_ROLES: readonly UserRole[] = ["owner", "admin"];
 /** Revertir el pago de una liquidacion es solo del dueño (L18-21). */
 const OWNER_ROLES: readonly UserRole[] = ["owner"];
 
+/** Reenvios del email de una liquidacion por usuario, liquidacion y hora (O-68). */
+export const SETTLEMENT_RESENDS_PER_USER_PER_HOUR = 5;
+
 const SETTLEMENT = { param: "id", model: "OwnerSettlement" } as const;
 
 const param = (req: Request, name: string): string => String(req.params[name]);
@@ -48,9 +51,9 @@ function actorOf(res: Parameters<typeof requireSession>[0]): SettlementsActor {
 }
 
 /** `Idempotency-Key` obligatoria (8 a 100 caracteres visibles): sin ella, 422 `VALIDATION_ERROR` sobre la cabecera. */
-function requireIdempotencyKey(req: Request): void {
+function idempotencyKeyOf(req: Request): string {
   const result = IdempotencyKeyHeaderSchema.safeParse(req.headers["idempotency-key"]);
-  if (result.success) return;
+  if (result.success) return result.data;
   throw validationError([
     {
       field: "Idempotency-Key",
@@ -193,7 +196,6 @@ export function registerSettlementsRoutes(
       resource: SETTLEMENT,
       body: SettlementPaySchema,
       handler: catchAsync(async (req, res) => {
-        requireIdempotencyKey(req);
         sendResponse(
           res,
           200,
@@ -201,6 +203,7 @@ export function registerSettlementsRoutes(
             requireContext(),
             actorOf(res),
             param(req, "id"),
+            idempotencyKeyOf(req),
             req.body as SettlementPay,
           ),
         );
@@ -243,6 +246,20 @@ export function registerSettlementsRoutes(
       path: "/settlements/:id/resend-email",
       roles: MANAGER_ROLES,
       resource: SETTLEMENT,
+      // O-68: tope por usuario y liquidacion (cada reenvio manda un email al propietario).
+      middlewares: [
+        rateLimit({
+          limiter,
+          limit: SETTLEMENT_RESENDS_PER_USER_PER_HOUR,
+          windowMs: 3_600_000,
+          keys: (req) => [
+            {
+              scope: "management:settlement-resend:user-settlement",
+              value: `${req.res?.locals.session?.userId ?? ""}:${String(req.params["id"] ?? "")}`,
+            },
+          ],
+        }),
+      ],
       handler: catchAsync(async (req, res) => {
         sendResponse(
           res,

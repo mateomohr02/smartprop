@@ -243,6 +243,9 @@ export function registerSettlementsProperty(options: SettlementsPropertyOptions)
         setNow();
         const tenantId = h.seed.a.id;
         const history: string[] = [];
+        /** Pagos de liquidaciones que salieron bien: la clave, el cuerpo y el intento, para reintentarlos tarde (O-67). */
+        const settlePays: { settlementId: string; key: string; body: object; attempt: number }[] =
+          [];
 
         // --- escena: cajas, contratos, proveedores -------------------------------------------------------------------------------------
         const t1 = await seedCashAccount(h, "a", { name: `Terceros 1 seed ${String(seed)}` });
@@ -417,6 +420,44 @@ export function registerSettlementsProperty(options: SettlementsPropertyOptions)
           }
         };
 
+        /**
+         * O-67: un reintento tardio del pago con su clave vieja. Si ese intento ya se revirtio (o la liquidacion tiene otro intento)
+         * responde 409 ALREADY_REVERSED sin escribir; si sigue vigente, 200 con el mismo resultado y sin escribir. Es DETERMINISTA y no
+         * consume el generador y corre al FINAL de cada semilla: las trayectorias de las demas operaciones son las de siempre.
+         */
+        const lateRetry = async (
+          label: string,
+          old: (typeof settlePays)[number],
+        ): Promise<void> => {
+          const state = (
+            await q<{ status: string; payAttempt: number }>(
+              `SELECT "status", "payAttempt" FROM "OwnerSettlement" WHERE "tenantId" = $1 AND "id" = $2`,
+              [tenantId, old.settlementId],
+            )
+          )[0]!;
+          const current = state.status === "paid" && state.payAttempt === old.attempt;
+          const foot = await footprint();
+          const res = await post(
+            old.attempt % 2 === 0 ? "adminA" : "ownerA",
+            `${MGMT}/settlements/${old.settlementId}/pay`,
+            old.body,
+            old.key,
+          );
+          expectKnown(label, res, [200]);
+          const code = (res.body as { code?: string }).code;
+          if (current ? res.status !== 200 : res.status !== 409 || code !== "ALREADY_REVERSED") {
+            note(
+              `[${label}] reintento tardio del pago con la clave del intento ${String(old.attempt)} (${current ? "vigente" : "revertido"}) respondio ${String(res.status)} ${code ?? ""}`,
+            );
+          }
+          if ((await footprint()) !== foot) {
+            note(
+              `[${label}] reintento tardio del pago escribio en el libro o en las liquidaciones`,
+            );
+          }
+          hit(`settle_late_retry_${current ? "current" : "reverted"}_${String(res.status)}`);
+        };
+
         // --- seleccion de objetos -----------------------------------------------------------------------------------------------------------
         const pickRow = async <T extends object>(
           sql: string,
@@ -580,11 +621,19 @@ export function registerSettlementsProperty(options: SettlementsPropertyOptions)
               break;
             }
             case "expense_pay": {
-              const target = await pickRow<{ id: string; chargedTo: string }>(
-                `SELECT "id","chargedTo" FROM "Expense" WHERE "tenantId" = $1 AND "status" = 'registered'`,
+              const target = await pickRow<{
+                id: string;
+                chargedTo: string;
+                idempotencyKey: string;
+              }>(
+                `SELECT "id","chargedTo","idempotencyKey" FROM "Expense" WHERE "tenantId" = $1 AND "status" = 'registered'`,
                 [tenantId],
               );
               if (!target) break;
+              // El gasto que la siembra comun deja en A (`seed-expense-*`) es una fila de fixture SIN asiento de reconocimiento (no acredita
+              // 2.4): pagarlo deja 2.4 en negativo y mueve el excedente, y no es un gasto del sistema. Se descarta DESPUES de elegirlo, asi
+              // el generador consume lo mismo de siempre y las secuencias de las semillas no cambian.
+              if (target.idempotencyKey.startsWith("seed-expense-")) break;
               actor = role();
               const cash = target.chargedTo === "agency" ? own : prng.pick([t1, t2]);
               if (target.chargedTo !== "agency") sensitive = "expense_pay_third";
@@ -737,6 +786,13 @@ export function registerSettlementsProperty(options: SettlementsPropertyOptions)
                 if ((await footprint()) !== foot)
                   note(`[${label}] el reintento identico del pago escribio en el libro`);
                 hit(net > 0n ? "settle_pay_transfer" : "settle_pay_close");
+                const attempt = (
+                  await q<{ n: number }>(
+                    `SELECT "payAttempt" AS n FROM "OwnerSettlement" WHERE "tenantId" = $1 AND "id" = $2`,
+                    [tenantId, target.id],
+                  )
+                )[0]!.n;
+                settlePays.push({ settlementId: target.id, key, body, attempt });
               }
               history.push(
                 `settle_pay net ${target.netAmount} ${actor} -> ${String(res.status)} ${(res.body as { code?: string }).code ?? ""}`,
@@ -1044,6 +1100,11 @@ export function registerSettlementsProperty(options: SettlementsPropertyOptions)
           covBefore = covAfter;
           if (surplusNegative(covAfter)) hit("deficit_state");
           if (step % CHECK_EVERY === 0) await book(label);
+        }
+        // O-67: al final de la semilla (sin tocar sus trayectorias) se reintenta CADA pago con su clave vieja: el vigente da 200 y el
+        // revertido 409 ALREADY_REVERSED, sin escribir. Despues, `book` verifica que nunca haya dos asientos D vigentes.
+        for (const [index, old] of settlePays.entries()) {
+          await lateRetry(`seed ${String(seed)} reintento tardio ${String(index + 1)}`, old);
         }
         await book(`seed ${String(seed)} final`);
         expect(

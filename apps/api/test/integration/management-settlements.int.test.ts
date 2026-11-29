@@ -10,6 +10,7 @@ import {
 } from "@smartprop/shared";
 import request from "supertest";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { SETTLEMENT_RESENDS_PER_USER_PER_HOUR } from "../../src/modules/settlements/settlements.routes.js";
 import { FakeDocumentStorage } from "../../src/integrations/document-storage/index.js";
 import { startAuthHarness, type AuthHarness } from "../../test-utils/auth-harness.js";
 import { prepareInventoryWorld, type InventoryWorld } from "../../test-utils/inventory-fixtures.js";
@@ -981,6 +982,33 @@ describe("gestion · liquidaciones (GM5-04)", () => {
       expect(await countOf("OutboxJob", `"type" = 'email'`)).toBe(before);
     });
 
+    it("O-68: reenviar tiene un tope de 5 por hora por usuario y liquidacion: el sexto da 429 sin encolar nada; otro usuario u otra liquidacion no se afectan", async () => {
+      const first = await owed({ email: true });
+      const second = await owed({ email: true });
+      const dFirst = await draftOf("ownerA", first.ownerId);
+      const dSecond = await draftOf("ownerA", second.ownerId);
+      await issue("ownerA", dFirst.id).expect(200);
+      await issue("ownerA", dSecond.id).expect(200);
+      const resend = (as: As, id: string) => post(as, `${SETTLEMENTS}/${id}/resend-email`);
+      for (let i = 0; i < SETTLEMENT_RESENDS_PER_USER_PER_HOUR; i += 1) {
+        await resend("ownerA", dFirst.id).expect(202);
+      }
+      const jobs = await countOf("OutboxJob", `"type" = 'email'`);
+      const limited = await resend("ownerA", dFirst.id).expect(429);
+      expect(limited.body.code).toBe("RATE_LIMITED");
+      expect(limited.headers["retry-after"]).toBeDefined();
+      expect(await countOf("OutboxJob", `"type" = 'email'`)).toBe(jobs);
+      expect(await countOf("AuditLog", `"action" = 'management.settlement.email_resent'`)).toBe(
+        SETTLEMENT_RESENDS_PER_USER_PER_HOUR,
+      );
+      // Otro usuario sobre la misma liquidacion y el mismo usuario sobre otra liquidacion siguen pudiendo.
+      await resend("adminA", dFirst.id).expect(202);
+      await resend("ownerA", dSecond.id).expect(202);
+      // Pasada la hora, el tope se libera.
+      h.clock.advance(2 * 3_600_000);
+      await resend("ownerA", dFirst.id).expect(202);
+    });
+
     it("sin credenciales del almacen de PDF no se emite: 503 STORAGE_NOT_CONFIGURED, sigue en borrador y no se consume el numero", async () => {
       const { ownerId } = await owed();
       const draft = await draftOf("ownerA", ownerId);
@@ -1132,6 +1160,150 @@ describe("gestion · liquidaciones (GM5-04)", () => {
           }).expect(409)
         ).body.code,
       ).toBe("INVALID_TRANSITION");
+    });
+
+    describe("idempotencia real del pago (O-67)", () => {
+      const attemptsOf = (id: string) =>
+        rows<{ attempt: number; idempotencyKey: string; requestHash: string }>(
+          `SELECT "attempt", "idempotencyKey", "requestHash" FROM "SettlementPayAttempt"
+            WHERE "settlementId" = $1 ORDER BY "attempt"`,
+          [id],
+        );
+
+      it("la clave del intento vigente con el mismo cuerpo da 200 con el mismo resultado, sin otro asiento ni otro intento", async () => {
+        const s = await issued();
+        const body = { cashAccountId: s.c.cashId, paidOn: "2026-09-30", reference: "TRF 1" };
+        const k1 = key();
+        const first = parse(await payS("ownerA", s.id, body, k1).expect(200));
+        const transactions = await countOf("LedgerTransaction");
+        const audits = await countOf("AuditLog", `"action" = 'management.settlement.paid'`);
+        const retry = parse(await payS("ownerA", s.id, body, k1).expect(200));
+        expect(retry).toEqual(first);
+        expect(await countOf("LedgerTransaction")).toBe(transactions);
+        expect(await countOf("AuditLog", `"action" = 'management.settlement.paid'`)).toBe(audits);
+        const attempts = await attemptsOf(s.id);
+        expect(attempts.map((a) => [a.attempt, a.idempotencyKey])).toEqual([[1, k1]]);
+        expect(attempts[0]!.requestHash).toMatch(/^[0-9a-f]{64}$/);
+      });
+
+      it("la misma clave con otro cuerpo da 409 IDEMPOTENCY_CONFLICT y no cambia nada", async () => {
+        const s = await issued();
+        const body = { cashAccountId: s.c.cashId, paidOn: "2026-09-30" };
+        const k1 = key();
+        await payS("ownerA", s.id, body, k1).expect(200);
+        const transactions = await countOf("LedgerTransaction");
+        for (const other of [
+          { ...body, paidOn: "2026-09-29" },
+          { ...body, reference: "OTRA" },
+        ]) {
+          const res = await payS("ownerA", s.id, other, k1).expect(409);
+          expect(res.body.code).toBe("IDEMPOTENCY_CONFLICT");
+        }
+        expect(await countOf("LedgerTransaction")).toBe(transactions);
+        expect(await attemptsOf(s.id)).toHaveLength(1);
+      });
+
+      it("la misma clave sobre OTRA liquidacion del tenant da 409 IDEMPOTENCY_CONFLICT (el hash incluye la liquidacion)", async () => {
+        const first = await issued();
+        const second = await issued();
+        const k1 = key();
+        await payS(
+          "ownerA",
+          first.id,
+          { cashAccountId: first.c.cashId, paidOn: "2026-09-30" },
+          k1,
+        ).expect(200);
+        const res = await payS(
+          "ownerA",
+          second.id,
+          { cashAccountId: first.c.cashId, paidOn: "2026-09-30" },
+          k1,
+        ).expect(409);
+        expect(res.body.code).toBe("IDEMPOTENCY_CONFLICT");
+        expect((await statusOf(second.id)).payAttempt).toBe(0);
+      });
+
+      it("pagar con K1, revertir y reintentar con K1: 409 ALREADY_REVERSED y el libro no cambia; con K2 se abre el intento 2", async () => {
+        const s = await issued();
+        const body = { cashAccountId: s.c.cashId, paidOn: "2026-09-30" };
+        const k1 = key();
+        const k2 = key();
+        await payS("ownerA", s.id, body, k1).expect(200);
+        await reversePay("ownerA", s.id).expect(200);
+
+        const ledgerBefore = await rows(
+          `SELECT "id", "idempotencyKey", "kind" FROM "LedgerTransaction" ORDER BY "id"`,
+        );
+        const entriesBefore = await countOf("LedgerEntry");
+        const auditBefore = await countOf("AuditLog");
+        const outboxBefore = await countOf("OutboxJob");
+        const stateBefore = await statusOf(s.id);
+
+        const late = await payS("ownerA", s.id, body, k1).expect(409);
+        expect(late.body.code).toBe("ALREADY_REVERSED");
+        // Tampoco con otro rol ni sin cambiar el cuerpo: ninguna escritura.
+        expect((await payS("adminA", s.id, body, k1).expect(409)).body.code).toBe(
+          "ALREADY_REVERSED",
+        );
+        expect(
+          await rows(
+            `SELECT "id", "idempotencyKey", "kind" FROM "LedgerTransaction" ORDER BY "id"`,
+          ),
+        ).toEqual(ledgerBefore);
+        expect(await countOf("LedgerEntry")).toBe(entriesBefore);
+        expect(await countOf("AuditLog")).toBe(auditBefore);
+        expect(await countOf("OutboxJob")).toBe(outboxBefore);
+        expect(await statusOf(s.id)).toEqual(stateBefore);
+        expect((await attemptsOf(s.id)).map((a) => a.attempt)).toEqual([1]);
+
+        // Una clave nueva con la liquidacion `issued` es el intento 2 (O-57).
+        await payS("ownerA", s.id, body, k2).expect(200);
+        expect((await statusOf(s.id)).payAttempt).toBe(2);
+        expect(asRows(await ledgerRows(h, settlementPayKey(s.id, 2)))).toEqual([
+          ["2.1", "debit", "9400000"],
+          ["1.2", "credit", "9400000"],
+        ]);
+        expect((await attemptsOf(s.id)).map((a) => [a.attempt, a.idempotencyKey])).toEqual([
+          [1, k1],
+          [2, k2],
+        ]);
+        // Y con la liquidacion otra vez pagada, K1 sigue siendo el intento revertido, no el vigente.
+        expect((await payS("ownerA", s.id, body, k1).expect(409)).body.code).toBe(
+          "ALREADY_REVERSED",
+        );
+        expect(await cashBalanceOf(s.c.cashId)).toBe(600_000n);
+        // Y K2 (el vigente) da 200 sin otro asiento.
+        const entries = await countOf("LedgerEntry");
+        await payS("ownerA", s.id, body, k2).expect(200);
+        expect(await countOf("LedgerEntry")).toBe(entries);
+      });
+
+      it("el intento guardado no se puede modificar ni borrar, ni siquiera con el dueño de las tablas (append-only)", async () => {
+        const s = await issued();
+        await payS("ownerA", s.id, { cashAccountId: s.c.cashId, paidOn: "2026-09-30" }).expect(200);
+        await expect(
+          h.migrator.query(`UPDATE "SettlementPayAttempt" SET "attempt" = 2`),
+        ).rejects.toMatchObject({ code: "23001" });
+        await expect(h.migrator.query(`DELETE FROM "SettlementPayAttempt"`)).rejects.toMatchObject({
+          code: "23001",
+        });
+        await expect(h.migrator.query(`TRUNCATE "SettlementPayAttempt"`)).rejects.toMatchObject({
+          code: "23001",
+        });
+      });
+
+      it("un pago rechazado (caja sin saldo, fecha futura) no guarda el intento: la clave se puede reusar con un cuerpo corregido", async () => {
+        const s = await issued();
+        const k1 = key();
+        await payS("ownerA", s.id, { cashAccountId: s.c.cashId, paidOn: "2027-01-01" }, k1).expect(
+          422,
+        );
+        expect(await attemptsOf(s.id)).toHaveLength(0);
+        await payS("ownerA", s.id, { cashAccountId: s.c.cashId, paidOn: "2026-09-30" }, k1).expect(
+          200,
+        );
+        expect(await attemptsOf(s.id)).toHaveLength(1);
+      });
     });
 
     it("L18-15: la caja sin saldo suficiente da 409 INSUFFICIENT_THIRD_PARTY_FUNDS y no cambia nada", async () => {
@@ -1598,6 +1770,40 @@ describe("gestion · liquidaciones (GM5-04)", () => {
       const detail = await get("ownerA", `${SETTLEMENTS}/${draft.id}`).expect(200);
       expect(detail.text).not.toContain("storageKey");
       expect(detail.text).not.toContain("tenants/");
+    });
+
+    it("O-68: si el PDF vigente figura borrado, el pedido genera uno nuevo y la liquidacion pasa a apuntar a ese", async () => {
+      const { ownerId } = await owed();
+      const draft = await draftOf("ownerA", ownerId);
+      await issue("ownerA", draft.id).expect(200);
+      const pointer = async () =>
+        (
+          await rows<{ documentId: string | null; status: string }>(
+            `SELECT s."documentId", d."status" FROM "OwnerSettlement" s
+               LEFT JOIN "Document" d ON d."id" = s."documentId" AND d."tenantId" = s."tenantId" WHERE s."id" = $1`,
+            [draft.id],
+          )
+        )[0]!;
+      const original = await pointer();
+      expect(original.status).toBe("available");
+      // Un borrado que la API ya no permite (O-68), forzado como `migrator` para probar la defensa.
+      await h.migrator.query(
+        `UPDATE "Document" SET "status" = 'deleted', "deletedAt" = now() WHERE "id" = $1`,
+        [original.documentId],
+      );
+      const link = SettlementPdfLinkDtoSchema.parse(
+        (await get("ownerA", `${SETTLEMENTS}/${draft.id}/pdf`).expect(200)).body.data,
+      );
+      expect(link.url).toContain("liquidacion-1.pdf");
+      const after = await pointer();
+      expect(after.documentId).not.toBe(original.documentId);
+      expect(after.status).toBe("available");
+      expect(
+        await countOf("Document", `"ownerType" = 'owner_settlement' AND "status" = 'available'`),
+      ).toBe(1);
+      // Una segunda vez entrega el mismo documento nuevo, sin generar otro.
+      await get("ownerA", `${SETTLEMENTS}/${draft.id}/pdf`).expect(200);
+      expect(await countOf("Document", `"ownerType" = 'owner_settlement'`)).toBe(2);
     });
 
     it("una anulada con numero entrega OTRO PDF, con la marca ANULADA; el vigente sigue guardado", async () => {

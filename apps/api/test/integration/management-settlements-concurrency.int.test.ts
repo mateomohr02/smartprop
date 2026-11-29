@@ -52,11 +52,11 @@ describe("gestion · liquidaciones · concurrencia (GM5-04)", () => {
   const key = (): string => `key-${randomUUID()}`;
   const post = (as: As, url: string, body: object = {}) =>
     request(app).post(url).set(w.as(as)).send(body);
-  const payS = (as: As, id: string, body: object) =>
+  const payS = (as: As, id: string, body: object, idempotencyKey: string = key()) =>
     request(app)
       .post(`${SETTLEMENTS}/${id}/pay`)
       .set(w.as(as))
-      .set("Idempotency-Key", key())
+      .set("Idempotency-Key", idempotencyKey)
       .send(body);
   const rows = async <T = Record<string, unknown>>(sql: string, params: unknown[] = []) =>
     (await h.migrator.query(sql, params)).rows as T[];
@@ -281,6 +281,73 @@ describe("gestion · liquidaciones · concurrencia (GM5-04)", () => {
       settlementPayKey(id),
     ]);
     expect(tx).toHaveLength(1);
+  });
+
+  it("O-67 · pagar ∥ pagar con la MISMA clave: los dos 200, un asiento y un solo intento guardado", async () => {
+    const { c, id } = await drafted();
+    await post("ownerA", `${SETTLEMENTS}/${id}/issue`).expect(200);
+    const body = { cashAccountId: c.cashId, paidOn: "2026-09-30" };
+    const k1 = key();
+    const results = await Promise.all([
+      payS("ownerA", id, body, k1),
+      payS("adminA", id, body, k1),
+      payS("ownerA", id, body, k1),
+    ]);
+    expect(statuses(results)).toEqual([200, 200, 200]);
+    expect((await status(id)).payAttempt).toBe(1);
+    expect(await countOf("SettlementPayAttempt", `"settlementId" = $1`, [id])).toBe(1);
+    expect(
+      await rows(`SELECT 1 FROM "LedgerTransaction" WHERE "idempotencyKey" = $1`, [
+        settlementPayKey(id),
+      ]),
+    ).toHaveLength(1);
+  });
+
+  it("O-67 · pagar con claves DISTINTAS y el mismo cuerpo, a la vez: un solo asiento y un solo intento (el otro ve la liquidacion pagada)", async () => {
+    const { c, id } = await drafted();
+    await post("ownerA", `${SETTLEMENTS}/${id}/issue`).expect(200);
+    const body = { cashAccountId: c.cashId, paidOn: "2026-09-30" };
+    const results = await Promise.all([
+      payS("ownerA", id, body),
+      payS("adminA", id, body),
+      payS("ownerA", id, body),
+    ]);
+    expect(statuses(results)).toEqual([200, 200, 200]);
+    expect((await status(id)).payAttempt).toBe(1);
+    expect(await countOf("SettlementPayAttempt", `"settlementId" = $1`, [id])).toBe(1);
+    expect(
+      await rows(
+        `SELECT 1 FROM "LedgerTransaction" WHERE "kind" = 'settlement_payment' AND "sourceId" = $1`,
+        [id],
+      ),
+    ).toHaveLength(1);
+  });
+
+  it("O-67 · reintento tardio con la clave vieja ∥ pago nuevo tras la reversa: el reintento 409 ALREADY_REVERSED y hay un solo asiento D vigente", async () => {
+    const { c, id } = await drafted();
+    await post("ownerA", `${SETTLEMENTS}/${id}/issue`).expect(200);
+    const body = { cashAccountId: c.cashId, paidOn: "2026-09-30" };
+    const k1 = key();
+    await payS("ownerA", id, body, k1).expect(200);
+    await post("ownerA", `${SETTLEMENTS}/${id}/reverse-payment`, {
+      reasonCode: "entered_in_error",
+    }).expect(200);
+    const results = await Promise.all([
+      payS("ownerA", id, body, k1),
+      payS("adminA", id, body, key()),
+      payS("ownerA", id, body, k1),
+    ]);
+    expect(statuses(results)).toEqual([200, 409, 409]);
+    expect((await status(id)).payAttempt).toBe(2);
+    expect(await countOf("SettlementPayAttempt", `"settlementId" = $1`, [id])).toBe(2);
+    // D1 (revertido, con su reversa) y D2 (vigente): nunca dos asientos D sin revertir.
+    const open = await rows(
+      `SELECT t."id" FROM "LedgerTransaction" t
+        WHERE t."kind" = 'settlement_payment' AND t."sourceId" = $1
+          AND NOT EXISTS (SELECT 1 FROM "LedgerTransaction" r WHERE r."reversesTransactionId" = t."id")`,
+      [id],
+    );
+    expect(open).toHaveLength(1);
   });
 
   it("pagar ∥ pagar con otro cuerpo (otra fecha): gana uno (200), el otro 409", async () => {
