@@ -1079,7 +1079,7 @@ export function registerSettlementsProperty(options: SettlementsPropertyOptions)
 
     it("estadisticas de la corrida (PROP_STATS=1 las imprime)", () => {
       if (process.env.PROP_STATS === "1") {
-        console.info(JSON.stringify({ stats, samples: Object.fromEntries(samples) }, null, 1));
+        console.warn(JSON.stringify({ stats, samples: Object.fromEntries(samples) }, null, 1));
       }
       expect(Object.keys(stats).length).toBeGreaterThan(0);
     });
