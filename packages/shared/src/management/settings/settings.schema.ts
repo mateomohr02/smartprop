@@ -24,12 +24,19 @@ export const MANAGEMENT_SETTINGS_DEFAULTS = {
 /** Máximo de una numeración (`ManagementSequence.lastValue` es `int`). */
 export const MANAGEMENT_SEQUENCE_MAX_VALUE = 2_147_483_647;
 
-const intInRange = (label: string, { min, max }: { min: number; max: number }) =>
-  z
-    .number(`${label} debe ser un número`)
-    .int(`${label} debe ser un entero`)
-    .min(min, `${label} debe ser al menos ${min}`)
-    .max(max, `${label} no puede superar ${max}`);
+/** `plural`: el sujeto va en plural («Los días…»), así que el verbo concuerda: «deben ser». */
+const intInRange = (
+  label: string,
+  { min, max }: { min: number; max: number },
+  { plural = false }: { plural?: boolean } = {},
+) => {
+  const be = plural ? "deben ser" : "debe ser";
+  return z
+    .number(`${label} ${be} un número`)
+    .int(`${label} ${be} un entero`)
+    .min(min, `${label} ${be} al menos ${min}`)
+    .max(max, `${label} ${plural ? "no pueden" : "no puede"} superar ${max}`);
+};
 
 export const ReceiptPointOfSaleSchema = intInRange(
   "El punto de numeración de recibos",
@@ -47,14 +54,17 @@ export const ManagementSettingsUpdateSchema = z
     unsettledOwnerAlertDays: intInRange(
       "Los días de aviso de liquidación pendiente",
       MANAGEMENT_SETTINGS_LIMITS.unsettledOwnerAlertDays,
+      { plural: true },
     ).optional(),
     contractEndAlertDays: intInRange(
       "Los días de aviso de fin de contrato",
       MANAGEMENT_SETTINGS_LIMITS.contractEndAlertDays,
+      { plural: true },
     ).optional(),
     adjustmentLeadDays: intInRange(
       "Los días de anticipación del ajuste",
       MANAGEMENT_SETTINGS_LIMITS.adjustmentLeadDays,
+      { plural: true },
     ).optional(),
     alertDigestEnabled: z.boolean("Indicá si se envía el resumen diario").optional(),
   })

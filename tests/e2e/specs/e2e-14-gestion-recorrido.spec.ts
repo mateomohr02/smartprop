@@ -528,7 +528,7 @@ test("E2E-14h · R4 · G15 · el dueño cambia la configuracion y queda guardada
   await page.getByLabel("Propietario sin liquidar").fill("0");
   await save.click();
   await expect(page.locator("#cfg-liquidar-error")).toHaveText(
-    "Los días de aviso de liquidación pendiente debe ser al menos 1",
+    "Los días de aviso de liquidación pendiente deben ser al menos 1",
   );
   expect((await readSettings()).unsettledOwnerAlertDays).toBe(30);
 
