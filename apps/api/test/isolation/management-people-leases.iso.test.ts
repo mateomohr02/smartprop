@@ -868,6 +868,9 @@ function resourceId(model: string, key: TenantKey): string {
     // --- GM5-04 --- la liquidacion anulada que deja la siembra comun
     OwnerSettlement: t.ownerSettlementId,
     // --- fin GM5-04 ---
+    // --- GM5-03 ---
+    Expense: t.expenseId,
+    // --- fin GM5-03 ---
   };
   const id = ids[model];
   if (!id)
@@ -953,6 +956,10 @@ const ROUTE_BODIES: Record<string, unknown> = {
   "POST /settlements/:id/reverse-payment": { reasonCode: "entered_in_error" },
   "POST /settlements/:id/resend-email": undefined,
   // --- fin GM5-04 ---
+  // --- GM5-03 --- gastos: cuerpos validos por su forma (pagar y anular)
+  "POST /expenses/:id/pay": { cashAccountId: randomUUID(), paidOn: "2027-01-01" },
+  "POST /expenses/:id/void": { reasonCode: "entered_in_error" },
+  // --- fin GM5-03 ---
 };
 
 // --- GM5-04 --- rutas que exigen `Idempotency-Key` (la sonda la manda: sin ella la ruta responde 422 antes de mirar el recurso)
@@ -1303,6 +1310,13 @@ const DESIGN_ROLES: Record<string, readonly Role[]> = {
   [`POST ${MGMT}/settlements/:id/resend-email`]: [O, A],
   [`GET ${MGMT}/settlements/:id/pdf`]: [O, A],
   // --- fin GM5-04 ---
+  // --- GM5-03 --- Gastos (arquitectura «Gestion», «Gastos» y «Permisos por rol»): solo O y A; el agente recibe 403 (L19-18)
+  [`GET ${MGMT}/expenses`]: [O, A],
+  [`POST ${MGMT}/expenses`]: [O, A],
+  [`GET ${MGMT}/expenses/:id`]: [O, A],
+  [`POST ${MGMT}/expenses/:id/pay`]: [O, A],
+  [`POST ${MGMT}/expenses/:id/void`]: [O, A],
+  // --- fin GM5-03 ---
 };
 
 /** Rutas que el agente usa solo si el dueño activo `agentsCanCollect` (D48 O-46/O-47; sin el, 403 sin mirar el recurso). */

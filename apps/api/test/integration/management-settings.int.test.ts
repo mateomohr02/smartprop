@@ -154,6 +154,13 @@ describe("gestion · router raiz y ajustes (GM1-04)", () => {
           "POST /api/v1/management/settlements/:id/resend-email",
           "GET /api/v1/management/settlements/:id/pdf",
           // --- fin GM5-04 ---
+          // --- GM5-03 gastos ---
+          "GET /api/v1/management/expenses",
+          "POST /api/v1/management/expenses",
+          "GET /api/v1/management/expenses/:id",
+          "POST /api/v1/management/expenses/:id/pay",
+          "POST /api/v1/management/expenses/:id/void",
+          // --- fin GM5-03 ---
         ].sort(),
       );
       for (const route of routes) {

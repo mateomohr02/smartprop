@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createErrorLogService } from "../../src/shared/errorlog/index.js";
 import { InMemoryAdvisoryLocker } from "../../src/worker/advisory-lock.js";
@@ -12,6 +11,7 @@ import {
   seedAdjustment,
   type TenantKey,
 } from "./installments-fixtures.js";
+import { seedAgencyExpenseId } from "./management-expenses-fixtures.js";
 
 /**
  * Job `installments-generate` (GM3-04, L15, D47, D48 O-31 a O-37). Postgres real con RLS, dos tenants (A y B) y el reloj de la
@@ -294,7 +294,8 @@ describe("job installments-generate (GM3-04)", () => {
     });
 
     it("L15-15 · un gasto a cargo del inquilino pendiente de reintegro es una linea `charge` con `reimbursesExpenseId` en su periodo", async () => {
-      const expenseId = randomUUID();
+      // Desde la 067 el gasto debe existir (FK compuesta): se siembra uno real.
+      const expenseId = await seedAgencyExpenseId(h, "a");
       const contract = await seedActiveContract(h, {
         tenant: "a",
         startDate: "2026-01-01",
