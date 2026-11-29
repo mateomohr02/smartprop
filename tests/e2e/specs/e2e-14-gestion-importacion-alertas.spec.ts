@@ -21,7 +21,7 @@ import {
 } from "../../../apps/api/test-utils/import-fixtures.js";
 import { URLS } from "../environment";
 import { expect, exclusiveWorker, test } from "../fixtures";
-import { createApi, envelope, type Api, type ApiResult } from "../support/api";
+import { envelope, type Api, type ApiResult } from "../support/api";
 import { adminLogin, expectFail, loginAs } from "../support/catalog";
 import { setFeatures } from "../support/features";
 import type { TestDb } from "../support/db";
@@ -3156,11 +3156,9 @@ test("E2E-14g · P20 · L21-09 y L20 (retencion) · con los fondos de terceros r
   await signIn(page, smartpropUrl, world, A.owner);
   await page.goto(`${smartpropUrl}/panel/gestion/alertas?estado=resolved&tipo=coverage_deficit`);
   await expect(
-    page
-      .getByRole("listitem")
-      .filter({
-        hasText: `Faltan ${fmt(deficit, "USD")} para cubrir lo que se le debe a terceros`,
-      }),
+    page.getByRole("listitem").filter({
+      hasText: `Faltan ${fmt(deficit, "USD")} para cubrir lo que se le debe a terceros`,
+    }),
   ).toHaveCount(1);
   await page.goto(`${smartpropUrl}/panel/gestion/alertas?tipo=coverage_deficit`);
   await expect(

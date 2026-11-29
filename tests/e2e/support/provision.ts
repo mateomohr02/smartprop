@@ -298,6 +298,9 @@ export async function provision(): Promise<Provisioned> {
       const cobros1 = await insertTenant(db, cipher, standardTenant("cobrosuno"), passwordHash);
       const cobros2 = await insertTenant(db, cipher, standardTenant("cobrosdos"), passwordHash);
       const cobros3 = await insertTenant(db, cipher, standardTenant("cobrostres"), passwordHash);
+      // GM6-10 (E2E-14h): una inmobiliaria SIN datos de gestion, para que el resumen G1 muestre numeros escritos a mano (A y C acumulan los
+      // de otras pruebas).
+      const gestion1 = await insertTenant(db, cipher, standardTenant("gestionuno"), passwordHash);
       const superadmin = await insertSuperadmin(
         db,
         cipher,
@@ -344,6 +347,7 @@ export async function provision(): Promise<Provisioned> {
           cobros1,
           cobros2,
           cobros3,
+          gestion1,
           blocked,
           pastDue,
           siteSuspended,

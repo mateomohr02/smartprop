@@ -80,6 +80,8 @@ export interface World {
     readonly cobros1: WorldTenant;
     readonly cobros2: WorldTenant;
     readonly cobros3: WorldTenant;
+    /** Inmobiliaria limpia para el recorrido de la gestion (E2E-14h, GM6-10): el resumen G1 y la tarjeta B4 con numeros escritos a mano. */
+    readonly gestion1: WorldTenant;
     /** Tenants en otros estados de suscripcion (rama H de L12 / A6 de L01). */
     readonly blocked: WorldTenant;
     readonly pastDue: WorldTenant;
