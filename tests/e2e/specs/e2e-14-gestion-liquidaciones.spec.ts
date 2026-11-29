@@ -2810,8 +2810,11 @@ test("E2E-14f · P21 · CO-04 · CO-03 · L18-22 · retiro de honorarios por la 
     reference: ownRef,
   });
   await ownDialog.getByRole("button", { name: "Registrar retiro" }).click();
+  // Solo fondos propios (sin honorarios): el aviso no dice que los honorarios pasan a ser ingreso.
   await expect(
-    page.getByText("Retiro registrado. Los honorarios retirados ya figuran como ingreso."),
+    page.getByText(
+      "Retiro registrado. Eran fondos propios ya reconocidos (punitorios, intereses): no suman ingresos nuevos.",
+    ),
   ).toBeVisible();
   const ownRow = rowWith(page, ownRef);
   await expect(ownRow).toContainText(`Honorarios: ${fmt(0)}`);
