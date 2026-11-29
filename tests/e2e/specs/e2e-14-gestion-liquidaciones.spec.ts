@@ -1715,7 +1715,9 @@ test("E2E-14f · P10 · CO-04 · L18-09/10 · emitir la liquidacion de García: 
     status: "pending",
     payload: { template: "settlement_issued", settlementId: id },
   });
-  const serialized = JSON.stringify(jobs[0]?.payload);
+  // Solo esas dos claves (ni importes ni datos personales) y, sin el id (un UUID al azar puede llevar «258» en sus hex), ningun importe.
+  expect(Object.keys(jobs[0]?.payload as object).sort()).toEqual(["settlementId", "template"]);
+  const serialized = JSON.stringify(jobs[0]?.payload).replace(id, "");
   expect(serialized).not.toContain("@");
   expect(serialized).not.toContain(garcia.name);
   expect(serialized).not.toContain("258");
