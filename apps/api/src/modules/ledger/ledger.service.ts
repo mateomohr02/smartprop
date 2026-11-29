@@ -592,15 +592,18 @@ export function createLedgerService({ repository, clock, subjectLabels }: Ledger
      * bloqueo por moneda y recien despues lee. Sin el bloqueo, dos salidas concurrentes leen el mismo saldo y las dos pasan
      * (H1 de la revision de GM2); por eso ningun modulo fuera de `ledger` llama a `lockCurrency` ni a `balances` (prueba de
      * arquitectura). Devuelve el saldo (0 si la cuenta no tiene movimientos), en la unidad minima.
+     *
+     * `cashLedgerAccountId` es el id de la CUENTA DEL LIBRO de la caja (`ensureAccount(...).accountId`, `LedgerAccount.id`), NO el
+     * de la caja (`CashAccount.id`): la vista `LedgerBalance` se indexa por cuenta del libro. Con un id de caja devuelve 0 (GM5-X1).
      */
     async readThirdPartyFunds(
       rawCtx: TenancyContext,
       currency: ManagementCurrency,
-      cashAccountId: string,
+      cashLedgerAccountId: string,
     ): Promise<number> {
       const ctx = tenantContext(rawCtx);
       await repository.lockCurrency(ctx, currency);
-      const [row] = await repository.balances(ctx, [cashAccountId]);
+      const [row] = await repository.balances(ctx, [cashLedgerAccountId]);
       return row ? toDtoAmount(row.balance) : 0;
     },
 

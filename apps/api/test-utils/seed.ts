@@ -128,6 +128,22 @@ export interface SeededTenant {
   paymentOwnerShareId: string;
   receiptId: string;
   /**
+   * Gasto, liquidacion y traspaso sembrados (D47, GM5-02, migracion 067): un gasto REGISTRADO a cargo del propietario (con su proveedor y
+   * su parte), una liquidacion ANULADA que nunca se emitio (sin numero ni partes marcadas, para no ocupar el unico borrador del
+   * propietario ni la secuencia; con dos lineas sobre la parte de cobro sembrada) y un traspaso entre la caja sembrada y una cuenta
+   * bancaria nueva. Montos y descripcion son UNICOS por tenant (marcadores de fuga).
+   */
+  supplierPersonId: string;
+  expenseId: string;
+  expenseAmount: number;
+  expenseDescription: string;
+  expenseOwnerShareId: string;
+  ownerSettlementId: string;
+  settlementLineId: string;
+  bankCashAccountId: string;
+  cashTransferId: string;
+  cashTransferAmount: number;
+  /**
    * Blog sembrado (M7-02): una nota PUBLICADA con su traduccion en espanol y una mencion a la publicacion sembrada. Titulo y
    * slug son UNICOS por tenant y largos: `tenantMarkers` los busca como marcadores de fuga entre tenants.
    */
@@ -616,12 +632,23 @@ async function seedTenant(
     ownerPersonId: peopleContracts.ownerPersonId,
     userId: ownerId,
   });
+  const settlements = await seedSettlementsCash(client, tenantId, key, {
+    propertyId: inventory.propertyId,
+    contractId: peopleContracts.contractId,
+    ownerPersonId: peopleContracts.ownerPersonId,
+    cashAccountId: management.cashAccountId,
+    ledgerTransactionId: management.ledgerTransactionId,
+    paymentOwnerShareId: payments.paymentOwnerShareId,
+    leasePaymentAmount: payments.leasePaymentAmount,
+    userId: ownerId,
+  });
   return {
     ...inventory,
     ...management,
     ...peopleContracts,
     ...installments,
     ...payments,
+    ...settlements,
     ...metrics,
     ...crm,
     ...billing,
@@ -1082,6 +1109,171 @@ async function seedPayments(
       paymentAllocationId,
       paymentOwnerShareId,
       receiptId,
+    };
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  }
+}
+
+/**
+ * Gasto, liquidacion y traspaso de un tenant (D47, migracion 067). Todo en UNA transaccion: el gasto valida al COMMIT que sus partes
+ * suman su monto, la liquidacion que sus totales salen de sus lineas y que no tiene partes marcadas. La liquidacion se siembra ANULADA y
+ * sin numero: asi no ocupa el unico borrador del propietario ni avanza la secuencia `settlement` (las pruebas de los servicios los crean
+ * ellas). Sus lineas se insertan en borrador (despues una liquidacion fuera de borrador es inmutable) y la parte de cobro sembrada
+ * queda SIN marcar. Los asientos son el del libro sembrado (cualquiera del tenant alcanza para la FK compuesta, y asi no cambian los
+ * saldos ni los asientos que cuentan las pruebas del libro).
+ */
+async function seedSettlementsCash(
+  client: Client,
+  tenantId: string,
+  key: string,
+  refs: {
+    propertyId: string;
+    contractId: string;
+    ownerPersonId: string;
+    cashAccountId: string;
+    ledgerTransactionId: string;
+    paymentOwnerShareId: string;
+    leasePaymentAmount: number;
+    userId: string;
+  },
+): Promise<
+  Pick<
+    SeededTenant,
+    | "supplierPersonId"
+    | "expenseId"
+    | "expenseAmount"
+    | "expenseDescription"
+    | "expenseOwnerShareId"
+    | "ownerSettlementId"
+    | "settlementLineId"
+    | "bankCashAccountId"
+    | "cashTransferId"
+    | "cashTransferAmount"
+  >
+> {
+  const expenseAmount = key === "a" ? 33_300 : 44_400;
+  const expenseDescription = `Reparacion de plomeria aislamiento ${key}`;
+  const cashTransferAmount = key === "a" ? 5_500 : 6_600;
+  const feeAmount = Math.round(refs.leasePaymentAmount * 0.06);
+  await client.query("BEGIN");
+  try {
+    const supplierPersonId = await id(
+      client,
+      `INSERT INTO "Person" ("tenantId","kind","name","roles") VALUES ($1,'legal',$2,ARRAY['supplier']) RETURNING "id"`,
+      [tenantId, `Proveedor Aislamiento ${key.toUpperCase()}`],
+    );
+    const expenseId = await id(
+      client,
+      `INSERT INTO "Expense"
+         ("tenantId","chargedTo","propertyId","contractId","supplierId","category","description","amount","currency","incurredOn",
+          "registerTransactionId","idempotencyKey","requestHash","createdBy")
+       VALUES ($1,'owner',$2,$3,$4,'repair',$5,$6,'ARS','2026-03-01',$7,$8,$9,$10) RETURNING "id"`,
+      [
+        tenantId,
+        refs.propertyId,
+        refs.contractId,
+        supplierPersonId,
+        expenseDescription,
+        expenseAmount,
+        refs.ledgerTransactionId,
+        `seed-expense-${key}-${tenantId}`,
+        "c".repeat(64),
+        refs.userId,
+      ],
+    );
+    const expenseOwnerShareId = await id(
+      client,
+      `INSERT INTO "ExpenseOwnerShare" ("tenantId","expenseId","ownerPersonId","amount") VALUES ($1,$2,$3,$4) RETURNING "id"`,
+      [tenantId, expenseId, refs.ownerPersonId, expenseAmount],
+    );
+    const ownerSettlementId = await id(
+      client,
+      `INSERT INTO "OwnerSettlement"
+         ("tenantId","ownerPersonId","currency","status","cutoffDate","grossAmount","feeAmount","netAmount","createdBy")
+       VALUES ($1,$2,'ARS','draft','2026-03-31',$3,$4,$5,$6) RETURNING "id"`,
+      [
+        tenantId,
+        refs.ownerPersonId,
+        refs.leasePaymentAmount,
+        feeAmount,
+        refs.leasePaymentAmount - feeAmount,
+        refs.userId,
+      ],
+    );
+    const settlementLineId = await id(
+      client,
+      `INSERT INTO "SettlementLine"
+         ("tenantId","settlementId","position","kind","referenceType","referenceId","contractId","propertyId","periodMonth","amount")
+       VALUES ($1,$2,1,'collection','payment_owner_share',$3,$4,$5,'2026-01-01',$6) RETURNING "id"`,
+      [
+        tenantId,
+        ownerSettlementId,
+        refs.paymentOwnerShareId,
+        refs.contractId,
+        refs.propertyId,
+        refs.leasePaymentAmount,
+      ],
+    );
+    await client.query(
+      `INSERT INTO "SettlementLine"
+         ("tenantId","settlementId","position","kind","referenceType","referenceId","contractId","propertyId","periodMonth","amount")
+       VALUES ($1,$2,2,'fee','payment_owner_share',$3,$4,$5,'2026-01-01',$6)`,
+      [
+        tenantId,
+        ownerSettlementId,
+        refs.paymentOwnerShareId,
+        refs.contractId,
+        refs.propertyId,
+        -feeAmount,
+      ],
+    );
+    await client.query(
+      `UPDATE "OwnerSettlement" SET "status" = 'void', "voidedAt" = now() WHERE "id" = $1 AND "tenantId" = $2`,
+      [ownerSettlementId, tenantId],
+    );
+    // Un intento de pago guardado (068, O-67): lo necesita la suite de aislamiento (cada tabla de tenant tiene filas de A y de B).
+    await client.query(
+      `INSERT INTO "SettlementPayAttempt" ("tenantId","settlementId","attempt","idempotencyKey","requestHash","createdBy")
+       VALUES ($1,$2,1,$3,$4,$5)`,
+      [tenantId, ownerSettlementId, `seed-pay-${key}-${tenantId}`, "e".repeat(64), refs.userId],
+    );
+    const bankCashAccountId = await id(
+      client,
+      `INSERT INTO "CashAccount" ("tenantId","name","kind","custody","currency")
+       VALUES ($1,$2,'bank','third_party','ARS') RETURNING "id"`,
+      [tenantId, `Banco ${key}`],
+    );
+    const cashTransferId = await id(
+      client,
+      `INSERT INTO "CashTransfer"
+         ("tenantId","kind","fromCashAccountId","toCashAccountId","amount","occurredOn","idempotencyKey","requestHash","transactionId",
+          "createdBy")
+       VALUES ($1,'between_accounts',$2,$3,$4,CURRENT_DATE,$5,$6,$7,$8) RETURNING "id"`,
+      [
+        tenantId,
+        refs.cashAccountId,
+        bankCashAccountId,
+        cashTransferAmount,
+        `seed-transfer-${key}-${tenantId}`,
+        "d".repeat(64),
+        refs.ledgerTransactionId,
+        refs.userId,
+      ],
+    );
+    await client.query("COMMIT");
+    return {
+      supplierPersonId,
+      expenseId,
+      expenseAmount,
+      expenseDescription,
+      expenseOwnerShareId,
+      ownerSettlementId,
+      settlementLineId,
+      bankCashAccountId,
+      cashTransferId,
+      cashTransferAmount,
     };
   } catch (error) {
     await client.query("ROLLBACK");

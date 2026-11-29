@@ -4,6 +4,7 @@ import {
   createCashAccountAction,
   updateCashAccountAction,
 } from "@/modules/management/cash/actions/cash.actions";
+import { CashTabs } from "@/modules/management/cash/components/cash-tabs";
 import { CashAccountsManager } from "@/modules/management/cash/components/cash-accounts-manager";
 import { CASH_MESSAGES } from "@/modules/management/cash/messages";
 import { loadCashAccounts } from "@/modules/management/cash/server/loaders";
@@ -24,7 +25,7 @@ export const dynamic = "force-dynamic";
 
 /**
  * G10 · Caja y bancos (parte 1): cajas con su saldo, alta, edicion del nombre y desactivar. Solo dueño y administrador:
- * para un agente la API responde 403 y se explica. Traspasos, retiro de honorarios y cobertura llegan con GM5.
+ * para un agente la API responde 403 y se explica. Traspasos, retiro de honorarios y cobertura son las otras dos secciones.
  */
 export default async function CashBoxPage() {
   const t = CASH_MESSAGES.list;
@@ -42,6 +43,8 @@ export default async function CashBoxPage() {
         </h1>
         <p className="text-sm text-muted-foreground">{t.intro}</p>
       </div>
+
+      <CashTabs current="boxes" />
 
       {isFeatureOff(accounts) ? (
         <FeatureUnavailable />

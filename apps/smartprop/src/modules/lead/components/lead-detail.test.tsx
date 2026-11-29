@@ -320,3 +320,41 @@ describe("LeadDetail · visitas (no cambian solas el estado del lead)", () => {
     view.unmount();
   });
 });
+
+describe("LeadDetail · el aviso del cambio de estado sobrevive a la recarga (L04)", () => {
+  const props = { role: "owner", timeZone: TZ, assignees } as const;
+
+  it("409: otro usuario movio el lead; al llegar el estado real por `router.refresh()` el aviso sigue a la vista", async () => {
+    transition.mockResolvedValue({
+      ok: false,
+      kind: "conflict",
+      statusCode: 409,
+      code: "INVALID_TRANSITION",
+      message: "",
+      fieldErrors: [],
+    });
+    const user = userEvent.setup();
+    const view = render(<LeadDetail lead={detail({ status: "new" })} {...props} />);
+    await user.click(screen.getByRole("button", { name: "Aplicar" }));
+    expect(await screen.findByText(/cambió de estado mientras tanto/)).toBeTruthy();
+    // La recarga trae el estado real (`contacted`): el selector se rearma, pero el aviso no puede desaparecer con ella.
+    view.rerender(<LeadDetail lead={detail({ status: "contacted" })} {...props} />);
+    expect(screen.getByText(/cambió de estado mientras tanto/)).toBeTruthy();
+    const select = screen.getByLabelText("Cambiar estado");
+    expect(
+      within(select)
+        .getAllByRole("option")
+        .map((option) => option.textContent),
+    ).toEqual(["Visita agendada", "Negociando"]);
+  });
+
+  it("exito: el aviso 'quedó en' sigue a la vista cuando la pantalla recarga con el estado nuevo", async () => {
+    transition.mockResolvedValue({ ok: true, data: detail({ status: "contacted" }) });
+    const user = userEvent.setup();
+    const view = render(<LeadDetail lead={detail({ status: "new" })} {...props} />);
+    await user.click(screen.getByRole("button", { name: "Aplicar" }));
+    expect(await screen.findByText('El lead quedó en "Contactado".')).toBeTruthy();
+    view.rerender(<LeadDetail lead={detail({ status: "contacted" })} {...props} />);
+    expect(screen.getByText('El lead quedó en "Contactado".')).toBeTruthy();
+  });
+});

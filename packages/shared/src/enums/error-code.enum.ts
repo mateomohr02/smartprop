@@ -68,7 +68,12 @@ import { z } from "zod";
  * Cobranzas de la gestión (D47, GM4-01, expand): `PAYMENT_EXCEEDS_DEBT` (422) el cobro supera la deuda más los punitorios
  * (sin pagos adelantados, D48 O-3); `NOTHING_TO_ALLOCATE` (409) el contrato no tiene deuda a la fecha; `IN_ISSUED_SETTLEMENT`
  * (409) el cobro, el gasto o la parte está en una liquidación emitida o pagada y no se revierte hasta anularla (L22-06).
- * Los demás códigos de la gestión los agrega cada hito de contratos (GM5 y GM6).
+ * Gastos, liquidaciones y caja de la gestión (D47, GM5-01, expand): `EXPENSE_CUSTODY_MISMATCH` (422) el gasto se paga desde una caja
+ * de custodia que no le corresponde (el de la inmobiliaria con caja de terceros, o el de un propietario o inquilino con caja
+ * propia); `NOTHING_TO_LIQUIDATE` (422) no hay cobros ni gastos pendientes para liquidar al propietario a esa fecha;
+ * `SETTLEMENT_ITEMS_TAKEN` (409) un ítem del borrador ya lo tomó otra liquidación; `SETTLEMENT_NOT_PAYABLE` (409) el saldo
+ * `2.1` del propietario no cubre el neto de la liquidación.
+ * Los demás códigos de la gestión los agrega el hito de contratos de GM6 (importación).
  *
  * Regla de aislamiento: un recurso de otro tenant responde 404 `NOT_FOUND`, nunca 403 (D15 punto 3).
  * Por eso no existe un código "recurso de otro tenant".
@@ -132,6 +137,10 @@ export const ERROR_CODES = [
   "PAYMENT_EXCEEDS_DEBT",
   "NOTHING_TO_ALLOCATE",
   "IN_ISSUED_SETTLEMENT",
+  "EXPENSE_CUSTODY_MISMATCH",
+  "NOTHING_TO_LIQUIDATE",
+  "SETTLEMENT_ITEMS_TAKEN",
+  "SETTLEMENT_NOT_PAYABLE",
   "INTERNAL_ERROR",
 ] as const;
 export const ErrorCodeSchema = z.enum(ERROR_CODES, "El código de error no es válido");

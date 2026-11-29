@@ -127,6 +127,28 @@ export const NAV: Record<Area, NavItem[]> = {
       roles: ["owner", "admin"],
       activePrefixes: ["/panel/gestion/alertas"],
     },
+    // Liquidaciones a propietarios (G8): dueño y admin (la API también lo exige).
+    {
+      label: "Liquidaciones",
+      href: "/panel/gestion/liquidaciones",
+      screen: "G8",
+      icon: "article",
+      feature: "management",
+      group: "Gestión",
+      roles: ["owner", "admin"],
+      activePrefixes: ["/panel/gestion/liquidaciones"],
+    },
+    // Gastos (G9): dueño y admin (la API tambien rechaza al agente).
+    {
+      label: "Gastos",
+      href: "/panel/gestion/gastos",
+      screen: "G9",
+      icon: "list",
+      feature: "management",
+      group: "Gestión",
+      roles: ["owner", "admin"],
+      activePrefixes: ["/panel/gestion/gastos"],
+    },
     // Caja y bancos (G10) es de dueño y admin. La cuenta corriente (G11) se abre desde el contrato y la persona.
     {
       label: "Caja y bancos",
@@ -137,6 +159,17 @@ export const NAV: Record<Area, NavItem[]> = {
       group: "Gestión",
       roles: ["owner", "admin"],
       activePrefixes: ["/panel/gestion/caja", "/panel/gestion/cuenta-corriente"],
+    },
+    // Reportes (G13): morosidad, contratos vigentes y libro diario en CSV. Solo dueño y admin (la API tambien lo decide).
+    {
+      label: "Reportes",
+      href: "/panel/gestion/reportes",
+      screen: "G13",
+      icon: "list",
+      feature: "management",
+      group: "Gestión",
+      roles: ["owner", "admin"],
+      activePrefixes: ["/panel/gestion/reportes"],
     },
   ],
   admin: [

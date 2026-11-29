@@ -36,7 +36,7 @@ export function PaymentPreview({ preview, currency }: PaymentPreviewProps) {
           <dl className="grid gap-3 sm:grid-cols-3">
             <div>
               <dt className="text-xs text-muted-foreground">{t.total}</dt>
-              <dd className="text-lg font-bold tabular-nums">{money(preview.amount)}</dd>
+              <dd className="num-display text-xl font-bold">{money(preview.amount)}</dd>
             </div>
             <div>
               <dt className="text-xs text-muted-foreground">{t.toCapital}</dt>
@@ -47,9 +47,9 @@ export function PaymentPreview({ preview, currency }: PaymentPreviewProps) {
               <dd className="font-medium tabular-nums">{money(preview.lateFeeAmount)}</dd>
             </div>
           </dl>
-          <ul className="space-y-3">
+          <ul className="divide-y divide-border">
             {preview.installments.map((installment) => (
-              <li key={installment.installmentId} className="rounded-md border border-border p-3">
+              <li key={installment.installmentId} className="py-3 first:pt-0 last:pb-0">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="font-medium">
                     {formatPeriod(installment.periodMonth)}

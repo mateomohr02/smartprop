@@ -12,6 +12,7 @@ import {
   URLS,
 } from "./environment";
 import { loadWorld } from "./support/world";
+import { findPartitionErrors, listSpecFiles } from "./support/project-partition";
 import { DEFAULT_PORT_BASE, PORT_BASE } from "./support/ports";
 
 // Carpeta de build (y de cache de ISR) de cada instancia del sitio. Con una base distinta de la por defecto lleva
@@ -86,6 +87,23 @@ const GESTION_COBROS_SPECS = /e2e-14-gestion-cobros\.spec\.ts$/;
 // corre DESPUES de E2E-14d, nunca en paralelo con el.
 const GESTION_ANULAR_SPECS = /e2e-14-gestion-anular-cuota\.spec\.ts$/;
 
+// E2E-14f (gestion v1, GM5-12): gastos, liquidaciones a propietarios, caja completa (traspasos, retiro de honorarios, cobertura) y
+// reportes con navegador. Habilita `management` en A y C con su propia semilla y las restaura; manda emails por el worker: corre
+// DESPUES de E2E-14e (anular), nunca en paralelo con el.
+const GESTION_LIQUIDACIONES_SPECS = /e2e-14-gestion-liquidaciones\.spec\.ts$/;
+
+// E2E-06 (panel de suscripcion, M8-05): carga los planes y siembra la suscripcion PREMIUM de A (con `i18n`, `blog`...) y la borra directo en la
+// base. Mientras dura, el sitio de A tiene `/pt` (otras pruebas suponen que A NO lo tiene: E2E-09) y, al borrarla, la compuerta de idiomas
+// del sitio tarda hasta 5 s en volver a dar 404. Cambia el estado global de A: corre solo, DESPUES de `chromium`. Su ultima prueba («plan al
+// dia») deja a A con Premium y los proyectos siguientes lo suponen (el cotejo del sitio con el prototipo espera «Blog» en el menu de A): por
+// eso va antes de `catalogo` y no al final de la cadena.
+const SUSCRIPCION_SPECS = /e2e-06-panel-suscripcion\.spec\.ts$/;
+
+// E2E-02 FUN-06 comprueba que, mientras el worker no corre, el sitio SIGUE sirviendo la pagina vieja: cualquier otra prueba que revalide A
+// (`invalidateSite`, y su segunda invalidacion 4 s despues) la refresca antes de tiempo. Las demas pruebas de `catalogo` revalidan A todo el
+// tiempo, asi que esta corre sola.
+const REVALIDACION_SPECS = /e2e-02-sitio-revalidacion\.spec\.ts$/;
+
 const nextStart = (port: number): string =>
   `pnpm exec next start --hostname ${HOST} --port ${port}`;
 
@@ -106,7 +124,7 @@ const server = (opts: {
   stderr: "pipe" as const,
 });
 
-export default defineConfig({
+const config = defineConfig({
   testDir: "./specs",
   // Playwright BORRA su carpeta de resultados al empezar: dos corridas simultaneas desde el mismo checkout no pueden
   // compartirla (el trace de una se borraba bajo la otra). Con otra base, cada una usa la suya.
@@ -137,6 +155,8 @@ export default defineConfig({
         GESTION_CUOTAS_SPECS,
         GESTION_COBROS_SPECS,
         GESTION_ANULAR_SPECS,
+        GESTION_LIQUIDACIONES_SPECS,
+        SUSCRIPCION_SPECS,
       ],
     },
     // E2E-08 y las pruebas de inventario de M3-07 escriben en el tenant B (barrios, auditoria, outbox e
@@ -146,13 +166,28 @@ export default defineConfig({
       name: "catalogo",
       use: { ...devices["Desktop Chrome"] },
       testMatch: CATALOG_SPECS,
+      testIgnore: [REVALIDACION_SPECS],
+      dependencies: ["suscripcion"],
+    },
+    // Despues de `chromium` y antes de `catalogo`: ver SUSCRIPCION_SPECS.
+    {
+      name: "suscripcion",
+      use: { ...devices["Desktop Chrome"] },
+      testMatch: SUSCRIPCION_SPECS,
       dependencies: ["chromium"],
+    },
+    // Despues de `catalogo` y antes de `aislado`: ver REVALIDACION_SPECS.
+    {
+      name: "revalidacion",
+      use: { ...devices["Desktop Chrome"] },
+      testMatch: REVALIDACION_SPECS,
+      dependencies: ["catalogo"],
     },
     {
       name: "aislado",
       use: { ...devices["Desktop Chrome"] },
       testMatch: ALONE_SPECS,
-      dependencies: ["catalogo"],
+      dependencies: ["revalidacion"],
     },
     {
       name: "correo",
@@ -231,6 +266,12 @@ export default defineConfig({
       use: { ...devices["Desktop Chrome"] },
       testMatch: GESTION_ANULAR_SPECS,
       dependencies: ["gestion-cobros"],
+    },
+    {
+      name: "gestion-liquidaciones",
+      use: { ...devices["Desktop Chrome"] },
+      testMatch: GESTION_LIQUIDACIONES_SPECS,
+      dependencies: ["gestion-anular"],
     },
   ],
   webServer: [
@@ -324,3 +365,17 @@ export default defineConfig({
     }),
   ],
 });
+
+// Cada spec corre en UN solo proyecto: un proyecto encadenado que ademas recoge `chromium` corre en paralelo con todo y rompe, segun el
+// momento, a las pruebas que suponen el estado global que ese spec cambia (blog de A, `/pt` de A...). Falla al cargar la configuracion.
+const partitionErrors = findPartitionErrors(
+  config.projects ?? [],
+  listSpecFiles(fileURLToPath(new URL("./specs", import.meta.url))),
+);
+if (partitionErrors.length > 0) {
+  throw new Error(
+    ["playwright.config.ts: proyectos mal repartidos", ...partitionErrors].join("\n  "),
+  );
+}
+
+export default config;

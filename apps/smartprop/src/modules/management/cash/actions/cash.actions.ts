@@ -5,7 +5,9 @@ import {
   CashAccountDtoSchema,
   CashAccountIdParamSchema,
   CashAccountUpdateSchema,
+  CoverageDtoSchema,
   type CashAccountDto,
+  type CoverageDto,
 } from "@smartprop/shared";
 import { callAction, type CallResult } from "@/lib/api/server/action-call";
 
@@ -49,5 +51,14 @@ export async function updateCashAccountAction(
   });
 }
 
+/**
+ * `GET /management/cash/coverage`: la cobertura de fondos de terceros. Se lee despues de registrar un gasto para avisar si lo
+ * dejo en deficit (la respuesta del alta no trae ese dato; O-66).
+ */
+export async function readCoverageAction(): Promise<CallResult<CoverageDto>> {
+  return callAction("/management/cash/coverage", { schema: CoverageDtoSchema });
+}
+
+export type ReadCoverageAction = typeof readCoverageAction;
 export type CreateCashAccountAction = typeof createCashAccountAction;
 export type UpdateCashAccountAction = typeof updateCashAccountAction;

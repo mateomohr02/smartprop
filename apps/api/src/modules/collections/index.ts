@@ -7,7 +7,7 @@ export {
 } from "./collections.service.js";
 export { registerCollectionsRoutes, type CollectionsRoutesDeps } from "./collections.routes.js";
 export {
-  conservativeSettlementLookup,
+  createSettlementLookup,
   type SettlementLookup,
   type SettlementState,
 } from "./collections.settlements.js";

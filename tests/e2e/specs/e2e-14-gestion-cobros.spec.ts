@@ -110,6 +110,7 @@ const U = uniq();
 // ---------------------------------------------------------------------------------------------------------------
 
 const TODAY = today(TZ_CORDOBA);
+const SETTLEMENTS_PATH = "/api/v1/management/settlements";
 const M0 = monthStart(0, TZ_CORDOBA);
 const month = (offset: number): string => shiftMonth(M0, offset);
 const PM1 = month(-1);
@@ -1525,11 +1526,18 @@ test("E2E-14d · P9 · L17-19 · L22-06 · dos propietarios 60/40: reparto, hono
   await expect(shares.getByRole("row").filter({ hasText: o60.name })).toContainText(fmt(5_640_000));
   await expect(shares.getByRole("row").filter({ hasText: o40.name })).toContainText(fmt(3_760_000));
 
-  // L22-06 · una parte ya entro a una liquidacion (GM5 todavia no las crea: se marca la parte, como hara GM5): la reversa se rechaza.
-  await db.exec(
-    `UPDATE "PaymentOwnerShare" SET "settlementId" = gen_random_uuid() WHERE "paymentId" = $1 AND "ownerPersonId" = $2`,
-    [paymentId, o60.id],
-  );
+  // L22-06 · una parte ya entro a una liquidacion EMITIDA (la crea y emite la API real de GM5-04, con su numero, sus lineas y las
+  // partes marcadas): la reversa se rechaza.
+  const settlementDraft = envelope(
+    await api.post(SETTLEMENTS_PATH, {
+      token,
+      data: { ownerPersonId: o60.id, currency: "ARS", cutoffDate: TODAY },
+    }),
+  ).data as { id: string };
+  const settlementIssued = envelope(
+    await api.post(`${SETTLEMENTS_PATH}/${settlementDraft.id}/issue`, { token }),
+  ).data as { id: string; status: string };
+  expect(settlementIssued.status).toBe("issued");
   const txBefore = await transactionCount(db, A.id);
   await page.goto(paymentPageUrl(smartpropUrl, paymentId));
   const open = page.getByRole("button", { name: "Revertir cobro", exact: true });
@@ -1551,9 +1559,10 @@ test("E2E-14d · P9 · L17-19 · L22-06 · dos propietarios 60/40: reparto, hono
   );
   expect((await paymentRows(db, lm.id))[0]!.status).toBe("posted");
   expect(await transactionCount(db, A.id)).toBe(txBefore);
-  await db.exec(`UPDATE "PaymentOwnerShare" SET "settlementId" = NULL WHERE "paymentId" = $1`, [
-    paymentId,
-  ]);
+  // Se libera anulando la liquidacion (las partes quedan libres en la misma transaccion).
+  expect(
+    envelope(await api.post(`${SETTLEMENTS_PATH}/${settlementDraft.id}/void`, { token })).data,
+  ).toMatchObject({ status: "void" });
   expect(await fullFingerprint(db, B.id)).toBe(S.bBefore);
 });
 

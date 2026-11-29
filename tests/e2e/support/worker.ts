@@ -40,9 +40,20 @@ import {
 } from "../../../apps/api/src/worker/jobs/index-sync.js";
 import type { IndexProviders } from "../../../apps/api/src/integrations/index-provider/index.js";
 import { createRevalidateHandler } from "../../../apps/api/src/worker/handlers/revalidate.handler.js";
-import { ResendEmailSender } from "../../../apps/api/src/integrations/email/index.js";
+import {
+  DocumentStorageError,
+  type DocumentStorage,
+} from "../../../apps/api/src/integrations/document-storage/index.js";
+import {
+  ResendEmailSender,
+  type EmailMessage,
+  type EmailSender,
+} from "../../../apps/api/src/integrations/email/index.js";
 import { registerEmailHandlers } from "../../../apps/api/src/worker/handlers/index.js";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { Client } from "pg";
+import { featuresFile } from "./features";
 import { URLS } from "../environment";
 import type { World } from "./world";
 
@@ -82,6 +93,66 @@ export const WORKER_DEFAULTS = {
 } as const;
 
 const SILENT = { info() {}, warn() {}, error() {} };
+
+/**
+ * Almacen de documentos del worker de la prueba (solo lectura): el PDF de una liquidacion lo guarda el almacen FALSO en memoria de
+ * la API con features; `documents-loader` lo vuelca a `<E2E_FEATURES_FILE>.docs/<clave>`. El handler del email lo lee de ahi para
+ * adjuntarlo, igual que lo leeria de R2. Todo lo demas falla: el worker de la prueba nunca escribe documentos.
+ */
+export class DiskDocumentStorage implements DocumentStorage {
+  put(): Promise<void> {
+    return Promise.reject(new DocumentStorageError("rejected", "solo lectura"));
+  }
+
+  get(_tenantId: string, key: string): Promise<Buffer> {
+    try {
+      return Promise.resolve(readFileSync(join(`${featuresFile()}.docs`, encodeURIComponent(key))));
+    } catch {
+      return Promise.reject(new DocumentStorageError("not_found", "documento no encontrado"));
+    }
+  }
+
+  signedDownloadUrl(): Promise<string> {
+    return Promise.reject(new DocumentStorageError("rejected", "solo lectura"));
+  }
+
+  delete(): Promise<void> {
+    return Promise.reject(new DocumentStorageError("rejected", "solo lectura"));
+  }
+}
+
+/** Un email que el worker entrego al proveedor (el fake de Resend), con sus adjuntos: el fake no los reenvia a Mailpit. */
+export interface SentEmail {
+  readonly to: readonly string[];
+  readonly subject: string;
+  readonly idempotencyKey: string;
+  readonly attachments: ReadonlyArray<{
+    readonly filename: string;
+    readonly contentType: string;
+    readonly content: Buffer;
+  }>;
+}
+
+/** Envoltorio del proveedor real: deja registrado cada envio ACEPTADO (con adjuntos) y reenvia el error si el proveedor falla. */
+class RecordingEmailSender implements EmailSender {
+  readonly sent: SentEmail[] = [];
+
+  constructor(private readonly inner: EmailSender) {}
+
+  async send(message: EmailMessage): Promise<void> {
+    await this.inner.send(message);
+    this.sent.push({
+      to: message.to,
+      subject: message.subject,
+      idempotencyKey: message.idempotencyKey,
+      attachments: (message.attachments ?? []).map((a) => ({
+        filename: a.filename,
+        contentType: a.contentType,
+        content: Buffer.from(a.content),
+      })),
+    });
+  }
+}
 
 /** Una llamada que el worker hizo al sitio (falso) de un tenant. */
 export interface SiteCall {
@@ -184,11 +255,18 @@ export class WorkerHarness {
    * `support/mailpit.ts`. Ya no hay un envio falso en memoria. Los fallos del proveedor se inyectan en el fake
    * (`POST <fakes>/__control/faults`), no en el codigo de la prueba.
    */
-  readonly emailSender = new ResendEmailSender({
+  private readonly resend = new ResendEmailSender({
     apiKey: "re_test_e2e_key",
     baseUrl: `${URLS.fakes}/resend`,
     timeoutMs: 10_000,
   });
+  /** Envia con el Resend real contra el fake y registra cada envio aceptado (`sentEmails`), adjuntos incluidos. */
+  readonly emailSender = new RecordingEmailSender(this.resend);
+  /** Emails aceptados por el proveedor desde que se creo el worker, con sus adjuntos (los mas viejos primero). */
+  get sentEmails(): readonly SentEmail[] {
+    return this.emailSender.sent;
+  }
+
   private lockClient: Client | undefined;
   private readonly runner: ReturnType<typeof createOutboxRunner>;
   private readonly references = createDefaultCatalogReferenceRegistry();
@@ -213,6 +291,8 @@ export class WorkerHarness {
     registerEmailHandlers(registry, {
       sequelize,
       sender: this.emailSender,
+      // GM5-07: el PDF de la liquidacion se adjunta leyendolo del volcado a disco del almacen falso de la API con features.
+      documentStorage: new DiskDocumentStorage(),
       logger: SILENT,
       maxAttempts: WORKER_DEFAULTS.maxAttempts,
       fallbackFromAddress: "avisos@smartprop.example.com",

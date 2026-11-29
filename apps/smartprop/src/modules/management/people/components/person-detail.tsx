@@ -12,6 +12,7 @@ import {
   ownerStatementPath,
   personEditPath,
 } from "../../shared/routes";
+import { settlementsOfOwnerPath } from "../../settlements/lib/paths";
 import { canSeeBank, displayName, personState } from "../lib/person";
 import { DOCUMENT_TYPE_LABELS, KIND_LABELS, PEOPLE_MESSAGES, ROLE_LABELS } from "../messages";
 import { ArchiveControl } from "./archive-control";
@@ -79,6 +80,14 @@ export function PersonDetail({ person, role, timeZone }: PersonDetailProps) {
                 className={cn(buttonVariants({ variant: "outline" }))}
               >
                 {t.statement}
+              </Link>
+            ) : null}
+            {canManage && person.roles.includes("owner") ? (
+              <Link
+                href={settlementsOfOwnerPath(person.id)}
+                className={cn(buttonVariants({ variant: "outline" }))}
+              >
+                {t.settlements}
               </Link>
             ) : null}
             <Link

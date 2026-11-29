@@ -57,7 +57,10 @@ test("E2E-02 · FUN-06 · un cambio de precio se ve en el sitio tras el worker (
   const { A, B } = world.tenants;
   const a = await seedListing({ api, world, db }, "A", { title: uniqueTitle("Casa precio A") });
   const b = await seedListing({ api, world, db }, "B", { title: uniqueTitle("Casa precio B") });
-  await worker.runOnce({ tenantIds: [A.id] });
+  // OJO: NO se corre el worker antes del tramo «sigue la pagina vieja». Cada `POST /api/revalidate` del worker agenda una SEGUNDA
+  // invalidacion del sitio (`REVALIDATE_FOLLOW_UP_MS`, 4 s en esta corrida) que cae en cualquier momento de los segundos siguientes: si
+  // cae entre la primera visita y la lectura posterior al cambio, el sitio muestra el precio nuevo sin que el worker lo haya pedido.
+  // Los trabajos de la siembra quedan en el outbox y salen en la misma pasada que el del cambio de precio.
 
   // Primera visita: la pagina se genera y queda en cache (ISR).
   expect(await priceOnDetail(request, detailUrl("A", a))).toBe("USD 145.000");

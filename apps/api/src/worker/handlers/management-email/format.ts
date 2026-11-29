@@ -22,13 +22,13 @@ const MONTHS = [
 
 const CURRENCY_PREFIX: Record<ManagementCurrency, string> = { ARS: "$", USD: "US$" };
 
-/** `106118` ARS -> `$ 1.061,18`. */
+/** `106118` ARS -> `$ 1.061,18`; `-250` -> `-$ 2,50` (el signo antes del simbolo, igual que el panel y el PDF: `formatAmount`). */
 export function formatMoney(amount: bigint, currency: ManagementCurrency): string {
   const negative = amount < 0n;
   const abs = negative ? -amount : amount;
   const units = (abs / 100n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".");
   const cents = (abs % 100n).toString().padStart(2, "0");
-  return `${CURRENCY_PREFIX[currency]} ${negative ? "-" : ""}${units},${cents}`;
+  return `${negative ? "-" : ""}${CURRENCY_PREFIX[currency]} ${units},${cents}`;
 }
 
 /** `2026-12-01` -> `diciembre de 2026`. */

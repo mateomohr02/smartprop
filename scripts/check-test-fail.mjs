@@ -4,7 +4,7 @@
 // Reglas:
 //   1. `test.skip`, `it.skip`, `describe.skip`, `test.fixme`, `it.fixme`, `xit`, `xtest`, `xdescribe`:
 //      fallan siempre (no se saltea una prueba para que pase).
-//   2. Cada `test.fail` / `it.fail` lleva en la misma linea o en la anterior un comentario
+//   2. Cada `test.fail` / `it.fail` / `it.fails` / `test.fails` lleva en la misma linea o en la anterior un comentario
 //      `// BUG-<ID> <AAAA-MM-DD>` (ID alfanumerico, fecha valida). Sin eso falla.
 //   3. `test.fail` esta prohibido en `apps/api/test/isolation/**` y en archivos o casos SEC-01..SEC-15
 //      (nombre del archivo, del test o de un describe que lo contiene).
@@ -31,7 +31,8 @@ const EXCLUDED_PATHS = [".claude/worktrees"];
 const SPEC_FILE = /\.(test|spec)\.(ts|tsx)$/; // incluye .iso.test y .int.test
 const TESTS_DIR_FILE = /\.(ts|tsx|js|mjs|cjs)$/;
 
-const FAIL_CALL = /\b(?:test|it)\.fail\b/;
+// `test.fail` (Playwright) e `it.fails` / `test.fails` (Vitest).
+const FAIL_CALL = /\b(?:test|it)\.fails?\b/;
 const SKIP_CALL =
   /\b(?:(?:test|it)\.(?:skip|fixme)|(?:test\.)?describe\.(?:skip|fixme)|describe\.skip|xit|xtest|xdescribe)\b/;
 const BUG_COMMENT =

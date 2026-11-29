@@ -81,6 +81,9 @@ export interface DocumentsService {
  */
 const isAgent = (actor: DocumentsActor): boolean => actor.role === "agent";
 
+/** Documentos que la API genera (no se suben ni se borran por la API de documentos; O-68). */
+const SYSTEM_GENERATED_KINDS: ReadonlySet<string> = new Set(["receipt", "settlement"]);
+
 export function createDocumentsService(deps: DocumentsServiceDeps): DocumentsService {
   const { sequelize, storage, clock } = deps;
   const repository = deps.repository ?? createDocumentsRepository();
@@ -215,6 +218,12 @@ export function createDocumentsService(deps: DocumentsServiceDeps): DocumentsSer
       const userId = actor.userId;
       const document = await repository.findById(documentId);
       if (!document) throw notFound();
+      // O-68: los PDF que genera el sistema (recibos y liquidaciones) no se borran a mano, como tampoco se suben: 422 sin escrituras.
+      if (SYSTEM_GENERATED_KINDS.has(String(document.kind))) {
+        throw validationError([
+          { field: "kind", message: "Los recibos y las liquidaciones los genera el sistema" },
+        ]);
+      }
       if (document.status === "deleted") return;
       if (document.status === "pending") throw documentNotAvailable();
       if (!(await repository.markDeleted(document.id, clock.now()))) return;

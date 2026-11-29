@@ -448,6 +448,11 @@ export function createInstallmentsRepository(sequelize: Sequelize) {
                 t."reimbursesExpenseId"
            FROM "ContractLineTemplate" t
           WHERE t."tenantId" = $1 AND t."contractId" = $2
+            -- GM5-03: el cargo de reintegro de un gasto ANULADO ya no se cobra (el cargo programado no se puede borrar de un contrato activo).
+            AND NOT EXISTS (
+              SELECT 1 FROM "Expense" x
+               WHERE x."id" = t."reimbursesExpenseId" AND x."tenantId" = t."tenantId" AND x."status" = 'void'
+            )
           ORDER BY t."fromPeriod", t."createdAt", t."id"`,
         [tenantOf(ctx), contractId],
       );

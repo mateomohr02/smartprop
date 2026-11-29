@@ -228,6 +228,18 @@ export const MODEL_REGISTRY = {
   PaymentAllocation: { scope: "tenant-column", appPrivileges: ["SELECT", "INSERT"] },
   PaymentOwnerShare: { scope: "tenant-column", appPrivileges: ["SELECT", "INSERT", "UPDATE"] },
   Receipt: { scope: "tenant-column", appPrivileges: ["SELECT", "INSERT", "UPDATE"] },
+  // Gestion inmobiliaria v1 (D47, GM5-02, migracion 067). Sin acceso de superadmin ni de system (D47.5, SEC-19/SEC-20). Ninguna admite
+  // DELETE salvo `SettlementLine`, y solo con la liquidacion en borrador (lo exige un trigger): desde que se emite es APPEND-ONLY (SEC-22;
+  // el trigger lanza ante UPDATE, INSERT y DELETE para cualquier rol). `Expense` solo pasa a paid o void; `ExpenseOwnerShare` solo cambia
+  // `settlementId` y `voidedAt`; `OwnerSettlement` sigue una maquina de estados (una void es inmutable; no se borra: su numero no se
+  // reutiliza); `CashTransfer` solo pasa de posted a reversed.
+  Expense: { scope: "tenant-column", appPrivileges: ["SELECT", "INSERT", "UPDATE"] },
+  ExpenseOwnerShare: { scope: "tenant-column", appPrivileges: ["SELECT", "INSERT", "UPDATE"] },
+  OwnerSettlement: { scope: "tenant-column", appPrivileges: ["SELECT", "INSERT", "UPDATE"] },
+  SettlementLine: { scope: "tenant-column", appPrivileges: ["SELECT", "INSERT", "DELETE"] },
+  // Migracion 068 (GM5-13, O-67): intentos de pago de una liquidacion con su `Idempotency-Key`; APPEND-ONLY (SELECT e INSERT; trigger).
+  SettlementPayAttempt: { scope: "tenant-column", appPrivileges: ["SELECT", "INSERT"] },
+  CashTransfer: { scope: "tenant-column", appPrivileges: ["SELECT", "INSERT", "UPDATE"] },
   IndexValue: {
     scope: "global",
     globalRls: "index",

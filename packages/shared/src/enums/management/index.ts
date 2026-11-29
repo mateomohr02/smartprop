@@ -21,3 +21,8 @@ export * from "./alert.enums.js";
 export * from "./management-email.enums.js";
 // GM4 (D47): cobranzas.
 export * from "./payment.enums.js";
+// GM5 (D47): gastos, liquidaciones, traspasos y reportes.
+export * from "./expense.enums.js";
+export * from "./settlement.enums.js";
+export * from "./cash-transfer.enums.js";
+export * from "./report.enums.js";

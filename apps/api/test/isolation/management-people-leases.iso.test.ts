@@ -23,7 +23,11 @@ import {
   withTenantContext,
 } from "../../src/shared/tenancy/index.js";
 import { countRows, inContext } from "../../test-utils/db-context.js";
-import { startIsolationWorld, type TenantKey } from "../../test-utils/isolation-world.js";
+import {
+  diffSnapshots,
+  startIsolationWorld,
+  type TenantKey,
+} from "../../test-utils/isolation-world.js";
 import {
   bearer,
   bothSnapshots,
@@ -858,6 +862,15 @@ function resourceId(model: string, key: TenantKey): string {
     LeasePayment: t.leasePaymentId,
     Receipt: t.receiptId,
     // --- fin GM4-05 ---
+    // --- GM5-05 ---
+    CashTransfer: t.cashTransferId,
+    // --- fin GM5-05 ---
+    // --- GM5-04 --- la liquidacion anulada que deja la siembra comun
+    OwnerSettlement: t.ownerSettlementId,
+    // --- fin GM5-04 ---
+    // --- GM5-03 ---
+    Expense: t.expenseId,
+    // --- fin GM5-03 ---
   };
   const id = ids[model];
   if (!id)
@@ -880,6 +893,12 @@ function urlFor(route: RouteMeta, key: TenantKey, missing = false): string {
   // --- GM4-07 --- la cuenta corriente del propietario exige la moneda (si no, 422 antes de mirar el recurso)
   if (route.path === `${MGMT}/ledger/statements/owner/:personId`) url += "?currency=ARS";
   // --- fin GM4-07 ---
+  // --- GM5-06 --- el libro diario exige un rango (si no, 422): uno que incluye los asientos de la siembra
+  if (route.path === `${MGMT}/reports/ledger.csv`) url += "?from=2026-01-01&to=2026-12-31";
+  // --- fin GM5-06 ---
+  // --- GM5-04 --- lo pendiente de un propietario exige la moneda (si no, 422 antes de mirar el recurso)
+  if (route.path === `${MGMT}/owners/:personId/pending`) url += "?currency=ARS";
+  // --- fin GM5-04 ---
   return url;
 }
 
@@ -926,7 +945,28 @@ const ROUTE_BODIES: Record<string, unknown> = {
   // --- GM4-10a --- reversa de cobro: el motivo codificado valido por su forma
   "POST /payments/:id/reverse": { reasonCode: "entered_in_error" },
   // --- fin GM4-10a ---
+  // --- GM5-05 --- reversa de traspaso: el motivo codificado valido por su forma
+  "POST /cash/transfers/:id/reverse": { reasonCode: "entered_in_error" },
+  // --- fin GM5-05 ---
+  // --- GM5-04 --- liquidaciones: cuerpos validos por su forma (el registro valida antes de resolver el recurso)
+  "PUT /settlements/:id/exclusions": { excluded: [] },
+  "POST /settlements/:id/issue": undefined,
+  "POST /settlements/:id/pay": { paidOn: "2026-11-11" },
+  "POST /settlements/:id/void": undefined,
+  "POST /settlements/:id/reverse-payment": { reasonCode: "entered_in_error" },
+  "POST /settlements/:id/resend-email": undefined,
+  // --- fin GM5-04 ---
+  // --- GM5-03 --- gastos: cuerpos validos por su forma (pagar y anular)
+  "POST /expenses/:id/pay": { cashAccountId: randomUUID(), paidOn: "2027-01-01" },
+  "POST /expenses/:id/void": { reasonCode: "entered_in_error" },
+  // --- fin GM5-03 ---
 };
+
+// --- GM5-04 --- rutas que exigen `Idempotency-Key` (la sonda la manda: sin ella la ruta responde 422 antes de mirar el recurso)
+const IDEMPOTENT_ROUTES: ReadonlySet<string> = new Set([`POST ${MGMT}/settlements/:id/pay`]);
+const idempotencyHeader = (key: string): Record<string, string> =>
+  IDEMPOTENT_ROUTES.has(key) ? { "Idempotency-Key": "iso-gm5-04-matrix-key" } : {};
+// --- fin GM5-04 ---
 
 // ---------------------------------------------------------------------------------------------------------------------------
 describe("SEC-01 / SEC-21 · recurso ajeno = 404 identico a uno inexistente, por rol, y referencias cruzadas por cuerpo", () => {
@@ -1246,6 +1286,37 @@ const DESIGN_ROLES: Record<string, readonly Role[]> = {
   [`GET ${MGMT}/ledger/statements/lessee/:contractId`]: [O, A],
   [`GET ${MGMT}/ledger/statements/owner/:personId`]: [O, A],
   // --- fin GM4-07 ---
+  // --- GM5-05 --- Traspasos y cobertura (arquitectura «Caja y bancos, y libro»): O y A; el retiro de fondos propios (servicio) y revertir, solo O
+  [`POST ${MGMT}/cash/transfers`]: [O, A],
+  [`GET ${MGMT}/cash/transfers`]: [O, A],
+  [`POST ${MGMT}/cash/transfers/:id/reverse`]: [O],
+  [`GET ${MGMT}/cash/coverage`]: [O, A],
+  // --- fin GM5-05 ---
+  // --- GM5-06 --- Reportes (arquitectura «Gestion» §Reportes): O y A; el libro nunca es del agente (D48 O-53)
+  [`GET ${MGMT}/reports/delinquency`]: [O, A],
+  [`GET ${MGMT}/reports/active-contracts`]: [O, A],
+  [`GET ${MGMT}/reports/ledger.csv`]: [O, A],
+  // --- fin GM5-06 ---
+  // --- GM5-04 --- Liquidaciones a propietarios (arquitectura «Liquidaciones»): solo O y A; revertir el pago de una liquidacion, solo O
+  [`GET ${MGMT}/owners/:personId/pending`]: [O, A],
+  [`GET ${MGMT}/settlements`]: [O, A],
+  [`POST ${MGMT}/settlements`]: [O, A],
+  [`GET ${MGMT}/settlements/:id`]: [O, A],
+  [`PUT ${MGMT}/settlements/:id/exclusions`]: [O, A],
+  [`POST ${MGMT}/settlements/:id/issue`]: [O, A],
+  [`POST ${MGMT}/settlements/:id/pay`]: [O, A],
+  [`POST ${MGMT}/settlements/:id/void`]: [O, A],
+  [`POST ${MGMT}/settlements/:id/reverse-payment`]: [O],
+  [`POST ${MGMT}/settlements/:id/resend-email`]: [O, A],
+  [`GET ${MGMT}/settlements/:id/pdf`]: [O, A],
+  // --- fin GM5-04 ---
+  // --- GM5-03 --- Gastos (arquitectura «Gestion», «Gastos» y «Permisos por rol»): solo O y A; el agente recibe 403 (L19-18)
+  [`GET ${MGMT}/expenses`]: [O, A],
+  [`POST ${MGMT}/expenses`]: [O, A],
+  [`GET ${MGMT}/expenses/:id`]: [O, A],
+  [`POST ${MGMT}/expenses/:id/pay`]: [O, A],
+  [`POST ${MGMT}/expenses/:id/void`]: [O, A],
+  // --- fin GM5-03 ---
 };
 
 /** Rutas que el agente usa solo si el dueño activo `agentsCanCollect` (D48 O-46/O-47; sin el, 403 sin mirar el recurso). */
@@ -1336,7 +1407,7 @@ describe("SEC-29 · matriz de permisos por rol GENERADA del registro de rutas de
       const checked = { denied: 0, allowed: 0 };
       for (const route of routes) {
         const key = routeKey(route);
-        const token = bearer(world.panelToken("a", role));
+        const token = { ...bearer(world.panelToken("a", role)), ...idempotencyHeader(key) };
         const allowedByDesign = (DESIGN_ROLES[key] ?? []).includes(role);
         const hasParam = route.path.includes(":");
         // Una sonda que no modifica nada: con `:id`, el recurso del OTRO tenant (404); sin `:id`, una consulta o un cuerpo invalido.
@@ -1358,7 +1429,21 @@ describe("SEC-29 · matriz de permisos por rol GENERADA del registro de rutas de
         }
       }
       expect(checked.denied + checked.allowed).toBe(routes.length);
-      await expectUnchanged(world, before, `matriz · ${role}`);
+      // --- GM5-06 --- Exportar el libro diario deja SU `AuditLog` (rango y filas) en el tenant que lo pide: es lo unico que puede
+      // cambiar en A, y solo si el rol lo exporta (owner y admin; el agente recibe 403 y no cambia nada). B nunca cambia.
+      const after = await bothSnapshots(world);
+      expect(diffSnapshots(before.b, after.b), `matriz · ${role}: B cambio`).toEqual([]);
+      const changedInA = diffSnapshots(before.a, after.a);
+      if (role === "agent") expect(changedInA, `matriz · ${role}: A cambio`).toEqual([]);
+      else {
+        expect(
+          changedInA,
+          `matriz · ${role}: A cambio mas que el AuditLog de la exportacion`,
+        ).toEqual([
+          `AuditLog (${String(before.a.AuditLog?.length)} -> ${String((before.a.AuditLog?.length ?? 0) + 1)} filas)`,
+        ]);
+      }
+      // --- fin GM5-06 ---
       await setAgentsCanCollect(false);
     });
   }

@@ -9,8 +9,10 @@ import {
 import { Op } from "sequelize";
 import {
   AlertModel,
+  DocumentModel,
   LeaseContractModel,
   ManagementSettingsModel,
+  OwnerSettlementModel,
   PersonModel,
   RentAdjustmentModel,
   TenantModel,
@@ -60,6 +62,20 @@ export interface AlertsDigestData {
   byType: Record<AlertType, number>;
   /** Dueño y administradores ACTIVOS. */
   recipients: { id: string; email: string }[];
+}
+
+export interface SettlementIssuedData {
+  tenant: ManagementEmailTenant;
+  settlement: {
+    status: string;
+    number: number | null;
+    currency: ManagementCurrency;
+    cutoffDate: string;
+    netAmount: bigint;
+  };
+  owner: { name: string; emailNorm: string | null; anonymizedAt: Date | null };
+  /** El PDF vigente de la liquidacion (`documentId`); `null` si no tiene uno disponible de esa liquidacion. */
+  pdf: { storageKey: string } | null;
 }
 
 async function loadTenant(tenantId: string): Promise<ManagementEmailTenant> {
@@ -148,6 +164,81 @@ export function createManagementEmailRepository() {
         { noticeSentAt: at },
         {
           where: { tenantId, id: adjustmentId, status: "applied", noticeSentAt: null },
+          transaction,
+        },
+      );
+      return updated > 0;
+    },
+
+    /**
+     * La liquidacion con su propietario y el registro de su PDF; `null` si no existe en este tenant (un id ajeno tampoco aparece).
+     * Solo el numero, la moneda, el corte y el neto de ESA liquidacion: nunca lineas, honorarios ni datos de otros propietarios.
+     */
+    async loadSettlementIssued(
+      tenantId: string,
+      settlementId: string,
+    ): Promise<SettlementIssuedData | null> {
+      const { transaction } = requireContext();
+      const settlement = await OwnerSettlementModel.findOne({
+        where: { tenantId, id: settlementId },
+        attributes: [
+          "id",
+          "tenantId",
+          "ownerPersonId",
+          "status",
+          "number",
+          "currency",
+          "cutoffDate",
+          "netAmount",
+          "documentId",
+        ],
+        transaction,
+      });
+      if (!settlement) return null;
+      const owner = await PersonModel.findOne({
+        where: { tenantId, id: settlement.ownerPersonId },
+        transaction,
+      });
+      if (!owner) return null;
+      const document = settlement.documentId
+        ? await DocumentModel.findOne({
+            where: {
+              tenantId,
+              id: settlement.documentId,
+              ownerType: "owner_settlement",
+              ownerId: settlement.id,
+              kind: "settlement",
+              status: "available",
+            },
+            attributes: ["id", "tenantId", "storageKey"],
+            transaction,
+          })
+        : null;
+      return {
+        tenant: await loadTenant(tenantId),
+        settlement: {
+          status: settlement.status,
+          number: settlement.number,
+          currency: settlement.currency,
+          cutoffDate: settlement.cutoffDate,
+          netAmount: settlement.netAmount,
+        },
+        owner: { name: owner.name, emailNorm: owner.emailNorm, anonymizedAt: owner.anonymizedAt },
+        pdf: document ? { storageKey: document.storageKey } : null,
+      };
+    },
+
+    /** Registra cuando se envio el email de la liquidacion (`emailedAt`); solo en una emitida o pagada. Devuelve `true` si cambio. */
+    async markSettlementEmailed(
+      tenantId: string,
+      settlementId: string,
+      at: Date,
+    ): Promise<boolean> {
+      const { transaction } = requireContext();
+      const [updated] = await OwnerSettlementModel.update(
+        { emailedAt: at },
+        {
+          where: { tenantId, id: settlementId, status: { [Op.in]: ["issued", "paid"] } },
           transaction,
         },
       );

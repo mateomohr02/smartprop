@@ -1325,6 +1325,8 @@ Retención: permanente mientras exista el tenant; ver §8.7.
 | `grossAmount`, `lateFeeAmount`, `feeAmount`, `expenseAmount`, `carryoverAmount`, `netAmount` | bigint | totales de las líneas; `netAmount = gross + lateFee − fee − expense + carryover`; **puede ser negativo** (el propietario le debe a la inmobiliaria; se arrastra a la próxima) | 🟡 | — |
 | `issuedOn`, `issuedBy`, `paidOn`, `paidBy`, `paidCashAccountId`, `paymentReference`, `payTransactionId`, `documentId`, `voidedAt` | — | `paymentReference` hasta 60; la caja es de custodia `third_party`, misma moneda | ⚪ | — |
 
+**`SettlementPayAttempt`** (O-67, migración 068) · **append-only para cualquier rol** · una clave por fila: `settlementId`, `attempt` (1 a 99; el mismo número de `payAttempt` y de la clave del asiento D, O-57; **no es único**: un intento puede tener más de una clave), `idempotencyKey` (la cabecera `Idempotency-Key` del pago, 8 a 100 caracteres visibles; `UNIQUE (tenantId, idempotencyKey)`), `requestHash` (SHA-256 de la liquidación y del cuerpo canónico del pago; `^[0-9a-f]{64}$`), `createdBy`, `createdAt`; índice `(tenantId, settlementId, attempt)`. Vive en una tabla aparte porque `OwnerSettlement` solo guarda el intento vigente y la reversa del pago la devuelve a `issued`: una columna ahí olvidaría la clave de un intento revertido, justo la que un reintento tardío vuelve a traer. Reglas: la misma clave del intento vigente con el mismo cuerpo → 200 con el mismo resultado; la misma clave con otro cuerpo (o sobre otra liquidación) → 409 `IDEMPOTENCY_CONFLICT`; la clave de un intento revertido → 409 `ALREADY_REVERSED`, sin asiento ni escrituras; una clave nueva con la liquidación `issued` abre el intento siguiente; una clave nueva con el **mismo cuerpo** sobre el pago vigente → 200 y la clave queda anotada contra ese intento (si luego se revierte el pago, esa clave también da 409 `ALREADY_REVERSED`). Solo IDs y un hash: sin datos personales. ⚪.
+
 **`SettlementLine`** · **append-only desde que se emite** · `settlementId`, `position`, `kind` (`collection`, `late_fee`, `fee`, `expense`, `carryover`, `reversal`), `referenceType` y `referenceId` (`payment_owner_share`, `expense_owner_share` u `owner_settlement` para el arrastre), `contractId` y `propertyId` (para agrupar el PDF), `periodMonth`, `amount` (con signo). Es una **foto**: en `draft` se regenera completa; al emitir, trigger de inmutabilidad. **Sin nombres ni textos**: el PDF los resuelve al renderizar. 🟡.
 
 #### 8.3.8 Documentos (I13), alertas (I12), importación (I15) y conteos
@@ -1455,6 +1457,7 @@ Resumen del `MODEL_REGISTRY` de gestión. Todas son `scope: "tenant-column"` sal
 | `Expense` | SELECT, INSERT, UPDATE | — | — | |
 | `OwnerSettlement` | SELECT, INSERT, UPDATE | — | — | máquina de estados por trigger |
 | `SettlementLine` | SELECT, INSERT, DELETE | — | — | DELETE solo en borrador (regeneración) |
+| `SettlementPayAttempt` | SELECT, INSERT | — | — | append-only para cualquier rol (trigger); `UPDATE`, `DELETE` y `TRUNCATE` lanzan |
 | `Document` | SELECT, INSERT, UPDATE | — | — | **sin DELETE**; trigger de columnas |
 | `Alert` | SELECT, INSERT, UPDATE | — | — | |
 | `ImportJob` | SELECT, INSERT, UPDATE | — | — | |
@@ -1530,7 +1533,7 @@ Por qué no se migra `Contact` a `Person` (la idea original de D6 y de `gestion-
 | INV-04 | El saldo de una cuenta (`LedgerBalance`) es la suma de sus movimientos; ninguna columna guarda un saldo que lo contradiga |
 | INV-05 | Σ `PaymentOwnerShare` de un cobro (bruto + punitorios del propietario − honorarios) + honorarios + punitorios de la inmobiliaria = monto del cobro |
 | INV-06 | Con todas las cuotas emitidas, `1.4` = `2.2` (sin cobros no hay nada que dividir entre propietarios) |
-| INV-07 | **Cobertura de terceros:** saldo de las cajas de custodia `third_party` ≥ Σ de los saldos positivos de `2.1`, `2.3`, `2.4` y `2.7`. Ninguna operación (traspaso, pago de gasto, pago de liquidación) la deja negativa; una reversa sí puede dejarla negativa y levanta la alerta `coverage_deficit` |
+| INV-07 | **Cobertura de terceros:** saldo de las cajas de custodia `third_party` ≥ Σ de los saldos positivos de `2.1`, `2.3`, `2.4` y `2.7`. Ninguna operación (traspaso, pago de gasto, pago de liquidación) la deja negativa; una reversa (O-49) o el reconocimiento de un gasto (O-66) sí pueden dejarla negativa y levantan la alerta `coverage_deficit` |
 | INV-08 | La suma de `shareBp` por inmueble y por contrato es 10000 |
 | INV-09 | `LeaseContract.currentRentAmount` = `newAmount` del último ajuste `applied` (o `baseRentAmount`) |
 | INV-10 | `Installment.paidAmount` = Σ de `PaymentAllocation.amount` de tipo `line` de cobros `posted` de esa cuota; su estado deriva de eso y de `totalAmount` |
@@ -1565,6 +1568,7 @@ Por qué no se migra `Contact` a `Person` (la idea original de D6 y de `gestion-
 | `065-management-installments-indexes` | GM3 | `IndexValue` (con su política `index`), `RentAdjustment`, `Installment`, `InstallmentLine`, `Alert` (parte de alertas de cuotas) |
 | `066-management-payments` | GM4 | `LeasePayment`, `PaymentAllocation`, `PaymentOwnerShare`, `Receipt` |
 | `067-management-settlements-cash` | GM5 | `Expense`, `ExpenseOwnerShare`, `OwnerSettlement`, `SettlementLine`, `CashTransfer` |
-| `068-management-import-stats` | GM6 | `ImportJob`, `ImportRow`, `ManagementStats` (con su política de lectura del superadmin) |
+| `068-settlement-pay-attempt` | GM5-13 | `SettlementPayAttempt` (O-67); reemplaza `owner_settlement_guard` (`CREATE OR REPLACE` explícito): un PDF `deleted` se reemplaza (O-68) y el documento nuevo debe ser de esa liquidación (`ownerType = owner_settlement`, `ownerId`) |
+| `069-management-import-stats` | GM6 | `ImportJob`, `ImportRow`, `ManagementStats` (con su política de lectura del superadmin) |
 
 Cada migración incluye `down`, las políticas RLS, los privilegios mínimos explícitos, los triggers de su tabla y la entrada en `MODEL_REGISTRY`; se prueba en los tres tipos de suite (integración, contrato, aislamiento).

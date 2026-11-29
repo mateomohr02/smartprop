@@ -195,6 +195,13 @@ describe("defineRoute · validaciones de la declaracion", () => {
       "/API/v1/users",
       "/api//users",
       "/",
+      // La extension de archivo solo va en el ULTIMO segmento y solo con letras o numeros (GM5-06).
+      "/api/v1/a.csv/b",
+      "/api/v1/reports/ledger.",
+      "/api/v1/reports/.csv",
+      "/api/v1/reports/ledger.c-sv",
+      "/api/v1/reports/ledger.csv.csv",
+      "/api/v1/reports/:id.csv",
     ]) {
       expect(
         () =>
@@ -202,7 +209,14 @@ describe("defineRoute · validaciones de la declaracion", () => {
         path,
       ).toThrow(RouteDefinitionError);
     }
-    // Literales con guion y parametros desde el segundo segmento si.
+    // Literales con guion y parametros desde el segundo segmento si; y una extension de archivo en el ultimo segmento (GM5-06).
+    createRouteRegistry().defineRoute({
+      ...base,
+      method: "get",
+      path: "/api/v1/management/reports/ledger.csv",
+      surface: "panel",
+      roles: ["owner"],
+    });
     createRouteRegistry().defineRoute({
       ...base,
       method: "get",
