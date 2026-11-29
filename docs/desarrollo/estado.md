@@ -25,8 +25,8 @@
 | GM3 | ✅ integrado en `feat/gestion` (PR #13, CI verde en el runner propio): cuotas, índices, ajustes, alertas, emails, backoffice de índices, panel G5/G7/G12/B5, aislamiento, casos de oro, E2E-14c y dos pasadas de seguridad | pendiente (demo) |
 | GM4 | ✅ cerrado en `feat/gm4-cobranzas` (PR contra `feat/gestion` con el CI en el runner propio): cajas, cobranzas, recibos PDF, anulación de cuotas, deuda, mora, cuentas corrientes, panel G6/G10/G11, aislamiento, golden, propiedades, E2E-14d/e y circuito estricto de pagos | demo al final (GM6) |
 | GM5 | ✅ cerrado en `feat/gm5-liquidaciones` (2026-11-29): gastos, liquidaciones a propietarios, traspasos, retiro de fondos propios, cobertura de terceros, reportes y CSV, panel G8/G9/G10/G13, aislamiento, golden, propiedades, E2E-14f y circuito estricto de pagos | demo al final (GM6) |
-| GM6 | ⏳ pendiente (plan en `plan-gestion.md`); se integra en `feat/gestion`, **no en `main`** | — |
-| GM7 | ⏳ validación y PR único `feat/gestion` → `main` (D47.8) | — |
+| GM6 | ✅ cerrado en `feat/gm6-importacion` (2026-11-30): importación desde planilla, alertas restantes, resumen, configuración, aislamiento completo, golden, propiedades, E2E-14g y E2E-14h y revisión de seguridad completa del módulo; se integra en `feat/gestion`, **no en `main`** | demo al final (GM7) |
+| GM7 | ⏳ entorno de validación, contador, compuerta completa, prueba del humano y PR único `feat/gestion` → `main` (D47.8) | — |
 
 Fuera del plan de hitos y ya integrado: decisiones D28 a D37 (login con Google, token de emails, cuentas reales en la demo, emails HTML, filtros y financiación, visitas, métricas por publicación, Inicio, tema de once colores y demo de SmartProp). El detalle está en «Estado actual (2026-11-23)».
 
@@ -77,7 +77,7 @@ Fuera del plan de hitos y ya integrado: decisiones D28 a D37 (login con Google, 
 - Prototipo sin G6, G10 ni G11 (GM0-04).
 - A validar con el contador: O-43/O-56 (reparto y neto negativo al Debe de `2.1`), O-44, O-50.
 
-**Siguiente:** GM6 (importación, alertas restantes, carga k6 y demo). Por pedido del humano (2026-11-28), GM4 a GM6 se encadenan sin demo intermedia; la demo es al final.
+**Siguiente:** GM7 (ver «Cierre de GM6»). Por pedido del humano (2026-11-28), GM4 a GM6 se encadenaron sin demo intermedia; la demo es al final.
 
 **Pendiente del humano (no bloquea GM1):**
 1. GM0-01: cuenta de Cloudflare R2 con un bucket privado y un token limitado a ese bucket (hasta entonces se usa el almacenamiento falso).
@@ -120,6 +120,56 @@ Fuera del plan de hitos y ya integrado: decisiones D28 a D37 (login con Google, 
 - Vercel: el paso «ignorar build» falla en ramas que no son `main` porque `VERCEL_GIT_PREVIOUS_SHA` no existe en el clon (el preview de las ramas de gestión está roto); se arregla en el panel de Vercel y **requiere permiso del humano**.
 - El CI corre en un runner local en la PC del humano: las corridas pesadas en paralelo (agentes y CI) producen timeouts. Evitar solapar el CI con corridas locales pesadas.
 - Siguen abiertas las deudas de GM4 listadas más arriba (PDF del recibo con conexión retenida, rechazo al revertir con déficit de cobertura, `PaymentOwnerShare` por cobro, `receipt` en `DocumentUploadFieldsSchema`, depósito desde caja inactiva, prototipo sin G6/G10/G11 y validación contable de O-43/O-44/O-50/O-56); GM5 las hereda sin cambios. Se suma a la validación contable el neto negativo y el reparto de O-64 a O-67.
+
+
+## Cierre de GM6 (2026-11-30)
+
+**GM6 (importación desde planilla, alertas restantes, resumen y piloto) — 2026-11-30.** Rama `feat/gm6-importacion`, con las tareas GM6-01 a GM6-11 integradas por `chore: merge ...`:
+- **GM6-01** contratos de shared: enums, códigos `IMPORT_*`, importación, conteos del backoffice, resumen del panel y severidad de `owner_unsettled` y `coverage_deficit` (D48 O-69 a O-72).
+- **GM6-02** migración 069 (`ImportJob`, `ImportRow`, conteos de gestión; `failureCode`, `createdBy`, `confirmedBy`; D48 O-73). **GM6-05** jobs `management-stats` y `management-sweep` de importaciones y ruta de conteos del backoffice.
+- **GM6-03** lector de CSV y XLSX sin fórmulas, plantilla, validación por fila, vista previa y rutas de plantilla, subida, vista previa y cancelar. **GM6-04** confirmar y aplicar en el worker (handler `management_import`, todo o nada, saldos de apertura contra `3.1`; O-76).
+- **GM6-06** alertas `owner_unsettled` y `coverage_deficit` en el job diario y `GET /overview` (O-74, O-75).
+- **GM6-07** panel G14 importar (plantilla, subida, vista previa, resultado). **GM6-08** panel G1 resumen, G12 con resumen por tipo y gravedad (bandeja compacta), G15 configuración y tarjeta B4 del backoffice con solo conteos; Resumen y Configuración en el menú de Gestión.
+- **GM6-09** suite de aislamiento completa del módulo (`management-all.iso`), barrido de datos personales (`management-pii.iso`), golden de la importación, propiedades de la importación e INV-14, k6 de gestión. **GM6-10** E2E-14g (importación y alertas) y E2E-14h (recorrido de la gestión). **GM6-11** revisión de seguridad completa del módulo y correcciones.
+- Correcciones intermedias: BUG-GM609-1 (apertura de más de 100 movimientos: se parte en asientos de 100, O-77, `db36ddc`), BUG-GM610-1 (confirmar responde 202) y BUG-GM610-2 (`field` en los errores de archivo) en `a6b2363`, rótulos de alertas del resumen diario tomados de shared, concordancia de los mensajes de días de los ajustes, bandeja G12 densa, y las pruebas de integración que esperaban 200 al confirmar.
+
+**Decisiones provisorias del hito (por recomendación; las valida el humano):**
+- **O-69** el CSV trae las siete hojas en un archivo con `#hoja,<nombre>`; inmuebles y contratos llevan un `codigo` y las personas se referencian por tipo y número de documento.
+- **O-70** los propietarios van en la fila del inmueble (hasta 4); los saldos de inquilinos se importan como cuotas adeudadas con el asiento A; los de propietarios y cajas, contra `3.1`.
+- **O-71** el asiento de apertura se fecha el día local de la confirmación; los cargos programados no se importan; importes con hasta 2 decimales y sin separador de miles.
+- **O-72** `ImportJob.failureCode`; `/overview` informa cuotas del mes por estado y «a liquidar» como suma de saldos positivos de `2.1`.
+- **O-73** retención y estados de la importación: `data` se vacía al cancelar o vencer y a los 7 días de terminada; `errors` solo guarda `{field, code}`; el mismo archivo no se importa dos veces.
+- **O-74** `owner_unsettled` cuenta los días desde el primer crédito en `2.1` posterior a la última liquidación emitida o pagada.
+- **O-75** `coverage_deficit` usa un solo criterio en todas sus vías: el déficit de INV-07 por moneda.
+- **O-76** saldos de apertura en una transacción por moneda; confirmar dos veces responde 409 sin encolar otro job; la vista previa valida el teléfono como el worker.
+- **O-77** la apertura de cada moneda se parte en asientos de hasta 100 movimientos, todos en la misma transacción del job.
+- **O-78** jobs largos del outbox con `maxRuntimeMs` y reserva renovable; barrido de importaciones sin progreso; se vuelve a leer el estado del tenant y la feature al aplicar; caché por transacción del libro.
+
+**Pruebas:**
+- Aislamiento completo del módulo (`management-all.iso`): **1142** pruebas en verde, más el barrido de datos personales (`management-pii.iso`, SEC-30, INV-14).
+- Golden CO-01 a CO-06 más el de la importación (saldos de apertura al centavo); propiedades INV-01 a INV-14 más las de la importación (todo o nada, balance, idempotencia).
+- E2E-14g (23 pruebas) y E2E-14h (7 pruebas): importación con 22 filas con error, alertas en dos zonas horarias y axe (graves y críticas) más 375 px sin desborde en 29 pantallas de G1 a G15, G14, G12 y B4.
+- Revisión de seguridad completa del módulo **APROBADA** tras corregir **M1** (un `.xlsx` hostil de 12 KB bloqueaba el event loop unos 3,7 s y usaba unos 400 MB: se topean celdas, strings y etiquetas antes de parsear y la lectura corre en un hilo con plazo y tope de memoria, `01777fb`) y **M2** (importación colgada: reserva renovable, barrido y `STATE_CHANGED`, `db36ddc`); verificación final aprobada. La matriz de trazabilidad (§7.9 y §7.10) tiene el detalle por rama.
+
+**Deuda registrada de GM6 (no bloquea):**
+- **Carga:** la medición k6 y NF-07 (importar 5.000 filas en menos de 60 s; unos 45 s medidos en una PC cargada) quedan pendientes en el entorno de validación (GM7-01); `tests/load/management.js` está verificado solo con `node --check`.
+- **Tope descomprimido del XLSX:** 4 MB por hoja (10 MB en total). Una planilla de 5.000 filas por 19 columnas con strings en línea no entra; Excel y LibreOffice usan strings compartidos y sí entran. Subir el tope solo si un piloto lo necesita.
+- **Cupo de subidas:** es por proceso; con 2 réplicas de la API, hasta 4 subidas simultáneas.
+- **Firma de la importación:** el rol queda fijo en `admin` con `confirmedBy` y no se revalida el rol del usuario al aplicar (a criterio del humano).
+- **Caché del libro por transacción:** supone que no se asienta dentro de savepoints; hoy ningún flujo lo hace, y agregar uno exige revisar la caché (nota en el código).
+- **Barrido de importaciones:** marca `failed` (`INTERNAL_ERROR`) las que no avanzan hace 60 minutos; documentarlo en el runbook de operación (GM7).
+- **Resend falso:** no reenvía los adjuntos a Mailpit (ya en GM5); el E2E los verifica por el registro de envíos del worker.
+- **Demo:** los avisos de índices ICL sin cargar aparecen en la demo mientras no corra `index-sync` con datos reales (GM0-02).
+- Siguen abiertas, sin cambios y sin duplicarse aquí, las deudas de GM4 y GM5 listadas arriba (incluida la validación contable de O-43/O-44/O-50/O-56 y de O-64 a O-67).
+
+**Siguiente: GM7.**
+1. GM7-01: el humano aprueba el entorno de validación separado de staging (puede tener costo); allí se corren k6, NF-07 y los bytes contra R2 real.
+2. El contador valida los casos de oro (FUN-30) y las decisiones contables.
+3. Compuerta completa del módulo: CI, aislamiento, golden, propiedades, E2E y revisión de seguridad final.
+4. Prueba del humano con la demo.
+5. PR único `feat/gestion` → `main` (D47.8).
+
+Pendiente del humano además: validar D48 O-1 a O-78 (lista en `COWORK.md`) y la cuenta de R2 (GM0-01).
 
 
 ## Estado anterior (2026-11-24): D43 cobros y D44 plantillas y demos

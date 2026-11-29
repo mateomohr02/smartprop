@@ -656,10 +656,12 @@ Respuestas: `{ status, data, message? }`; listas con `PaginatedDto<T>`. Los mont
 | `GET /imports/template?format=csv\|xlsx` | O A | → archivo de la plantilla | — |
 | `POST /imports` | O A | `multipart/form-data`: `file` → 201 `ImportPreviewDto` | 413 `IMPORT_FILE_TOO_LARGE`; 422 `IMPORT_FILE_INVALID`; 409 `IMPORT_DUPLICATE_FILE` |
 | `GET /imports/:id`, `GET /imports/:id/rows?status&page` | O A | → `ImportJobDto`, `PaginatedDto<ImportRowDto>` | — |
-| `POST /imports/:id/confirm` | O A | `ImportConfirmSchema` (`skipInvalidRows`) → 202 `ImportJobDto` | 409 `IMPORT_HAS_ERRORS`, `IMPORT_EXPIRED`, `INVALID_TRANSITION` |
+| `POST /imports/:id/confirm` | O A | `ImportConfirmSchema` (`skipInvalidRows`) → **202** `ImportJobDto` (encola el job `management_import`; el avance se consulta con `GET /imports/:id`) | 409 `IMPORT_HAS_ERRORS`, `IMPORT_EXPIRED`, `INVALID_TRANSITION` |
 | `POST /imports/:id/cancel` | O A | → `ImportJobDto` | 409 `INVALID_TRANSITION` |
 | `GET /settings`, `PUT /settings` | O A (lee), O (escribe) | `ManagementSettingsUpdateSchema` → `ManagementSettingsDto` | — |
 | `GET /overview` | O A | → `ManagementOverviewDto` (contratos activos, cuotas del mes, deuda vencida por moneda, a liquidar, alertas críticas) | — |
+
+**Lector de planillas (SEC-31, O-78).** Archivo de hasta 5 MB y 5.000 filas. El `.xlsx` es un zip que se valida antes de descomprimir: hasta 200 entradas, 4 MB descomprimidos por parte y 10 MB en total; se cuentan celdas `<c>`, strings, estilos (`<xf>`) y etiquetas antes de parsear y se rechazan fórmulas, macros y vínculos externos. La lectura corre en un hilo aparte (`worker_threads`) con plazo de 15 s y tope de memoria de 384 MB, para que un archivo hostil no bloquee el event loop de la API.
 
 #### Backoffice (superadmin, 2FA)
 
@@ -714,7 +716,7 @@ Todos corren en el proceso del worker (mismo código, una réplica con candado d
 | `management-sweep` | cada hora | Borra los objetos de R2 de documentos `deleted` (a los 7 días), limpia `pending` de más de 1 hora, vacía `ImportRow.data` a los 7 días y borra las filas a los 30, vence importaciones sin confirmar | borrados por condición |
 | `index-sync` | cada 6 h, **global**, rol `system`, sin tenant | L16: trae ICL e IPC con `IndexProvider` y hace `UPSERT` (no pisa un valor `manual`); alerta al superadmin (`admin_alert`) si falta un valor esperado | `UNIQUE (series, valueDate)` |
 | Handler `email` (plantillas de gestión) | outbox | `settlement_issued`, `rent_adjustment_notice`, `alerts_digest` | clave del `OutboxJob` |
-| Handler `management_import` | outbox | Aplica una importación confirmada en una transacción (L20) | estado del `ImportJob` |
+| Handler `management_import` | outbox | Aplica una importación confirmada en una transacción (L20). Es de trabajo largo: declara `maxRuntimeMs` (15 min) y el runner renueva la reserva del job (`nextRunAt`) en una transacción corta aparte, sin consumir intentos; si ve que la fila ya no es de ese intento, aborta `job.signal` y la aplicación hace rollback (O-78) | estado del `ImportJob`; la exclusión mutua la da el `FOR UPDATE` de su fila, con `lock_timeout` de 10 s |
 
 **Zonas horarias.** Cada job decide «hoy» por tenant con `localDay(clock, tenant.timezone)`. Las pruebas usan `FakeClock` y dos tenants con zonas distintas (Córdoba y São Paulo) para verificar el corte de día (FUN-16, NF-07).
 

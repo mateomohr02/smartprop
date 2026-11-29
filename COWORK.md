@@ -566,3 +566,109 @@
 | **Verificación** | Golden CO-03 (retiro), CO-04 y CO-04b; propiedades INV-07 e INV-12 estables 10/10; aislamiento 938/938; E2E-14f 50/50; revisión de seguridad APROBADA. CI del PR en el runner propio. |
 | **Pendiente** | Validar O-64 a O-68 y la deuda de `docs/desarrollo/estado.md` (código propio para saldo insuficiente de una caja propia, política de retención de los PDF en R2, resumen de deuda duplicado en «Registrar cobro»); permiso para corregir el paso «ignorar build» de Vercel en ramas de gestión; validación contable de O-43/O-44/O-50/O-56; PR de GM5 contra `feat/gestion` con el CI verde; demo al final (GM6). |
 
+
+### Entrada 13.7 — GM6 importación desde planilla, alertas restantes y resumen (2026-11-30)
+
+| Campo | Registro |
+|---|---|
+| **Propuesta de IA** | GM6 en tareas paralelas: contratos de importación y resumen, migración 069, lector de CSV y XLSX sin fórmulas con plantilla, vista previa y validación por fila, confirmación y aplicación en el worker (todo o nada, saldos de apertura contra `3.1`), alertas `owner_unsettled` y `coverage_deficit`, `GET /overview`, panel G1, G12, G14, G15 y la tarjeta B4 del backoffice, aislamiento completo del módulo, casos de oro, propiedades, E2E y revisión de seguridad completa de GM1 a GM6. |
+| **Decisión del orquestador** | Huecos resueltos por recomendación (D48 O-69 a O-78), todos provisorios. Los más relevantes: el CSV con las siete hojas en un archivo (O-69), la apertura partida en asientos de 100 movimientos (O-77, tras BUG-GM609-1) y los jobs largos con reserva renovable (O-78). La revisión de seguridad aprobó el módulo tras corregir M1 (un `.xlsx` hostil bloqueaba el event loop y usaba unos 400 MB: topes de celdas, strings y etiquetas, y lectura en un hilo con plazo) y M2 (importación colgada: reserva renovable, barrido a los 60 minutos y relectura del estado del tenant al aplicar). Los defectos BUG-GM610-1 (confirmar respondía 200 y el diseño dice 202) y BUG-GM610-2 (errores de archivo sin `field`) se corrigieron en el código. |
+| **Decisión humana** | Hasta ahora ninguna sobre el hito: todo es provisorio. Se mantiene el pedido de ver la demo al final. |
+| **Verificación** | Aislamiento completo del módulo 1142 pruebas y barrido de datos personales; golden CO-01 a CO-06 y el de la importación al centavo; propiedades INV-01 a INV-14 y las de la importación; E2E-14g (23) y E2E-14h (7) con axe y 375 px en 29 pantallas; revisión de seguridad APROBADA y verificación final aprobada. CI en el runner propio. |
+| **Pendiente** | Validar O-69 a O-78 y el resto de las decisiones provisorias de la lista siguiente. Deuda de GM6 en `docs/desarrollo/estado.md` («Cierre de GM6»): k6 y NF-07 en el entorno de validación (GM7-01), tope de 4 MB descomprimidos por hoja del XLSX, cupo de subidas por proceso, rol de firma de la importación fijo en `admin`, caché del libro y savepoints, barrido de importaciones a documentar en el runbook, adjuntos del fake de Resend y avisos de índices ICL sin cargar en la demo. Después: GM7 (entorno de validación, contador, compuerta completa, prueba del humano y PR único a `main`). |
+
+#### Cierre del módulo de gestión GM1 a GM6: decisiones provisorias que el humano tiene que validar
+
+El módulo quedó completo en las ramas de gestión, sin pasar a `main` (D47.2). Todas las decisiones de abajo las tomó el orquestador por recomendación y están registradas en `docs/decisiones.md` (D48); ninguna fue validada todavía. El humano puede vetar cualquiera. Las marcadas con (contador) además necesitan la validación contable de GM7.
+
+**Diseño inicial (O-1 a O-18):**
+- **O-1** ventana de índices configurable por contrato (IPC con 2 meses de desfase, ICL con 0 días); a validar con un abogado.
+- **O-2** los ajustes se aplican a mano con vista previa; sin confirmar, la cuota no se emite y hay alerta crítica.
+- **O-3** un cobro mayor que la deuda se rechaza (sin saldos a favor).
+- **O-4** un cobro en otra moneda que la del contrato se rechaza (sin tipo de cambio).
+- **O-5** todas las líneas de la cuota se acreditan al propietario; los gastos se pagan desde su cuenta y el inquilino los reintegra.
+- **O-6** honorarios de colocación (4.3) fuera de la v1.
+- **O-7** una sola cuenta 1.1 de efectivo; la custodia la indica la caja.
+- **O-8** los propietarios de un contrato firmado no cambian: se rescinde y se firma otro.
+- **O-9** imputación dentro de la cuota: punitorio, alquiler, expensas, servicios, cargos (contador).
+- **O-10** a los 180 días de la baja de un tenant se anonimiza a las personas, se borran documentos e importaciones y se conserva el libro sin personas.
+- **O-11** sin fotos de saldos (`BalanceSnapshot`) en la v1.
+- **O-12** una importación no se deshace entera: se corrige con reversas.
+- **O-13** sin antivirus: solo PDF, JPEG y PNG verificados por contenido y descarga forzada.
+- **O-14** la lista bloqueante de `CLAUDE.md` se amplía con los casos de gestión al integrar (GM7-06).
+- **O-15** sin cierre de período: un asiento admite hasta 62 días hacia atrás, solo el owner, con `AuditLog`.
+- **O-16** la importación crea inmuebles mínimos sin publicación cuando no existen.
+- **O-17** la regla del régimen `law27737` (ICL cada 4 meses) vive en un solo lugar de shared; a validar por un abogado.
+- **O-18** cobros sin identificar y conciliación de tres vías fuera de la v1; el control es la cobertura de fondos de terceros.
+
+**GM1 (O-19 a O-24):**
+- **O-19** un asiento común sobre una cuenta o caja inactiva se rechaza; una reversa sí se permite.
+- **O-20** una reversa no puede fecharse antes que el asiento original.
+- **O-21** la base impone INV-03: la reversa invierte exactamente los movimientos de la original.
+- **O-22** tope de volumen de débitos por tenant y moneda y tope de movimientos por asiento.
+- **O-23** toda ruta de gestión declara sus roles; ninguna admite `agent` salvo lista explícita (vacía en GM1).
+- **O-24** la numeración de recibos y liquidaciones solo avanza de a uno (lo impone la base).
+
+**GM2 (O-25 a O-30):**
+- **O-25** el agente no cambia el tipo ni el número de documento de una persona.
+- **O-26** los garantes se pueden quitar con el contrato en borrador o activo; propietarios y cargos programados solo en borrador.
+- **O-27** al activar un contrato se conservan los propietarios del borrador.
+- **O-28** un documento borrado se purga de R2 a los 7 días, con `AuditLog` de solo IDs.
+- **O-29** el agente ve, sube y descarga solo documentos de tipo contrato.
+- **O-30** subidas de documentos: 20 por hora por usuario, 2 simultáneas por usuario y por tenant, 30 s para recibir.
+
+**GM3 (O-31 a O-41):**
+- **O-31** un ajuste revertido cuenta como resuelto y la cuota se emite con el monto previo.
+- **O-32** el ancla del ajuste avanza al aplicar y al omitir.
+- **O-33** no se generan ajustes de períodos anteriores al primero con cuota.
+- **O-34** no se propone el ajuste N+1 hasta resolver el N.
+- **O-35** plazo de espera del índice: IPC hasta el día 20 del mes siguiente; ICL hasta 3 días.
+- **O-36** una línea de cuota sin monto solo puede existir en una cuota en borrador.
+- **O-37** una cuota con total negativo queda en borrador con motivo de revisión y alerta.
+- **O-38** índice faltante: aviso al superadmin, uno por serie y por día.
+- **O-39** la alerta de cuota en borrador se mantiene mientras haya un borrador con motivo; crítica en meses anteriores.
+- **O-40** revertir un ajuste se rechaza si hay cuotas emitidas desde su período.
+- **O-41** plausibilidad de índices: se rechaza el lote entero si una revisión cambia más de 1 % o un valor nuevo difiere más de 25 %.
+
+**GM4 (O-42 a O-56):**
+- **O-42** la vista previa del cobro la calcula el panel con la misma función de shared; la API recalcula.
+- **O-43** reparto por propietario al cancelar una cuota sin residuos de centavos (corregida por O-56) (contador).
+- **O-44** el punitorio con varios propietarios se reparte una vez por cobro (contador).
+- **O-45** cobro en efectivo contra una caja que no es de efectivo: 422 sobre `method`; cajas repetidas o desactivar con saldo: 409.
+- **O-46** el agente con `agentsCanCollect` cobra pero no ve honorarios.
+- **O-47** el agente con `agentsCanCollect` lee las cajas activas.
+- **O-48** reversa repetida del mismo cobro con el mismo motivo: 200 con la misma reversa; con otro motivo, 409.
+- **O-49** una reversa que deja sin cobertura de terceros la puede hacer el owner (abre alerta) y no el admin.
+- **O-50** revertir un cobro que no es el último de su cuota recompone el estado repitiendo los vigentes (contador).
+- **O-51** registrar un cobro no encola emails ni avisos.
+- **O-52** recibos con una sola secuencia sin saltos por tenant, no por punto de venta.
+- **O-53** las cuentas corrientes son solo de owner y admin; el agente no ve el libro.
+- **O-54** anular una cuota emitida solo sin cobros vigentes; repetirla da 409.
+- **O-55** mora: una alerta por cuota vencida; `warning` de 1 a 30 días y `critical` desde 31.
+- **O-56** reparto por propietario de un cobro por acumulado de cada cuota (contador).
+
+**GM5 (O-57 a O-68):**
+- **O-57** pagar una liquidación tras revertir su pago lleva el número de intento en la clave del asiento.
+- **O-58** cerrar una liquidación con neto cero o negativo usa el mismo pago sin caja; el negativo se arrastra a la próxima.
+- **O-59** no se revierte el pago de una liquidación cuyo neto negativo ya se arrastró.
+- **O-60** reenviar a un propietario sin email o pedir el libro por más de 366 días da 422.
+- **O-61** el retiro de fondos propios solo si el excedente de cobertura de terceros no queda negativo.
+- **O-62** las exclusiones de un borrador se guardan en `excludedItems` y las partes se marcan al emitir.
+- **O-63** columnas de la migración 067 sobre el modelo: idempotencia y campos de anulación.
+- **O-64** el gasto a cargo de la inmobiliaria exige proveedor; pagar desde caja de terceros respeta INV-07; el reintegro va a la primera cuota sin emitir (contador).
+- **O-65** emitir una liquidación exige que el borrador siga siendo lo que se vio; una anulada con número entrega un PDF aparte.
+- **O-66** reconocer un gasto que deja negativa la cobertura de terceros no se frena y abre `coverage_deficit`.
+- **O-67** el pago de una liquidación es idempotente por clave guardada por intento.
+- **O-68** los PDF del sistema no se borran a mano; el reenvío de una liquidación tiene tope de 5 por hora.
+
+**GM6 (O-69 a O-78):**
+- **O-69** el CSV trae las siete hojas en un archivo con `#hoja,<nombre>` y referencias por código o por documento.
+- **O-70** propietarios en la fila del inmueble (hasta 4); saldos de inquilinos como cuotas adeudadas; los de propietarios y cajas contra `3.1`.
+- **O-71** apertura fechada el día local de la confirmación; sin cargos programados; importes con hasta 2 decimales y sin separador de miles.
+- **O-72** `ImportJob.failureCode`; el resumen `/overview` informa cuotas por estado y «a liquidar» como suma de saldos positivos de `2.1`.
+- **O-73** retención y estados de la importación; el mismo archivo no se importa dos veces.
+- **O-74** `owner_unsettled` cuenta desde el primer crédito posterior a la última liquidación.
+- **O-75** `coverage_deficit` con un solo criterio, el déficit de INV-07 por moneda.
+- **O-76** apertura en una transacción por moneda; confirmar dos veces da 409 sin encolar otro job.
+- **O-77** la apertura se parte en asientos de hasta 100 movimientos, todos en la misma transacción.
+- **O-78** jobs largos con `maxRuntimeMs` y reserva renovable; barrido de importaciones sin progreso a los 60 minutos; relectura del estado del tenant al aplicar.
