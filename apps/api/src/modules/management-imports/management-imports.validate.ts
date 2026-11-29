@@ -16,6 +16,7 @@ import {
   type ImportRowErrorCode,
   type ImportSheet,
 } from "@smartprop/shared";
+import { normalizePhoneE164 } from "../leads/leads.phone.js";
 import type { ImportRawRow, ImportRawSheet } from "./management-imports.parse-sheet.js";
 
 /**
@@ -77,13 +78,24 @@ export function validateRowsLocal(sheets: readonly ImportRawSheet[]): LocalRow[]
   for (const { sheet, rows: raws } of sheets) {
     raws.forEach((raw, index) => {
       const result = validateImportRow(sheet, raw);
-      rows.push({
+      const row: LocalRow = {
         sheet,
         rowNo: index + 1,
         raw,
         data: result.ok ? (result.data as Record<string, unknown>) : null,
         errors: result.ok ? [] : [...result.errors],
-      });
+      };
+      // --- GM6-04 --- el telefono tiene que poder normalizarse a E.164 (libphonenumber, region AR) tal como lo hara el worker al aplicar:
+      // si no, la vista previa diria «valida» y la importacion fallaria despues. `RawPhoneSchema` solo mira caracteres y largo.
+      if (sheet === "people" && row.data !== null) {
+        const phone = (row.data as unknown as ImportPersonData).phone;
+        if (phone !== null && normalizePhoneE164(phone) === null) {
+          row.data = null;
+          row.errors.push({ field: "phone", code: "INVALID_PHONE" });
+        }
+      }
+      // --- fin GM6-04 ---
+      rows.push(row);
     });
   }
   return rows;
