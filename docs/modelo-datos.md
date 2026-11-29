@@ -1357,7 +1357,7 @@ El **bucket de R2 no tiene acceso público**; la descarga es solo por **URL firm
 | `status` | text | `open` → `resolved` (la condición dejó de cumplirse, lo marca el job) o `dismissed` (lo descarta un usuario; reaparece solo si la severidad sube) | ⚪ | — |
 | `data` | jsonb | **solo números y fechas** (días de atraso, monto): lo valida un schema Zod estricto; nunca nombres | ⚪ | — |
 
-**`ImportJob`** · escribe: `owner`, `admin`; confirma el worker · `app`: `SELECT, INSERT, UPDATE`.
+**`ImportJob`** · escribe: `owner`, `admin`; confirma el worker · `app`: `SELECT, INSERT, UPDATE`. Columnas agregadas por la migración 069 (O-73): `failureCode` (O-72), `createdBy`, `confirmedBy`, `confirmedAt` y `finishedAt`.
 
 | Entidad.campo | Tipo | Validación / regla | Sensib. | Retención |
 |---|---|---|---|---|
