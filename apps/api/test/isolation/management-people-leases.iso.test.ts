@@ -926,6 +926,10 @@ const ROUTE_BODIES: Record<string, unknown> = {
   // --- GM4-10a --- reversa de cobro: el motivo codificado valido por su forma
   "POST /payments/:id/reverse": { reasonCode: "entered_in_error" },
   // --- fin GM4-10a ---
+  // --- GM5-03 --- gastos: cuerpos validos por su forma (pagar y anular)
+  "POST /expenses/:id/pay": { cashAccountId: randomUUID(), paidOn: "2027-01-01" },
+  "POST /expenses/:id/void": { reasonCode: "entered_in_error" },
+  // --- fin GM5-03 ---
 };
 
 // ---------------------------------------------------------------------------------------------------------------------------
@@ -1246,6 +1250,13 @@ const DESIGN_ROLES: Record<string, readonly Role[]> = {
   [`GET ${MGMT}/ledger/statements/lessee/:contractId`]: [O, A],
   [`GET ${MGMT}/ledger/statements/owner/:personId`]: [O, A],
   // --- fin GM4-07 ---
+  // --- GM5-03 --- Gastos (arquitectura «Gestion», «Gastos» y «Permisos por rol»): solo O y A; el agente recibe 403 (L19-18)
+  [`GET ${MGMT}/expenses`]: [O, A],
+  [`POST ${MGMT}/expenses`]: [O, A],
+  [`GET ${MGMT}/expenses/:id`]: [O, A],
+  [`POST ${MGMT}/expenses/:id/pay`]: [O, A],
+  [`POST ${MGMT}/expenses/:id/void`]: [O, A],
+  // --- fin GM5-03 ---
 };
 
 /** Rutas que el agente usa solo si el dueño activo `agentsCanCollect` (D48 O-46/O-47; sin el, 403 sin mirar el recurso). */

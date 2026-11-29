@@ -20,6 +20,7 @@ import {
   type SeedTemplate,
   type TenantKey,
 } from "./installments-fixtures.js";
+import { seedAgencyExpenseId } from "./management-expenses-fixtures.js";
 
 /**
  * Modulo `installments` (GM3-04, D47): `GET /installments`, `GET /installments/:id`, `PUT /installments/:id/lines`,
@@ -442,7 +443,8 @@ describe("gestion · cuotas (GM3-04)", () => {
     });
 
     it("conserva el vinculo con el gasto reintegrado cuando el cliente lo devuelve tal como lo recibio", async () => {
-      const expenseId = randomUUID();
+      // Desde la 067 el gasto debe existir (FK compuesta): se siembra uno real.
+      const expenseId = await seedAgencyExpenseId(h, "a");
       const { installmentId } = await contractWithInstallment({
         templates: [
           {

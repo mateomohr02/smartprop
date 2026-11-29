@@ -1387,3 +1387,485 @@ Object.assign(MANAGEMENT_CASES, {
   },
 } satisfies Record<string, RouteCase>);
 // --- fin GM4-07 ---
+
+// --- GM5-03 expenses (bloque aislado). SEC-01 / SEC-29 / SEC-40 (parcial) con las rutas REALES de `/api/v1/management/expenses`. ---
+// La siembra deja, por tenant, un gasto REGISTRADO a cargo del propietario (con su proveedor y su parte), el contrato activo con su
+// propietario al firmar y una caja de terceros con fondos. `POST /expenses` y `POST /expenses/:id/pay` exigen `Idempotency-Key` y
+// `PanelCase` no admite cabeceras: son casos propios. Las fechas dependen del reloj del tenant: se usa el dia de la base de datos.
+const EXPENSES = "/api/v1/management/expenses";
+
+let expenseKeySeq = 0;
+const nextExpenseKey = (): string =>
+  `iso-gm5-03-${String(++expenseKeySeq)}-${randomUUID().slice(0, 8)}`;
+
+const propertyOfContract = async (world: IsolationWorld, contractId: string): Promise<string> =>
+  (
+    await world.migrator.query<{ propertyId: string }>(
+      `SELECT "propertyId" FROM "LeaseContract" WHERE "id" = $1`,
+      [contractId],
+    )
+  ).rows[0]!.propertyId;
+
+/** Cuerpo de un gasto del propietario sobre el contrato, el proveedor y la caja de A (los pesos de la siembra alcanzan para varios). */
+async function ownExpenseBody(
+  world: IsolationWorld,
+  day: string,
+  over: Record<string, unknown> = {},
+): Promise<Record<string, unknown>> {
+  return {
+    chargedTo: "owner",
+    propertyId: await propertyOfContract(world, world.seed.a.contractId),
+    contractId: world.seed.a.contractId,
+    supplierId: world.seed.a.supplierPersonId,
+    category: "repair",
+    description: "Gasto de control de aislamiento",
+    amount: 1_000,
+    currency: "ARS",
+    incurredOn: day,
+    ...over,
+  };
+}
+
+const postExpense = (
+  world: IsolationWorld,
+  token: string,
+  key: string,
+  body: Record<string, unknown>,
+) =>
+  request(world.app)
+    .post(EXPENSES)
+    .set("Authorization", `Bearer ${token}`)
+    .set("Idempotency-Key", key)
+    .send(body);
+
+const expenseIdOf = (res: request.Response): string | undefined =>
+  (res.body as { data?: { id?: string } }).data?.id;
+
+/** Gasto propio de A registrado por la API (cada rol recibe uno nuevo para su llamada de control). */
+async function createOwnExpenseOfA(world: IsolationWorld, day: string): Promise<string> {
+  const res = await postExpense(
+    world,
+    world.panelToken("a", "owner"),
+    nextExpenseKey(),
+    await ownExpenseBody(world, day),
+  );
+  const id = expenseIdOf(res);
+  if (res.status !== 201 || !id) {
+    throw new Error(`no se pudo sembrar un gasto propio de A: ${String(res.status)} ${res.text}`);
+  }
+  return id;
+}
+
+/**
+ * Deja el libro de A como estaba: anula (con el rol owner) los gastos que el caso creo. Un gasto pagado o sin pagar deja a los titulares
+ * con saldo negativo en `2.1` (L19-13), y eso cambiaria la respuesta de otros casos del mismo mundo (p. ej. la reversa de un cobro).
+ */
+async function voidCreatedExpenses(
+  world: IsolationWorld,
+  ids: readonly string[],
+  out: string[],
+): Promise<void> {
+  for (const id of ids) {
+    const res = await request(world.app)
+      .post(`${EXPENSES}/${id}/void`)
+      .set("Authorization", `Bearer ${world.panelToken("a", "owner")}`)
+      .send({ reasonCode: "entered_in_error" });
+    if (res.status !== 200) {
+      out.push(
+        `limpieza: no se pudo anular el gasto de control ${id}: ${String(res.status)} ${res.text}`,
+      );
+    }
+  }
+}
+
+const responseShape = (res: request.Response): string =>
+  JSON.stringify({
+    status: res.status,
+    message: (res.body as { message?: unknown }).message,
+    code: (res.body as { code?: unknown }).code,
+  });
+
+/**
+ * `POST /expenses`: por cada rol de A (owner, admin), el proveedor, el inmueble, el contrato o la caja de B dan el MISMO 404 que uno
+ * inexistente y B no cambia; el `tenantId` de B en el cuerpo no se obedece; la clave de idempotencia de B usada por A crea un gasto
+ * NUEVO de A (las claves son por tenant); la llamada de control propia registra y paga (201, SEC-40: caja de terceros para un gasto de
+ * propietario) y su reintento identico da 200 con el mismo gasto. Una caja propia para un gasto de propietario es 422
+ * `EXPENSE_CUSTODY_MISMATCH` y no deja nada.
+ */
+const createExpense: CustomCase = {
+  kind: "custom",
+  covers: ["SEC-01", "SEC-29", "SEC-40"],
+  async run(world, route) {
+    const out: string[] = [];
+    const a = world.seed.a;
+    const b = world.seed.b;
+    const beforeB = await snapshotTenant(world.migrator, b.id);
+    const bPropertyId = await propertyOfContract(world, b.contractId);
+    const markersB = [
+      ...tenantMarkers(world, "b"),
+      b.contractId,
+      b.cashAccountId,
+      b.supplierPersonId,
+      bPropertyId,
+    ];
+    const scanLeak = (label: string, text: string) => {
+      const leaked = markersB.filter((m) => text.includes(m));
+      if (leaked.length > 0)
+        out.push(`${label}: la respuesta contiene datos de B: ${leaked.join(", ")}`);
+    };
+    const created: string[] = [];
+    const expensesOfA = async (): Promise<string> =>
+      (
+        await world.migrator.query<{ n: string }>(
+          `SELECT count(*)::text AS n FROM "Expense" WHERE "tenantId" = $1`,
+          [a.id],
+        )
+      ).rows[0]!.n;
+
+    await withPaymentDay(world, async (day) => {
+      await authProbes(
+        world,
+        "POST /expenses",
+        EXPENSES,
+        await ownExpenseBody(world, day),
+        out,
+        scanLeak,
+      );
+      // Una caja propia en A para la prueba de custodia (SEC-40).
+      const ownCash = (
+        await world.migrator.query<{ id: string }>(
+          `INSERT INTO "CashAccount" ("tenantId","name","kind","custody","currency")
+           VALUES ($1,$2,'bank','own','ARS') RETURNING "id"`,
+          [a.id, `Propia ${randomUUID().slice(0, 8)}`],
+        )
+      ).rows[0]!.id;
+
+      for (const role of route.roles as ("owner" | "admin")[]) {
+        const token = world.panelToken("a", role);
+        const label = `POST /expenses [${role} de A]`;
+
+        const refs: [string, Record<string, unknown>, Record<string, unknown>][] = [
+          [
+            "proveedor de B",
+            await ownExpenseBody(world, day, { supplierId: b.supplierPersonId }),
+            await ownExpenseBody(world, day, { supplierId: randomUUID() }),
+          ],
+          [
+            "inmueble de B",
+            await ownExpenseBody(world, day, { propertyId: bPropertyId, contractId: undefined }),
+            await ownExpenseBody(world, day, { propertyId: randomUUID(), contractId: undefined }),
+          ],
+          [
+            "contrato de B",
+            await ownExpenseBody(world, day, { contractId: b.contractId }),
+            await ownExpenseBody(world, day, { contractId: randomUUID() }),
+          ],
+          [
+            "caja de B (payNow)",
+            await ownExpenseBody(world, day, {
+              payNow: { cashAccountId: b.cashAccountId, paidOn: day },
+            }),
+            await ownExpenseBody(world, day, {
+              payNow: { cashAccountId: randomUUID(), paidOn: day },
+            }),
+          ],
+        ];
+        for (const [what, foreignBody, missingBody] of refs) {
+          const foreign = await postExpense(world, token, nextExpenseKey(), foreignBody);
+          const missing = await postExpense(world, token, nextExpenseKey(), missingBody);
+          if (foreign.status !== 404) {
+            out.push(
+              `${label} ${what}: respondio ${String(foreign.status)}, se esperaba 404 (nunca 403)`,
+            );
+          }
+          if (responseShape(foreign) !== responseShape(missing)) {
+            out.push(
+              `${label} ${what}: se distingue de uno inexistente (${responseShape(foreign)} vs ${responseShape(missing)})`,
+            );
+          }
+          scanLeak(`${label} ${what}`, foreign.text);
+        }
+
+        // `tenantId` de B inyectado en el cuerpo (con referencias de B): se ignora o se rechaza, nunca se obedece.
+        const injected = await postExpense(world, token, nextExpenseKey(), {
+          ...(await ownExpenseBody(world, day, {
+            supplierId: b.supplierPersonId,
+            contractId: b.contractId,
+            propertyId: bPropertyId,
+          })),
+          tenantId: b.id,
+        });
+        if (injected.status === 201 || injected.status === 200) {
+          out.push(
+            `${label} tenantId de B en el cuerpo: respondio ${String(injected.status)}, un gasto de B no puede registrarse desde A`,
+          );
+        }
+        scanLeak(`${label} tenantId de B en el cuerpo`, injected.text);
+
+        // SEC-40: gasto de propietario con caja propia -> 422 EXPENSE_CUSTODY_MISMATCH y no se crea nada.
+        const countBefore = await expensesOfA();
+        const custody = await postExpense(
+          world,
+          token,
+          nextExpenseKey(),
+          await ownExpenseBody(world, day, { payNow: { cashAccountId: ownCash, paidOn: day } }),
+        );
+        if (
+          custody.status !== 422 ||
+          (custody.body as { code?: string }).code !== "EXPENSE_CUSTODY_MISMATCH"
+        ) {
+          out.push(
+            `${label} caja propia para un gasto de propietario: respondio ${String(custody.status)} ${custody.text}, se esperaba 422 EXPENSE_CUSTODY_MISMATCH`,
+          );
+        }
+        if (countBefore !== (await expensesOfA())) {
+          out.push(`${label} custodia: el rechazo dejo un gasto creado`);
+        }
+
+        // La clave de idempotencia de B usada por A no devuelve el gasto de B: las claves son por tenant.
+        if (role === "owner") {
+          const stolen = await postExpense(
+            world,
+            token,
+            `seed-expense-b-${b.id}`,
+            await ownExpenseBody(world, day),
+          );
+          if (stolen.status !== 201 || expenseIdOf(stolen) === b.expenseId) {
+            out.push(
+              `${label} clave de idempotencia de B: respondio ${String(stolen.status)}, se esperaba 201 con un gasto nuevo de A`,
+            );
+          }
+          scanLeak(`${label} clave de idempotencia de B`, stolen.text);
+          const stolenId = expenseIdOf(stolen);
+          if (stolenId) created.push(stolenId);
+        }
+
+        // Control propio (con pago en el acto) y su reintento identico.
+        const controlKey = nextExpenseKey();
+        const ownBody = await ownExpenseBody(world, day, {
+          payNow: { cashAccountId: a.cashAccountId, paidOn: day },
+        });
+        const own = await postExpense(world, token, controlKey, ownBody);
+        if (own.status !== 201) {
+          out.push(
+            `${label} control propio: respondio ${String(own.status)} ${own.text}, se esperaba 201 (la ruta no funciona o el caso esta mal armado)`,
+          );
+        }
+        scanLeak(`${label} control propio`, own.text);
+        const ownId = expenseIdOf(own);
+        if (!ownId) out.push(`${label} control propio: la respuesta no trae el id (control vacuo)`);
+        else created.push(ownId);
+        const retry = await postExpense(world, token, controlKey, ownBody);
+        if (retry.status !== 200 || expenseIdOf(retry) !== ownId) {
+          out.push(
+            `${label} reintento identico: respondio ${String(retry.status)}, se esperaba 200 con el mismo gasto`,
+          );
+        }
+      }
+    });
+
+    await withPaymentDay(world, () => voidCreatedExpenses(world, created, out));
+    const changedB = diffSnapshots(beforeB, await snapshotTenant(world.migrator, b.id));
+    if (changedB.length > 0) out.push(`POST /expenses: el tenant B CAMBIO: ${changedB.join(", ")}`);
+    return out;
+  },
+};
+
+/**
+ * `POST /expenses/:id/pay`: por cada rol de A, el gasto de B (con una caja propia o ajena) y la caja de B (con un gasto propio) dan el
+ * MISMO 404 que uno inexistente; el control propio paga (200) y repetirlo igual tambien (idempotente). B no cambia.
+ */
+const payExpenseCase: CustomCase = {
+  kind: "custom",
+  covers: ["SEC-01", "SEC-29", "SEC-40"],
+  async run(world, route) {
+    const out: string[] = [];
+    const a = world.seed.a;
+    const b = world.seed.b;
+    const beforeB = await snapshotTenant(world.migrator, b.id);
+    const markersB = [...tenantMarkers(world, "b"), b.cashAccountId, b.expenseId];
+    const scanLeak = (label: string, text: string) => {
+      const leaked = markersB.filter((m) => text.includes(m));
+      if (leaked.length > 0)
+        out.push(`${label}: la respuesta contiene datos de B: ${leaked.join(", ")}`);
+    };
+    const created: string[] = [];
+    const pay = (token: string, id: string, body: Record<string, unknown>) =>
+      request(world.app)
+        .post(`${EXPENSES}/${id}/pay`)
+        .set("Authorization", `Bearer ${token}`)
+        .set("x-tenant-id", b.id)
+        .set("Idempotency-Key", nextExpenseKey())
+        .send(body);
+
+    await withPaymentDay(world, async (day) => {
+      await authProbes(
+        world,
+        "POST /expenses/:id/pay",
+        `${EXPENSES}/${randomUUID()}/pay`,
+        { cashAccountId: randomUUID(), paidOn: day },
+        out,
+        scanLeak,
+      );
+      for (const role of route.roles as ("owner" | "admin")[]) {
+        const token = world.panelToken("a", role);
+        const label = `POST /expenses/:id/pay [${role} de A]`;
+        const own = await createOwnExpenseOfA(world, day);
+        created.push(own);
+
+        // [que, id ajeno, caja del pedido ajeno, id del pedido inexistente equivalente, caja del equivalente]
+        const attempts: [string, string, string, string, string][] = [
+          ["gasto de B", b.expenseId, a.cashAccountId, randomUUID(), a.cashAccountId],
+          ["gasto de B con caja de B", b.expenseId, b.cashAccountId, randomUUID(), randomUUID()],
+          ["caja de B con un gasto propio", own, b.cashAccountId, own, randomUUID()],
+        ];
+        for (const [what, foreignId, foreignCash, missingId, missingCash] of attempts) {
+          const foreign = await pay(token, foreignId, { cashAccountId: foreignCash, paidOn: day });
+          const missing = await pay(token, missingId, { cashAccountId: missingCash, paidOn: day });
+          if (foreign.status !== 404) {
+            out.push(
+              `${label} ${what}: respondio ${String(foreign.status)}, se esperaba 404 (nunca 403)`,
+            );
+          }
+          if (responseShape(foreign) !== responseShape(missing)) {
+            out.push(
+              `${label} ${what}: se distingue de uno inexistente (${responseShape(foreign)} vs ${responseShape(missing)})`,
+            );
+          }
+          scanLeak(`${label} ${what}`, foreign.text);
+        }
+
+        const ok = await pay(token, own, { cashAccountId: a.cashAccountId, paidOn: day });
+        if (ok.status !== 200) {
+          out.push(
+            `${label} control propio: respondio ${String(ok.status)} ${ok.text}, se esperaba 200 (la ruta no funciona o el caso esta mal armado)`,
+          );
+        }
+        scanLeak(`${label} control propio`, ok.text);
+        if (!ok.text.includes(own)) {
+          out.push(`${label} control propio: la respuesta no trae el gasto pagado (control vacuo)`);
+        }
+        const again = await pay(token, own, { cashAccountId: a.cashAccountId, paidOn: day });
+        if (again.status !== 200) {
+          out.push(
+            `${label} pago repetido: respondio ${String(again.status)}, se esperaba 200 (idempotente)`,
+          );
+        }
+      }
+    });
+
+    await withPaymentDay(world, () => voidCreatedExpenses(world, created, out));
+    const changedB = diffSnapshots(beforeB, await snapshotTenant(world.migrator, b.id));
+    if (changedB.length > 0) {
+      out.push(`POST /expenses/:id/pay: el tenant B CAMBIO: ${changedB.join(", ")}`);
+    }
+    return out;
+  },
+};
+
+/**
+ * `POST /expenses/:id/void`: por cada rol de A, el gasto de B da el MISMO 404 que uno inexistente (ni siquiera con un motivo valido);
+ * el control propio anula (200), repetirlo con el mismo motivo tambien y con otro motivo es 409. B no cambia.
+ */
+const voidExpenseCase: CustomCase = {
+  kind: "custom",
+  covers: ["SEC-01", "SEC-29"],
+  async run(world, route) {
+    const out: string[] = [];
+    const b = world.seed.b;
+    const beforeB = await snapshotTenant(world.migrator, b.id);
+    const markersB = [...tenantMarkers(world, "b"), b.expenseId];
+    const scanLeak = (label: string, text: string) => {
+      const leaked = markersB.filter((m) => text.includes(m));
+      if (leaked.length > 0)
+        out.push(`${label}: la respuesta contiene datos de B: ${leaked.join(", ")}`);
+    };
+    const voidIt = (token: string, id: string, body: Record<string, unknown>) =>
+      request(world.app)
+        .post(`${EXPENSES}/${id}/void`)
+        .set("Authorization", `Bearer ${token}`)
+        .set("x-tenant-id", b.id)
+        .send(body);
+    const reason = { reasonCode: "entered_in_error" };
+
+    await authProbes(
+      world,
+      "POST /expenses/:id/void",
+      `${EXPENSES}/${randomUUID()}/void`,
+      reason,
+      out,
+      scanLeak,
+    );
+    await withPaymentDay(world, async (day) => {
+      for (const role of route.roles as ("owner" | "admin")[]) {
+        const token = world.panelToken("a", role);
+        const label = `POST /expenses/:id/void [${role} de A]`;
+        const foreign = await voidIt(token, b.expenseId, reason);
+        const missing = await voidIt(token, randomUUID(), reason);
+        if (foreign.status !== 404) {
+          out.push(
+            `${label} gasto de B: respondio ${String(foreign.status)}, se esperaba 404 (nunca 403)`,
+          );
+        }
+        if (responseShape(foreign) !== responseShape(missing)) {
+          out.push(
+            `${label} gasto de B: se distingue de uno inexistente (${responseShape(foreign)} vs ${responseShape(missing)})`,
+          );
+        }
+        scanLeak(`${label} gasto de B`, foreign.text);
+
+        const own = await createOwnExpenseOfA(world, day);
+        const ok = await voidIt(token, own, reason);
+        if (ok.status !== 200) {
+          out.push(
+            `${label} control propio: respondio ${String(ok.status)} ${ok.text}, se esperaba 200 (la ruta no funciona o el caso esta mal armado)`,
+          );
+        }
+        scanLeak(`${label} control propio`, ok.text);
+        if (!ok.text.includes(own)) {
+          out.push(
+            `${label} control propio: la respuesta no trae el gasto anulado (control vacuo)`,
+          );
+        }
+        const again = await voidIt(token, own, reason);
+        if (again.status !== 200) {
+          out.push(
+            `${label} anulacion repetida con el mismo motivo: respondio ${String(again.status)}, se esperaba 200 (idempotente)`,
+          );
+        }
+        const other = await voidIt(token, own, { reasonCode: "other" });
+        if (other.status !== 409) {
+          out.push(
+            `${label} anulacion con otro motivo sobre un gasto ya anulado: respondio ${String(other.status)}, se esperaba 409`,
+          );
+        }
+      }
+    });
+
+    const changedB = diffSnapshots(beforeB, await snapshotTenant(world.migrator, b.id));
+    if (changedB.length > 0) {
+      out.push(`POST /expenses/:id/void: el tenant B CAMBIO: ${changedB.join(", ")}`);
+    }
+    return out;
+  },
+};
+
+Object.assign(MANAGEMENT_CASES, {
+  [`POST ${EXPENSES}`]: createExpense,
+  [`GET ${EXPENSES}`]: {
+    kind: "panel",
+    ownStatus: [200],
+    expectOwnMarkers: (world) => [world.seed.a.expenseDescription],
+  },
+  [`GET ${EXPENSES}/:id`]: {
+    kind: "panel",
+    params: (world) => ({
+      id: { own: world.seed.a.expenseId, foreign: world.seed.b.expenseId },
+    }),
+    ownStatus: [200],
+    expectOwnMarkers: (world) => [world.seed.a.expenseDescription],
+  },
+  [`POST ${EXPENSES}/:id/pay`]: payExpenseCase,
+  [`POST ${EXPENSES}/:id/void`]: voidExpenseCase,
+} satisfies Record<string, RouteCase>);
+// --- fin GM5-03 ---
