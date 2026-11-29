@@ -218,3 +218,31 @@ export function comparableNotFound(html: string, requestedSlug: string): string 
     .split(requestedSlug)
     .join("X");
 }
+
+/**
+ * Titulos de TODAS las paginas del listado en la URL actual (sigue el enlace «Siguiente»). El listado se ordena por mas recientes y 12
+ * por pagina, y otras pruebas siembran publicaciones en A al mismo tiempo (con el mismo precio por defecto): una publicacion de esta
+ * prueba puede no estar en la primera pagina sin que el filtro falle. Cada pagina se pide con `goto` al `href` del enlace.
+ */
+export async function listedTitlesAcrossPages(page: Page): Promise<string[]> {
+  const titles: string[] = [];
+  // Tras un envio del formulario la URL cambia antes de que llegue el listado nuevo (mientras tanto la pantalla no trae las tarjetas
+  // del filtro): se pide la URL de nuevo y se lee el HTML del servidor, no una transicion a medias.
+  await page.goto(page.url());
+  for (let visited = 0; visited < 50; visited += 1) {
+    await expect(
+      page
+        .getByRole("article")
+        .first()
+        .or(page.getByText("No encontramos propiedades con estos filtros")),
+    ).toBeVisible();
+    titles.push(
+      ...(await page.getByRole("article").getByRole("heading", { level: 2 }).allTextContents()),
+    );
+    const next = page.getByRole("link", { name: "Siguiente" });
+    if ((await next.count()) === 0) return titles;
+    const href = await next.getAttribute("href");
+    await page.goto(new URL(href ?? "", page.url()).href);
+  }
+  throw new Error("El listado tiene mas de 50 paginas");
+}
