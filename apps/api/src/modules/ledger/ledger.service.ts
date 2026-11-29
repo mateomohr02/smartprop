@@ -159,6 +159,9 @@ function tenantContext(ctx: TenancyContext): TenancyContext {
  *    asiento de esta transaccion pasa por `postTransaction`, que suma lo suyo al terminar.
  *  - `accounts`: las sub-cuentas nunca se borran ni cambian de identidad; solo las de persona, contrato o plan (las de caja
  *    revalidan la caja en cada llamada).
+ * Supone que no hay `ROLLBACK TO SAVEPOINT` entre asientos de una misma transaccion: un rollback parcial liberaria el advisory lock y
+ * dejaria aca datos revertidos. Hoy ningun savepoint (personas, ajustes) llama al libro; quien asiente dentro de uno debe descartar
+ * la entrada de esta transaccion al volver al savepoint (revision GM6-11).
  */
 interface TransactionMemo {
   timezone?: string;

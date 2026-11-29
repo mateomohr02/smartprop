@@ -72,7 +72,7 @@ describe("importacion · volumen, reserva del job y estado de la gestion", () =>
       .post(`${IMPORTS}/${preview.job.id}/confirm`)
       .set(w.as("ownerA"))
       .send({});
-    expect(confirm.status, confirm.text).toBe(200);
+    expect(confirm.status, confirm.text).toBe(202);
     return preview;
   }
 
