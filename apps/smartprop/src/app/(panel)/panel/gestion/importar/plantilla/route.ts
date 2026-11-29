@@ -9,7 +9,10 @@ import {
   importHref,
   type TemplateNotice,
 } from "@/modules/management/imports/lib/paths";
-import { downloadImportTemplate } from "@/modules/management/imports/server/template-download";
+import {
+  TEMPLATE_CONTENT_TYPES,
+  downloadImportTemplate,
+} from "@/modules/management/imports/server/template-download";
 
 export const dynamic = "force-dynamic";
 
@@ -60,7 +63,7 @@ export async function GET(request: NextRequest) {
   return new Response(result.body, {
     status: 200,
     headers: {
-      "Content-Type": result.contentType,
+      "Content-Type": TEMPLATE_CONTENT_TYPES[format.data],
       "Content-Disposition": `attachment; filename="${FILE_NAMES[format.data]}"`,
       "Cache-Control": "no-store",
       "X-Content-Type-Options": "nosniff",
