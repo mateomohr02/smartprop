@@ -10,6 +10,9 @@ import { registerAuthRoutes, type AuthModuleDeps } from "./modules/auth/auth.rou
 import { observeClientIp, type AuthObservability } from "./modules/auth/observability.js";
 import { registerAdminIndexRoutes } from "./modules/admin/admin.indexes.routes.js"; // --- GM3-08 ---
 import { registerAdminRoutes } from "./modules/admin/admin.routes.js";
+// --- GM6-05 ---
+import { registerAdminManagementRoutes } from "./modules/admin/admin.management.routes.js";
+// --- fin GM6-05 ---
 import type { AdminConfig } from "./modules/admin/admin.config.js";
 import {
   createSqlAdminBillingSource,
@@ -300,6 +303,13 @@ export function registerModuleRoutes(
     config: security.admin?.config,
   });
   // --- /GM3-08 ---
+  // --- GM6-05 --- tarjeta «Gestion» del backoffice (`/admin/tenants/:id/management`, solo conteos)
+  registerAdminManagementRoutes(registry, {
+    sequelize: security.sequelize,
+    billing: adminBilling,
+    config: security.admin?.config,
+  });
+  // --- fin GM6-05 ---
   registerSiteEditorRoutes(registry, {
     sequelize: security.sequelize,
     clock: deps.clock,
