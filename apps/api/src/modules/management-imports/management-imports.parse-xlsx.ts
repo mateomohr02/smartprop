@@ -1,6 +1,7 @@
 import {
   IMPORT_SHEETS,
   IMPORT_TEMPLATE,
+  MAX_IMPORT_ROWS,
   resolveImportSheet,
   type ImportCell,
   type ImportSheet,
@@ -48,6 +49,53 @@ const DOCTYPE = /<!(?:DOCTYPE|ENTITY)/i;
 const ROW_TAG = /<(?:[A-Za-z0-9_-]+:)?row[\s>/]/g;
 /** Filas `<row>` que admite una hoja antes de parsearla: mucho mas que las 5.000 de datos, para tolerar filas con solo formato. */
 const MAX_ROW_ELEMENTS = 20_000;
+/** Etiquetas que se cuentan ANTES de parsear (con o sin prefijo de espacio de nombres): celdas, strings compartidos y strings en linea. */
+const COUNTED_TAG = /<(?:[A-Za-z0-9_-]+:)?(c|si|is|xf)[\s>/]/g;
+
+/** Columnas de la hoja mas ancha de la plantilla (19 hoy): el ancho de una fila con datos reales. */
+const TEMPLATE_MAX_COLUMNS = Math.max(
+  ...IMPORT_SHEETS.map((sheet) => IMPORT_TEMPLATE[sheet].columns.length),
+);
+/**
+ * Tope de celdas `<c>` de TODO el libro (se acumula entre hojas). La planilla legitima mas grande son `MAX_IMPORT_ROWS` filas de datos
+ * (el tope es del libro entero, no por hoja) por las columnas de la hoja mas ancha; se suman 100 filas de titulo, notas y encabezados y
+ * 5 columnas de holgura para celdas vacias con formato. Hoy: 5.100 x 24 = 122.400 celdas (~150 ms de parseo; con el tope viejo, de
+ * 20.000 filas x 60 columnas, una hoja hostil de `<c/>` repetidos tardaba segundos).
+ */
+export const MAX_CELL_ELEMENTS = (MAX_IMPORT_ROWS + 100) * (TEMPLATE_MAX_COLUMNS + 5);
+/**
+ * Tope de strings compartidos (`<si>`). Cada celda de texto apunta a uno, asi que el maximo con sentido es el de celdas; cada uno puede
+ * estar repetido, pero Excel los deduplica, de modo que es una cota holgada.
+ */
+export const MAX_SHARED_STRINGS = (MAX_IMPORT_ROWS + 100) * TEMPLATE_MAX_COLUMNS;
+/**
+ * Tope de etiquetas de CUALQUIER nombre en una parte (hoja, strings, estilos): corta una hoja de etiquetas desconocidas repetidas,
+ * que el conteo por nombre no ve. La planilla legitima mas grande tiene ~200.000 (una `<c>` y una `<v>` por celda) o ~300.000 con
+ * strings en linea (`<c>`, `<is>`, `<t>`).
+ */
+const MAX_XML_TAGS = 400_000;
+/** Tope de formatos de celda (`<xf>`): Excel admite 64.000 y una plantilla usa decenas. */
+const MAX_STYLE_XFS = 4_096;
+
+/** Cuenta las etiquetas `c`, `si`, `is` y `xf` del texto de una parte y corta (413) en cuanto alguna pasa su tope. */
+function assertElementCounts(
+  text: string,
+  limits: { c?: number; si?: number; is?: number; xf?: number },
+): { c: number; is: number } {
+  let tags = 0;
+  for (let at = text.indexOf("<"); at >= 0; at = text.indexOf("<", at + 1)) {
+    tags += 1;
+    if (tags > MAX_XML_TAGS) throw fileTooLarge();
+  }
+  const counts = { c: 0, si: 0, is: 0, xf: 0 };
+  for (const match of text.matchAll(COUNTED_TAG)) {
+    const tag = match[1] as keyof typeof counts;
+    counts[tag] += 1;
+    const limit = limits[tag];
+    if (limit !== undefined && counts[tag] > limit) throw fileTooLarge();
+  }
+  return counts;
+}
 
 const ARRAY_TAGS = new Set(["sheet", "Relationship", "si", "r", "row", "c", "xf", "numFmt"]);
 
@@ -69,8 +117,7 @@ type XmlNode = Record<string, unknown>;
 
 const decode = (bytes: Uint8Array): string => new TextDecoder("utf-8").decode(bytes);
 
-function xml(bytes: Uint8Array): XmlNode {
-  const text = decode(bytes);
+function xml(bytes: Uint8Array, text: string = decode(bytes)): XmlNode {
   if (DOCTYPE.test(text)) throw fileInvalid("El archivo no es un libro de Excel válido");
   try {
     return parser.parse(text) as XmlNode;
@@ -140,7 +187,9 @@ interface StyleKinds {
 
 function readStyles(bytes: Uint8Array | null): StyleKinds {
   if (bytes === null) return { byStyle: [] };
-  const sheet = child(xml(bytes), "styleSheet");
+  const text = decode(bytes);
+  assertElementCounts(text, { xf: MAX_STYLE_XFS });
+  const sheet = child(xml(bytes, text), "styleSheet");
   const custom = new Map<number, string>();
   for (const fmt of asArray<XmlNode>(child(sheet, "numFmts")?.numFmt)) {
     const id = Number(attr(fmt, "numFmtId"));
@@ -229,12 +278,18 @@ function columnIndexOf(ref: string | undefined): number {
   return index - 1;
 }
 
+/** Celdas que le quedan al libro (se descuentan hoja a hoja). */
+interface CellBudget {
+  remaining: number;
+}
+
 function readSheetGrid(
   bytes: Uint8Array,
   shared: readonly string[],
   styles: StyleKinds,
   date1904: boolean,
   title: string,
+  cells: CellBudget,
 ): ImportCell[][] {
   const text = decode(bytes);
   if (FORMULA_TAG.test(text)) {
@@ -245,7 +300,11 @@ function readSheetGrid(
     rowElements += 1;
     if (rowElements > MAX_ROW_ELEMENTS) throw fileTooLarge();
   }
-  const sheetData = child(child(xml(bytes), "worksheet"), "sheetData");
+  // Se cuentan celdas y strings en linea ANTES de parsear: el parser arma un objeto por etiqueta y una hoja de `<c/>` repetidos
+  // ocupa cientos de MB. El presupuesto de celdas es del libro entero.
+  const counted = assertElementCounts(text, { c: cells.remaining, is: cells.remaining });
+  cells.remaining -= counted.c;
+  const sheetData = child(child(xml(bytes, text), "worksheet"), "sheetData");
   const grid: ImportCell[][] = [];
   for (const row of asArray<XmlNode>(sheetData?.row)) {
     const cells: ImportCell[] = [];
@@ -327,14 +386,18 @@ export function parseXlsxImport(bytes: Uint8Array): ParsedImportFile {
   }
 
   const sharedBytes = read("xl/sharedStrings.xml");
-  const shared = sharedBytes
-    ? asArray<XmlNode>(child(xml(sharedBytes), "sst")?.si).map((si) => richText(si))
-    : [];
+  let shared: string[] = [];
+  if (sharedBytes) {
+    const text = decode(sharedBytes);
+    assertElementCounts(text, { si: MAX_SHARED_STRINGS });
+    shared = asArray<XmlNode>(child(xml(sharedBytes, text), "sst")?.si).map((si) => richText(si));
+  }
   const styles = readStyles(read("xl/styles.xml"));
 
   const sheetNodes = asArray<XmlNode>(child(workbook, "sheets")?.sheet);
   if (sheetNodes.length === 0) throw fileInvalid("El libro no tiene hojas");
   const budgetRows = new RowBudget();
+  const cellBudget: CellBudget = { remaining: MAX_CELL_ELEMENTS };
   const found = new Map<ImportSheet, ImportRawSheet>();
   for (const node of sheetNodes) {
     const sheet = resolveImportSheet(attr(node, "name"));
@@ -344,7 +407,7 @@ export function parseXlsxImport(bytes: Uint8Array): ParsedImportFile {
     const sheetBytes = part === undefined ? null : read(part);
     if (sheetBytes === null) throw fileInvalid("El libro está incompleto");
     const title = IMPORT_TEMPLATE[sheet].title;
-    const grid = readSheetGrid(sheetBytes, shared, styles, date1904, title);
+    const grid = readSheetGrid(sheetBytes, shared, styles, date1904, title, cellBudget);
     const built = buildSheet(sheet, grid, budgetRows);
     found.set(sheet, built ?? { sheet, rows: [] });
   }

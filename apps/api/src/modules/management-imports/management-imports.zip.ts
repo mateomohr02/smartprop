@@ -12,10 +12,14 @@ import { fileInvalid } from "./management-imports.errors.js";
 
 /** Partes del zip que se aceptan (un libro de la plantilla trae menos de 30). */
 export const ZIP_MAX_ENTRIES = 200;
-/** Maximo que puede ocupar UNA parte descomprimida. */
-export const ZIP_MAX_ENTRY_BYTES = 12 * 1024 * 1024;
-/** Maximo del total descomprimido de todas las partes que se leen. */
-export const ZIP_MAX_TOTAL_BYTES = 16 * 1024 * 1024;
+/**
+ * Maximo que puede ocupar UNA parte descomprimida (hoja, `sharedStrings`, estilos). La planilla legitima mas grande son 5.000 filas
+ * por las 19 columnas de la hoja mas ancha: unas 95.000 celdas de ~40 bytes (`<c r="AB1234" s="3" t="s"><v>12345</v></c>`), o sea
+ * ~3,8 MB; `sharedStrings` con otros tantos textos cortos queda en ~3 MB. Con 4 MB entra y una parte hostil no ocupa mas.
+ */
+export const ZIP_MAX_ENTRY_BYTES = 4 * 1024 * 1024;
+/** Maximo del total descomprimido de todas las partes que se leen (hojas + strings + estilos + el resto, que pesa unos KB). */
+export const ZIP_MAX_TOTAL_BYTES = 10 * 1024 * 1024;
 /** Cuanto se alimenta al descompresor por vez: una pieza de entrada de 2 KB da como mucho ~2 MB de salida (deflate no pasa de 1032:1). */
 const INFLATE_STEP = 2048;
 

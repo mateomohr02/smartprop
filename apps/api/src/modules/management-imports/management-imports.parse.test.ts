@@ -1,4 +1,10 @@
-import { MAX_IMPORT_ROWS, renderImportTemplateCsv } from "@smartprop/shared";
+import {
+  IMPORT_SHEETS,
+  IMPORT_TEMPLATE,
+  MAX_IMPORT_BYTES,
+  MAX_IMPORT_ROWS,
+  renderImportTemplateCsv,
+} from "@smartprop/shared";
 import { strToU8, zipSync } from "fflate";
 import { describe, expect, it } from "vitest";
 import {
@@ -16,7 +22,12 @@ import {
 } from "../../../test-utils/import-fixtures.js";
 import { ImportFileError } from "./management-imports.errors.js";
 import { parseImportFile, readCsvRecords } from "./management-imports.parse.js";
-import { excelSerialToDay, shiftDecimalTwo } from "./management-imports.parse-xlsx.js";
+import {
+  MAX_CELL_ELEMENTS,
+  MAX_SHARED_STRINGS,
+  excelSerialToDay,
+  shiftDecimalTwo,
+} from "./management-imports.parse-xlsx.js";
 import { renderImportTemplate, renderImportTemplateXlsx } from "./management-imports.template.js";
 import {
   crc32,
@@ -515,12 +526,14 @@ describe("`.xlsx` sin formulas (SEC-31)", () => {
     });
 
     it("varias partes que suman mas que el presupuesto se rechazan", () => {
-      const chunk = new Uint8Array(11 * 1024 * 1024).fill(32);
+      // Cada parte entra sola en el tope por parte (4 MB); entre las tres pasan el total de 10 MB.
+      const chunk = new Uint8Array(3_900_000).fill(32);
       const zip = Buffer.from(
         zipSync({
           ...unzipAll(good),
           "xl/sharedStrings.xml": chunk,
           "xl/styles.xml": chunk,
+          [sheetPart]: chunk,
         }),
       );
       expect(kindOf(() => parseImportFile(zip))).toBe("invalid");
@@ -569,6 +582,103 @@ describe("`.xlsx` sin formulas (SEC-31)", () => {
     it("crc32 coincide con el valor de referencia", () => {
       expect(crc32(strToU8("123456789"))).toBe(0xcbf43926);
     });
+  });
+
+  // GM6-11 M1: topes de elementos ANTES de parsear (un `.xlsx` de pocos KB no puede hacer armar cientos de MB de objetos).
+  describe("topes de celdas, strings y etiquetas", () => {
+    const people = IMPORT_TEMPLATE.people.title;
+    const sheetOf = (inner: string): string =>
+      `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${inner}</sheetData></worksheet>`;
+    const build = (xml: string, options: Parameters<typeof buildXlsx>[1] = {}): Buffer =>
+      buildXlsx([{ name: people, xml }], options);
+
+    it("los topes salen de los limites de la plantilla y de shared", () => {
+      const widest = Math.max(
+        ...IMPORT_SHEETS.map((sheet) => IMPORT_TEMPLATE[sheet].columns.length),
+      );
+      expect(MAX_CELL_ELEMENTS).toBe((MAX_IMPORT_ROWS + 100) * (widest + 5));
+      expect(MAX_SHARED_STRINGS).toBe((MAX_IMPORT_ROWS + 100) * widest);
+    });
+
+    it("muchas celdas vacias (mas que cualquier planilla legitima) se rechazan con 413", () => {
+      const cells = "<c/>".repeat(MAX_CELL_ELEMENTS + 1);
+      expect(kindOf(() => parseImportFile(build(sheetOf(`<row r="1">${cells}</row>`))))).toBe(
+        "too_large",
+      );
+    });
+
+    it("el tope cuenta tambien las celdas con prefijo de espacio de nombres", () => {
+      const cells = "<x:c/>".repeat(MAX_CELL_ELEMENTS + 1);
+      expect(kindOf(() => parseImportFile(build(sheetOf(`<x:row r="1">${cells}</x:row>`))))).toBe(
+        "too_large",
+      );
+    });
+
+    it("el tope de celdas es del libro entero, no de cada hoja", () => {
+      const half = "<c/>".repeat(Math.floor(MAX_CELL_ELEMENTS / 2) + 1);
+      const xml = sheetOf(`<row r="1">${half}</row>`);
+      const file = buildXlsx([
+        { name: IMPORT_TEMPLATE.people.title, xml },
+        { name: IMPORT_TEMPLATE.properties.title, xml },
+      ]);
+      expect(kindOf(() => parseImportFile(file))).toBe("too_large");
+    });
+
+    it("muchos strings compartidos se rechazan con 413", () => {
+      const sst = `<sst xmlns="x">${"<si/>".repeat(MAX_SHARED_STRINGS + 1)}</sst>`;
+      expect(
+        kindOf(() =>
+          parseImportFile(build(sheetOf(""), { parts: { "xl/sharedStrings.xml": sst } })),
+        ),
+      ).toBe("too_large");
+      const prefixed = `<x:sst xmlns:x="x">${"<x:si/>".repeat(MAX_SHARED_STRINGS + 1)}</x:sst>`;
+      expect(
+        kindOf(() =>
+          parseImportFile(build(sheetOf(""), { parts: { "xl/sharedStrings.xml": prefixed } })),
+        ),
+      ).toBe("too_large");
+    });
+
+    it("muchos strings en linea se rechazan con 413", () => {
+      const cell = '<c t="inlineStr"><is/></c>';
+      const cells = cell.repeat(MAX_CELL_ELEMENTS + 1);
+      expect(kindOf(() => parseImportFile(build(sheetOf(`<row r="1">${cells}</row>`))))).toBe(
+        "too_large",
+      );
+    });
+
+    it("una hoja de etiquetas desconocidas repetidas se rechaza con 413", () => {
+      expect(kindOf(() => parseImportFile(build(sheetOf("<x/>".repeat(450_000)))))).toBe(
+        "too_large",
+      );
+    });
+
+    it("una hoja de mas de 4 MB descomprimidos se rechaza sin descomprimirla", () => {
+      const filler = `<!-- ${"x".repeat(4 * 1024 * 1024)} -->`;
+      expect(kindOf(() => parseImportFile(build(sheetOf(filler))))).toBe("invalid");
+    });
+
+    it("la planilla legitima maxima (5.000 filas x las 19 columnas de la hoja mas ancha) sigue entrando", () => {
+      const spec = IMPORT_TEMPLATE.contracts;
+      const data = Array.from({ length: MAX_IMPORT_ROWS }, (_, i) =>
+        Object.fromEntries(spec.columns.map((c, j) => [c.key, `valor ${i}-${j}`])),
+      );
+      const shared: string[] = [];
+      const grid = sheetCells("contracts", data).map((row) =>
+        row.map((value) => {
+          shared.push(String(value));
+          return { shared: shared.length - 1 };
+        }),
+      );
+      const file = buildXlsx([{ name: spec.title, xml: worksheetXml(grid) }], {
+        sharedStrings: shared,
+      });
+      // Las filas de datos no pasan la validacion de contenido (no es el caso): se lee la hoja, que es lo que topan los limites.
+      expect(file.length).toBeLessThan(MAX_IMPORT_BYTES);
+      const parsed = parseImportFile(file);
+      expect(parsed.rowsTotal).toBe(MAX_IMPORT_ROWS);
+      expect(parsed.sheets[0]!.rows).toHaveLength(MAX_IMPORT_ROWS);
+    }, 60_000);
   });
 
   it("un `.xlsx` con la extension de CSV (y al reves) se lee por sus bytes", () => {
