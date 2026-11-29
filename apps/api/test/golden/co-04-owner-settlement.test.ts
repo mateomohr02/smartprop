@@ -181,7 +181,7 @@ describe("CO-04 · liquidacion con gasto del propietario y honorarios del 6 %, d
       ["2.7", "credit", 1_200_000, "-"],
     );
     expectDocumentBalanced(expected, "B");
-    // HALLAZGO GM5-11-H3 (documento): el libro tiene UNA fila de `2.7` (3.000.000) donde el documento escribe dos (1.800.000 y 1.200.000).
+    // H3 (corregido en el documento): el libro tiene UNA fila de `2.7` (3.000.000); `expected` conserva la apertura por propietario y se compara fusionada.
     const actual = await labeledEntries(g, `lease_payment:${paymentId}`, labels);
     expect(actual.filter((r) => r[0] === "2.7")).toEqual(doc(["2.7", "credit", 3_000_000, "-"]));
     expect(mergedByAccount(actual)).toEqual(mergedByAccount(expected));

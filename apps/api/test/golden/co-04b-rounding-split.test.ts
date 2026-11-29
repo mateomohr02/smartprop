@@ -128,7 +128,7 @@ describe("CO-04b · reparto con redondeo 33.333.333 al 60/40, de punta a punta",
       ["2.7", "credit", 800_000, "-"],
     );
     expectDocumentBalanced(expected, "B");
-    // HALLAZGO GM5-11-H3 (documento): una sola fila de 2.7 con la suma (2.000.000) donde el documento escribe dos.
+    // H3 (corregido en el documento): una sola fila de 2.7 con la suma (2.000.000); `expected` abre por propietario y se compara fusionada.
     const actual = await labeledEntries(g, `lease_payment:${payment.id}`, labels);
     expect(actual.filter((r) => r[0] === "2.7")).toEqual(doc(["2.7", "credit", 2_000_000, "-"]));
     expect(mergedByAccount(actual)).toEqual(mergedByAccount(expected));
