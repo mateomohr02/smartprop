@@ -14,6 +14,8 @@ import { TenantStatusForm } from "@/modules/admin/components/tenant-status-form"
 import { isUuid } from "@/modules/admin/lib/list-query";
 import { MESSAGES } from "@/modules/admin/messages";
 import { loadAdminPlans, loadTenant, loadTenantCharges } from "@/modules/admin/server/loaders";
+import { loadTenantManagement } from "@/modules/management/overview/server/tenant-management";
+import { TenantManagementCard } from "./tenant-management-card";
 
 export const metadata: Metadata = {
   title: "Inmobiliaria · Backoffice",
@@ -30,10 +32,11 @@ export default async function AdminTenantPage({ params }: { params: Promise<{ id
   const { id } = await params;
   if (!isUuid(id)) notFound();
   const returnTo = adminTenantPath(id);
-  const [tenant, charges, adminPlans] = await Promise.all([
+  const [tenant, charges, adminPlans, management] = await Promise.all([
     loadTenant(id, returnTo),
     loadTenantCharges(id, returnTo),
     loadAdminPlans(returnTo),
+    loadTenantManagement(id, returnTo),
   ]);
 
   if (!tenant.ok) {
@@ -48,6 +51,7 @@ export default async function AdminTenantPage({ params }: { params: Promise<{ id
     <div className="space-y-6">
       <TenantOverview tenant={data} />
       <div className="grid gap-4 xl:grid-cols-2">
+        <TenantManagementCard data={management} timeZone={data.timezone} />
         <TenantStatusForm tenantId={data.id} status={data.status} />
         <TenantFeaturesForm tenantId={data.id} features={data.features} />
         <TenantEmailForm tenantId={data.id} sender={data.emailSender} />

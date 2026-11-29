@@ -1,6 +1,8 @@
 import { ALERT_TYPE_LABELS, type AlertDto } from "@smartprop/shared";
 import { REVIEW_REASON_TEXTS } from "@/modules/management/installments/messages";
+import { CASH_COVERAGE_PATH } from "@/modules/management/cash/lib/paths";
 import { leasePath } from "@/modules/management/leases/lib/paths";
+import { SETTLEMENTS_PATH } from "@/modules/management/settlements/lib/paths";
 import { formatLocalDay, formatPeriod } from "@/modules/management/shared/lib/dates";
 import { formatMoney } from "@/modules/management/shared/lib/money";
 import {
@@ -90,8 +92,13 @@ export function describeAlert(alert: AlertDto): AlertView {
         links,
       };
     case "owner_unsettled":
-      if (alert.person)
+      if (alert.person) {
         links.push({ label: MESSAGES.links.person, href: personPath(alert.person.id) });
+        links.push({
+          label: MESSAGES.links.settlements,
+          href: `${SETTLEMENTS_PATH}?propietario=${encodeURIComponent(alert.person.id)}`,
+        });
+      }
       return {
         title: ALERT_TYPE_LABELS.owner_unsettled,
         detail: `${alert.person ? `${alert.person.name}: ` : ""}saldo a favor de ${formatMoney(alert.data.amount, alert.data.currency)} sin liquidar hace ${days(alert.data.daysUnsettled)}`,
@@ -104,6 +111,7 @@ export function describeAlert(alert: AlertDto): AlertView {
         links,
       };
     case "coverage_deficit":
+      links.push({ label: MESSAGES.links.coverage, href: CASH_COVERAGE_PATH });
       return {
         title: ALERT_TYPE_LABELS.coverage_deficit,
         detail: `Faltan ${formatMoney(alert.data.deficitAmount, alert.data.currency)} para cubrir lo que se le debe a terceros`,

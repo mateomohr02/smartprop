@@ -80,7 +80,7 @@ export default async function AlertsPage({
         </StateCard>
       ) : (
         <>
-          {summary.ok ? <AlertSummary summary={summary.data} /> : null}
+          {summary.ok ? <AlertSummary summary={summary.data} filters={filters} /> : null}
           <AlertFilters filters={filters} />
           {alerts.data.items.length === 0 ? (
             hasAlertFilters(filters) ? (

@@ -32,6 +32,9 @@ export const MESSAGES = {
     total: (n: number) => (n === 1 ? "1 alerta abierta" : `${n} alertas abiertas`),
     none: "No hay alertas abiertas.",
     unavailable: "No pudimos leer el resumen.",
+    bySeverityLabel: "Filtrar por gravedad",
+    byTypeLabel: "Filtrar por tipo",
+    filterHint: "Tocá un número para ver solo esas alertas; tocalo de nuevo para quitar el filtro.",
   },
   empty: {
     title: "No hay alertas abiertas",
@@ -60,6 +63,8 @@ export const MESSAGES = {
     installment: "Ver la cuota",
     adjustments: "Ver los ajustes",
     person: "Ver la persona",
+    settlements: "Ver las liquidaciones",
+    coverage: "Ver la cobertura",
   },
   age: {
     created: "Desde",

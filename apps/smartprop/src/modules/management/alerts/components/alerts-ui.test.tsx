@@ -100,6 +100,49 @@ describe("G12 · resumen", () => {
     expect(await seriousViolations(container)).toEqual([]);
   });
 
+  it("cada contador es un enlace que filtra la bandeja y se combina con el otro", () => {
+    render(<AlertSummary summary={summaryDto()} />);
+    const types = within(screen.getByRole("navigation", { name: "Filtrar por tipo" }));
+    expect(types.getByRole("link", { name: "Cuotas vencidas: 2" }).getAttribute("href")).toBe(
+      "/panel/gestion/alertas?tipo=overdue",
+    );
+    const severities = within(screen.getByRole("navigation", { name: "Filtrar por gravedad" }));
+    expect(severities.getByRole("link", { name: "2 crítica" }).getAttribute("href")).toBe(
+      "/panel/gestion/alertas?gravedad=critical",
+    );
+  });
+
+  it("marca el contador activo, lo quita al tocarlo y conserva el otro filtro", () => {
+    render(
+      <AlertSummary
+        summary={summaryDto()}
+        filters={{ status: "open", severity: "critical", type: "overdue" }}
+      />,
+    );
+    const type = screen.getByRole("link", { name: "Cuotas vencidas: 2" });
+    expect(type.getAttribute("aria-current")).toBe("true");
+    expect(type.getAttribute("href")).toBe("/panel/gestion/alertas?gravedad=critical");
+    const severity = screen.getByRole("link", { name: "2 crítica" });
+    expect(severity.getAttribute("aria-current")).toBe("true");
+    expect(severity.getAttribute("href")).toBe("/panel/gestion/alertas?tipo=overdue");
+    // Otro tipo suma al filtro de gravedad que ya hay.
+    expect(
+      screen.getByRole("link", { name: "Ajustes por confirmar: 1" }).getAttribute("href"),
+    ).toBe("/panel/gestion/alertas?gravedad=critical&tipo=adjustment_proposed");
+  });
+
+  it("si la lista muestra otro estado, los contadores llevan a las abiertas y no figuran activos", () => {
+    render(
+      <AlertSummary
+        summary={summaryDto()}
+        filters={{ status: "dismissed", severity: "", type: "overdue" }}
+      />,
+    );
+    const type = screen.getByRole("link", { name: "Cuotas vencidas: 2" });
+    expect(type.getAttribute("aria-current")).toBeNull();
+    expect(type.getAttribute("href")).toBe("/panel/gestion/alertas?tipo=overdue");
+  });
+
   it("sin alertas abiertas lo dice", () => {
     render(
       <AlertSummary
