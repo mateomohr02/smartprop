@@ -12,6 +12,7 @@ import {
   URLS,
 } from "./environment";
 import { loadWorld } from "./support/world";
+import { findPartitionErrors, listSpecFiles } from "./support/project-partition";
 import { DEFAULT_PORT_BASE, PORT_BASE } from "./support/ports";
 
 // Carpeta de build (y de cache de ISR) de cada instancia del sitio. Con una base distinta de la por defecto lleva
@@ -91,6 +92,11 @@ const GESTION_ANULAR_SPECS = /e2e-14-gestion-anular-cuota\.spec\.ts$/;
 // DESPUES de E2E-14e (anular), nunca en paralelo con el.
 const GESTION_LIQUIDACIONES_SPECS = /e2e-14-gestion-liquidaciones\.spec\.ts$/;
 
+// E2E-06 (panel de suscripcion, M8-05): carga los planes y siembra la suscripcion PREMIUM de A (con `i18n`, `blog`...) y la borra directo en la
+// base. Mientras dura, el sitio de A tiene `/pt` (otras pruebas suponen que A NO lo tiene: E2E-09) y, al borrarla, la compuerta de idiomas
+// del sitio tarda hasta 5 s en volver a dar 404. Cambia el estado global de A: corre al final y solo.
+const SUSCRIPCION_SPECS = /e2e-06-panel-suscripcion\.spec\.ts$/;
+
 const nextStart = (port: number): string =>
   `pnpm exec next start --hostname ${HOST} --port ${port}`;
 
@@ -111,7 +117,7 @@ const server = (opts: {
   stderr: "pipe" as const,
 });
 
-export default defineConfig({
+const config = defineConfig({
   testDir: "./specs",
   // Playwright BORRA su carpeta de resultados al empezar: dos corridas simultaneas desde el mismo checkout no pueden
   // compartirla (el trace de una se borraba bajo la otra). Con otra base, cada una usa la suya.
@@ -142,6 +148,8 @@ export default defineConfig({
         GESTION_CUOTAS_SPECS,
         GESTION_COBROS_SPECS,
         GESTION_ANULAR_SPECS,
+        GESTION_LIQUIDACIONES_SPECS,
+        SUSCRIPCION_SPECS,
       ],
     },
     // E2E-08 y las pruebas de inventario de M3-07 escriben en el tenant B (barrios, auditoria, outbox e
@@ -243,6 +251,12 @@ export default defineConfig({
       testMatch: GESTION_LIQUIDACIONES_SPECS,
       dependencies: ["gestion-anular"],
     },
+    {
+      name: "suscripcion",
+      use: { ...devices["Desktop Chrome"] },
+      testMatch: SUSCRIPCION_SPECS,
+      dependencies: ["gestion-liquidaciones"],
+    },
   ],
   webServer: [
     // Fakes de integraciones (Cloudinary falso por HTTP). Sin build: corre con tsx desde el codigo fuente.
@@ -335,3 +349,17 @@ export default defineConfig({
     }),
   ],
 });
+
+// Cada spec corre en UN solo proyecto: un proyecto encadenado que ademas recoge `chromium` corre en paralelo con todo y rompe, segun el
+// momento, a las pruebas que suponen el estado global que ese spec cambia (blog de A, `/pt` de A...). Falla al cargar la configuracion.
+const partitionErrors = findPartitionErrors(
+  config.projects ?? [],
+  listSpecFiles(fileURLToPath(new URL("./specs", import.meta.url))),
+);
+if (partitionErrors.length > 0) {
+  throw new Error(
+    ["playwright.config.ts: proyectos mal repartidos", ...partitionErrors].join("\n  "),
+  );
+}
+
+export default config;
