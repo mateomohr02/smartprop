@@ -1,6 +1,6 @@
 import type { PostTransactionInput } from "@smartprop/shared";
 import type { Transaction } from "sequelize";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type {
   LedgerAccountRow,
   LedgerEntryRow,
@@ -21,7 +21,13 @@ const USD_ACCOUNT = "c3c3c3c3-c3c3-4c3c-8c3c-c3c3c3c3c3c3";
 const SOURCE = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
 const ORIGINAL = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
 
-const ctx = { kind: "tenant", tenantId: TENANT, transaction: {} as Transaction } as TenancyContext;
+/** Una transaccion nueva por prueba: lo que el servicio recuerda de una transaccion (suma del libro, sub-cuentas) no cruza pruebas. */
+const makeCtx = (): TenancyContext =>
+  ({ kind: "tenant", tenantId: TENANT, transaction: {} as Transaction }) as TenancyContext;
+let ctx = makeCtx();
+beforeEach(() => {
+  ctx = makeCtx();
+});
 
 const account = (id: string, currency: "ARS" | "USD" = "ARS"): LedgerAccountRow => ({
   id,
@@ -289,6 +295,34 @@ describe("ledger.service · postTransaction (sin base de datos)", () => {
     expect(await codeOf(service.postTransaction(ctx, over))).toBe("AMOUNT_LIMIT_EXCEEDED");
     expect(insertTransaction).toHaveBeenCalledTimes(1);
     expect(lockCurrency).toHaveBeenCalledWith(ctx, "ARS");
+  });
+
+  it("en la MISMA transaccion el volumen del libro se lee una vez y lo asentado se suma; otra transaccion lo vuelve a leer", async () => {
+    const debitVolume = vi.fn(() => Promise.resolve("4499999999990000"));
+    const lockCurrency = vi.fn(() => Promise.resolve());
+    const findTimezone = vi.fn(() => Promise.resolve("America/Argentina/Cordoba"));
+    const repository = stubRepository({ debitVolume, lockCurrency, findTimezone });
+    const service = createLedgerService({ repository, clock });
+    const entries = (amount: bigint) => [
+      { accountId: CASH, direction: "debit" as const, amount, currency: "ARS" as const },
+      { accountId: INCOME, direction: "credit" as const, amount, currency: "ARS" as const },
+    ];
+    await service.postTransaction(ctx, input({ idempotencyKey: "k:1", entries: entries(6_000n) }));
+    await service.postTransaction(ctx, input({ idempotencyKey: "k:2", entries: entries(3_000n) }));
+    // 4.499.999.999.990.000 + 6.000 + 3.000 = 4.499.999.999.999.000: faltan 1.000 para el tope. Sin recordar lo asentado, el tercero pasaria.
+    expect(
+      await codeOf(
+        service.postTransaction(ctx, input({ idempotencyKey: "k:3", entries: entries(1_001n) })),
+      ),
+    ).toBe("AMOUNT_LIMIT_EXCEEDED");
+    await service.postTransaction(ctx, input({ idempotencyKey: "k:4", entries: entries(1_000n) }));
+    expect(debitVolume).toHaveBeenCalledTimes(1);
+    expect(lockCurrency).toHaveBeenCalledTimes(1);
+    expect(findTimezone).toHaveBeenCalledTimes(1);
+    // Otra transaccion (otro request o job): no hereda nada.
+    await service.postTransaction(makeCtx(), input({ idempotencyKey: "k:5" }));
+    expect(debitVolume).toHaveBeenCalledTimes(2);
+    expect(lockCurrency).toHaveBeenCalledTimes(2);
   });
 
   it("tope acumulado: cada moneda se mide por separado (el volumen en dolares no cuenta contra los pesos)", async () => {

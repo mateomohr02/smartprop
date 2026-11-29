@@ -17,7 +17,6 @@ import {
   type UserRole,
 } from "@smartprop/shared";
 import type {
-  InstallmentLineRow,
   InstallmentRow,
   InstallmentsRepository,
 } from "../../db/repositories/management/installments.repository.js";
@@ -240,8 +239,8 @@ export function createInstallmentsService(deps: InstallmentsServiceDeps): Instal
    */
   async function issueDraft(
     ctx: TenancyContext,
-    row: InstallmentRow,
-    lines: readonly InstallmentLineRow[],
+    row: Pick<InstallmentRow, "id" | "contractId" | "currency" | "periodMonth">,
+    lines: readonly { amount: number | null }[],
     today: string,
     actor: InstallmentActor | null,
   ): Promise<void> {
@@ -412,7 +411,9 @@ export function createInstallmentsService(deps: InstallmentsServiceDeps): Instal
       if (installmentId === null) {
         throw new CodedError("Ya existe una cuota de ese período", 409, "CONFLICT");
       }
-      await repository.replaceLines(ctx, installmentId, [
+      // Un borrador recien insertado no tiene lineas que borrar ni hace falta releerlo: se emite con lo que se acaba de escribir
+      // (la moneda es la del contrato que se bloqueo arriba). Evita 3 sentencias por cuota (una de ellas, con 4 joins).
+      await repository.insertLines(ctx, installmentId, [
         {
           kind: "rent",
           description: "Saldo adeudado al inicio",
@@ -421,9 +422,18 @@ export function createInstallmentsService(deps: InstallmentsServiceDeps): Instal
           reimbursesExpenseId: null,
         },
       ]);
-      const row = await requireInstallment(ctx, installmentId);
-      const lines = await repository.listLines(ctx, installmentId);
-      await issueDraft(ctx, row, lines, input.today, actor);
+      await issueDraft(
+        ctx,
+        {
+          id: installmentId,
+          contractId: input.contractId,
+          currency: contract.currency,
+          periodMonth: input.periodMonth,
+        },
+        [{ amount: Number(total) }],
+        input.today,
+        actor,
+      );
       return { installmentId };
     },
     // --- fin GM6-04 ---

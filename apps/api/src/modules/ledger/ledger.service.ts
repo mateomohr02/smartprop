@@ -148,6 +148,36 @@ function tenantContext(ctx: TenancyContext): TenancyContext {
   return ctx;
 }
 
+/**
+ * Lo que se sabe MIENTRAS DURA UNA TRANSACCION de base de datos (la del request o la del job): una importacion o un job que asienta
+ * miles de movimientos en una sola transaccion no repite, por cada asiento, la zona horaria, la busqueda de la misma sub-cuenta ni la
+ * suma de TODO el libro (O(n) por asiento: 1,7 ms con 2.000 asientos y 6,8 ms con 10.000). Vive en una `WeakMap` por la transaccion y
+ * NO por la instancia del servicio: dos instancias que comparten una transaccion comparten lo que saben. Al confirmar o revertir se
+ * descarta con ella y nunca cruza transacciones.
+ *  - `volume`: debitos acumulados de la moneda (los asientos que no son reversa). Valido porque `lockCurrency` se toma ANTES de leerlo
+ *    y dura hasta el fin de la transaccion: nadie mas puede asentar en esa moneda entre dos asientos de esta transaccion, y todo
+ *    asiento de esta transaccion pasa por `postTransaction`, que suma lo suyo al terminar.
+ *  - `accounts`: las sub-cuentas nunca se borran ni cambian de identidad; solo las de persona, contrato o plan (las de caja
+ *    revalidan la caja en cada llamada).
+ */
+interface TransactionMemo {
+  timezone?: string;
+  volume: Map<ManagementCurrency, bigint>;
+  accounts: Map<string, string>;
+}
+const transactionMemos = new WeakMap<object, TransactionMemo>();
+function memoOf(ctx: TenancyContext): TransactionMemo {
+  const key: unknown = ctx.transaction;
+  const fresh = (): TransactionMemo => ({ volume: new Map(), accounts: new Map() });
+  if (typeof key !== "object" || key === null) return fresh();
+  let memo = transactionMemos.get(key);
+  if (!memo) {
+    memo = fresh();
+    transactionMemos.set(key, memo);
+  }
+  return memo;
+}
+
 function entriesOf(
   rows: readonly {
     accountId: string;
@@ -177,9 +207,13 @@ function pageOf<T>(items: T[], total: number, page: number, pageSize: number) {
  */
 export function createLedgerService({ repository, clock, subjectLabels }: LedgerServiceDeps) {
   async function todayOf(ctx: TenancyContext): Promise<string> {
-    const timezone = await repository.findTimezone(ctx);
-    if (!timezone) throw notFound();
-    return localDay(clock.now(), timezone);
+    const memo = memoOf(ctx);
+    if (memo.timezone === undefined) {
+      const timezone = await repository.findTimezone(ctx);
+      if (!timezone) throw notFound();
+      memo.timezone = timezone;
+    }
+    return localDay(clock.now(), memo.timezone);
   }
 
   async function labelsFor(
@@ -386,15 +420,22 @@ export function createLedgerService({ repository, clock, subjectLabels }: Ledger
       //    las lecturas nunca dan un 500 permanente. Las reversas NO cuentan contra el tope: corregir nunca se bloquea. El
       //    bloqueo por moneda serializa los asientos concurrentes (el chequeo y la escritura ven el mismo volumen). Las monedas
       //    se bloquean siempre en el mismo orden (alfabetico): dos asientos con ARS y USD en orden opuesto no se interbloquean.
+      const memo = memoOf(ctx);
+      const incomingVolume = new Map<ManagementCurrency, bigint>();
       if (post.kind !== "reversal") {
         const currencies = [...new Set(post.entries.map((entry) => entry.currency))].sort();
         for (const currency of currencies) {
           const incoming = post.entries
             .filter((entry) => entry.currency === currency && entry.direction === "debit")
             .reduce((sum, entry) => sum + entry.amount, 0n);
-          await repository.lockCurrency(ctx, currency);
-          const current = BigInt(await repository.debitVolume(ctx, currency));
+          let current = memo.volume.get(currency);
+          if (current === undefined) {
+            await repository.lockCurrency(ctx, currency);
+            current = BigInt(await repository.debitVolume(ctx, currency));
+            memo.volume.set(currency, current);
+          }
           if (current + incoming > LEDGER_VOLUME_LIMIT) throw amountLimitExceeded();
+          incomingVolume.set(currency, incoming);
         }
       }
 
@@ -426,6 +467,9 @@ export function createLedgerService({ repository, clock, subjectLabels }: Ledger
         throw new LedgerInputError("la clave en conflicto no se encuentra");
       }
       await repository.insertEntries(ctx, transactionId, post.entries);
+      for (const [currency, incoming] of incomingVolume) {
+        memo.volume.set(currency, (memo.volume.get(currency) ?? 0n) + incoming);
+      }
 
       if (dateCheck === "too_old") {
         await writeAudit({
@@ -503,17 +547,34 @@ export function createLedgerService({ repository, clock, subjectLabels }: Ledger
         contractId,
         cashAccountId,
       };
+      const memo = memoOf(ctx);
+      const memoKey =
+        cashAccountId === null
+          ? `${input.code}|${input.currency}|${personId ?? ""}|${contractId ?? ""}`
+          : null;
+      const known = memoKey === null ? undefined : memo.accounts.get(memoKey);
+      if (known !== undefined) return { accountId: known, created: false };
+      const remember = (accountId: string): void => {
+        if (memoKey !== null) memo.accounts.set(memoKey, accountId);
+      };
       const found = await repository.findAccount(ctx, key);
-      if (found) return { accountId: found.id, created: false };
+      if (found) {
+        remember(found.id);
+        return { accountId: found.id, created: false };
+      }
       const createdId = await repository.insertAccount(ctx, {
         ...key,
         type: meta.type,
         normalBalance: meta.type === "asset" || meta.type === "expense" ? "debit" : "credit",
       });
-      if (createdId) return { accountId: createdId, created: true };
+      if (createdId) {
+        remember(createdId);
+        return { accountId: createdId, created: true };
+      }
       // Otra transaccion la creo a la vez: la insercion esperó su commit y no hizo nada; ahora se ve.
       const winner = await repository.findAccount(ctx, key);
       if (!winner) throw new LedgerInputError("la cuenta en conflicto no se encuentra");
+      remember(winner.id);
       return { accountId: winner.id, created: false };
     },
 
