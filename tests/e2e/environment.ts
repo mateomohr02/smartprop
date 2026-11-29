@@ -1,6 +1,7 @@
 import { TENANT_A, TENANT_B, type TestTenant } from "@smartprop/test-seed";
 import { TEST_KEYS } from "../../infra/fakes/src/services.js";
 import { HOST, PORTS } from "./support/ports";
+import { REVALIDATE_FOLLOW_UP_MS } from "./support/revalidation-ledger";
 import { loadWorld } from "./support/world";
 
 /**
@@ -53,7 +54,7 @@ function commonSiteEnv(): Record<string, string> {
     NEXT_TELEMETRY_DISABLED: "1",
     // Segunda invalidacion de cada `POST /api/revalidate` (descarta una pagina de ISR cuyo render empezo antes de la
     // invalidacion): 4 s en vez de los 15 s de produccion, para que las pruebas no esperen de mas.
-    REVALIDATE_FOLLOW_UP_MS: "4000",
+    REVALIDATE_FOLLOW_UP_MS: String(REVALIDATE_FOLLOW_UP_MS),
   };
 }
 

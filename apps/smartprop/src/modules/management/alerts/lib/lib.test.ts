@@ -56,7 +56,10 @@ describe("alertas · texto y enlaces por tipo", () => {
       data: data.owner_unsettled,
     } as AlertDto);
     expect(unsettled.detail).toContain("Luis Ferreyra");
-    expect(unsettled.links.at(-1)?.href).toBe(`/panel/gestion/personas/${uuid(4)}`);
+    expect(unsettled.links.map((l) => l.href)).toContain(`/panel/gestion/personas/${uuid(4)}`);
+    expect(unsettled.links.at(-1)?.href).toBe(
+      `/panel/gestion/liquidaciones?propietario=${uuid(4)}`,
+    );
     const ending = describeAlert({
       ...alertBase,
       id: uuid(112),
@@ -73,7 +76,7 @@ describe("alertas · texto y enlaces por tipo", () => {
       severity: "critical",
       data: data.coverage_deficit,
     } as AlertDto);
-    expect(sinContrato.links).toEqual([]);
+    expect(sinContrato.links.map((l) => l.href)).toEqual(["/panel/gestion/caja/cobertura"]);
   });
 });
 

@@ -266,7 +266,8 @@ describe("migracion 068 · intentos de pago de liquidaciones (Postgres real)", (
   it("down quita la tabla y restaura EXACTAMENTE la funcion de 067; up la reemplaza y conserva dueño, privilegios y disparador", async () => {
     const api = createMigrator(sequelize);
     const toRevert = revertedDownTo(NAME);
-    expect(toRevert).toEqual([NAME]);
+    // La 068 ya no es la ultima (la 069 va despues): se revierte desde la ultima hasta ella.
+    expect(toRevert.at(-1)).toBe(NAME);
     const guardState = async () =>
       (
         await migrator.query<{

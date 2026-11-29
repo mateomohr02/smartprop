@@ -983,7 +983,7 @@ flowchart TD
 | L20-11 | Confirmar omitiendo las filas inválidas | las inválidas quedan `skipped`; el resto se aplica |
 | L20-12 | Confirmar una importación vencida o ya confirmada | 409 `IMPORT_EXPIRED` o `IMPORT_DUPLICATE_FILE` |
 | L20-13 | Aplicación correcta | `completed`; contratos `active` con su `adjustmentAnchor` |
-| L20-14 | Saldos iniciales: asientos de apertura que balancean con `3.1` | transacción `opening_balance` por moneda |
+| L20-14 | Saldos iniciales: asientos de apertura que balancean con `3.1` | transacciones `opening_balance` por moneda, de hasta 100 movimientos cada una, en la misma transacción del job (O-77) |
 | L20-15 | Falla algo al aplicar | rollback completo; nada queda a medias |
 | L20-16 | Se pide la importación de otro tenant | 404 |
 | L20-17 | Cancelar o vencer sin confirmar | se vacían los datos personales de las filas |

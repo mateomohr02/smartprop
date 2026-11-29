@@ -6,6 +6,7 @@ import {
   PLAN_SELLABLE_AT_LAUNCH,
   PLAN_SLUGS,
   buildFeaturesSnapshot,
+  emptyImportSummary,
   paymentApplyIdempotencyKey,
 } from "@smartprop/shared";
 import type { Client } from "pg";
@@ -143,6 +144,17 @@ export interface SeededTenant {
   bankCashAccountId: string;
   cashTransferId: string;
   cashTransferAmount: number;
+  /**
+   * Importacion y conteos sembrados (D47, GM6-02, migracion 069): una importacion VALIDADA con una fila valida y una fila con error
+   * (la hoja `people`; la fila lleva datos personales: `importRowName` es UNICO por tenant, marcador de fuga) y la fila de
+   * `ManagementStats` (el conteo de personas es distinto por tenant).
+   */
+  importJobId: string;
+  importJobSha256: string;
+  importRowId: string;
+  importErrorRowId: string;
+  importRowName: string;
+  managementStatsPeopleCount: number;
   /**
    * Blog sembrado (M7-02): una nota PUBLICADA con su traduccion en espanol y una mencion a la publicacion sembrada. Titulo y
    * slug son UNICOS por tenant y largos: `tenantMarkers` los busca como marcadores de fuga entre tenants.
@@ -642,6 +654,7 @@ async function seedTenant(
     leasePaymentAmount: payments.leasePaymentAmount,
     userId: ownerId,
   });
+  const imports = await seedImportStats(client, tenantId, key, ownerId);
   return {
     ...inventory,
     ...management,
@@ -649,6 +662,7 @@ async function seedTenant(
     ...installments,
     ...payments,
     ...settlements,
+    ...imports,
     ...metrics,
     ...crm,
     ...billing,
@@ -1274,6 +1288,87 @@ async function seedSettlementsCash(
       bankCashAccountId,
       cashTransferId,
       cashTransferAmount,
+    };
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  }
+}
+
+/**
+ * Importacion y conteos de un tenant (D47, migracion 069). La importacion se siembra VALIDADA (sin confirmar), con una fila valida y una
+ * con error en la hoja `people`; el SHA-256 y el nombre de la persona son UNICOS por tenant. `ManagementStats` lleva un conteo de
+ * personas distinto por tenant. Lo siembra el `migrator`: los guardas de los disparadores no aplican.
+ */
+async function seedImportStats(
+  client: Client,
+  tenantId: string,
+  key: string,
+  userId: string,
+): Promise<
+  Pick<
+    SeededTenant,
+    | "importJobId"
+    | "importJobSha256"
+    | "importRowId"
+    | "importErrorRowId"
+    | "importRowName"
+    | "managementStatsPeopleCount"
+  >
+> {
+  const importJobSha256 = createHash("sha256")
+    .update(`seed-import-${key}-${tenantId}`)
+    .digest("hex");
+  const importRowName = `Persona importada de aislamiento ${key}`;
+  const managementStatsPeopleCount = key === "a" ? 17 : 29;
+  const summary = emptyImportSummary();
+  summary.sheets.people = { total: 2, valid: 1, error: 1, skipped: 0, applied: 0 };
+  await client.query("BEGIN");
+  try {
+    const importJobId = await id(
+      client,
+      `INSERT INTO "ImportJob" ("tenantId","fileFormat","sizeBytes","fileSha256","rowsTotal","rowsError","summary","expiresAt","createdBy")
+       VALUES ($1,'csv',2048,$2,2,1,$3::jsonb, now() + interval '7 days', $4) RETURNING "id"`,
+      [tenantId, importJobSha256, JSON.stringify(summary), userId],
+    );
+    const importRowId = await id(
+      client,
+      `INSERT INTO "ImportRow" ("tenantId","jobId","sheet","rowNo","status","data")
+       VALUES ($1,$2,'people',1,'valid',$3::jsonb) RETURNING "id"`,
+      [
+        tenantId,
+        importJobId,
+        JSON.stringify({
+          nombre: importRowName,
+          documento: `20${key === "a" ? "111" : "222"}33344`,
+        }),
+      ],
+    );
+    const importErrorRowId = await id(
+      client,
+      `INSERT INTO "ImportRow" ("tenantId","jobId","sheet","rowNo","status","data","errors")
+       VALUES ($1,$2,'people',2,'error',$3::jsonb,$4::jsonb) RETURNING "id"`,
+      [
+        tenantId,
+        importJobId,
+        JSON.stringify({ nombre: `${importRowName} con error`, documento: "no-es-un-documento" }),
+        JSON.stringify([{ field: "documento", code: "INVALID_DOCUMENT" }]),
+      ],
+    );
+    await client.query(
+      `INSERT INTO "ManagementStats" ("tenantId","peopleCount","managedPropertiesCount","activeContractsCount","documentsCount",
+                                      "ledgerTransactionsCount","lastLedgerActivityAt","refreshedAt")
+       VALUES ($1,$2,3,2,5,11, now(), now())`,
+      [tenantId, managementStatsPeopleCount],
+    );
+    await client.query("COMMIT");
+    return {
+      importJobId,
+      importJobSha256,
+      importRowId,
+      importErrorRowId,
+      importRowName,
+      managementStatsPeopleCount,
     };
   } catch (error) {
     await client.query("ROLLBACK");

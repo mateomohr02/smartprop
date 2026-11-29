@@ -6,6 +6,7 @@ import { exclusiveWorker, expect, test } from "../fixtures";
 import { hasHorizontalOverflow, seriousViolations } from "../support/axe";
 import { loginBackoffice, openBackofficeForm } from "../support/backoffice";
 import type { TestDb } from "../support/db";
+import { waitForQuietSite } from "../support/revalidation-ledger";
 import { invalidateSite, siteConfigFingerprint, siteUrlOf } from "../support/site";
 import { SITE_EXPECTATIONS } from "../support/site-config";
 
@@ -225,6 +226,11 @@ test("E2E-05 · UC-14 · L07 · borrador de A → vista previa → publica (v+1)
   );
   expect(await preview.getAttribute("target")).toBe("_blank");
   expect(await preview.getAttribute("rel")).toBe("noopener noreferrer");
+
+  // El paso 5 afirma que el sitio sigue viejo hasta que corra el worker: no puede haber una segunda invalidacion de A pendiente de antes.
+  await waitForQuietSite(siteUrlOf("A"));
+  // Esa segunda invalidacion dejo la home sin cache: se la vuelve a generar (con el titular viejo) ANTES de publicar.
+  expect(await home(request, siteUrlOf("A"))).toContain(ORIGINAL_HEADLINE);
 
   // 4. Publicar: confirmacion con nota; version nueva, auditoria y revalidacion en la misma transaccion (outbox).
   await page.getByRole("button", { name: "Publicar" }).click();

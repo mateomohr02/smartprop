@@ -8,6 +8,7 @@ import {
   bodyText,
   detailUrl,
   invalidateSite,
+  listedTitlesAcrossPages,
   seedListing,
   siteUrlOf,
   stubExternalImages,
@@ -297,9 +298,9 @@ test.describe("E2E-02 · S2 · listado con filtros en la URL", () => {
 
     // Sin filtros: las tres.
     await page.goto(base);
-    for (const title of [casa, depto, terreno]) {
-      await expect(page.getByRole("link", { name: title })).toBeVisible();
-    }
+    expect(await listedTitlesAcrossPages(page)).toEqual(
+      expect.arrayContaining([casa, depto, terreno]),
+    );
 
     // Operacion = Alquiler por el formulario: la URL queda canonica (sin parametros vacios) y filtra.
     await page.getByLabel("Operación").selectOption({ label: "Alquiler" });
@@ -330,9 +331,10 @@ test.describe("E2E-02 · S2 · listado con filtros en la URL", () => {
     await page.getByLabel("Precio máximo").fill("200000");
     await page.getByRole("button", { name: "Aplicar" }).click();
     await expect(page).toHaveURL(`${base}?moneda=usd&min=100000&max=200000`);
-    await expect(page.getByRole("link", { name: casa })).toBeVisible();
-    await expect(page.getByRole("link", { name: terreno })).toHaveCount(0);
     await expect(page.getByLabel("Precio mínimo")).toHaveValue("100000");
+    const inRange = await listedTitlesAcrossPages(page);
+    expect(inRange).toContain(casa);
+    expect(inRange).not.toContain(terreno);
 
     // Una URL no canonica (valores por defecto, mayusculas, utm) redirige 301 y conserva la atribucion.
     const redirect = await request.get(

@@ -69,6 +69,16 @@ export const NAV: Record<Area, NavItem[]> = {
     },
     { label: "Suscripción", href: "/panel/suscripcion", screen: "P8", icon: "card" },
     // Gestion inmobiliaria (D47): el grupo solo aparece con la feature `management` del tenant.
+    // Resumen (G1): dueño y admin (el agente no ve montos; la API responde 403). Activo solo en su ruta exacta.
+    {
+      label: "Resumen",
+      href: "/panel/gestion",
+      screen: "G1",
+      icon: "chart",
+      feature: "management",
+      group: "Gestión",
+      roles: ["owner", "admin"],
+    },
     {
       label: "Personas",
       href: "/panel/gestion/personas",
@@ -170,6 +180,28 @@ export const NAV: Record<Area, NavItem[]> = {
       group: "Gestión",
       roles: ["owner", "admin"],
       activePrefixes: ["/panel/gestion/reportes"],
+    },
+    // Importar desde planilla (G14, L20): dueño y admin (la API tambien rechaza al agente).
+    {
+      label: "Importar",
+      href: "/panel/gestion/importar",
+      screen: "G14",
+      icon: "plus",
+      feature: "management",
+      group: "Gestión",
+      roles: ["owner", "admin"],
+      activePrefixes: ["/panel/gestion/importar"],
+    },
+    // Configuración del módulo (G15): el dueño la cambia; el admin la ve en solo lectura (la API decide).
+    {
+      label: "Configuración",
+      href: "/panel/gestion/configuracion",
+      screen: "G15",
+      icon: "list",
+      feature: "management",
+      group: "Gestión",
+      roles: ["owner", "admin"],
+      activePrefixes: ["/panel/gestion/configuracion"],
     },
   ],
   admin: [

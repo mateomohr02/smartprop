@@ -4,6 +4,7 @@ import { expect } from "../fixtures";
 import { siteUrlOf, type SiteKey } from "./site";
 import type { Api } from "./api";
 import { envelope } from "./api";
+import { recordRevalidation } from "./revalidation-ledger";
 import type { World } from "./world";
 
 /**
@@ -116,6 +117,7 @@ export async function invalidatePosts(
     },
   });
   expect(response.status(), "revalidacion del sitio (blog)").toBe(200);
+  recordRevalidation(siteUrlOf(key));
 }
 
 export const uniquePostTitle = (label: string): string =>

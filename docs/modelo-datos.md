@@ -1093,7 +1093,7 @@ Columnas: **Sensib.** como en §4 (🔴 dato personal · 🟠 secreto · 🟡 da
 | `kind` | text | `LEDGER_TRANSACTION_KINDS` (cuota, cobro, gasto, pago de gasto, pago de liquidación, traspaso, depósito recibido, depósito devuelto, saldo inicial, reversa) | ⚪ | Permanente |
 | `occurredOn` | date | día de negocio en `Tenant.timezone`; **no puede ser futuro**; hacia atrás solo hasta 62 días (más antiguo: solo `owner`, y lo registra `AuditLog`). Sin cierre de período en la v1 (U6 fuera de alcance) | ⚪ | — |
 | `sourceType`, `sourceId` | text, uuid | entidad de negocio que originó el asiento (`installment`, `lease_payment`, `expense`, `owner_settlement`, `cash_transfer`, `lease_contract`, `import_job`) | ⚪ | — |
-| `idempotencyKey` | text | 1 a 200 caracteres, `UNIQUE (tenantId, idempotencyKey)`. Convención: `installment:<id>:issue`, `lease_payment:<id>`, `lease_payment:<id>:reversal`, `expense:<id>:register`, `expense:<id>:pay`, `settlement:<id>:pay`, `cash_transfer:<id>`, `deposit:<contractId>:received`, `import:<jobId>:opening`. Reintentar la misma clave devuelve la transacción existente, no una segunda | ⚪ | — |
+| `idempotencyKey` | text | 1 a 200 caracteres, `UNIQUE (tenantId, idempotencyKey)`. Convención: `installment:<id>:issue`, `lease_payment:<id>`, `lease_payment:<id>:reversal`, `expense:<id>:register`, `expense:<id>:pay`, `settlement:<id>:pay`, `cash_transfer:<id>`, `deposit:<contractId>:received`, `import:<jobId>:opening:<moneda>:<n>` (la apertura de cada moneda en asientos de hasta 100 movimientos, O-77). Reintentar la misma clave devuelve la transacción existente, no una segunda | ⚪ | — |
 | `reversesTransactionId` | uuid | solo en `kind = 'reversal'` (`CHECK ((kind = 'reversal') = (reversesTransactionId IS NOT NULL))`); `UNIQUE` parcial: **una sola reversa por transacción**; no se revierte una reversa (la reversa de una reversa es la transacción correcta nueva) | ⚪ | — |
 | `reasonCode` | text | `REVERSAL_REASON_CODES`; obligatorio en la reversa. **Sin texto libre** (podría contener datos personales) | ⚪ | — |
 | `createdBy` | uuid | usuario (FK compuesta); nulo si lo generó un job (cuotas) | ⚪ | — |
@@ -1357,7 +1357,7 @@ El **bucket de R2 no tiene acceso público**; la descarga es solo por **URL firm
 | `status` | text | `open` → `resolved` (la condición dejó de cumplirse, lo marca el job) o `dismissed` (lo descarta un usuario; reaparece solo si la severidad sube) | ⚪ | — |
 | `data` | jsonb | **solo números y fechas** (días de atraso, monto): lo valida un schema Zod estricto; nunca nombres | ⚪ | — |
 
-**`ImportJob`** · escribe: `owner`, `admin`; confirma el worker · `app`: `SELECT, INSERT, UPDATE`.
+**`ImportJob`** · escribe: `owner`, `admin`; confirma el worker · `app`: `SELECT, INSERT, UPDATE`. Columnas agregadas por la migración 069 (O-73): `failureCode` (O-72), `createdBy`, `confirmedBy`, `confirmedAt` y `finishedAt`.
 
 | Entidad.campo | Tipo | Validación / regla | Sensib. | Retención |
 |---|---|---|---|---|

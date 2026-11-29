@@ -20,12 +20,18 @@ import type {
   OverdueInstallmentRow,
 } from "../../db/repositories/management/alerts.repository.js";
 import { computeOverdueAlerts } from "./overdue.js";
+// --- GM6-06 ---
+import type { OwnerBalanceRow } from "../../db/repositories/management/owners-balance.repository.js";
+import type { CoverageSnapshot } from "../../db/repositories/management/coverage.queries.js";
+import { computeCoverageAlerts } from "./coverage.js";
+import { computeUnsettledAlerts } from "./unsettled.js";
+// --- fin GM6-06 ---
 
 /**
  * Condiciones de las alertas de gestion de GM3-06 (L21-04, L21-05, L21-06, L21-08) y de mora de GM4-07 (L21-02, L21-03, en
  * `overdue.ts`). Funciones PURAS: «hoy» llega como argumento (dia local del tenant, con el `Clock` inyectado) y nada lee la base.
  * Cada condicion se convierte en una alerta DESEADA con su `dedupeKey`, severidad y `data` estricto (solo numeros, fechas y codigos
- * cerrados, validados con el schema de `packages/shared`). Propietarios sin liquidar y cobertura (L21-07, 09) no se calculan aca.
+ * cerrados, validados con el schema de `packages/shared`). Propietarios sin liquidar y cobertura (L21-07, L21-09; GM6-06) viven en `unsettled.ts` y `coverage.ts`.
  */
 
 /** Una alerta que HOY deberia existir abierta. */
@@ -42,6 +48,14 @@ export interface ComputeInput {
   drafts: readonly DraftInstallmentRow[];
   /** Cuotas vencidas con capital impago (mora, GM4-07). Sin este dato no se calcula mora. */
   overdue?: readonly OverdueInstallmentRow[];
+  // --- GM6-06 ---
+  /** `ManagementSettings.unsettledOwnerAlertDays` (L21-07). Sin `unsettled` no se calcula. */
+  unsettledOwnerAlertDays?: number;
+  /** Propietarios con saldo `2.1` positivo (L21-07). */
+  unsettled?: readonly OwnerBalanceRow[];
+  /** Fotos de cobertura de terceros por moneda (L21-09). Sin este dato no se calcula (y no se resuelve nada a ciegas). */
+  coverage?: readonly CoverageSnapshot[];
+  // --- fin GM6-06 ---
   /** Alertas ya existentes (los dias que lleva propuesto un ajuste salen de la fecha de alta de su alerta). */
   existing: readonly ManagedAlertRow[];
   /** Dia local de un instante (la zona horaria del tenant). */
@@ -144,6 +158,23 @@ export function computeDesiredAlerts(input: ComputeInput): ComputeResult {
   invalid += overdue.invalid;
   // --- fin GM4-07 ---
 
+  // --- GM6-06 --- L21-07: propietarios con saldo a pagar sin liquidar; L21-09: cobertura de terceros negativa.
+  if (input.unsettled !== undefined && input.unsettledOwnerAlertDays !== undefined) {
+    const unsettled = computeUnsettledAlerts(
+      input.unsettled,
+      input.today,
+      input.unsettledOwnerAlertDays,
+    );
+    desired.push(...unsettled.desired);
+    invalid += unsettled.invalid;
+  }
+  if (input.coverage !== undefined) {
+    const coverage = computeCoverageAlerts(input.coverage);
+    desired.push(...coverage.desired);
+    invalid += coverage.invalid;
+  }
+  // --- fin GM6-06 ---
+
   return { desired, invalid };
 }
 
@@ -180,7 +211,7 @@ const sameData = (a: unknown, b: unknown): boolean =>
  *  - `resolved` cuya condicion volvio: se reabre;
  *  - `dismissed`: reaparece SOLO si la severidad sube respecto de la que tenia al descartarla; si no, no se toca;
  *  - `open` administrada por el job cuya condicion ya no se cumple: pasa a `resolved`.
- * Las alertas de otros tipos (propietarios, cobertura) no entran en `existing` y jamas se resuelven aca.
+ * Solo las de los tipos administrados por el job (`MANAGED_ALERT_TYPES`) entran en `existing` y se resuelven aca.
  */
 export function planAlertActions(
   existing: readonly ManagedAlertRow[],

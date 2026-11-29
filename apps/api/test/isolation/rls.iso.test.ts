@@ -20,6 +20,7 @@ const SUPERADMIN_TABLES = [
   "DataExport",
   "Deployment",
   "ErrorLog",
+  "ManagementStats", // 069 (D47.5, SEC-19): solo conteos; unica tabla de gestion que el superadmin lee
   "OnboardingChecklistItem",
   "OnboardingRun",
   "OutboxJob",
@@ -231,6 +232,8 @@ describe("aislamiento · roles, RLS y privilegios (Postgres real, rol app)", () 
           "ErrorLog",
           "Expense",
           "ExpenseOwnerShare",
+          "ImportJob",
+          "ImportRow",
           "Installment",
           "InstallmentLine",
           "Invitation",
@@ -249,6 +252,7 @@ describe("aislamiento · roles, RLS y privilegios (Postgres real, rol app)", () 
           "ListingTranslation",
           "ManagementSequence",
           "ManagementSettings",
+          "ManagementStats",
           "MetricEvent",
           "MetricRejection",
           "MetricSummary",
@@ -545,6 +549,7 @@ describe("aislamiento · roles, RLS y privilegios (Postgres real, rol app)", () 
           "Deployment:SELECT", // M9-02: solo lectura (lo escribe el script de platform)
           "ErrorLog:SELECT",
           "ErrorLog:UPDATE", // B3: resolver o reabrir un error (un trigger limita las columnas a `status`)
+          "ManagementStats:SELECT", // 069 (D47.5, SEC-19): solo conteos; unica tabla de gestion que el superadmin lee
           // M9-02 (D20, backoffice): el onboarding se lee y se escribe lo minimo.
           "OnboardingChecklistItem:INSERT",
           "OnboardingChecklistItem:SELECT",

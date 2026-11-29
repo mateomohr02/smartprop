@@ -10,6 +10,7 @@ import { createSettlementsRepository } from "../../src/db/repositories/managemen
 import { createCollectionsService } from "../../src/modules/collections/collections.service.js";
 import { createLedgerService } from "../../src/modules/ledger/ledger.service.js";
 import { withTenantContext } from "../../src/shared/tenancy/index.js";
+import { runManagementAlerts } from "../../src/worker/jobs/management-alerts.js";
 import { startAuthHarness, type AuthHarness } from "../../test-utils/auth-harness.js";
 import { diffSnapshots, snapshotTenant } from "../../test-utils/isolation-world.js";
 import { issueSettlementsForPayment } from "../../test-utils/management-settlement-fixtures.js";
@@ -626,12 +627,156 @@ describe("gestion · reversa de cobros (GM4-04, L22)", () => {
         dedupeKey: "coverage_deficit:ARS",
       });
       expect(alerts[0]!.data).toEqual({ deficitAmount: expect.any(Number), currency: "ARS" });
-      expect(alerts[0]!.data.deficitAmount as number).toBeGreaterThanOrEqual(3_000_000);
+      // O-75: el faltante es el de INV-07 (3.000.000 retirados menos los 11.100 que la siembra deja en otra caja de terceros),
+      // no el maximo con el saldo negativo de `2.7` como antes.
+      expect(alerts[0]!.data.deficitAmount).toBe(2_988_900);
       const audit = await rows<{ after: Record<string, unknown> }>(
         `SELECT "after" FROM "AuditLog" WHERE "entityId" = $1 AND "action" = 'management.payment.reversed'`,
         [dto.id],
       );
       expect(audit[0]!.after).toMatchObject({ coverageDeficit: true });
+    });
+  });
+
+  // =====================================================================================================================
+  describe("criterio unico de `coverage_deficit` (O-75)", () => {
+    /**
+     * Despues del cobro de 50.000.000 (CO-06: `2.1` 47.000.000, `2.7` 3.000.000, caja de terceros 50.000.000): se le paga al
+     * propietario todo lo suyo (baja `2.1` y la caja) y entran `ownFunds` de plata propia a la caja de terceros. Al revertir el
+     * cobro, `2.1` del propietario queda en -47.000.000 y `2.7` en 0; la cobertura queda en `ownFunds - 47.000.000`.
+     */
+    async function payOwnerOutAndFundCash(c: CollectionsContract, ownFunds: bigint) {
+      const { ledger } = services();
+      const own = await seedCashAccount(h, "a", { custody: "own" });
+      await withTenantContext(h.sequelize, h.seed.a.id, async (ctx) => {
+        const ids = {
+          own: (
+            await ledger.ensureAccount(ctx, { code: "1.3", currency: "ARS", cashAccountId: own })
+          ).accountId,
+          third: (
+            await ledger.ensureAccount(ctx, {
+              code: "1.2",
+              currency: "ARS",
+              cashAccountId: c.cashId,
+            })
+          ).accountId,
+          owner: (
+            await ledger.ensureAccount(ctx, {
+              code: "2.1",
+              currency: "ARS",
+              personId: c.contract.ownerIds[0]!,
+            })
+          ).accountId,
+        };
+        const transferId = randomUUID();
+        await ledger.postTransaction(
+          ctx,
+          {
+            kind: "cash_transfer",
+            occurredOn: "2026-10-06",
+            source: { type: "cash_transfer", id: transferId },
+            idempotencyKey: `cash_transfer:${transferId}`,
+            createdBy: h.seed.a.ownerId,
+            entries: [
+              { accountId: ids.owner, direction: "debit", amount: 47_000_000n, currency: "ARS" },
+              { accountId: ids.third, direction: "credit", amount: 47_000_000n, currency: "ARS" },
+              { accountId: ids.third, direction: "debit", amount: ownFunds, currency: "ARS" },
+              { accountId: ids.own, direction: "credit", amount: ownFunds, currency: "ARS" },
+            ],
+          },
+          { actorRole: "owner" },
+        );
+      });
+    }
+
+    const coverageAlerts = () =>
+      rows<{ status: string; dedupeKey: string; data: Record<string, unknown> }>(
+        `SELECT "status", "dedupeKey", "data" FROM "Alert" WHERE "type" = 'coverage_deficit' ORDER BY "dedupeKey"`,
+      );
+    /** Corre el job diario de alertas de A en el instante dado (borrando la marca del dia para poder repetirlo). */
+    async function runAlertsJob(iso: string) {
+      h.clock.set(iso);
+      await h.migrator.query(
+        `UPDATE "ManagementSettings" SET "alertsLastRunOn" = NULL WHERE "tenantId" = $1`,
+        [h.seed.a.id],
+      );
+      const noop = () => undefined;
+      await runManagementAlerts(
+        { sequelize: h.sequelize, logger: { info: noop, warn: noop, error: noop } },
+        h.clock,
+        { tenantIds: [h.seed.a.id] },
+      );
+    }
+
+    it("O-75: la reversa que deja `2.1` del propietario en negativo con cobertura >= 0 no abre alerta (ni exige owner)", async () => {
+      const c = await co06();
+      h.clock.set("2026-10-06T15:00:00Z");
+      const dto = parse(
+        await pay("ownerA", bodyFor(c, { amount: 50_000_000, receivedOn: "2026-10-06" })).expect(
+          201,
+        ),
+      );
+      await payOwnerOutAndFundCash(c, 47_000_000n);
+
+      // El admin la hace: sin deficit de INV-07 no hay 409 aunque `2.1` quede negativo.
+      const done = parse(await reverse("adminA", dto.id).expect(200));
+      expect(done.status).toBe("reversed");
+      const balances = await balancesByCode(h, "a");
+      expect(balances["2.1"]).toBe(-47_000_000n);
+      expect(await coverageAlerts()).toEqual([]);
+      const audit = await rows<{ after: Record<string, unknown> }>(
+        `SELECT "after" FROM "AuditLog" WHERE "entityId" = $1 AND "action" = 'management.payment.reversed'`,
+        [dto.id],
+      );
+      expect(audit[0]!.after).toMatchObject({ coverageDeficit: false });
+
+      // El job diario tampoco la abre: mismo criterio.
+      await runAlertsJob("2026-10-07T15:00:00Z");
+      expect(await coverageAlerts()).toEqual([]);
+    });
+
+    it("O-75: con cobertura < 0 la reversa del owner abre UNA alerta con el faltante de INV-07 y el job diario no la resuelve", async () => {
+      const c = await co06();
+      h.clock.set("2026-10-06T15:00:00Z");
+      const dto = parse(
+        await pay("ownerA", bodyFor(c, { amount: 50_000_000, receivedOn: "2026-10-06" })).expect(
+          201,
+        ),
+      );
+      await payOwnerOutAndFundCash(c, 40_000_000n);
+
+      // Caja de terceros: 50 - 47 + 40 - 50 = -7.000.000; pasivos positivos: 0. La siembra deja ademas 11.100 en otra caja de terceros de ARS (comision del alta), asi que el
+      // faltante de INV-07 es 6.988.900: ni los 47.000.000 negativos de `2.1` ni un 7.000.000 redondo.
+      expect((await reverse("adminA", dto.id).expect(409)).body.code).toBe(
+        "INSUFFICIENT_THIRD_PARTY_FUNDS",
+      );
+      expect(await coverageAlerts()).toEqual([]);
+      parse(await reverse("ownerA", dto.id).expect(200));
+      expect(await coverageAlerts()).toEqual([
+        {
+          status: "open",
+          dedupeKey: "coverage_deficit:ARS",
+          data: { deficitAmount: 6_988_900, currency: "ARS" },
+        },
+      ]);
+
+      // El job diario ve el mismo deficit: la alerta sigue abierta, con el mismo faltante, y es la misma fila.
+      const [before] = await rows<{ id: string }>(
+        `SELECT "id" FROM "Alert" WHERE "type" = 'coverage_deficit'`,
+      );
+      await runAlertsJob("2026-10-07T15:00:00Z");
+      await runAlertsJob("2026-10-08T15:00:00Z");
+      expect(await coverageAlerts()).toEqual([
+        {
+          status: "open",
+          dedupeKey: "coverage_deficit:ARS",
+          data: { deficitAmount: 6_988_900, currency: "ARS" },
+        },
+      ]);
+      const after = await rows<{ id: string }>(
+        `SELECT "id" FROM "Alert" WHERE "type" = 'coverage_deficit'`,
+      );
+      expect(after.map((a) => a.id)).toEqual([before!.id]);
     });
   });
 

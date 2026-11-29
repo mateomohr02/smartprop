@@ -40,6 +40,15 @@ import {
 } from "../../../apps/api/src/worker/jobs/index-sync.js";
 import type { IndexProviders } from "../../../apps/api/src/integrations/index-provider/index.js";
 import { createRevalidateHandler } from "../../../apps/api/src/worker/handlers/revalidate.handler.js";
+import { createManagementImportHandler } from "../../../apps/api/src/worker/handlers/management-import.handler.js";
+import {
+  runManagementStats,
+  type ManagementStatsSummary,
+} from "../../../apps/api/src/worker/jobs/management-stats.js";
+import {
+  runManagementSweep,
+  type ManagementSweepSummary,
+} from "../../../apps/api/src/worker/jobs/management-sweep.js";
 import {
   DocumentStorageError,
   type DocumentStorage,
@@ -56,6 +65,7 @@ import { Client } from "pg";
 import { featuresFile } from "./features";
 import { URLS } from "../environment";
 import type { World } from "./world";
+import { recordRevalidation } from "./revalidation-ledger";
 
 type Sequelize = ReturnType<typeof createSequelize>;
 
@@ -229,6 +239,7 @@ export class ControlledRevalidator implements SiteRevalidator {
     });
     await response.body?.cancel();
     if (!response.ok) throw new RevalidateError("unavailable", response.status);
+    recordRevalidation(base);
   }
 }
 
@@ -301,6 +312,15 @@ export class WorkerHarness {
       // D29: base de los enlaces de invitacion y recuperacion (el origen de `apps/smartprop` de la corrida).
       appBaseUrl: new URL(URLS.smartpropBase).origin,
     });
+    // GM6-04 (L20): aplica una importacion confirmada, con los servicios reales del dominio y el reloj de la prueba.
+    registry.register(
+      "management_import",
+      createManagementImportHandler({
+        sequelize,
+        logger: SILENT,
+        maxAttempts: WORKER_DEFAULTS.maxAttempts,
+      }),
+    );
     this.runner = createOutboxRunner({
       sequelize,
       registry,
@@ -380,6 +400,25 @@ export class WorkerHarness {
   /** Una pasada del cron `management-alerts` (L21): a partir de las 07:00 locales y una vez por dia local y tenant. */
   runManagementAlerts(options: RunOptions): Promise<ManagementAlertsSummary> {
     return runManagementAlerts({ sequelize: this.sequelize }, this.clock, {
+      tenantIds: options.tenantIds,
+    });
+  }
+
+  /**
+   * Una pasada del cron `management-sweep` (GM6-05; L20-17): vence las importaciones sin confirmar de mas de 7 dias y vacia o borra las
+   * filas viejas, con el reloj de la prueba. Los documentos se purgan contra el almacen de solo lectura de la prueba.
+   */
+  runManagementSweep(options: RunOptions): Promise<ManagementSweepSummary> {
+    return runManagementSweep(
+      { sequelize: this.sequelize, storage: new DiskDocumentStorage() },
+      this.clock,
+      { tenantIds: options.tenantIds },
+    );
+  }
+
+  /** Una pasada del cron `management-stats` (GM6-05): los conteos del backoffice, una vez por dia local y tenant. */
+  runManagementStats(options: RunOptions): Promise<ManagementStatsSummary> {
+    return runManagementStats({ sequelize: this.sequelize }, this.clock, {
       tenantIds: options.tenantIds,
     });
   }

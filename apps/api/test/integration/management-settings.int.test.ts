@@ -88,6 +88,16 @@ describe("gestion · router raiz y ajustes (GM1-04)", () => {
           "GET /api/v1/management/alerts/summary",
           "POST /api/v1/management/alerts/:id/dismiss",
           // --- fin GM3-06 ---
+          // --- GM6-03 management-imports ---
+          "GET /api/v1/management/imports/template",
+          "POST /api/v1/management/imports",
+          "GET /api/v1/management/imports/:id",
+          "GET /api/v1/management/imports/:id/rows",
+          "POST /api/v1/management/imports/:id/cancel",
+          // --- fin GM6-03 ---
+          // --- GM6-04 ---
+          "POST /api/v1/management/imports/:id/confirm",
+          // --- fin GM6-04 ---
           // GM2-06 documents
           "GET /api/v1/management/documents",
           "POST /api/v1/management/documents",
@@ -161,6 +171,9 @@ describe("gestion · router raiz y ajustes (GM1-04)", () => {
           "POST /api/v1/management/expenses/:id/pay",
           "POST /api/v1/management/expenses/:id/void",
           // --- fin GM5-03 ---
+          // --- GM6-06 ---
+          "GET /api/v1/management/overview",
+          // --- fin GM6-06 ---
         ].sort(),
       );
       for (const route of routes) {

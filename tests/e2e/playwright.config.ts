@@ -104,6 +104,25 @@ const SUSCRIPCION_SPECS = /e2e-06-panel-suscripcion\.spec\.ts$/;
 // tiempo, asi que esta corre sola.
 const REVALIDACION_SPECS = /e2e-02-sitio-revalidacion\.spec\.ts$/;
 
+// E2E-08 L13 (revision del superadmin) crea barrios pendientes de B y compara el catalogo de B (`catalogFingerprint`) antes y despues de
+// cada rama; `e2e-08-publicacion-barrio` tambien da de alta barrios de B. En paralelo, el barrio del otro aparece en la huella de B a mitad
+// de la prueba. Corre solo, despues de `catalogo`.
+const L13_SPECS = /e2e-08-catalogo-l13\.spec\.ts$/;
+
+// El cotejo de la home de A con el prototipo (S1) espera ver su publicacion destacada, y la home muestra solo las 6 destacadas mas recientes:
+// los demas specs del sitio (aislamiento, axe, mobile, privacidad, paginas) siembran destacadas en A todo el tiempo y la sacan de esas 6
+// (captura de CI: las 6 de la home eran de otras pruebas). Corre solo, despues de `catalogo-l13`.
+const PROTOTIPO_SITIO_SPECS = /e2e-02-sitio-prototipo\.spec\.ts$/;
+
+// E2E-14g (gestion v1, GM6-10): importacion desde planilla (L20) y alertas `owner_unsettled` y `coverage_deficit` (L21). Habilita
+// `management` en A y C con su propia semilla, mueve el reloj del worker 40 dias y deja el resumen diario de A: corre DESPUES de E2E-14f
+// (liquidaciones), nunca en paralelo con el. Cada spec corre en UN solo proyecto: tiene que estar en el `testIgnore` de `chromium`.
+const GESTION_IMPORTACION_SPECS = /e2e-14-gestion-importacion-alertas\.spec\.ts$/;
+
+// E2E-14h (gestion v1, GM6-10): recorrido completo de la gestion con A y B (G1, G15, B4, menu) y accesibilidad de G1 a G15. Corre
+// DESPUES de E2E-14g.
+const GESTION_RECORRIDO_SPECS = /e2e-14-gestion-recorrido\.spec\.ts$/;
+
 const nextStart = (port: number): string =>
   `pnpm exec next start --hostname ${HOST} --port ${port}`;
 
@@ -157,6 +176,8 @@ const config = defineConfig({
         GESTION_ANULAR_SPECS,
         GESTION_LIQUIDACIONES_SPECS,
         SUSCRIPCION_SPECS,
+        GESTION_IMPORTACION_SPECS,
+        GESTION_RECORRIDO_SPECS,
       ],
     },
     // E2E-08 y las pruebas de inventario de M3-07 escriben en el tenant B (barrios, auditoria, outbox e
@@ -166,7 +187,7 @@ const config = defineConfig({
       name: "catalogo",
       use: { ...devices["Desktop Chrome"] },
       testMatch: CATALOG_SPECS,
-      testIgnore: [REVALIDACION_SPECS],
+      testIgnore: [REVALIDACION_SPECS, L13_SPECS, PROTOTIPO_SITIO_SPECS],
       dependencies: ["suscripcion"],
     },
     // Despues de `chromium` y antes de `catalogo`: ver SUSCRIPCION_SPECS.
@@ -176,12 +197,26 @@ const config = defineConfig({
       testMatch: SUSCRIPCION_SPECS,
       dependencies: ["chromium"],
     },
-    // Despues de `catalogo` y antes de `aislado`: ver REVALIDACION_SPECS.
+    // Despues de `catalogo`: ver L13_SPECS.
+    {
+      name: "catalogo-l13",
+      use: { ...devices["Desktop Chrome"] },
+      testMatch: L13_SPECS,
+      dependencies: ["catalogo"],
+    },
+    // Despues de `catalogo-l13`: ver PROTOTIPO_SITIO_SPECS.
+    {
+      name: "prototipo-sitio",
+      use: { ...devices["Desktop Chrome"] },
+      testMatch: PROTOTIPO_SITIO_SPECS,
+      dependencies: ["catalogo-l13"],
+    },
+    // Despues de `prototipo-sitio` y antes de `aislado`: ver REVALIDACION_SPECS.
     {
       name: "revalidacion",
       use: { ...devices["Desktop Chrome"] },
       testMatch: REVALIDACION_SPECS,
-      dependencies: ["catalogo"],
+      dependencies: ["prototipo-sitio"],
     },
     {
       name: "aislado",
@@ -272,6 +307,18 @@ const config = defineConfig({
       use: { ...devices["Desktop Chrome"] },
       testMatch: GESTION_LIQUIDACIONES_SPECS,
       dependencies: ["gestion-anular"],
+    },
+    {
+      name: "gestion-importacion",
+      use: { ...devices["Desktop Chrome"] },
+      testMatch: GESTION_IMPORTACION_SPECS,
+      dependencies: ["gestion-liquidaciones"],
+    },
+    {
+      name: "gestion-recorrido",
+      use: { ...devices["Desktop Chrome"] },
+      testMatch: GESTION_RECORRIDO_SPECS,
+      dependencies: ["gestion-importacion"],
     },
   ],
   webServer: [

@@ -396,3 +396,11 @@ ADMIN_CASES["PUT /api/v1/admin/indexes/:series/:valueDate"] = {
   expectMarkers: () => ['"source":"manual"'],
 };
 // --- /GM3-08 ---
+
+// --- GM6-05: tarjeta «Gestion» del backoffice (solo conteos de `ManagementStats`; SEC-19) ---
+ADMIN_CASES["GET /api/v1/admin/tenants/:id/management"] = {
+  kind: "admin",
+  params: idOfA,
+  expectMarkers: () => ["featureEnabled"],
+};
+// --- fin GM6-05 ---

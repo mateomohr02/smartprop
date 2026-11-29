@@ -1,9 +1,24 @@
 import {
   DOCUMENT_DELETED_RETENTION_DAYS,
   DOCUMENT_PENDING_MAX_AGE_MINUTES,
+  // --- GM6-05 ---
+  IMPORT_ROW_DATA_RETENTION_DAYS,
+  IMPORT_ROW_DELETE_AFTER_DAYS,
+  // --- fin GM6-05 ---
 } from "@smartprop/shared";
 import type { Sequelize } from "sequelize";
 import { createDocumentsRepository } from "../../db/repositories/management/documents.repository.js";
+// --- GM6-05 ---
+import { createImportSweepRepository } from "../../db/repositories/management/import-sweep.repository.js";
+// --- fin GM6-05 ---
+// --- GM6-04 ---
+import { createImportsRepository } from "../../db/repositories/management/imports.repository.js";
+import { createManagementImportsService } from "../../modules/management-imports/management-imports.service.js";
+// --- fin GM6-04 ---
+import {
+  MANAGEMENT_AUDIT_ACTIONS,
+  writeManagementAudit,
+} from "../../modules/management/management.audit.js";
 import { TenantModel } from "../../db/models/tenant.model.js";
 import {
   DocumentStorageError,
@@ -33,11 +48,29 @@ export interface ManagementSweepSummary {
     /** Borrados del almacen que fallaron: se reintentan en la proxima pasada. */
     purgeFailed: number;
   };
+  // --- GM6-05 ---
+  imports: {
+    /** `validated` vencidas que pasaron a `expired` (L20-17). */
+    expired: number;
+    /** Filas a las que se les vacio `data` (datos personales; O-73). */
+    dataCleared: number;
+    /** Filas borradas (trabajo terminado hace 30 dias o mas). */
+    rowsDeleted: number;
+    /** `confirmed`/`running` sin progreso por mas de `IMPORT_STUCK_AFTER_MINUTES`: pasaron a `failed` (`INTERNAL_ERROR`). */
+    failedStuck: number;
+  };
+  // --- fin GM6-05 ---
   /** El almacen no esta configurado: se descartan los `pending` pero no se purga ningun objeto. */
   storageNotConfigured: boolean;
   tenantErrors: number;
 }
 
+/**
+ * Una importacion `confirmed`/`running` que lleva tanto sin cambiar esta abandonada: el job del outbox perdio su reserva o agoto sus
+ * intentos sin cerrarla. Tiene que superar lo mas que puede durar una aplicacion viva (`MANAGEMENT_IMPORT_MAX_RUNTIME_MS` = 15 min, con la
+ * reserva renovandose) mas los reintentos con backoff (unos 8 min con los valores por defecto).
+ */
+export const IMPORT_STUCK_AFTER_MINUTES = 60;
 const DEFAULT_PURGE_BATCH = 200;
 const MS_PER_MINUTE = 60_000;
 const MS_PER_DAY = 86_400_000;
@@ -63,6 +96,9 @@ export async function sweepManagementDocuments(
   const summary: ManagementSweepSummary = {
     tenants: 0,
     documents: { pendingDiscarded: 0, purged: 0, purgeFailed: 0 },
+    // --- GM6-05 ---
+    imports: { expired: 0, dataCleared: 0, rowsDeleted: 0, failedStuck: 0 },
+    // --- fin GM6-05 ---
     storageNotConfigured: false,
     tenantErrors: 0,
   };
@@ -73,8 +109,63 @@ export async function sweepManagementDocuments(
   const only = options.tenantIds ? new Set(options.tenantIds) : undefined;
   const tenantIds = only ? all.filter((id) => only.has(id)) : all;
   const repository = createDocumentsRepository();
+  // --- GM6-05 ---
+  const importSweep = createImportSweepRepository(sequelize);
+  // --- fin GM6-05 ---
+  // --- GM6-04 ---
+  // UNA sola logica de vencimiento (L20-17): la del servicio de importaciones, con el reloj de esta pasada.
+  const importsService = createManagementImportsService({
+    repository: createImportsRepository(sequelize),
+    clock,
+  });
+  // --- fin GM6-04 ---
 
   for (const tenantId of tenantIds) {
+    // --- GM6-05 ---
+    // Importaciones (L20-16..19, O-73): vence las `validated` pasadas de su expiracion (vaciando `data` al instante), vacia `data` de
+    // las `completed`/`failed` a los 7 dias y borra las filas a los 30. Una transaccion propia: un fallo aca no frena a los documentos.
+    try {
+      const at = clock.now();
+      const counts = await withTenantContext(sequelize, tenantId, async (ctx) => {
+        // --- GM6-04 --- vence con `expireDue` (vacia el dato al instante) y despues corre la retencion de las ya terminadas
+        const due = await importsService.expireDue(ctx);
+        // --- fin GM6-04 ---
+        const swept = await importSweep.sweep(ctx, {
+          now: at,
+          dataCutoff: new Date(at.getTime() - IMPORT_ROW_DATA_RETENTION_DAYS * MS_PER_DAY),
+          deleteCutoff: new Date(at.getTime() - IMPORT_ROW_DELETE_AFTER_DAYS * MS_PER_DAY),
+        });
+        // Abandonadas (M2 de la revision GM6-11): se cierran como `failed` y el archivo puede volver a subirse.
+        const stuck = await importSweep.failStuck(ctx, {
+          cutoff: new Date(at.getTime() - IMPORT_STUCK_AFTER_MINUTES * MS_PER_MINUTE),
+          now: at,
+        });
+        for (const job of stuck) {
+          if (job.confirmedBy === null) continue;
+          await writeManagementAudit({
+            action: MANAGEMENT_AUDIT_ACTIONS.importFailed,
+            userId: job.confirmedBy,
+            entity: "ImportJob",
+            entityId: job.id,
+            after: { status: "failed", failureCode: "INTERNAL_ERROR", reason: "abandoned" },
+          });
+        }
+        return {
+          expired: due.expired,
+          dataCleared: due.dataCleared + swept.dataCleared,
+          rowsDeleted: swept.rowsDeleted,
+          failedStuck: stuck.length,
+        };
+      });
+      summary.imports.failedStuck += counts.failedStuck;
+      summary.imports.expired += counts.expired;
+      summary.imports.dataCleared += counts.dataCleared;
+      summary.imports.rowsDeleted += counts.rowsDeleted;
+    } catch (error) {
+      summary.tenantErrors += 1;
+      logger?.error({ tenantId, error: sanitizeError(error) }, "management-sweep imports failed");
+    }
+    // --- fin GM6-05 ---
     try {
       const now = clock.now();
       const pendingCutoff = new Date(

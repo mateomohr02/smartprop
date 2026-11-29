@@ -8,7 +8,7 @@ import {
 import type { Clock } from "../clock/index.js";
 import { withSystemContext, withTenantContext } from "../tenancy/index.js";
 import { computeBackoffMs } from "./backoff.js";
-import type { HandlerRegistry, JobContext } from "./handlers.js";
+import type { HandlerRegistry, JobContext, JobHandler } from "./handlers.js";
 import { sanitizeError } from "./sanitize-error.js";
 
 export interface RunnerLogger {
@@ -30,6 +30,11 @@ export interface RunnerConfig {
   backoffMaxMs: number;
   /** Tope de rondas (un lote por tenant en cada una) en una misma corrida de `runOnce`. */
   maxBatchesPerTenant: number;
+  /**
+   * Cada cuanto (ms reales) un handler de trabajo largo renueva su reserva (ver `HandlerRegistry.register`). Por defecto, un tercio de
+   * `leaseMs`: pierde dos latidos y todavia la tiene vigente.
+   */
+  heartbeatEveryMs?: number;
 }
 
 export const DEFAULT_RUNNER_CONFIG: RunnerConfig = {
@@ -278,6 +283,89 @@ export function createOutboxRunner(deps: RunnerDeps): OutboxRunner {
     return affected === 1 ? result : "lost";
   }
 
+  /** Corre la reserva de un job de tenant hasta `now + leaseMs`, solo si la fila sigue siendo la de este runner. Devuelve filas afectadas. */
+  async function renewTenantLease(job: Claimed & { tenantId: string }, clock: Clock) {
+    const nextRunAt = new Date(clock.now().getTime() + config.leaseMs);
+    const [affected] = await withTenantContext(sequelize, job.tenantId, ({ transaction }) =>
+      OutboxJobModel.update(
+        { nextRunAt },
+        {
+          where: { tenantId: job.tenantId, id: job.id, status: "pending", attempts: job.attempts },
+          transaction,
+        },
+      ),
+    );
+    return affected;
+  }
+
+  /**
+   * Paso 2 de un handler de TRABAJO LARGO (registrado con `longRunning`): mientras corre, un latido renueva la reserva cada
+   * `heartbeatEveryMs` (una transaccion corta, aparte de la del handler), asi `nextRunAt` siempre esta en el futuro y ningun otro runner
+   * lo reclama. El tiempo de la reserva original ya no corta al handler: lo corta `maxRuntimeMs`. Si la renovacion encuentra que la fila
+   * ya no es la de este intento (otro runner la retomo, o se cerro), se aborta `signal` y el intento termina con `LeaseLost`; un fallo
+   * transitorio de la renovacion se registra y se reintenta en el latido siguiente (la reserva sigue vigente un rato).
+   */
+  async function executeLong(
+    job: Claimed & { tenantId: string },
+    clock: Clock,
+    handler: JobHandler,
+    maxRuntimeMs: number,
+  ): Promise<void> {
+    const controller = new AbortController();
+    const everyMs = Math.max(1, config.heartbeatEveryMs ?? Math.floor(config.leaseMs / 3));
+    let timer: NodeJS.Timeout | undefined;
+    let beat: NodeJS.Timeout | undefined;
+    let finished = false; // una renovacion que vuelve tarde no aborta a un handler que ya termino
+    const guard = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        controller.abort();
+        reject(new Error("HandlerTimeout: el handler excedio su tiempo maximo"));
+      }, maxRuntimeMs);
+      let renewing = false;
+      beat = setInterval(() => {
+        if (renewing) return;
+        renewing = true;
+        renewTenantLease(job, clock)
+          .then((affected) => {
+            if (affected === 0 && !finished) {
+              controller.abort();
+              reject(new Error("LeaseLost: la reserva del job ya no es de este runner"));
+            }
+          })
+          .catch((error: unknown) => {
+            logger.warn(
+              { jobId: job.id, tenantId: job.tenantId, error: sanitizeError(error) },
+              "outbox lease renewal failed",
+            );
+          })
+          .finally(() => {
+            renewing = false;
+          });
+      }, everyMs);
+    });
+    // Si el handler termina primero, `guard` queda sin consumir: no es un rechazo sin manejar.
+    guard.catch(() => undefined);
+    try {
+      await Promise.race([
+        handler({
+          id: job.id,
+          type: job.type,
+          tenantId: job.tenantId,
+          payload: Object.freeze({ ...job.payload }),
+          idempotencyKey: job.idempotencyKey,
+          attempt: job.attempts,
+          clock,
+          signal: controller.signal,
+        }),
+        guard,
+      ]);
+    } finally {
+      finished = true;
+      clearTimeout(timer);
+      clearInterval(beat);
+    }
+  }
+
   /**
    * Paso 2: el handler con su tope de tiempo. Devuelve `expired` si la reserva ya habia vencido (no se
    * ejecuto nada); lanza si el handler falla, si falta o si vence la reserva mientras corre.
@@ -287,6 +375,16 @@ export function createOutboxRunner(deps: RunnerDeps): OutboxRunner {
     if (!handler) throw new Error(`NoHandler: no hay handler registrado para ${job.type}`);
     const remaining = job.leaseUntil.getTime() - clock.now().getTime();
     if (remaining <= 0) return "expired";
+    const longRunning = registry.optionsOf(job.type).longRunning;
+    if (longRunning && job.tenantId !== null) {
+      await executeLong(
+        { ...job, tenantId: job.tenantId },
+        clock,
+        handler,
+        longRunning.maxRuntimeMs,
+      );
+      return "ran";
+    }
     const controller = new AbortController();
     let timer: NodeJS.Timeout | undefined;
     const timeout = new Promise<never>((_, reject) => {

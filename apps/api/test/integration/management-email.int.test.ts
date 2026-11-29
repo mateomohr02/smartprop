@@ -462,7 +462,7 @@ describe("worker · emails de gestion (GM3-07)", () => {
       for (const body of [mail.text, html(mail)]) {
         expect(body).toContain("Tenés 3 alertas abiertas de gestión al 27/11/2026.");
         expect(body).toContain("Cuotas vencidas");
-        expect(body).toContain("Ajustes para confirmar");
+        expect(body).toContain("Ajustes por confirmar");
         expect(body).not.toContain("Contratos por vencer"); // resuelta y descartada no cuentan
         expect(body).not.toContain(LESSEE_NAME);
         expect(body).not.toContain("Quispe");

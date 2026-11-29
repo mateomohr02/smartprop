@@ -49,45 +49,51 @@ export function AlertList({ items, timeZone }: AlertListProps) {
   return (
     <div className="space-y-3">
       {notice ? <Alert variant={notice.tone}>{notice.text}</Alert> : null}
-      <ul className="space-y-3">
+      <ul className="space-y-2 md:card md:space-y-0 md:divide-y md:divide-border md:overflow-hidden">
         {items.map((alert) => {
           const view = describeAlert(alert);
           return (
-            <li key={alert.id} className="card space-y-2 p-4">
-              <div className="flex flex-wrap items-center gap-2">
+            <li
+              key={alert.id}
+              className="card grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-3 py-2.5 md:grid-cols-[5.75rem_minmax(0,1fr)_auto] md:items-start md:gap-y-0 md:rounded-none md:bg-transparent md:shadow-none"
+            >
+              <div className="col-start-1 row-start-1 md:pt-0.5">
                 <Badge tone={SEVERITY_TONES[alert.severity]}>
                   {ALERT_SEVERITY_LABELS[alert.severity]}
                 </Badge>
-                <h3 className="text-base font-semibold break-words">{view.title}</h3>
               </div>
-              <p className="text-sm break-words">{view.detail}</p>
-              <p className="text-xs text-muted-foreground">
-                {`${MESSAGES.age.created} ${formatInstantDay(alert.createdAt, timeZone)}`}
-              </p>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
-                  {view.links.map((link) => (
-                    <Link
-                      key={link.href}
-                      href={link.href}
-                      className="inline-flex min-h-11 items-center text-primary underline underline-offset-2"
-                    >
-                      {link.label}
-                    </Link>
-                  ))}
-                </p>
-                {alert.status === "open" ? (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    disabled={busyId !== null}
-                    aria-label={MESSAGES.dismiss.label(view.title)}
-                    onClick={() => void dismiss(alert)}
+              <div className="col-span-3 row-start-2 text-sm break-words md:col-span-1 md:col-start-2 md:row-start-1">
+                <h3 className="inline font-semibold">{view.title}</h3>
+                <span className="text-muted-foreground">{" · "}</span>
+                <span>{view.detail}</span>
+              </div>
+              <div className="col-span-3 row-start-3 flex flex-wrap items-center gap-x-4 text-sm md:col-span-1 md:col-start-2 md:row-start-2">
+                {view.links.map((link) => (
+                  <Link
+                    key={link.href}
+                    href={link.href}
+                    className="inline-flex min-h-11 items-center text-primary underline underline-offset-2 md:min-h-7"
                   >
-                    {busyId === alert.id ? MESSAGES.dismiss.working : MESSAGES.dismiss.button}
-                  </Button>
-                ) : null}
+                    {link.label}
+                  </Link>
+                ))}
               </div>
+              <span className="col-start-2 row-start-1 justify-self-end text-xs text-muted-foreground tabular-nums md:col-start-2 md:row-start-2 md:self-center">
+                {`${MESSAGES.age.created} ${formatInstantDay(alert.createdAt, timeZone)}`}
+              </span>
+              {alert.status === "open" ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="col-start-3 row-start-1 md:row-span-2"
+                  disabled={busyId !== null}
+                  aria-label={MESSAGES.dismiss.label(view.title)}
+                  onClick={() => void dismiss(alert)}
+                >
+                  {busyId === alert.id ? MESSAGES.dismiss.working : MESSAGES.dismiss.button}
+                </Button>
+              ) : null}
             </li>
           );
         })}

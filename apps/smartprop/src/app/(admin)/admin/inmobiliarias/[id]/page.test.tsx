@@ -15,12 +15,15 @@ const actions = vi.hoisted(() => ({
   createSetupChargeAction: vi.fn(),
   waiveSetupChargeAction: vi.fn(),
 }));
-const { loadTenant, loadTenantCharges, loadAdminPlans, refresh } = vi.hoisted(() => ({
-  loadTenant: vi.fn(),
-  loadTenantCharges: vi.fn(),
-  loadAdminPlans: vi.fn(),
-  refresh: vi.fn(),
-}));
+const { loadTenant, loadTenantCharges, loadAdminPlans, loadTenantManagement, refresh } = vi.hoisted(
+  () => ({
+    loadTenantManagement: vi.fn(),
+    loadTenant: vi.fn(),
+    loadTenantCharges: vi.fn(),
+    loadAdminPlans: vi.fn(),
+    refresh: vi.fn(),
+  }),
+);
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), refresh }),
@@ -33,6 +36,7 @@ vi.mock("@/modules/admin/server/loaders", () => ({
   loadTenantCharges,
   loadAdminPlans,
 }));
+vi.mock("@/modules/management/overview/server/tenant-management", () => ({ loadTenantManagement }));
 vi.mock("@/modules/admin/actions/tenant.actions", () => actions);
 vi.mock("@/modules/admin/actions/charges.actions", () => actions);
 
@@ -41,6 +45,7 @@ import AdminTenantPage from "./page";
 beforeEach(() => {
   loadTenantCharges.mockResolvedValue({ ok: true, data: { items: [] } });
   loadAdminPlans.mockResolvedValue({ ok: true, data: { items: [] } });
+  loadTenantManagement.mockResolvedValue({ featureEnabled: true, stats: null });
 });
 afterEach(() => vi.clearAllMocks());
 
@@ -83,6 +88,15 @@ describe("B1 · detalle de una inmobiliaria", () => {
       /titular|propietario|dueño|lead|contacto|usuarios/i,
     );
     expect(await seriousViolations(view.container)).toEqual([]);
+  });
+
+  it("B4: monta la tarjeta «Gestión» con los conteos; si la lectura falla, avisa y el detalle sigue", async () => {
+    loadTenant.mockResolvedValue({ ok: true, data: tenantDetail() });
+    loadTenantManagement.mockResolvedValue(null);
+    await renderPage();
+    expect(loadTenantManagement).toHaveBeenCalledWith(uuid(1), expect.any(String));
+    expect(screen.getByRole("heading", { name: "Gestión inmobiliaria" })).toBeTruthy();
+    expect(screen.getByText(/No pudimos leer los conteos de gestión/)).toBeTruthy();
   });
 
   it("piloto exento: sin suscripcion; con avisos de pago y limitado a mano", async () => {

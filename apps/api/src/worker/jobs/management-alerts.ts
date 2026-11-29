@@ -2,6 +2,10 @@ import { ALERTS_JOB_START_HOUR, isDailyJobDue } from "@smartprop/shared";
 import type { Sequelize } from "sequelize";
 import { TenantModel } from "../../db/models/tenant.model.js";
 import { createAlertsRepository } from "../../db/repositories/management/alerts.repository.js";
+// --- GM6-06 ---
+import { createCoverageQueries } from "../../db/repositories/management/coverage.queries.js";
+import { createOwnersBalanceQueries } from "../../db/repositories/management/owners-balance.repository.js";
+// --- fin GM6-06 ---
 import { createManagementSettingsRepository } from "../../db/repositories/management/management-settings.repository.js";
 import { INDEX_TIMEZONE, missingIndexValues, notifyMissingIndexValues } from "./index-sync.js";
 import { createEffectiveFeatureReader } from "../../modules/billing/billing.features.js";
@@ -72,8 +76,8 @@ function localHour(date: Date, timezone: string): number {
  * dos veces no duplica ni cambia nada (L21-10) y el email lleva una clave por tenant y dia local. Reloj inyectado. Un tenant que
  * falla no frena a los demas; el log y el `ErrorLog` llevan solo IDs y codigos fijos, nunca montos, nombres ni mensajes de la base.
  *
- * Calcula ajuste proximo o propuesto sin confirmar, indice faltante (un ajuste `pending_index`, O-35), contrato por vencer y cuota
- * en borrador. Mora, propietarios sin liquidar y cobertura son de GM4 y este job no los toca.
+ * Calcula ajuste proximo o propuesto sin confirmar, indice faltante (un ajuste `pending_index`, O-35), contrato por vencer, cuota
+ * en borrador, mora (GM4-07), propietarios sin liquidar (L21-07) y cobertura de terceros negativa (L21-09; GM6-06).
  */
 export async function runManagementAlerts(
   deps: ManagementAlertsJobDeps,
@@ -110,7 +114,14 @@ export async function runManagementAlerts(
 
   const repository = createAlertsRepository(sequelize);
   const settings = createManagementSettingsRepository(sequelize);
-  const run = createManagementAlertsRun({ repository, clock });
+  const run = createManagementAlertsRun({
+    repository,
+    clock,
+    // --- GM6-06 ---
+    owners: createOwnersBalanceQueries(sequelize),
+    coverage: createCoverageQueries(sequelize),
+    // --- fin GM6-06 ---
+  });
   const features = createEffectiveFeatureReader();
 
   for (const tenant of tenants) {

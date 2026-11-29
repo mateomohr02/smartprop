@@ -242,7 +242,8 @@ describe("compatibilidad hacia atrás (expand/contract, D4)", () => {
     // D47 (GM3-01, expand): suma 6 códigos de cuotas, índices y ajustes (INSTALLMENT_HAS_PAYMENTS ... ADJUSTMENT_PERIOD_ISSUED).
     // D47 (GM4-01, expand): suma 3 códigos de cobranzas (PAYMENT_EXCEEDS_DEBT, NOTHING_TO_ALLOCATE, IN_ISSUED_SETTLEMENT).
     // D47 (GM5-01, expand): suma 4 códigos de gastos y liquidaciones (EXPENSE_CUSTODY_MISMATCH, NOTHING_TO_LIQUIDATE, SETTLEMENT_ITEMS_TAKEN, SETTLEMENT_NOT_PAYABLE).
-    expect(ERROR_CODES.length).toBe(previous.length + 45);
+    // D47 (GM6-01, expand): suma 5 códigos de importación (IMPORT_FILE_TOO_LARGE ... IMPORT_EXPIRED).
+    expect(ERROR_CODES.length).toBe(previous.length + 50);
   });
 
   it("el código nuevo viaja en el sobre de error", () => {

@@ -23,6 +23,28 @@ describe("ManagementSettingsUpdateSchema", () => {
     ).toBe(true);
   });
 
+  it("los mensajes de los días concuerdan en plural («deben ser», «no pueden superar»)", () => {
+    const messages = (input: object): string[] => {
+      const r = ManagementSettingsUpdateSchema.safeParse(input);
+      return r.success ? [] : r.error.issues.map((i) => i.message);
+    };
+    expect(messages({ unsettledOwnerAlertDays: 0 })).toEqual([
+      "Los días de aviso de liquidación pendiente deben ser al menos 1",
+    ]);
+    expect(messages({ contractEndAlertDays: 0 })).toEqual([
+      "Los días de aviso de fin de contrato deben ser al menos 1",
+    ]);
+    expect(messages({ adjustmentLeadDays: 91 })).toEqual([
+      "Los días de anticipación del ajuste no pueden superar 90",
+    ]);
+    expect(messages({ unsettledOwnerAlertDays: 1.5 })).toEqual([
+      "Los días de aviso de liquidación pendiente deben ser un entero",
+    ]);
+    expect(messages({ unsettledOwnerAlertDays: "x" })).toEqual([
+      "Los días de aviso de liquidación pendiente deben ser un número",
+    ]);
+  });
+
   it("inválido: vacío, fuera de rango, decimal y tipo equivocado (mensajes en español)", () => {
     const empty = ManagementSettingsUpdateSchema.safeParse({});
     expect(empty.success).toBe(false);

@@ -240,6 +240,17 @@ export const MODEL_REGISTRY = {
   // Migracion 068 (GM5-13, O-67): intentos de pago de una liquidacion con su `Idempotency-Key`; APPEND-ONLY (SELECT e INSERT; trigger).
   SettlementPayAttempt: { scope: "tenant-column", appPrivileges: ["SELECT", "INSERT"] },
   CashTransfer: { scope: "tenant-column", appPrivileges: ["SELECT", "INSERT", "UPDATE"] },
+  // Migracion 069 (GM6-02, L20, O-69 a O-72). `ImportJob` y `ImportRow` sin acceso de superadmin ni de system (D47.5, SEC-19/SEC-20);
+  // `ImportRow` guarda datos personales (`data`, que solo se vacia) y solo se borra con el trabajo terminado (barrido, bajo RLS).
+  // `ManagementStats` es LO UNICO de gestion que el superadmin lee (solo conteos, D47.5, SEC-19); la escribe el job `management-stats`
+  // con una transaccion por tenant (rol de tenant plano): sin politica de escritura para superadmin ni system.
+  ImportJob: { scope: "tenant-column", appPrivileges: ["SELECT", "INSERT", "UPDATE"] },
+  ImportRow: { scope: "tenant-column" },
+  ManagementStats: {
+    scope: "tenant-column",
+    superadminRead: true,
+    appPrivileges: ["SELECT", "INSERT", "UPDATE"],
+  },
   IndexValue: {
     scope: "global",
     globalRls: "index",

@@ -21,3 +21,6 @@ export * from "./statements/index.js";
 export * from "./expenses/index.js";
 export * from "./settlements/index.js";
 export * from "./reports/index.js";
+// GM6: importación desde planilla, conteos del backoffice y resumen del panel.
+export * from "./imports/index.js";
+export * from "./stats/index.js";

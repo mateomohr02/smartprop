@@ -17,12 +17,11 @@ import {
   type UserRole,
 } from "@smartprop/shared";
 import type {
-  InstallmentLineRow,
   InstallmentRow,
   InstallmentsRepository,
 } from "../../db/repositories/management/installments.repository.js";
 import { localDay, type Clock } from "../../shared/clock/index.js";
-import { notFound } from "../../shared/http/errors.js";
+import { CodedError, notFound } from "../../shared/http/errors.js";
 import type { TenancyContext } from "../../shared/tenancy/index.js";
 import { amountLimitExceeded } from "../ledger/ledger.errors.js";
 import type { LedgerService } from "../ledger/ledger.service.js";
@@ -66,6 +65,19 @@ export type GenerationOutcome =
   /** No hay nada por generar. */
   | { kind: "none" };
 
+// --- GM6-04 ---
+export interface ImportedInstallmentInput {
+  contractId: string;
+  /** Primer dia del mes (`AAAA-MM-01`). */
+  periodMonth: string;
+  dueDate: string;
+  /** Importe en la unidad minima, en la moneda del contrato (>= 1). */
+  amount: number;
+  /** Dia local del asiento A (el de la confirmacion de la importacion). */
+  today: string;
+}
+// --- fin GM6-04 ---
+
 export interface FinishContractResult {
   /** Borradores de periodos posteriores a la rescision que se descartaron (L15-16). */
   discarded: number;
@@ -90,6 +102,19 @@ export interface InstallmentsService {
     id: string,
     input: Reversal,
   ): Promise<InstallmentDetailDto>;
+  // --- GM6-04 ---
+  /**
+   * Importacion (L20, O-70): una cuota adeudada al comenzar a usar el sistema. Nace y se EMITE en la misma transaccion con una unica
+   * linea de alquiler por el monto adeudado y el asiento A (Debe `1.4` del contrato, Haber `2.2` de cada propietario al firmar); no toca
+   * `3.1`. Idempotente por la clave del asiento (`installment:<id>:issue`) y por la unicidad `(contrato, periodo)`: un periodo que ya tiene
+   * cuota es 409 `CONFLICT`. Bloquea el contrato como el job.
+   */
+  issueImported(
+    ctx: TenancyContext,
+    actor: InstallmentActor,
+    input: ImportedInstallmentInput,
+  ): Promise<{ installmentId: string }>;
+  // --- fin GM6-04 ---
   /** Job L15: genera (y emite, si esta completa) la cuota del primer periodo pendiente del contrato. UNA cuota por llamada. */
   generateNext(ctx: TenancyContext, contractId: string, today: string): Promise<GenerationOutcome>;
   /** Job L15: descarta borradores posteriores a la rescision y pasa a `ended` el contrato que ya cumplio su plazo. */
@@ -214,8 +239,8 @@ export function createInstallmentsService(deps: InstallmentsServiceDeps): Instal
    */
   async function issueDraft(
     ctx: TenancyContext,
-    row: InstallmentRow,
-    lines: readonly InstallmentLineRow[],
+    row: Pick<InstallmentRow, "id" | "contractId" | "currency" | "periodMonth">,
+    lines: readonly { amount: number | null }[],
     today: string,
     actor: InstallmentActor | null,
   ): Promise<void> {
@@ -370,6 +395,48 @@ export function createInstallmentsService(deps: InstallmentsServiceDeps): Instal
       });
       return detailOf(ctx, id);
     },
+
+    // --- GM6-04 ---
+    async issueImported(ctx, actor, input) {
+      const contract = await repository.lockContractForGeneration(ctx, input.contractId);
+      if (!contract) throw notFound();
+      const total = totalOf([{ amount: input.amount }]);
+      const installmentId = await repository.insertDraft(ctx, {
+        contractId: input.contractId,
+        periodMonth: input.periodMonth,
+        dueDate: input.dueDate,
+        reviewReason: null,
+        totalAmount: Number(total),
+      });
+      if (installmentId === null) {
+        throw new CodedError("Ya existe una cuota de ese período", 409, "CONFLICT");
+      }
+      // Un borrador recien insertado no tiene lineas que borrar ni hace falta releerlo: se emite con lo que se acaba de escribir
+      // (la moneda es la del contrato que se bloqueo arriba). Evita 3 sentencias por cuota (una de ellas, con 4 joins).
+      await repository.insertLines(ctx, installmentId, [
+        {
+          kind: "rent",
+          description: "Saldo adeudado al inicio",
+          amount: Number(total),
+          templateId: null,
+          reimbursesExpenseId: null,
+        },
+      ]);
+      await issueDraft(
+        ctx,
+        {
+          id: installmentId,
+          contractId: input.contractId,
+          currency: contract.currency,
+          periodMonth: input.periodMonth,
+        },
+        [{ amount: Number(total) }],
+        input.today,
+        actor,
+      );
+      return { installmentId };
+    },
+    // --- fin GM6-04 ---
 
     async generateNext(ctx, contractId, today) {
       // El contrato queda bloqueado hasta confirmar: dos corridas (o dos replicas) del mismo contrato se serializan y la segunda ve

@@ -22,6 +22,9 @@ import { createErrorLogService } from "../shared/errorlog/index.js";
 import { createOutboxRunner, HandlerRegistry } from "../shared/outbox/index.js";
 import { PgAdvisoryLocker } from "./advisory-lock.js";
 import { registerEmailHandlers } from "./handlers/index.js";
+// --- GM6-04 ---
+import { registerManagementImportHandler } from "./handlers/management-import.handler.js";
+// --- fin GM6-04 ---
 import { createRevalidateHandler } from "./handlers/revalidate.handler.js";
 import { anonymizeCommercialInquiries } from "./jobs/anonymize-commercial-inquiries.js";
 import { checkMetricPartitionHorizon } from "./jobs/check-metric-partition-horizon.js";
@@ -48,6 +51,9 @@ import {
 // --- fin GM3-05 ---
 // --- GM3-06 ---
 import { MANAGEMENT_ALERTS_INTERVAL_MS, runManagementAlerts } from "./jobs/management-alerts.js";
+// --- GM6-05 ---
+import { MANAGEMENT_STATS_INTERVAL_MS, runManagementStats } from "./jobs/management-stats.js";
+// --- fin GM6-05 ---
 // --- fin GM3-06 ---
 import { cronTask, createScheduler, type ScheduledTask } from "./scheduler.js";
 
@@ -191,6 +197,14 @@ async function main(): Promise<void> {
     exportStorage,
     documentStorage,
   });
+  // --- GM6-04 ---
+  // D47, L20: aplica una importacion confirmada (personas, inmuebles, contratos, cuotas y saldos iniciales), todo o nada.
+  registerManagementImportHandler(registry, {
+    sequelize,
+    logger,
+    maxAttempts: env.WORKER_MAX_ATTEMPTS,
+  });
+  // --- fin GM6-04 ---
   const runner = createOutboxRunner({
     sequelize,
     registry,
@@ -441,6 +455,11 @@ async function main(): Promise<void> {
           summary.documents.pendingDiscarded > 0 ||
           summary.documents.purged > 0 ||
           summary.documents.purgeFailed > 0 ||
+          // --- GM6-05 ---
+          summary.imports.expired > 0 ||
+          summary.imports.dataCleared > 0 ||
+          summary.imports.rowsDeleted > 0 ||
+          // --- fin GM6-05 ---
           summary.tenantErrors > 0
         )
           logger.info(summary, "management sweep pass");
@@ -521,6 +540,23 @@ async function main(): Promise<void> {
     ),
   );
   // --- fin GM3-06 ---
+  // --- GM6-05 management-stats ---
+  // D47.5: conteos de `ManagementStats` para el backoffice (solo conteos). Cada hora; recalcula una vez por dia local y tenant, una
+  // transaccion por tenant, solo con la feature `management`. Idempotente.
+  tasks.push(
+    cronTask(
+      "management-stats",
+      MANAGEMENT_STATS_INTERVAL_MS,
+      clock,
+      async (now) => {
+        const summary = await runManagementStats({ sequelize, errorLog, logger }, now);
+        if (summary.refreshed > 0 || summary.tenantErrors > 0)
+          logger.info(summary, "management stats pass");
+      },
+      { locker, logger },
+    ),
+  );
+  // --- fin GM6-05 ---
   // --- GM3-03 ---
   // D47.4 (L16-01..03): `index-sync` trae el ICL (BCRA) y el IPC (INDEC) y hace UPSERT de lo `provider` (no pisa un `manual`). Sin ninguna
   // de las dos URLs el job NO se programa (se registra una vez y los indices se cargan a mano); con una sola, solo esa serie.

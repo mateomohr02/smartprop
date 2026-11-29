@@ -53,6 +53,9 @@ import { ExpenseOwnerShareModel } from "./expense-owner-share.model.js";
 import { OwnerSettlementModel } from "./owner-settlement.model.js";
 import { SettlementLineModel } from "./settlement-line.model.js";
 import { SettlementPayAttemptModel } from "./settlement-pay-attempt.model.js";
+import { ImportJobModel } from "./import-job.model.js";
+import { ImportRowModel } from "./import-row.model.js";
+import { ManagementStatsModel } from "./management-stats.model.js";
 import { LedgerAccountModel } from "./ledger-account.model.js";
 import { LedgerEntryModel } from "./ledger-entry.model.js";
 import { LedgerTransactionModel } from "./ledger-transaction.model.js";
@@ -107,6 +110,9 @@ export {
   OwnerSettlementModel,
   SettlementLineModel,
   SettlementPayAttemptModel,
+  ImportJobModel,
+  ImportRowModel,
+  ManagementStatsModel,
   LedgerAccountModel,
   LedgerEntryModel,
   LedgerTransactionModel,
@@ -261,6 +267,10 @@ export function initModels(sequelize: Sequelize) {
     OwnerSettlementModel,
     SettlementLineModel,
     SettlementPayAttemptModel,
+    // Gestion inmobiliaria (D47, GM6-02, migracion 069): importacion desde planilla y conteos del backoffice; de tenant con guard y RLS.
+    ImportJobModel,
+    ImportRowModel,
+    ManagementStatsModel,
     CashTransferModel,
     IndexValueModel,
     // Consultas comerciales a SmartProp (M10-02): GLOBAL, sin tenant ni RLS (migracion 040); el guard no aplica.

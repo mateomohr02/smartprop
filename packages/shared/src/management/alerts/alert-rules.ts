@@ -71,6 +71,33 @@ export function contractEndingSeverity(daysToEnd: number): AlertSeverity {
   return daysToEnd <= CONTRACT_ENDING_WARNING_WITHIN_DAYS ? "warning" : "info";
 }
 
+/**
+ * Propietario con saldo `2.1` positivo y sin liquidación hace **más de** `thresholdDays` días
+ * (`ManagementSettings.unsettledOwnerAlertDays`): `warning` (L21-07). `null` si todavía no pasó el plazo. El origen
+ * del conteo de días lo fija la API (`daysUnsettled`): con el plazo igual al conteo todavía no alerta.
+ */
+export function ownerUnsettledSeverity(input: {
+  daysUnsettled: number;
+  thresholdDays: number;
+}): AlertSeverity | null {
+  if (!Number.isInteger(input.daysUnsettled) || !Number.isInteger(input.thresholdDays)) {
+    throw new RangeError("Los días no son válidos");
+  }
+  return input.daysUnsettled > input.thresholdDays ? "warning" : null;
+}
+
+/**
+ * Cobertura de fondos de terceros negativa (INV-07; O-49 y O-66): `critical` mientras falte plata (`deficit > 0`),
+ * una alerta por moneda. `null` si no hay déficit. Una alerta descartada no se reabre: la severidad no puede subir
+ * por encima de `critical` (`shouldReopenDismissedAlert`).
+ */
+export function coverageDeficitSeverity(deficit: bigint | number): AlertSeverity | null {
+  if (typeof deficit === "number" && !Number.isSafeInteger(deficit)) {
+    throw new RangeError("El déficit no es válido");
+  }
+  return deficit > 0 ? "critical" : null;
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // Claves de deduplicación
 // ---------------------------------------------------------------------------------------------------------------

@@ -7,6 +7,7 @@ import {
   bodyText,
   detailUrl,
   invalidateSite,
+  listedTitlesAcrossPages,
   seedListing,
   siteUrlOf,
   stubExternalImages,
@@ -114,7 +115,9 @@ test.describe("Cotejo con el prototipo · S1 a S4", () => {
     await invalidateSite(request, world, "A");
     await stubExternalImages(page);
     await page.goto(`${siteUrlOf("A")}/propiedades`);
-    await expect(page.getByRole("link", { name: title })).toBeVisible();
+    // La publicacion esta en ALGUNA pagina del listado (12 por pagina; A tiene decenas de publicaciones de otros specs, y las pruebas de este
+    // archivo corren en paralelo y siembran las suyas).
+    expect(await listedTitlesAcrossPages(page)).toContain(title);
     const text = await bodyText(page);
     for (const key of [
       "Operación",
