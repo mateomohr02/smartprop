@@ -7,13 +7,25 @@ import { CodedError } from "../../shared/http/errors.js";
  * valor de una celda ni un encabezado que escribio la persona (SEC-30, SEC-31): solo textos fijos y nombres de la plantilla.
  */
 
+/** Campo de los errores que son del archivo entero y no de una hoja (`ApiFailSchema` exige `field`). */
+export const IMPORT_FILE_FIELD = "file";
+
 /** 413: el archivo supera los 5 MB o las 5.000 filas (L20-01). */
 export const importFileTooLarge = (): CodedError =>
   new CodedError("El archivo supera los 5 MB o las 5.000 filas", 413, "IMPORT_FILE_TOO_LARGE");
 
 /** 422: formato, columnas, hoja o contenido que no son los de la plantilla (L20-02, L20-03). */
 export const importFileInvalid = (details: ErrorDetail[] = []): CodedError =>
-  new CodedError("El archivo no es una planilla válida", 422, "IMPORT_FILE_INVALID", details);
+  new CodedError(
+    "El archivo no es una planilla válida",
+    422,
+    "IMPORT_FILE_INVALID",
+    // El contrato de error (`ApiFailSchema`) exige `field` en cada detalle: lo que no es de una hoja concreta es del archivo.
+    details.map((detail) => ({
+      field: detail.field ?? IMPORT_FILE_FIELD,
+      message: detail.message,
+    })),
+  );
 
 /** 409: el mismo archivo (SHA-256) ya se confirmo (L20-04). */
 export const importDuplicateFile = (): CodedError =>

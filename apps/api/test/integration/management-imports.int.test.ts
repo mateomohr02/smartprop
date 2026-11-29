@@ -5,6 +5,7 @@ import {
   IMPORT_RATE_LIMIT_PER_HOUR,
   ImportJobDtoSchema,
   ImportPreviewDtoSchema,
+  ApiFailSchema,
   ImportRowListDtoSchema,
   emptyImportSummary,
   MAX_IMPORT_BYTES,
@@ -32,6 +33,11 @@ import {
   type SheetRows,
 } from "../../test-utils/import-fixtures.js";
 import { prepareInventoryWorld, type InventoryWorld } from "../../test-utils/inventory-fixtures.js";
+
+/** Contrato de error de `packages/shared`: cada detalle lleva `field`. */
+function expectApiFail(body: unknown): void {
+  expect(ApiFailSchema.safeParse(body).success, JSON.stringify(body)).toBe(true);
+}
 
 /**
  * Importacion desde planilla, parte 1 (GM6-03; L20-01..09 y L20-16..19; SEC-30, SEC-31). Postgres real con RLS y dos tenants. Cubre la
@@ -292,6 +298,7 @@ describe("gestion · importacion desde planilla (GM6-03)", () => {
       const big = Buffer.alloc(MAX_IMPORT_BYTES + 1, "a");
       const res = await upload("ownerA", big).expect(413);
       expect(res.body.code).toBe("IMPORT_FILE_TOO_LARGE");
+      expectApiFail(res.body);
       await expectNothingWritten();
     });
 
@@ -303,6 +310,7 @@ describe("gestion · importacion desde planilla (GM6-03)", () => {
         });
       const res = await upload("ownerA", make(MAX_IMPORT_ROWS + 1)).expect(413);
       expect(res.body.code).toBe("IMPORT_FILE_TOO_LARGE");
+      expectApiFail(res.body);
       await expectNothingWritten();
       const ok = await uploadOk(make(MAX_IMPORT_ROWS));
       expect(ok.job.rowsTotal).toBe(MAX_IMPORT_ROWS);
@@ -317,9 +325,11 @@ describe("gestion · importacion desde planilla (GM6-03)", () => {
       ]) {
         const res = await upload("ownerA", file, "planilla.xlsx").expect(422);
         expect(res.body.code).toBe("IMPORT_FILE_INVALID");
+        expectApiFail(res.body);
       }
       const empty = await upload("ownerA", Buffer.alloc(0)).expect(422);
       expect(empty.body.code).toBe("IMPORT_FILE_INVALID");
+      expectApiFail(empty.body);
       await expectNothingWritten();
     });
 
@@ -329,11 +339,13 @@ describe("gestion · importacion desde planilla (GM6-03)", () => {
         rawCsv("#hoja,secretos\r\na,b\r\n1,2\r\n"),
       ).expect(422);
       expect(unknownSheet.body.code).toBe("IMPORT_FILE_INVALID");
+      expectApiFail(unknownSheet.body);
       const missing = await upload(
         "ownerA",
         rawCsv("#hoja,personas\r\nnombre,tipo_persona\r\nValorPrivado,fisica\r\n"),
       ).expect(422);
       expect(missing.body.code).toBe("IMPORT_FILE_INVALID");
+      expectApiFail(missing.body);
       expect(JSON.stringify(missing.body)).toContain("Faltan las columnas");
       expect(JSON.stringify(missing.body)).not.toContain("ValorPrivado");
       const header = buildCsv({ people: examples().people }).toString("utf8").split("\r\n")[1]!;
@@ -391,6 +403,7 @@ describe("gestion · importacion desde planilla (GM6-03)", () => {
       ]);
       const res = await upload("ownerA", file, "planilla.xlsx").expect(422);
       expect(res.body.code).toBe("IMPORT_FILE_INVALID");
+      expectApiFail(res.body);
       expect(JSON.stringify(res.body)).toContain("fórmulas");
       await expectNothingWritten();
     });
@@ -412,6 +425,7 @@ describe("gestion · importacion desde planilla (GM6-03)", () => {
       for (const parts of withParts) {
         const res = await upload("ownerA", buildXlsx(sheets, { parts }), "p.xlsx").expect(422);
         expect(res.body.code).toBe("IMPORT_FILE_INVALID");
+        expectApiFail(res.body);
       }
       await expectNothingWritten();
     });
@@ -426,6 +440,7 @@ describe("gestion · importacion desde planilla (GM6-03)", () => {
       ]) {
         const res = await upload("ownerA", file, "p.xlsx").expect(422);
         expect(res.body.code).toBe("IMPORT_FILE_INVALID");
+        expectApiFail(res.body);
       }
       expect(Date.now() - started).toBeLessThan(10_000);
       await expectNothingWritten();
@@ -459,6 +474,7 @@ describe("gestion · importacion desde planilla (GM6-03)", () => {
         await insert(status);
         const res = await upload("ownerA", file).expect(409);
         expect(res.body.code).toBe("IMPORT_DUPLICATE_FILE");
+        expectApiFail(res.body);
         expect(await jobs()).toHaveLength(1);
       }
       for (const status of ["cancelled", "expired", "failed"]) {
