@@ -124,6 +124,8 @@ interface Shared {
     "ARS" | "USD",
     { surplus: number; deficit: number; covered: boolean }
   > | null;
+  /** Alertas `coverage_deficit` abiertas de A antes de importar (otros E2E-14 dejan alguna de ARS que el cron diario aun no cerro). */
+  coverageAlertsBefore: string[] | null;
   /** La zona horaria que tenia C antes de pasarla a Tokyo. */
   cTimezone: string | null;
 }
@@ -139,6 +141,7 @@ const S: Shared = {
   preexistingCash: null,
   invalidBodies: [],
   coverageBefore: null,
+  coverageAlertsBefore: null,
   cTimezone: null,
 };
 
@@ -1006,6 +1009,9 @@ test("E2E-14g · P3 · L20-05 a L20-09 y L20-18 · G14: la planilla de 44 filas 
   const file = mainFile(ids);
   S.mainFile = file;
   S.coverageBefore = await apiCoverage(api, await loginAs(api, world, A.owner));
+  S.coverageAlertsBefore = (await dbAlerts(db, A.id))
+    .filter((a) => a.type === "coverage_deficit" && a.status === "open")
+    .map((a) => a.id);
   const peopleBefore = await db.count(`SELECT 1 FROM "Person" WHERE "tenantId" = $1`, [A.id]);
   const ledgerBefore = await db.count(`SELECT 1 FROM "LedgerTransaction" WHERE "tenantId" = $1`, [
     A.id,
@@ -2622,10 +2628,16 @@ test("E2E-14g · P14 · L21-09 y O-75 · la apertura de saldos deja la cobertura
     contractId: null,
   });
   expect(deficit[0]!.data).toEqual({ deficitAmount: after.USD.deficit, currency: "USD" });
-  // En pesos no hay faltante por la apertura: ninguna alerta de ARS nueva por esta importacion.
+  // En pesos no hay faltante por la apertura: ninguna alerta de ARS nueva por esta importacion (las que ya estaban abiertas antes de
+  // importar son de otros E2E-14 y las cierra el cron diario, no esta prueba).
   if (after.ARS.covered) {
+    const known = new Set(
+      req(S.coverageAlertsBefore, "las alertas de cobertura de antes de importar"),
+    );
     expect(
-      alerts.filter((a) => a.dedupeKey === "coverage_deficit:ARS" && a.status === "open"),
+      alerts.filter(
+        (a) => a.dedupeKey === "coverage_deficit:ARS" && a.status === "open" && !known.has(a.id),
+      ),
     ).toHaveLength(0);
   }
   expect(await fullFingerprint(db, B.id)).toBe(S.bBefore);
@@ -2988,19 +3000,28 @@ test("E2E-14g · P18 · L21-16 · las alertas de A no aparecen para C (404 al de
   expect((await dbAlerts(db, A.id)).find((a) => a.id === mine.id)?.status).toBe("open");
   const alertsC = await dbAlerts(db, C.id);
   expect(alertsC.some((a) => a.personId !== null && a.personId === mine.personId)).toBe(false);
-  expect(alertsC.some((a) => a.type === "owner_unsettled")).toBe(false);
+  // C tiene alertas propias de otros E2E-14 (saldos a favor de sus propietarios): ninguna es una de A, ni por id ni por persona de A.
+  const idsA = new Set(alertsA.map((a) => a.id));
+  const peopleA = new Set(alertsA.flatMap((a) => (a.personId === null ? [] : [a.personId])));
+  expect(alertsC.some((a) => idsA.has(a.id))).toBe(false);
+  expect(alertsC.some((a) => a.personId !== null && peopleA.has(a.personId))).toBe(false);
   // El resumen de C cuenta lo suyo, no lo de A.
   const summaryC = await apiAlertSummary(api, ownerC);
   const countsC = openCounts(alertsC);
   expect(summaryC.total).toBe(countsC.total);
-  expect(summaryC.byType.owner_unsettled).toBe(0);
+  expect(summaryC.byType.owner_unsettled).toBe(countsC.byType.owner_unsettled ?? 0);
 
   // La pantalla de C no tiene los nombres de A.
   await signIn(page, smartpropUrl, world, C.owner);
   await page.goto(`${smartpropUrl}/panel/gestion/alertas?tipo=owner_unsettled`);
   await expect(page.getByRole("heading", { level: 1, name: "Alertas" })).toBeVisible();
   await expect(page.getByText(NAME.ana)).toHaveCount(0);
-  await expect(page.getByText("saldo a favor de")).toHaveCount(0);
+  // Ni el nombre de ninguna persona de A (C tiene sus propios saldos a favor: el texto «saldo a favor de» puede estar, con SUS nombres).
+  const namesA = await db.rows<{ name: string }>(
+    `SELECT "name" FROM "Person" WHERE "tenantId" = $1 AND "id" = ANY($2::uuid[])`,
+    [A.id, [...peopleA]],
+  );
+  for (const { name } of namesA) await expect(page.getByText(name)).toHaveCount(0);
 
   // B no tiene la gestion: 403 `FEATURE_NOT_AVAILABLE`, sin filas ni alertas.
   expectFail(

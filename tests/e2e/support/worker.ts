@@ -65,6 +65,7 @@ import { Client } from "pg";
 import { featuresFile } from "./features";
 import { URLS } from "../environment";
 import type { World } from "./world";
+import { recordRevalidation } from "./revalidation-ledger";
 
 type Sequelize = ReturnType<typeof createSequelize>;
 
@@ -238,6 +239,7 @@ export class ControlledRevalidator implements SiteRevalidator {
     });
     await response.body?.cancel();
     if (!response.ok) throw new RevalidateError("unavailable", response.status);
+    recordRevalidation(base);
   }
 }
 

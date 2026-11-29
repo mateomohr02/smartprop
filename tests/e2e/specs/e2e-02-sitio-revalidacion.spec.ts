@@ -11,6 +11,7 @@ import {
   uniqueTitle,
   type SeededListing,
 } from "../support/site";
+import { waitForQuietSite } from "../support/revalidation-ledger";
 
 /**
  * E2E-02 · FUN-05 y FUN-06 (parte sitio) · L02 y L08 de punta a punta: la API real encola el trabajo `revalidate` en
@@ -61,6 +62,9 @@ test("E2E-02 · FUN-06 · un cambio de precio se ve en el sitio tras el worker (
   // invalidacion del sitio (`REVALIDATE_FOLLOW_UP_MS`, 4 s en esta corrida) que cae en cualquier momento de los segundos siguientes: si
   // cae entre la primera visita y la lectura posterior al cambio, el sitio muestra el precio nuevo sin que el worker lo haya pedido.
   // Los trabajos de la siembra quedan en el outbox y salen en la misma pasada que el del cambio de precio.
+  // Lo mismo vale para las revalidaciones de ANTES de esta prueba (el proyecto anterior, otro proceso): se espera, por condicion, a que
+  // no quede ninguna segunda invalidacion de A pendiente (support/revalidation-ledger.ts).
+  await waitForQuietSite(siteUrlOf("A"));
 
   // Primera visita: la pagina se genera y queda en cache (ISR).
   expect(await priceOnDetail(request, detailUrl("A", a))).toBe("USD 145.000");

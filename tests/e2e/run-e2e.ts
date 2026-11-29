@@ -5,6 +5,7 @@ import { join } from "node:path";
 import requireDocker from "../../apps/api/test-utils/require-docker";
 import { FEATURES_FILE_ENV, writeFeatures } from "./support/features";
 import { LOGIN_LEDGER_ENV, readLedger, summarize } from "./support/login-budget";
+import { REVALIDATION_LEDGER_ENV } from "./support/revalidation-ledger";
 import { assertPortsFree, PortConfigError } from "./support/ports";
 import { provision, type Provisioned } from "./support/provision";
 import { WORLD_FILE_ENV } from "./support/world";
@@ -56,6 +57,9 @@ async function main(): Promise<number> {
     // Libro de logins de la corrida (todos los procesos de Playwright anotan aca): ver support/login-budget.ts.
     const ledger = join(dir, "login-ledger.jsonl");
     writeFileSync(ledger, "");
+    // Libro de revalidaciones de los sitios (espera de la segunda invalidacion): ver support/revalidation-ledger.ts.
+    const revalidations = join(dir, "revalidation-ledger.jsonl");
+    writeFileSync(revalidations, "");
     const extra = process.argv.slice(2).filter((arg) => arg !== "--");
     return await new Promise<number>((resolve, reject) => {
       const child = spawn("pnpm", ["exec", "playwright", "test", ...extra], {
@@ -66,6 +70,7 @@ async function main(): Promise<number> {
           [WORLD_FILE_ENV]: worldFile,
           [FEATURES_FILE_ENV]: featuresFile,
           [LOGIN_LEDGER_ENV]: ledger,
+          [REVALIDATION_LEDGER_ENV]: revalidations,
         },
       });
       child.once("error", reject);

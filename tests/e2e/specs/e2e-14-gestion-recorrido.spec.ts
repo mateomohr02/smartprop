@@ -173,7 +173,10 @@ const panelUrl = (base: string, path = ""): string => `${base}/panel/gestion${pa
 async function menuItems(page: Page): Promise<string[]> {
   const group = page.getByRole("list", { name: "Gestión" });
   await expect(group.first()).toBeVisible();
-  return group.first().getByRole("link").allInnerTexts();
+  // «Alertas» lleva el contador de las abiertas («12 abiertas», «99+ abiertas»): con las alertas que dejan otros E2E-14 en A siempre hay. Se
+  // compara el nombre del item, sin el contador (su valor lo prueba la bandeja de alertas).
+  const texts = await group.first().getByRole("link").allInnerTexts();
+  return texts.map((text) => text.replace(/\s+\d+\+?\s+abiertas?$/, ""));
 }
 
 /** Corre el cron de alertas de una inmobiliaria hoy: a partir de las 07:00 de Cordoba (si es mas temprano, el reloj de la prueba avanza). */
