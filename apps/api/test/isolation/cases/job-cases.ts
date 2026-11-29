@@ -26,6 +26,9 @@ import { runBillingPendingPoll } from "../../../src/worker/jobs/billing-pending-
 import { readZip } from "../../../test-utils/zip.js";
 import { sweepMediaOrphans } from "../../../src/worker/jobs/sweep-media-orphans.js";
 import { runManagementSweep } from "../../../src/worker/jobs/management-sweep.js";
+// --- GM6-05 ---
+import { runManagementStats } from "../../../src/worker/jobs/management-stats.js";
+// --- fin GM6-05 ---
 // --- GM3-04 installments-generate ---
 import { generateInstallments } from "../../../src/worker/jobs/installments-generate.js";
 // --- fin GM3-04 ---
@@ -1604,3 +1607,163 @@ CRON_CASES["index-sync"] = {
   },
 };
 // --- fin GM3-11 ---
+
+// ---------------------------------------------------------------------------------------------------------------------
+// --- GM6-05 management-stats y barrido de importaciones (bloque aislado): conteos del backoffice y retencion de `ImportRow`
+// (SEC-09 / SEC-12 / SEC-19 / SEC-34, L20-16..19, O-73).
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** Conteos de gestion de un tenant por un camino independiente del job (SQL directo como `migrator`). */
+async function independentStats(world: IsolationWorld, key: "a" | "b") {
+  const { rows } = await world.migrator.query<Record<string, string>>(
+    `SELECT (SELECT count(*) FROM "Person" WHERE "tenantId" = $1)::text AS people,
+            (SELECT count(*) FROM "Property" p WHERE p."tenantId" = $1
+               AND EXISTS (SELECT 1 FROM "PropertyOwner" o WHERE o."propertyId" = p."id"))::text AS properties,
+            (SELECT count(*) FROM "LeaseContract" WHERE "tenantId" = $1 AND "status" = 'active')::text AS contracts,
+            (SELECT count(*) FROM "Document" WHERE "tenantId" = $1 AND "status" = 'available')::text AS documents,
+            (SELECT count(*) FROM "LedgerTransaction" WHERE "tenantId" = $1)::text AS ledger`,
+    [world.seed[key].id],
+  );
+  const row = rows[0]!;
+  return {
+    peopleCount: Number(row.people),
+    managedPropertiesCount: Number(row.properties),
+    activeContractsCount: Number(row.contracts),
+    documentsCount: Number(row.documents),
+    ledgerTransactionsCount: Number(row.ledger),
+  };
+}
+
+async function statsRow(world: IsolationWorld, key: "a" | "b") {
+  const { rows } = await world.migrator.query(
+    `SELECT "peopleCount","managedPropertiesCount","activeContractsCount","documentsCount","ledgerTransactionsCount"
+       FROM "ManagementStats" WHERE "tenantId" = $1`,
+    [world.seed[key].id],
+  );
+  return rows[0] as Record<string, number> | undefined;
+}
+
+CRON_CASES["management-stats"] = {
+  description:
+    "Conteos del backoffice (GM6-05, D47.5): `system` solo lista tenants; cada uno con la feature `management` se procesa en SU transaccion y cuenta solo SUS filas. Con A solo se escribe la fila de A; la de B espera su turno.",
+  async prepare(world) {
+    // Se re-siembra siempre desde cero: la suite corre `prepare` dos veces (SEC-09 con A, SEC-12 con A y B).
+    await world.migrator.query(`DELETE FROM "ManagementStats"`);
+    for (const key of ["a", "b"] as const) {
+      await world.migrator.query(
+        `INSERT INTO "TenantFeature" ("tenantId","featureKey","enabled","source")
+         VALUES ($1,'management',true,'addon') ON CONFLICT DO NOTHING`,
+        [world.seed[key].id],
+      );
+    }
+  },
+  async run(world, clock, tenantIds) {
+    const summary = await runManagementStats({ sequelize: world.sequelize }, clock, { tenantIds });
+    if (summary.tenantErrors > 0) throw new Error("management-stats fallo");
+  },
+  async verify(world) {
+    expect(await statsRow(world, "a")).toEqual(await independentStats(world, "a"));
+    expect(await statsRow(world, "b"), "la fila de B no se calcula con A").toBeUndefined();
+  },
+  async verifyAll(world) {
+    for (const key of ["a", "b"] as const) {
+      expect(
+        await statsRow(world, key),
+        `el tenant ${key} cuenta lo suyo, en SU transaccion`,
+      ).toEqual(await independentStats(world, key));
+    }
+  },
+};
+
+/** Ids fijos de las importaciones del barrido: una `validated` ya vencida con una fila con datos personales, por tenant. */
+const SWEEP_IMPORT = {
+  a: { job: "1f0c0d0c-0000-4000-8000-0000000000a1", row: "1f0c0d0c-0000-4000-8000-0000000000a2" },
+  b: { job: "1f0c0d0c-0000-4000-8000-0000000000b1", row: "1f0c0d0c-0000-4000-8000-0000000000b2" },
+} as const;
+
+const SWEEP_IMPORT_SHEETS = [
+  "people",
+  "properties",
+  "contracts",
+  "opening_lessee",
+  "opening_owner",
+  "opening_deposit",
+  "opening_cash",
+] as const;
+
+async function sweepImportState(world: IsolationWorld, key: "a" | "b") {
+  const { rows } = await world.migrator.query<{ status: string; hasData: boolean }>(
+    `SELECT j."status", r."data" IS NOT NULL AS "hasData"
+       FROM "ImportJob" j JOIN "ImportRow" r ON r."jobId" = j."id" WHERE j."id" = $1`,
+    [SWEEP_IMPORT[key].job],
+  );
+  return rows[0];
+}
+
+const sweepBase = CRON_CASES["management-sweep"]!;
+CRON_CASES["management-sweep"] = {
+  ...sweepBase,
+  description: `${sweepBase.description} Tambien las importaciones (GM6-05): con A solo vence y vacia la de A.`,
+  async prepare(world) {
+    await sweepBase.prepare!(world);
+    const ids = [SWEEP_IMPORT.a, SWEEP_IMPORT.b];
+    await world.migrator.query(`DELETE FROM "ImportRow" WHERE "id" = ANY($1::uuid[])`, [
+      ids.map((item) => item.row),
+    ]);
+    await world.migrator.query(`DELETE FROM "ImportJob" WHERE "id" = ANY($1::uuid[])`, [
+      ids.map((item) => item.job),
+    ]);
+    const summary = {
+      sheets: Object.fromEntries(
+        SWEEP_IMPORT_SHEETS.map((sheet) => [
+          sheet,
+          { total: 0, valid: 0, error: 0, skipped: 0, applied: 0 },
+        ]),
+      ),
+    };
+    for (const key of ["a", "b"] as const) {
+      await world.migrator.query(
+        `INSERT INTO "ImportJob"
+           ("id","tenantId","status","fileFormat","sizeBytes","fileSha256","rowsTotal","summary","expiresAt","createdBy","createdAt","updatedAt")
+         VALUES ($1,$2,'validated','csv',100,$3,1,$4::jsonb,$5,$6,$7,$7)`,
+        [
+          SWEEP_IMPORT[key].job,
+          world.seed[key].id,
+          "c".repeat(63) + (key === "a" ? "1" : "2"),
+          JSON.stringify(summary),
+          new Date(new Date(START_ISO).getTime() - 3_600_000),
+          world.seed[key].ownerId,
+          new Date(new Date(START_ISO).getTime() - 8 * 86_400_000),
+        ],
+      );
+      await world.migrator.query(
+        `INSERT INTO "ImportRow" ("id","tenantId","jobId","sheet","rowNo","status","data")
+         VALUES ($1,$2,$3,'people',1,'valid',$4::jsonb)`,
+        [
+          SWEEP_IMPORT[key].row,
+          world.seed[key].id,
+          SWEEP_IMPORT[key].job,
+          JSON.stringify({ nombre: "Persona Importada Iso" }),
+        ],
+      );
+    }
+  },
+  async verify(world) {
+    await sweepBase.verify!(world);
+    expect(await sweepImportState(world, "a")).toEqual({ status: "expired", hasData: false });
+    expect(await sweepImportState(world, "b"), "la importacion de B no se vence con A").toEqual({
+      status: "validated",
+      hasData: true,
+    });
+  },
+  async verifyAll(world) {
+    await sweepBase.verifyAll!(world);
+    for (const key of ["a", "b"] as const) {
+      expect(
+        await sweepImportState(world, key),
+        `la importacion del tenant ${key} se barre en SU transaccion`,
+      ).toEqual({ status: "expired", hasData: false });
+    }
+  },
+};
+// --- fin GM6-05 ---
