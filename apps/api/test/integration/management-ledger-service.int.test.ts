@@ -486,6 +486,27 @@ describe("modulo ledger · servicio y lectura (Postgres real)", () => {
     });
   });
 
+  describe("readThirdPartyFunds (GM5-X1)", () => {
+    it("lee el saldo de la CUENTA DEL LIBRO de la caja (no el id de la caja): 0 sin movimientos, el neto con ellos", async () => {
+      const fresh = await newWorld("funds");
+      const [cashLedger, income] = await Promise.all([cashAccount(fresh), incomeAccount(fresh)]);
+      const read = (id: string) =>
+        inTenant(fresh, (ctx) => ledger.readThirdPartyFunds(ctx, "ARS", id));
+      expect(await read(cashLedger)).toBe(0);
+      await post(fresh, pair(cashLedger, income, 1_000n));
+      await post(fresh, pair(income, cashLedger, 300n)); // salida de fondos
+      expect(await read(cashLedger)).toBe(700);
+      // Otra cuenta del libro no mezcla su saldo, y la moneda USD de otra caja tampoco.
+      await post(
+        fresh,
+        pair(await cashAccount(fresh, "USD"), await incomeAccount(fresh, "USD"), 50n, "USD"),
+      );
+      expect(await read(cashLedger)).toBe(700);
+      // El id de la CAJA (no el de su cuenta del libro) no es un id de cuenta: 0. Por eso los llamadores pasan `ensureAccount().accountId`.
+      expect(await read(fresh.cashArs)).toBe(0);
+    });
+  });
+
   describe("postTransaction · idempotencia (L22-14)", () => {
     let w: World;
     let cashArs: string;

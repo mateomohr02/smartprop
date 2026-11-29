@@ -1689,6 +1689,65 @@ describe("gestion · contratos de locacion (GM2-05)", () => {
       ).toBe("CASH_ACCOUNT_CUSTODY_INVALID");
     });
 
+    it("GM5-X1 · devolver con la caja de terceros que ya no tiene los fondos: 409 sin asiento; con los fondos justos: 200", async () => {
+      const bank = await cash("a", "bank", "third_party", "ARS");
+      const other = await cash("a", "bank", "third_party", "ARS");
+      const first = await active({ depositAmount: 100_000 });
+      const second = await active({ depositAmount: 60_000 });
+      const receive = (leaseId: string, cashAccountId: string) =>
+        post(
+          "ownerA",
+          `${CONTRACTS}/${leaseId}/deposit/receive`,
+          { cashAccountId, receivedOn: "2026-11-10" },
+          KEY,
+        ).expect(200);
+      const giveBack = (leaseId: string, toLesseeAmount: number, toOwnersAmount: number) =>
+        post(
+          "ownerA",
+          `${CONTRACTS}/${leaseId}/deposit/return`,
+          { cashAccountId: bank, returnedOn: "2026-11-11", toLesseeAmount, toOwnersAmount },
+          `devolver-${leaseId}-${String(toLesseeAmount)}`,
+        );
+      const balanceOfBank = async () =>
+        Number(
+          (
+            await one<{ balance: string }>(
+              `SELECT COALESCE(sum(b."balance"), 0)::text AS "balance"
+                 FROM "LedgerBalance" b JOIN "LedgerAccount" a ON a."id" = b."accountId"
+                WHERE a."cashAccountId" = $1`,
+              [bank],
+            )
+          ).balance,
+        );
+
+      await receive(first.id, bank); // la caja guarda 100.000
+      await receive(second.id, other);
+      expect(await balanceOfBank()).toBe(100_000);
+
+      // Parte de esos fondos sale por otro movimiento: se devuelve el deposito del segundo contrato DESDE `bank` (60.000).
+      await giveBack(second.id, 60_000, 0).expect(200);
+      expect(await balanceOfBank()).toBe(40_000);
+
+      // Quedan 40.000: devolver 100.000 al inquilino no se puede, y no deja asiento ni cambia el estado.
+      const short = await giveBack(first.id, 100_000, 0).expect(409);
+      expect(short.body.code).toBe("INSUFFICIENT_THIRD_PARTY_FUNDS");
+      expect(await depositTransactions(first.id, "deposit_returned")).toHaveLength(0);
+      expect(await balanceOfBank()).toBe(40_000);
+      expect((await get("ownerA", `${CONTRACTS}/${first.id}`)).body.data.depositStatus).toBe(
+        "held",
+      );
+
+      // 99.999 al inquilino tampoco (un peso menos del deposito, pero mas que los 40.000), y 40.001 sobra por un centavo.
+      expect((await giveBack(first.id, 40_001, 59_999).expect(409)).body.code).toBe(
+        "INSUFFICIENT_THIRD_PARTY_FUNDS",
+      );
+
+      // Con los fondos justos (40.000 al inquilino, el resto a los propietarios) pasa y la caja queda en cero.
+      await giveBack(first.id, 40_000, 60_000).expect(200);
+      expect(await balanceOfBank()).toBe(0);
+      expect(await depositTransactions(first.id, "deposit_returned")).toHaveLength(1);
+    });
+
     it("H1 · dos devoluciones concurrentes de contratos distintos contra la misma caja con saldo justo: una pasa, la otra 409, la caja no queda negativa", async () => {
       const bank = await cash("a", "bank", "third_party", "ARS");
       const other = await cash("a", "bank", "third_party", "ARS");
