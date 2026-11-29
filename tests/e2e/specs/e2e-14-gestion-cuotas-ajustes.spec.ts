@@ -1161,8 +1161,16 @@ test("E2E-14c · P12 · L21 · G12: las alertas del hito aparecen con su detalle
     page.getByRole("listitem").filter({
       has: page.getByRole("link", { name: `Contrato N.º ${String(lease(key).number)}` }),
     });
+  // La bandeja pagina de a 20 y ordena por gravedad: con la mora de GM4 (`overdue`, una alerta critica por cuota vencida; el
+  // catch-up de A deja decenas) las alertas de este hito pueden caer en otra pagina segun el desempate. Cada alerta se busca con el
+  // filtro por tipo (el que ofrece la pantalla), asi la prueba no depende de cuantas alertas de otros tipos haya.
+  const goToType = async (type: string): Promise<void> => {
+    await page.goto(`${smartpropUrl}/panel/gestion/alertas?tipo=${type}`);
+    await expect(page.getByRole("heading", { level: 1, name: "Alertas" })).toBeVisible();
+  };
 
   // Ajuste propuesto (Li): critica, con su periodo y el enlace a los ajustes del contrato.
+  await goToType("adjustment_proposed");
   const li = item("li").filter({ hasText: "Ajustes por confirmar" });
   await expect(li).toHaveCount(1);
   await expect(li).toContainText("Crítica");
@@ -1172,10 +1180,12 @@ test("E2E-14c · P12 · L21 · G12: las alertas del hito aparecen con su detalle
     new RegExp(`/panel/gestion/ajustes\\?contrato=${lease("li").id}`),
   );
   // Indice faltante (Lm).
+  await goToType("adjustment_pending_index");
   const lm = item("lm").filter({ hasText: "Ajustes a la espera de un índice" });
   await expect(lm).toHaveCount(1);
   await expect(lm).toContainText("falta un valor del índice");
   // Cuota en borrador (Lv, monto variable): enlaza a la cuota.
+  await goToType("installment_draft");
   const lv = item("lv").filter({ hasText: "Cuotas en borrador" }).first();
   await expect(lv).toContainText("monto variable");
   await expect(lv.getByRole("link", { name: "Ver la cuota" })).toBeVisible();
