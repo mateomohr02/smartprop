@@ -580,32 +580,16 @@ export function createCollectionsService(deps: CollectionsServiceDeps): Collecti
         await repository.applyInstallmentState(ctx, installment.id, state);
       }
 
-      // L22-08: si la reversa deja en negativo un propietario, los honorarios por retirar o la cobertura de terceros (INV-07), solo
-      // el `owner` la hace y se levanta `coverage_deficit`. `readThirdPartyFunds` toma el bloqueo por moneda antes de leer los
-      // saldos, ya con la reversa asentada.
+      // L22-08 + O-75: si la reversa deja la cobertura de terceros (INV-07) en deficit, solo el `owner` la hace y se levanta
+      // `coverage_deficit`. Un saldo negativo de `2.1`/`2.7` de una persona NO cuenta por si solo. `readThirdPartyFunds` toma el
+      // bloqueo por moneda antes de leer los saldos, ya con la reversa asentada. La alerta se levanta ANTES de saber el rol: si el
+      // actor no es owner, se revierte con la transaccion al lanzar el error.
       await ledger.readThirdPartyFunds(ctx, contract.currency, row.cashAccountId);
-      const [negatives, coverage] = await Promise.all([
-        repository.listNegativeLiabilities(
-          ctx,
-          contract.currency,
-          shares.map((s) => s.ownerPersonId),
-        ),
-        repository.readCoverage(ctx, contract.currency),
-      ]);
-      const negativeShortfall = negatives.reduce((sum, n) => sum + n.shortfall, 0n);
-      const coverageShortfall =
-        coverage.liabilities > coverage.thirdPartyCash
-          ? coverage.liabilities - coverage.thirdPartyCash
-          : 0n;
-      const deficit = negativeShortfall > coverageShortfall ? negativeShortfall : coverageShortfall;
-      if (deficit > 0n) {
-        if (actor.role !== "owner") throw reversalBreaksCoverage();
-        await repository.raiseCoverageDeficit(ctx, {
-          currency: contract.currency,
-          deficitAmount: deficit,
-          at: now,
-        });
-      }
+      const deficit = await repository.raiseCoverageDeficit(ctx, {
+        currency: contract.currency,
+        at: now,
+      });
+      if (deficit > 0n && actor.role !== "owner") throw reversalBreaksCoverage();
 
       await writeCollectionsAudit({
         action: COLLECTIONS_AUDIT_ACTIONS.paymentReversed,

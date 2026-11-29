@@ -557,32 +557,12 @@ export function createExpensesRepository(sequelize: Sequelize) {
       return coverage.readTotals(ctx, currency);
     },
 
-    /**
-     * Levanta la alerta `coverage_deficit` de la moneda (O-66; mismo mecanismo que la reversa del owner de O-49): critica, una por
-     * moneda (`dedupeKey` unico). Abierta: actualiza el faltante; resuelta: la reabre; descartada: no la toca. `data` lleva solo el
-     * faltante y la moneda.
-     */
+    /** Levanta `coverage_deficit` con el criterio unico de INV-07 (O-75); ver `coverage.queries.ts`. Devuelve el faltante. */
     async raiseCoverageDeficit(
       ctx: TenancyContext,
-      input: { currency: ManagementCurrency; deficitAmount: bigint; at: Date },
-    ): Promise<void> {
-      await run(
-        ctx,
-        `INSERT INTO "Alert" ("tenantId","type","severity","status","dedupeKey","data","createdAt","updatedAt")
-         VALUES ($1,'coverage_deficit','critical','open',$2,$3::jsonb,$4,$4)
-         ON CONFLICT ("tenantId","dedupeKey") DO UPDATE
-           SET "status" = 'open', "severity" = 'critical', "data" = EXCLUDED."data", "updatedAt" = EXCLUDED."updatedAt"
-         WHERE "Alert"."status" <> 'dismissed'`,
-        [
-          tenantOf(ctx),
-          `coverage_deficit:${input.currency}`,
-          JSON.stringify({
-            deficitAmount: Number(input.deficitAmount),
-            currency: input.currency,
-          }),
-          input.at,
-        ],
-      );
+      input: { currency: ManagementCurrency; at: Date },
+    ): Promise<bigint> {
+      return coverage.raiseDeficit(ctx, input);
     },
 
     /** Cargo de reintegro de cada gasto (el `ContractLineTemplate` con `reimbursesExpenseId`). */

@@ -15,7 +15,7 @@ import type {
 } from "@smartprop/shared";
 import { QueryTypes, type Sequelize } from "sequelize";
 import { TenancyError, type TenancyContext } from "../../../shared/tenancy/index.js";
-import { createCoverageQueries, type CoverageTotals } from "./coverage.queries.js";
+import { createCoverageQueries } from "./coverage.queries.js";
 
 /**
  * Acceso SQL de los cobros (D47, GM4-04; modelo-datos §8.3.6, L17 y L22). SQL crudo permitido solo aca. Todo corre en la transaccion
@@ -186,14 +186,6 @@ export interface OwnerShareRow {
   feeAmount: bigint;
   settlementId: string | null;
   voidedAt: Date | null;
-}
-
-/** Saldo negativo de una cuenta de pasivo del libro (cobertura de terceros). */
-export interface NegativeLiabilityRow {
-  accountId: string;
-  code: string;
-  /** Lo que falta (> 0). */
-  shortfall: bigint;
 }
 
 const PAYMENT_COLUMNS = `p."id", p."contractId", c."number" AS "contractNumber", c."propertyId", pr."address" AS "propertyAddress",
@@ -762,66 +754,12 @@ export function createPaymentsRepository(sequelize: Sequelize) {
 
     // --- cobertura de terceros (L22-08) ------------------------------------------------------------------------------
 
-    /**
-     * Cuentas de pasivo de la moneda que quedaron en negativo: `2.1` de los propietarios dados y `2.7` (honorarios por retirar).
-     * Lee la vista de saldos DENTRO de la capa de datos (la unica que puede, N3); la caja de terceros la lee el servicio por
-     * `LedgerService.readThirdPartyFunds`, que toma el bloqueo por moneda.
-     */
-    async listNegativeLiabilities(
-      ctx: TenancyContext,
-      currency: ManagementCurrency,
-      ownerPersonIds: readonly string[],
-    ): Promise<NegativeLiabilityRow[]> {
-      const rows = await select<{ accountId: string; code: string; balance: string }>(
-        ctx,
-        `SELECT b."accountId", a."code", b."balance"::text AS "balance"
-           FROM "LedgerBalance" b
-           JOIN "LedgerAccount" a ON a."id" = b."accountId" AND a."tenantId" = b."tenantId"
-          WHERE b."tenantId" = $1 AND b."currency" = $2 AND b."balance" < 0
-            AND ((a."code" = '2.1' AND a."personId" = ANY($3::uuid[])) OR a."code" = '2.7')`,
-        [tenantOf(ctx), currency, [...ownerPersonIds]],
-      );
-      return rows.map((row) => ({
-        accountId: row.accountId,
-        code: row.code,
-        shortfall: -BigInt(row.balance),
-      }));
-    },
-
-    /**
-     * Cobertura de terceros de la moneda (INV-07): cajas de custodia `third_party` y suma de los saldos positivos de `2.1`, `2.3`,
-     * `2.4` y `2.7`. La consulta es UNA sola, la compartida con traspasos (`coverage.queries.ts`); se llama con la moneda ya bloqueada.
-     */
-    async readCoverage(ctx: TenancyContext, currency: ManagementCurrency): Promise<CoverageTotals> {
-      return coverage.readTotals(ctx, currency);
-    },
-
-    /**
-     * Levanta la alerta `coverage_deficit` de la moneda (critica, una por moneda: `dedupeKey` unico). Si ya esta abierta, actualiza
-     * el faltante; si estaba resuelta, la reabre; si el usuario la descarto, no la toca (la base solo deja reabrir una descartada
-     * si la severidad sube y ya es `critical`). `data` lleva solo el faltante y la moneda.
-     */
+    /** Levanta `coverage_deficit` con el criterio unico de INV-07 (O-75); ver `coverage.queries.ts`. Devuelve el faltante. */
     async raiseCoverageDeficit(
       ctx: TenancyContext,
-      input: { currency: ManagementCurrency; deficitAmount: bigint; at: Date },
-    ): Promise<void> {
-      await run(
-        ctx,
-        `INSERT INTO "Alert" ("tenantId","type","severity","status","dedupeKey","data","createdAt","updatedAt")
-         VALUES ($1,'coverage_deficit','critical','open',$2,$3::jsonb,$4,$4)
-         ON CONFLICT ("tenantId","dedupeKey") DO UPDATE
-           SET "status" = 'open', "severity" = 'critical', "data" = EXCLUDED."data", "updatedAt" = EXCLUDED."updatedAt"
-         WHERE "Alert"."status" <> 'dismissed'`,
-        [
-          tenantOf(ctx),
-          `coverage_deficit:${input.currency}`,
-          JSON.stringify({
-            deficitAmount: Number(input.deficitAmount),
-            currency: input.currency,
-          }),
-          input.at,
-        ],
-      );
+      input: { currency: ManagementCurrency; at: Date },
+    ): Promise<bigint> {
+      return coverage.raiseDeficit(ctx, input);
     },
   };
 }
