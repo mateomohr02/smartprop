@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  DEFAULT_REVALIDATE_FOLLOW_UP_MS,
+  MAX_REVALIDATE_FOLLOW_UP_MS,
   parseMediaEnv,
   parsePublicEnv,
+  parseRevalidateEnv,
   parseServerEnv,
   parseTurnstileSiteKey,
   parseVisitorEnv,
@@ -178,6 +181,30 @@ describe("parseTurnstileSiteKey", () => {
     "una clave invalida (%j) deja el formulario sin Turnstile",
     (value) => {
       expect(parseTurnstileSiteKey({ TURNSTILE_SITE_KEY: value })).toBeUndefined();
+    },
+  );
+});
+
+describe("parseRevalidateEnv: espera de la segunda invalidacion", () => {
+  const base = { TENANT_ID: valid.TENANT_ID, REVALIDATE_SECRET: "r".repeat(40) };
+
+  it("sin la variable usa la espera por defecto", () => {
+    expect(parseRevalidateEnv(base).REVALIDATE_FOLLOW_UP_MS).toBe(DEFAULT_REVALIDATE_FOLLOW_UP_MS);
+  });
+
+  it("acepta milisegundos enteros, incluido 0 (la apaga)", () => {
+    expect(
+      parseRevalidateEnv({ ...base, REVALIDATE_FOLLOW_UP_MS: "4000" }).REVALIDATE_FOLLOW_UP_MS,
+    ).toBe(4000);
+    expect(
+      parseRevalidateEnv({ ...base, REVALIDATE_FOLLOW_UP_MS: "0" }).REVALIDATE_FOLLOW_UP_MS,
+    ).toBe(0);
+  });
+
+  it.each(["-1", "1.5", "abc", "", "1e3", String(MAX_REVALIDATE_FOLLOW_UP_MS + 1)])(
+    "rechaza %j (no cabe en la funcion o no es un entero)",
+    (value) => {
+      expect(() => parseRevalidateEnv({ ...base, REVALIDATE_FOLLOW_UP_MS: value })).toThrow();
     },
   );
 });

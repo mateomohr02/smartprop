@@ -8,6 +8,7 @@ import {
   parseCacheTag,
   type RevalidateResponse,
 } from "@smartprop/shared/site";
+import { DEFAULT_REVALIDATE_FOLLOW_UP_MS } from "@/config/env";
 
 /**
  * `POST /api/revalidate` (L07, L08): el worker pide invalidar tags de cache. Contrato en
@@ -20,14 +21,24 @@ import {
  *     pedido ENTERO (400) y no se invalida nada.
  *  5. `revalidateTag` por cada tag unico. Repetir la misma `Idempotency-Key` con los mismos tags responde 200
  *     sin volver a invalidar.
+ *  6. SEGUNDA invalidacion, diferida `REVALIDATE_FOLLOW_UP_MS` (por defecto 15 s) y despues de responder (`after`). Next da
+ *     por fresca toda entrada escrita despues del instante T de la invalidacion; una PAGINA (ISR) cuyo render empezo antes de
+ *     T y termina despues se guarda como fresca con los datos de antes (las lecturas de datos ya estan a salvo, ver
+ *     `cachedApiCall`; la pagina entera no se puede descartar sin un 500). Invalidar de nuevo cuando ese render ya termino
+ *     la descarta: el desfase se acota a esa espera, no a la hora de `revalidate`. Es mejor esfuerzo: si la instancia se
+ *     reinicia antes, queda el vencimiento normal de la pagina.
  * Nunca se escribe el secreto, el token recibido ni la clave de idempotencia en una respuesta o en un log.
  */
 
 export interface RevalidateDeps {
-  getEnv: () => { TENANT_ID: string; REVALIDATE_SECRET: string };
+  getEnv: () => { TENANT_ID: string; REVALIDATE_SECRET: string; REVALIDATE_FOLLOW_UP_MS?: number };
   /** `revalidateTag` de `next/cache` (inyectable para pruebas). */
   revalidateTag: (tag: string, profile: { expire: number }) => void;
   idempotency: IdempotencyStore;
+  /** `after` de `next/server` (corre despues de responder; en Vercel mantiene viva la funcion). Sin esto no hay segunda invalidacion. */
+  after?: (task: () => Promise<void>) => void;
+  /** Espera de la segunda invalidacion (inyectable para pruebas). */
+  sleep?: (ms: number) => Promise<void>;
 }
 
 const MAX_BODY_BYTES = 16_384;
@@ -174,6 +185,15 @@ export async function handleRevalidate(request: Request, deps: RevalidateDeps): 
     // `expire: 0`: sin contenido viejo en la proxima visita (un cambio de precio debe verse en < 1 min).
     for (const tag of tags) deps.revalidateTag(tag, { expire: 0 });
     deps.idempotency.remember(key.data, fingerprint, revalidated);
+    const followUpMs = env.REVALIDATE_FOLLOW_UP_MS ?? DEFAULT_REVALIDATE_FOLLOW_UP_MS;
+    if (deps.after && followUpMs > 0) {
+      const sleep =
+        deps.sleep ?? ((ms: number) => new Promise<void>((done) => setTimeout(done, ms)));
+      deps.after(async () => {
+        await sleep(followUpMs);
+        for (const tag of tags) deps.revalidateTag(tag, { expire: 0 });
+      });
+    }
   }
 
   const ok: RevalidateResponse = { status: "success", data: { revalidated } };
