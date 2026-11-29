@@ -61,6 +61,7 @@ import {
   settlementNoTransferFields,
   settlementPaymentAlreadyReversed,
 } from "./settlements.errors.js";
+import { IdempotencyConflictError } from "../ledger/ledger.errors.js";
 import { computeFor, sameLines, toNewLines } from "./settlements.logic.js";
 import {
   settlementFileName,
@@ -76,6 +77,20 @@ import {
 export interface SettlementsActor {
   userId: string;
   role: UserRole;
+}
+
+/** SHA-256 del pedido de pago (liquidacion y cuerpo), para detectar la misma clave con otro contenido (O-67). */
+function payRequestHash(settlementId: string, input: SettlementPay): string {
+  return createHash("sha256")
+    .update(
+      JSON.stringify([
+        settlementId,
+        input.paidOn,
+        input.cashAccountId ?? null,
+        input.reference ?? null,
+      ]),
+    )
+    .digest("hex");
 }
 
 export interface SettlementsService {
@@ -103,6 +118,7 @@ export interface SettlementsService {
     ctx: TenancyContext,
     actor: SettlementsActor,
     id: string,
+    idempotencyKey: string,
     input: SettlementPay,
   ): Promise<SettlementDetailDto>;
   /** Anula un borrador o una emitida (libera los items); una pagada se revierte primero. */
@@ -315,7 +331,7 @@ export function createSettlementsService(deps: SettlementsServiceDeps): Settleme
     if (!(await documents.markAvailable(id))) throw documentNotAvailable();
     // El primer documento de la liquidacion queda como `documentId` (una sola vez: lo impone la migracion 067). La version anulada de
     // una liquidacion que ya tenia su PDF vigente NO cambia el puntero: se distingue por el nombre.
-    await repository.setDocumentIfEmpty(ctx, row.id, id);
+    await repository.setDocumentIfEmpty(ctx, row.id, id, { replaceDeleted: !voided });
     return { id, storageKey, mimeType };
   }
 
@@ -506,11 +522,26 @@ export function createSettlementsService(deps: SettlementsServiceDeps): Settleme
       return detailOf(ctx, await reload(ctx, id));
     },
 
-    async pay(ctx, actor, id, input) {
+    async pay(ctx, actor, id, idempotencyKey, input) {
+      // 1. Idempotencia (O-67). El bloqueo de la clave va ANTES que cualquier otro: el segundo pedido espera al primero.
+      const requestHash = payRequestHash(id, input);
+      await repository.lockPayKey(ctx, idempotencyKey);
+      const known = await repository.findPayAttemptByKey(ctx, idempotencyKey);
+      if (known && (known.settlementId !== id || known.requestHash !== requestHash)) {
+        throw new IdempotencyConflictError();
+      }
+
       const row = await repository.findById(ctx, id, { lock: true });
       if (!row) throw notFound();
 
-      // Reintento identico de un pago que ya se hizo (el cliente no vio la respuesta): 200 con la liquidacion, sin pagar otra vez.
+      if (known) {
+        // La clave de un intento que sigue vigente (pagada, o pagada y ya cerrada): mismo resultado, sin pagar otra vez. La de un
+        // intento revertido (la liquidacion volvio a `issued`, o ya esta en otro intento): 409, sin asiento ni escrituras.
+        if (row.status === "paid" && row.payAttempt === known.attempt) return detailOf(ctx, row);
+        throw settlementPaymentAlreadyReversed();
+      }
+
+      // Reintento identico de un pago que ya se hizo con otra clave o antes de la 068: 200 con la liquidacion, sin pagar otra vez.
       if (
         row.status === "paid" &&
         row.paidOn === input.paidOn &&
@@ -622,6 +653,13 @@ export function createSettlementsService(deps: SettlementsServiceDeps): Settleme
         cashAccountId = cash.id;
       }
 
+      await repository.insertPayAttempt(ctx, {
+        settlementId: id,
+        attempt,
+        idempotencyKey,
+        requestHash,
+        createdBy: actor.userId,
+      });
       if (
         !(await repository.markPaid(ctx, id, {
           paidOn: input.paidOn,

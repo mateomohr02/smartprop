@@ -276,6 +276,7 @@ describe("aislamiento · roles, RLS y privilegios (Postgres real, rol app)", () 
           "SearchEvent",
           "SearchSummary",
           "SettlementLine",
+          "SettlementPayAttempt",
           "SitePreviewSession",
           "SitePreviewUse",
           "Subscription",

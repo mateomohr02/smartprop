@@ -116,6 +116,31 @@ export async function checkSettlementsBook(
   for (const row of unbalanced)
     fail("libro balanceado", `asiento ${row.id} ${row.currency} difiere en ${row.diff}`);
 
+  // --- O-67: nunca dos asientos D vigentes (sin revertir) para una misma liquidacion, y un intento guardado por cada pago. ----------
+  const openPays = await db.query<{ id: string; n: number }>(
+    `SELECT t."sourceId" AS id, count(*)::int AS n FROM "LedgerTransaction" t
+      WHERE t."tenantId" = $1 AND t."kind" = 'settlement_payment'
+        AND NOT EXISTS (SELECT 1 FROM "LedgerTransaction" r WHERE r."tenantId" = t."tenantId" AND r."reversesTransactionId" = t."id")
+      GROUP BY t."sourceId" HAVING count(*) > 1`,
+    [tenantId],
+  );
+  for (const row of openPays)
+    fail(
+      "reintento",
+      `la liquidacion ${row.id} tiene ${String(row.n)} asientos D vigentes (pago doble)`,
+    );
+  const attemptGaps = await db.query<{ id: string; pay: number; saved: number }>(
+    `SELECT s."id", s."payAttempt" AS pay, count(a."id")::int AS saved
+       FROM "OwnerSettlement" s LEFT JOIN "SettlementPayAttempt" a ON a."settlementId" = s."id" AND a."tenantId" = s."tenantId"
+      WHERE s."tenantId" = $1 AND s."payAttempt" > 0 GROUP BY s."id" HAVING s."payAttempt" <> count(a."id")`,
+    [tenantId],
+  );
+  for (const row of attemptGaps)
+    fail(
+      "reintento",
+      `la liquidacion ${row.id} va por el pago ${String(row.pay)} pero guarda ${String(row.saved)} intentos con su clave`,
+    );
+
   // --- Datos de liquidaciones ---------------------------------------------------------------------------------------------------
   const settlements = await db.query<SettlementRow>(
     `SELECT "id","ownerPersonId","status","number","grossAmount"::text,"lateFeeAmount"::text,"feeAmount"::text,

@@ -722,19 +722,79 @@ export function createSettlementsRepository(sequelize: Sequelize) {
       );
     },
 
+    /**
+     * Guarda el PDF vigente de la liquidacion si no tenia. Con `replaceDeleted`, tambien reemplaza uno que ya esta `deleted` (O-68,
+     * defensa: el puntero no queda colgando de un documento borrado). La migracion 068 relaja el disparador solo para ese caso.
+     */
     async setDocumentIfEmpty(
       ctx: TenancyContext,
       settlementId: string,
       documentId: string,
+      options: { replaceDeleted?: boolean } = {},
     ): Promise<boolean> {
       return (
         (await count(
           ctx,
-          `UPDATE "OwnerSettlement" SET "documentId" = $3, "updatedAt" = now()
-            WHERE "tenantId" = $1 AND "id" = $2 AND "documentId" IS NULL
-            RETURNING "id"`,
-          [tenantOf(ctx), settlementId, documentId],
+          `UPDATE "OwnerSettlement" s SET "documentId" = $3, "updatedAt" = now()
+            WHERE s."tenantId" = $1 AND s."id" = $2
+              AND (s."documentId" IS NULL
+                   OR ($4::boolean AND EXISTS (
+                         SELECT 1 FROM "Document" d
+                          WHERE d."id" = s."documentId" AND d."tenantId" = s."tenantId" AND d."status" = 'deleted')))
+            RETURNING s."id"`,
+          [tenantOf(ctx), settlementId, documentId, options.replaceDeleted === true],
         )) === 1
+      );
+    },
+
+    // --- idempotencia del pago (O-67) -----------------------------------------------------------------------------------
+
+    /**
+     * Serializa los pedidos de pago con la MISMA clave en este tenant (`pg_advisory_xact_lock`, se libera al terminar la transaccion).
+     * Es el PRIMER bloqueo de un pago: el segundo pedido espera al primero y despues ve su intento.
+     */
+    async lockPayKey(ctx: TenancyContext, key: string): Promise<void> {
+      await select(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))`, [
+        `settlement_pay_key:${tenantOf(ctx)}:${key}`,
+      ]);
+    },
+
+    /** El intento de pago con esa clave (de cualquier liquidacion del tenant), vigente o ya revertido. */
+    async findPayAttemptByKey(
+      ctx: TenancyContext,
+      key: string,
+    ): Promise<{ settlementId: string; attempt: number; requestHash: string } | null> {
+      const rows = await select<{ settlementId: string; attempt: number; requestHash: string }>(
+        ctx,
+        `SELECT "settlementId", "attempt", "requestHash" FROM "SettlementPayAttempt"
+          WHERE "tenantId" = $1 AND "idempotencyKey" = $2`,
+        [tenantOf(ctx), key],
+      );
+      return rows[0] ?? null;
+    },
+
+    async insertPayAttempt(
+      ctx: TenancyContext,
+      input: {
+        settlementId: string;
+        attempt: number;
+        idempotencyKey: string;
+        requestHash: string;
+        createdBy: string;
+      },
+    ): Promise<void> {
+      await run(
+        ctx,
+        `INSERT INTO "SettlementPayAttempt" ("tenantId", "settlementId", "attempt", "idempotencyKey", "requestHash", "createdBy")
+         VALUES ($1, $2, $3, $4, $5, $6)`,
+        [
+          tenantOf(ctx),
+          input.settlementId,
+          input.attempt,
+          input.idempotencyKey,
+          input.requestHash,
+          input.createdBy,
+        ],
       );
     },
 

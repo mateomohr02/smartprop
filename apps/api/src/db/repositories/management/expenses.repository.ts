@@ -10,6 +10,7 @@ import type {
 } from "@smartprop/shared";
 import { QueryTypes, type Sequelize } from "sequelize";
 import { TenancyError, type TenancyContext } from "../../../shared/tenancy/index.js";
+import { createCoverageQueries, type CoverageTotals } from "./coverage.queries.js";
 
 /**
  * Acceso SQL de los gastos (D47, GM5-03; modelo-datos §8.3.7, L19 y L22). SQL crudo permitido solo aca. Todo corre en la transaccion
@@ -169,6 +170,7 @@ function tenantOf(ctx: TenancyContext): string {
 }
 
 export function createExpensesRepository(sequelize: Sequelize) {
+  const coverage = createCoverageQueries(sequelize);
   async function select<T extends object>(
     ctx: TenancyContext,
     sql: string,
@@ -548,30 +550,11 @@ export function createExpensesRepository(sequelize: Sequelize) {
     },
 
     /**
-     * Cobertura de terceros de la moneda (INV-07): lo que hay en las cajas de custodia `third_party` (`1.1` y `1.2`) y la suma de los
-     * saldos POSITIVOS de cada sub-cuenta de `2.1`, `2.3`, `2.4` y `2.7` (el saldo negativo de un propietario no libera fondos de otro).
-     * Lee la vista de saldos dentro de la capa de datos (la unica que puede, N3); se llama con la moneda del libro ya bloqueada.
+     * Cobertura de terceros de la moneda (INV-07): cajas de custodia `third_party` y suma de los saldos positivos de `2.1`, `2.3`,
+     * `2.4` y `2.7`. La consulta es UNA sola, la compartida con traspasos (`coverage.queries.ts`); se llama con la moneda ya bloqueada.
      */
-    async readCoverage(
-      ctx: TenancyContext,
-      currency: ManagementCurrency,
-    ): Promise<{ thirdPartyCash: bigint; liabilities: bigint }> {
-      const rows = await select<{ cash: string; liabilities: string }>(
-        ctx,
-        `SELECT COALESCE(sum(b."balance") FILTER (
-                  WHERE a."code" IN ('1.1', '1.2') AND ca."custody" = 'third_party'), 0)::text AS "cash",
-                COALESCE(sum(GREATEST(b."balance", 0)) FILTER (
-                  WHERE a."code" IN ('2.1', '2.3', '2.4', '2.7')), 0)::text AS "liabilities"
-           FROM "LedgerBalance" b
-           JOIN "LedgerAccount" a ON a."id" = b."accountId" AND a."tenantId" = b."tenantId"
-           LEFT JOIN "CashAccount" ca ON ca."id" = a."cashAccountId" AND ca."tenantId" = a."tenantId"
-          WHERE b."tenantId" = $1 AND b."currency" = $2`,
-        [tenantOf(ctx), currency],
-      );
-      return {
-        thirdPartyCash: BigInt(rows[0]?.cash ?? "0"),
-        liabilities: BigInt(rows[0]?.liabilities ?? "0"),
-      };
+    async readCoverage(ctx: TenancyContext, currency: ManagementCurrency): Promise<CoverageTotals> {
+      return coverage.readTotals(ctx, currency);
     },
 
     /**

@@ -1881,6 +1881,16 @@ describe("migración 067 · gastos, liquidaciones, líneas y traspasos de la ges
       await expectFails(setDoc(wrong), CHECK, "OwnerSettlement_document_kind_check");
       await setDoc(right);
       await expectFails(setDoc(wrong), CHECK, "OwnerSettlement_documentId_check");
+      // 068 (O-68): solo un PDF ya BORRADO se reemplaza; el vigente sigue siendo de una sola vez.
+      const replacement = await doc("settlement");
+      await expectFails(setDoc(replacement), CHECK, "OwnerSettlement_documentId_check");
+      await migrator.query(
+        `UPDATE "Document" SET "status" = 'deleted', "deletedAt" = now() WHERE "id" = $1`,
+        [right],
+      );
+      await expectFails(setDoc(wrong), CHECK, "OwnerSettlement_document_kind_check");
+      await setDoc(replacement);
+      await expectFails(setDoc(right), CHECK, "OwnerSettlement_documentId_check");
       await commitAs(a.id, (client) =>
         client.query(`UPDATE "OwnerSettlement" SET "emailedAt" = now() WHERE "id" = $1`, [draftId]),
       );
@@ -2556,7 +2566,8 @@ describe("migración 067 · gastos, liquidaciones, líneas y traspasos de la ges
     it("down quita las cinco tablas, las funciones, los disparadores y las FK que cerró; up los restaura (063 a 066 intactas)", async () => {
       const api = createMigrator(sequelize);
       const toRevert = revertedDownTo(NAME);
-      expect(toRevert).toEqual([NAME]);
+      // Revertir la 067 revierte antes la 068 (la tabla de intentos de pago cuelga de OwnerSettlement): termina en la 067.
+      expect(toRevert.at(-1)).toBe(NAME);
       const reverted = await api.down({ step: toRevert.length });
       expect(reverted.map((m) => m.name)).toEqual(toRevert);
       expect(

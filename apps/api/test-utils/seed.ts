@@ -1233,6 +1233,12 @@ async function seedSettlementsCash(
       `UPDATE "OwnerSettlement" SET "status" = 'void', "voidedAt" = now() WHERE "id" = $1 AND "tenantId" = $2`,
       [ownerSettlementId, tenantId],
     );
+    // Un intento de pago guardado (068, O-67): lo necesita la suite de aislamiento (cada tabla de tenant tiene filas de A y de B).
+    await client.query(
+      `INSERT INTO "SettlementPayAttempt" ("tenantId","settlementId","attempt","idempotencyKey","requestHash","createdBy")
+       VALUES ($1,$2,1,$3,$4,$5)`,
+      [tenantId, ownerSettlementId, `seed-pay-${key}-${tenantId}`, "e".repeat(64), refs.userId],
+    );
     const bankCashAccountId = await id(
       client,
       `INSERT INTO "CashAccount" ("tenantId","name","kind","custody","currency")

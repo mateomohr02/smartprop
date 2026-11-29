@@ -3,12 +3,14 @@ import type {
   CashCustody,
   CashTransferKind,
   CashTransferStatus,
-  CoverageLiabilityCode,
   ManagementCurrency,
   ReversalReasonCode,
 } from "@smartprop/shared";
 import { QueryTypes, type Sequelize } from "sequelize";
 import { TenancyError, type TenancyContext } from "../../../shared/tenancy/index.js";
+import { createCoverageQueries, type CoverageSnapshot } from "./coverage.queries.js";
+
+export type { CoverageSnapshot } from "./coverage.queries.js";
 
 /**
  * Acceso SQL de los traspasos entre cajas y de la cobertura de terceros (D47, GM5-05; modelo-datos §8.3.1, L18-22..24 y L22-13). SQL
@@ -77,13 +79,6 @@ export interface CashTransferListPlan {
   offset: number;
 }
 
-/** Saldos que la cobertura necesita, de UNA moneda: cada caja de terceros y cada sub-cuenta de pasivo (con su saldo normal). */
-export interface CoverageSnapshot {
-  currency: ManagementCurrency;
-  cashAccounts: Array<{ id: string; name: string; kind: CashAccountKind; balance: bigint }>;
-  liabilities: Record<CoverageLiabilityCode, bigint[]>;
-}
-
 type RawTransferRow = Omit<CashTransferRow, "amount" | "feesRecognizedAmount"> & {
   amount: string;
   feesRecognizedAmount: string;
@@ -113,6 +108,7 @@ const toTransferRow = (raw: RawTransferRow): CashTransferRow => ({
 });
 
 export function createCashTransfersRepository(sequelize: Sequelize) {
+  const coverage = createCoverageQueries(sequelize);
   async function select<T extends object>(
     ctx: TenancyContext,
     sql: string,
@@ -265,75 +261,14 @@ export function createCashTransfersRepository(sequelize: Sequelize) {
     // --- cobertura de terceros (INV-07) -------------------------------------------------------------------------------
 
     /**
-     * Saldos de la cobertura, por moneda (o de una sola con `currency`), en UNA sola consulta (una sola foto): cada caja de custodia
-     * `third_party` (incluidas las inactivas, que pueden tener saldo tras una reversa) y cada sub-cuenta de `2.1`, `2.3`, `2.4` y `2.7`.
-     * Lee la vista de saldos DENTRO de la capa de datos (la unica que puede, N3). Quien decide con estos saldos debe haber tomado antes
-     * el bloqueo por moneda del libro (`LedgerService.cashAccountBalances` con `lockCurrency`).
+     * Saldos de la cobertura, por moneda (o de una sola con `currency`), en UNA sola consulta: la compartida con gastos y cobros
+     * (`coverage.queries.ts`, INV-07). Quien decide con ellos debe haber tomado antes el bloqueo por moneda del libro.
      */
     async readCoverage(
       ctx: TenancyContext,
       currency: ManagementCurrency | null = null,
     ): Promise<CoverageSnapshot[]> {
-      const rows = await select<{
-        type: "cash" | "liability";
-        currency: ManagementCurrency;
-        id: string | null;
-        name: string | null;
-        kind: CashAccountKind | null;
-        code: CoverageLiabilityCode | null;
-        balance: string;
-      }>(
-        ctx,
-        `SELECT 'cash' AS "type", c."currency", c."id", c."name", c."kind", NULL::text AS "code",
-                COALESCE(sum(b."balance"), 0)::text AS "balance"
-           FROM "CashAccount" c
-           LEFT JOIN "LedgerAccount" a ON a."cashAccountId" = c."id" AND a."tenantId" = c."tenantId"
-           LEFT JOIN "LedgerBalance" b ON b."accountId" = a."id" AND b."tenantId" = a."tenantId"
-          WHERE c."tenantId" = $1 AND c."custody" = 'third_party' AND ($2::text IS NULL OR c."currency" = $2::text)
-          GROUP BY c."id"
-         UNION ALL
-         SELECT 'liability', b."currency", NULL::uuid, NULL::text, NULL::text, a."code", b."balance"::text
-           FROM "LedgerBalance" b
-           JOIN "LedgerAccount" a ON a."id" = b."accountId" AND a."tenantId" = b."tenantId"
-          WHERE b."tenantId" = $1 AND a."code" IN ('2.1', '2.3', '2.4', '2.7')
-            AND ($2::text IS NULL OR b."currency" = $2::text)`,
-        [tenantOf(ctx), currency],
-      );
-      const byCurrency = new Map<ManagementCurrency, CoverageSnapshot>();
-      const snapshotOf = (c: ManagementCurrency): CoverageSnapshot => {
-        let snapshot = byCurrency.get(c);
-        if (!snapshot) {
-          snapshot = {
-            currency: c,
-            cashAccounts: [],
-            liabilities: { "2.1": [], "2.3": [], "2.4": [], "2.7": [] },
-          };
-          byCurrency.set(c, snapshot);
-        }
-        return snapshot;
-      };
-      for (const row of rows) {
-        const snapshot = snapshotOf(row.currency);
-        if (row.type === "cash" && row.id && row.name && row.kind) {
-          snapshot.cashAccounts.push({
-            id: row.id,
-            name: row.name,
-            kind: row.kind,
-            balance: BigInt(row.balance),
-          });
-        } else if (row.type === "liability" && row.code) {
-          snapshot.liabilities[row.code].push(BigInt(row.balance));
-        }
-      }
-      // Con `currency` pedida, siempre vuelve su foto aunque este vacia (cobertura 0).
-      if (currency !== null) snapshotOf(currency);
-      for (const snapshot of byCurrency.values()) {
-        snapshot.cashAccounts.sort(
-          (x, y) =>
-            x.name.toLowerCase().localeCompare(y.name.toLowerCase()) || x.id.localeCompare(y.id),
-        );
-      }
-      return [...byCurrency.values()];
+      return coverage.readSnapshots(ctx, currency);
     },
   };
 }
