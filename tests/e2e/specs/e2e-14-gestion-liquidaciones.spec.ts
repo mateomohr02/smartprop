@@ -2984,8 +2984,12 @@ test("E2E-14f · P23 · G10 · INV-07 · la vista de cobertura muestra las cajas
     page.getByRole("heading", { level: 1, name: "Cobertura de fondos de terceros" }),
   ).toBeVisible();
   await expect(page.getByText("Cubierto", { exact: true }).first()).toBeVisible();
+  // La API de arriba es la de ARS: el aviso es el de SU region. Con cajas o pasivos en USD (otros E2E-14 corren antes en la
+  // cadena y dejan movimientos en USD en A) la pantalla trae una region por moneda con el mismo texto.
   await expect(
-    page.getByText("Los fondos de terceros alcanzan para cubrir todo lo que debés."),
+    page
+      .getByRole("region", { name: "Cobertura en ARS" })
+      .getByText("Los fondos de terceros alcanzan para cubrir todo lo que debés."),
   ).toBeVisible();
   const text = await pageText(page);
   for (const [label, amount] of [
