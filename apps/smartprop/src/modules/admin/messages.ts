@@ -162,6 +162,7 @@ export const OUTBOX_TYPE_LABELS: Record<OutboxJobType, string> = {
   revalidate: "Actualización del sitio",
   admin_alert: "Aviso al superadmin",
   export: "Preparación de una exportación",
+  management_import: "Importación de gestión",
 };
 
 export const EXPORT_DATASET_LABELS = {
