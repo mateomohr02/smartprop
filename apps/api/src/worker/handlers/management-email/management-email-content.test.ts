@@ -9,6 +9,8 @@ import { buildAlertsDigestEmail } from "./alerts-digest-content.js";
 import { formatIndexFactor, formatLocalDay, formatMoney, formatPeriodMonth } from "./format.js";
 import { isManagementEmailPayload } from "./management-email.handler.js";
 import { buildRentAdjustmentNoticeEmail } from "./rent-adjustment-notice-content.js";
+import { buildSettlementIssuedEmail } from "./settlement-issued-content.js";
+import { formatAmount } from "../../../shared/pdf/pdf-format.js";
 
 const ID = "3f2b8c1e-5d4a-4b6e-9a7c-1d2e3f4a5b6c";
 
@@ -19,7 +21,9 @@ describe("formato es-AR con enteros", () => {
     [106_118n, "ARS", "$ 1.061,18"],
     [123_456_789_012n, "ARS", "$ 1.234.567.890,12"],
     [100_000n, "USD", "US$ 1.000,00"],
-    [-250n, "ARS", "$ -2,50"],
+    [-250n, "ARS", "-$ 2,50"],
+    [-11_200_000n, "ARS", "-$ 112.000,00"],
+    [-150n, "USD", "-US$ 1,50"],
   ] as const)("%s %s -> %s", (amount, currency, expected) => {
     expect(formatMoney(amount, currency)).toBe(expected);
   });
@@ -38,6 +42,31 @@ describe("formato es-AR con enteros", () => {
     expect(formatIndexFactor(1_000_000n, 1_061_185n)).toBe("1,06119");
     expect(formatIndexFactor(100_000_000n, 98_500_000n)).toBe("0,98500");
     expect(() => formatIndexFactor(0n, 1n)).toThrow(RangeError);
+  });
+});
+
+describe("buildSettlementIssuedEmail · neto negativo", () => {
+  it("escribe el signo antes del simbolo, igual que el panel y el PDF (-$ 112.000,00)", () => {
+    const email = buildSettlementIssuedEmail({
+      brand: "Inmobiliaria Ejemplo",
+      ownerName: "Ana Ejemplo",
+      number: 7,
+      currency: "ARS",
+      cutoffDate: "2026-11-27",
+      netAmount: -11_200_000n,
+      pdfFileName: "liquidacion-7.pdf",
+    });
+    expect(email.text).toContain("Neto: -$ 112.000,00");
+    expect(email.text).not.toContain("$ -");
+    expect(email.html).toContain("-$ 112.000,00");
+  });
+
+  it("formatMoney del email y formatAmount del PDF dan la misma cadena", () => {
+    for (const amount of [-11_200_000, -5, 0, 5, 106_118, 123_456_789_012]) {
+      for (const currency of ["ARS", "USD"] as const) {
+        expect(formatMoney(BigInt(amount), currency)).toBe(formatAmount(amount, currency));
+      }
+    }
   });
 });
 
