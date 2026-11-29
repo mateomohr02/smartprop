@@ -13,13 +13,18 @@ export type RawDownload =
  * (la API ya neutraliza las formulas con `csvSafeCell`). El transporte JSON de `callApi` no sirve para esto: parsea el
  * cuerpo. Un error de la API llega como JSON: se lee solo su `code`; nunca se registran cuerpos ni cabeceras.
  */
-export async function downloadFromApi(endpoint: string, bearer: string): Promise<RawDownload> {
+export async function downloadFromApi(
+  endpoint: string,
+  bearer: string,
+  /** Tipo de contenido esperado (por defecto CSV): se pide con `Accept` y solo se acepta una respuesta de ese tipo. */
+  contentType = "text/csv",
+): Promise<RawDownload> {
   const url = `${getEnv().NEXT_PUBLIC_API_URL.replace(/\/+$/, "")}/${endpoint.replace(/^\/+/, "")}`;
   let response: Response;
   try {
     response = await fetch(url, {
       method: "GET",
-      headers: { Authorization: `Bearer ${bearer}`, Accept: "text/csv" },
+      headers: { Authorization: `Bearer ${bearer}`, Accept: contentType },
       cache: "no-store",
       redirect: "manual",
       signal: AbortSignal.timeout(TIMEOUT_MS),
@@ -29,7 +34,7 @@ export async function downloadFromApi(endpoint: string, bearer: string): Promise
   }
 
   const type = response.headers.get("content-type") ?? "";
-  if (response.status === 200 && type.toLowerCase().startsWith("text/csv") && response.body) {
+  if (response.status === 200 && type.toLowerCase().startsWith(contentType) && response.body) {
     return { kind: "ok", body: response.body };
   }
   if (response.status === 200) return { kind: "http", status: 502, code: undefined };

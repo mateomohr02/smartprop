@@ -171,6 +171,17 @@ export const NAV: Record<Area, NavItem[]> = {
       roles: ["owner", "admin"],
       activePrefixes: ["/panel/gestion/reportes"],
     },
+    // Importar desde planilla (G14, L20): dueño y admin (la API tambien rechaza al agente).
+    {
+      label: "Importar",
+      href: "/panel/gestion/importar",
+      screen: "G14",
+      icon: "plus",
+      feature: "management",
+      group: "Gestión",
+      roles: ["owner", "admin"],
+      activePrefixes: ["/panel/gestion/importar"],
+    },
   ],
   admin: [
     {
