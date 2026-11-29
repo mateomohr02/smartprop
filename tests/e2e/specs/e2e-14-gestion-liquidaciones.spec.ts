@@ -2152,7 +2152,7 @@ test("E2E-14f · P16 · L18-17/18 · L19-17 · neto negativo: «cerrar sin trans
   db,
   worker,
   smartpropUrl,
-}, testInfo) => {
+}) => {
   const { A, B } = world.tenants;
   const token = await loginAs(api, world, A.owner);
   const neg = person("neg");
@@ -2300,13 +2300,8 @@ test("E2E-14f · P16 · L18-17/18 · L19-17 · neto negativo: «cerrar sin trans
     (m) => m.subject === `Liquidación N° ${String(numberOf("neg1"))}`,
   );
   expect(withoutTransfer?.text).toContain("Esta liquidación no genera una transferencia");
-  // El email escribe el negativo como «$ -112.000,00» y el panel y el PDF como «-$ 112.000,00»: mismo importe, signo en otro lugar.
-  expect(withoutTransfer?.text).toMatch(/Neto: (\$ -|-\$ )112\.000,00/);
-  testInfo.annotations.push({
-    type: "observacion",
-    description: `Importe negativo: email «${/Neto: ([^ ]+ [^ ]+)/.exec(withoutTransfer?.text ?? "")?.[1] ?? ""}», panel y PDF «${fmt(NEG.net1)}» (formatos distintos).`,
-  });
-
+  // El email, el panel y el PDF escriben el negativo igual: el signo antes del simbolo.
+  expect(withoutTransfer?.text).toContain("Neto: -$ 112.000,00");
   expect(await fullFingerprint(db, B.id)).toBe(S.bBefore);
   expect(await gm5Footprint(db, B.id)).toBe(S.bGm5);
 });
