@@ -1850,12 +1850,16 @@ describe("migración 067 · gastos, liquidaciones, líneas y traspasos de la ges
         a.id,
         async (client) => (await draftOf(client, a, owner, {})).id,
       );
-      const doc = async (kind: string): Promise<string> => {
+      const otherId = await commitAs(
+        a.id,
+        async (client) => (await draftOf(client, a, await newOwner(a), {})).id,
+      );
+      const doc = async (kind: string, ownerId: string = draftId): Promise<string> => {
         const id = randomUUID();
         await migrator.query(
           `INSERT INTO "Document" ("id","tenantId","kind","ownerType","ownerId","fileName","mimeType","sizeBytes","storageKey","uploadedBy")
            VALUES ($1,$2,$3,'owner_settlement',$4,'liquidacion.pdf','application/pdf',100,$5,$6)`,
-          [id, a.id, kind, draftId, `tenants/${a.id}/documents/${id}`, a.ownerId],
+          [id, a.id, kind, ownerId, `tenants/${a.id}/documents/${id}`, a.ownerId],
         );
         return id;
       };
@@ -1879,6 +1883,9 @@ describe("migración 067 · gastos, liquidaciones, líneas y traspasos de la ges
           ]),
         );
       await expectFails(setDoc(wrong), CHECK, "OwnerSettlement_document_kind_check");
+      // 068: un PDF de OTRA liquidacion del mismo tenant no se puede apuntar (ni la primera vez ni al reemplazar uno borrado).
+      const foreign = await doc("settlement", otherId);
+      await expectFails(setDoc(foreign), CHECK, "OwnerSettlement_document_owner_check");
       await setDoc(right);
       await expectFails(setDoc(wrong), CHECK, "OwnerSettlement_documentId_check");
       // 068 (O-68): solo un PDF ya BORRADO se reemplaza; el vigente sigue siendo de una sola vez.
@@ -1889,6 +1896,7 @@ describe("migración 067 · gastos, liquidaciones, líneas y traspasos de la ges
         [right],
       );
       await expectFails(setDoc(wrong), CHECK, "OwnerSettlement_document_kind_check");
+      await expectFails(setDoc(foreign), CHECK, "OwnerSettlement_document_owner_check");
       await setDoc(replacement);
       await expectFails(setDoc(right), CHECK, "OwnerSettlement_documentId_check");
       await commitAs(a.id, (client) =>

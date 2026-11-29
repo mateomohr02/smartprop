@@ -172,7 +172,7 @@ describe("migracion 068 · intentos de pago de liquidaciones (Postgres real)", (
     );
   });
 
-  it("UNIQUE: una clave identifica un solo intento del tenant y cada liquidacion tiene un intento por numero", async () => {
+  it("UNIQUE: una clave identifica un solo intento del tenant; un intento puede tener mas de una clave (O-67)", async () => {
     const key = `key-${randomUUID()}`;
     await asTenant(a.id, (client) =>
       insertAttempt(client, a.id, settlementA, { attempt: 1, idempotencyKey: key }),
@@ -184,11 +184,13 @@ describe("migracion 068 · intentos de pago de liquidaciones (Postgres real)", (
       UNIQUE,
       "SettlementPayAttempt_idempotencyKey_key",
     );
-    await expectFails(
-      asTenant(a.id, (client) => insertAttempt(client, a.id, settlementA, { attempt: 1 })),
-      UNIQUE,
-      "SettlementPayAttempt_attempt_key",
+    // Otra clave para el MISMO intento (el reintento con K2 sobre el pago vigente): se registra.
+    await asTenant(a.id, (client) => insertAttempt(client, a.id, settlementA, { attempt: 1 }));
+    const perAttempt = await migrator.query(
+      `SELECT 1 FROM "SettlementPayAttempt" WHERE "settlementId" = $1 AND "attempt" = 1`,
+      [settlementA],
     );
+    expect(perAttempt.rowCount).toBeGreaterThanOrEqual(2);
     // La misma clave en OTRO tenant es otra clave (la unicidad es por tenant).
     await asTenant(b.id, (client) =>
       insertAttempt(client, b.id, settlementB, { attempt: 1, idempotencyKey: key }),
@@ -261,27 +263,54 @@ describe("migracion 068 · intentos de pago de liquidaciones (Postgres real)", (
     }
   });
 
-  it("down quita la tabla y devuelve el disparador de 067 a una sola vez; up lo vuelve a relajar para un PDF borrado", async () => {
+  it("down quita la tabla y restaura EXACTAMENTE la funcion de 067; up la reemplaza y conserva dueño, privilegios y disparador", async () => {
     const api = createMigrator(sequelize);
     const toRevert = revertedDownTo(NAME);
     expect(toRevert).toEqual([NAME]);
+    const guardState = async () =>
+      (
+        await migrator.query<{
+          def: string;
+          owner: string;
+          secdef: boolean;
+          config: string[] | null;
+          acl: string[] | null;
+        }>(
+          `SELECT pg_get_functiondef(p.oid) AS def, pg_get_userbyid(p.proowner) AS owner, p.prosecdef AS secdef,
+                  p.proconfig AS config, p.proacl::text[] AS acl
+             FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+            WHERE n.nspname = 'public' AND p.proname = 'owner_settlement_guard'`,
+        )
+      ).rows[0]!;
+    const upState = await guardState();
+    expect(upState.def).toContain(`od."status" = 'deleted'`);
+    expect(upState.def).toContain("OwnerSettlement_document_owner_check");
+    expect(upState.secdef).toBe(false);
+
     const reverted = await api.down({ step: toRevert.length });
     expect(reverted.map((m) => m.name)).toEqual(toRevert);
     const gone = await migrator.query(
       `SELECT 1 FROM pg_class WHERE relname = 'SettlementPayAttempt'`,
     );
     expect(gone.rowCount).toBe(0);
-    const def = async () =>
-      (
-        await migrator.query<{ def: string }>(
-          `SELECT pg_get_functiondef('public.owner_settlement_guard()'::regprocedure) AS def`,
-        )
-      ).rows[0]!.def;
-    expect(await def()).not.toContain(`od."status" = 'deleted'`);
+    const downState = await guardState();
+    expect(downState.def).not.toContain(`od."status" = 'deleted'`);
+    expect(downState.def).not.toContain("OwnerSettlement_document_owner_check");
+    expect(downState.def).toContain(`IF OLD."documentId" IS NOT NULL THEN`);
+    // Mismo dueño, mismo SECURITY INVOKER, mismo search_path y mismos privilegios en las dos versiones.
+    for (const field of ["owner", "secdef", "config", "acl"] as const) {
+      expect(downState[field], field).toEqual(upState[field]);
+    }
 
     const applied = await api.up();
     expect(applied.map((m) => m.name)).toEqual(migrationsFrom(NAME));
-    expect(await def()).toContain(`od."status" = 'deleted'`);
+    expect(await guardState()).toEqual(upState);
+    // down otra vez: vuelve al mismo texto que antes (restauracion exacta, no una aproximacion).
+    await api.down({ step: toRevert.length });
+    expect(await guardState()).toEqual(downState);
+    await api.up();
+    expect(await guardState()).toEqual(upState);
+
     const back = await migrator.query<{ relrowsecurity: boolean; relforcerowsecurity: boolean }>(
       `SELECT relrowsecurity, relforcerowsecurity FROM pg_class WHERE relname = 'SettlementPayAttempt'`,
     );
