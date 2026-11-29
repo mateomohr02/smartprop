@@ -500,7 +500,7 @@ describe("gestion · importacion desde planilla: confirmar y aplicar (GM6-04)", 
         confirm("ownerA", preview.job.id),
         confirm("adminA", preview.job.id),
       ]);
-      expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+      expect(results.map((r) => r.status).sort()).toEqual([202, 409]);
       expect(await outbox()).toHaveLength(1);
       await work();
       expect((await jobOf(preview.job.id)).status).toBe("completed");
