@@ -140,11 +140,11 @@ describe("CSV seccionado (O-69)", () => {
   });
 
   it("no repite en el error lo que escribio la persona (encabezados ni celdas)", () => {
-    const secret = "ColumnaSecreta123";
+    const typed = "columna_escrita_por_la_persona";
     const message = detailsOf(() =>
-      parseImportFile(rawCsv(`#hoja,personas\r\nnombre,${secret}\r\nAna,fisica\r\n`)),
+      parseImportFile(rawCsv(`#hoja,personas\r\nnombre,${typed}\r\nAna,fisica\r\n`)),
     );
-    expect(message).not.toContain(secret);
+    expect(message).not.toContain(typed);
   });
 
   it("una fila con mas celdas que su encabezado se rechaza (coma sin entrecomillar)", () => {

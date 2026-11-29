@@ -67,7 +67,7 @@ describe("G15 · configuración", () => {
     await user.clear(days);
     await user.type(days, "120");
     await user.click(screen.getByRole("button", { name: "Guardar la configuración" }));
-    expect(await screen.findByText(/no puede superar 90/)).toBeTruthy();
+    expect(await screen.findByText(/no pueden superar 90/)).toBeTruthy();
     expect(days.getAttribute("aria-invalid")).toBe("true");
     expect(action).not.toHaveBeenCalled();
   });
