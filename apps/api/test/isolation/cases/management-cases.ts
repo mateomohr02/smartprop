@@ -2739,3 +2739,16 @@ Object.assign(MANAGEMENT_CASES, {
   },
 } satisfies Record<string, RouteCase>);
 // --- fin GM6-03 ---
+
+// --- GM6-04 management-imports: confirmar (bloque aislado). SEC-01 con la ruta REAL `POST /imports/:id/confirm`. ---
+Object.assign(MANAGEMENT_CASES, {
+  // Confirmar: la llamada de control corre una vez por rol; la segunda encuentra la importacion ya confirmada (409). La de B es 404.
+  [`POST ${IMPORTS}/:id/confirm`]: {
+    kind: "panel",
+    params: async (world) => ({
+      id: { own: await seedValidatedImport(world), foreign: world.seed.b.importJobId },
+    }),
+    ownStatus: [200, 409],
+  },
+} satisfies Record<string, RouteCase>);
+// --- fin GM6-04 ---
