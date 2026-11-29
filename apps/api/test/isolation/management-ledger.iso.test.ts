@@ -1417,7 +1417,11 @@ describe("SEC-35 · toda ruta de gestion exige `requireFeature('management')`", 
       const readUrl = (path: string, tenant: "a" | "b"): string =>
         path === `${MGMT}/documents`
           ? `${path}?ownerType=lease_contract&ownerId=${seed[tenant].contractId}`
-          : path;
+          : // --- GM5-06 --- el libro diario en CSV exige un rango (sin el, 422)
+            path === `${MGMT}/reports/ledger.csv`
+            ? `${path}?from=2026-01-01&to=2026-12-31`
+            : path;
+      // --- fin GM5-06 ---
       for (const route of realRoutes.filter((r) => r.method === "get" && !r.path.includes(":"))) {
         const ownerB = await send(
           real.app,

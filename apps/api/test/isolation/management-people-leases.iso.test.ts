@@ -23,7 +23,11 @@ import {
   withTenantContext,
 } from "../../src/shared/tenancy/index.js";
 import { countRows, inContext } from "../../test-utils/db-context.js";
-import { startIsolationWorld, type TenantKey } from "../../test-utils/isolation-world.js";
+import {
+  diffSnapshots,
+  startIsolationWorld,
+  type TenantKey,
+} from "../../test-utils/isolation-world.js";
 import {
   bearer,
   bothSnapshots,
@@ -883,6 +887,9 @@ function urlFor(route: RouteMeta, key: TenantKey, missing = false): string {
   // --- GM4-07 --- la cuenta corriente del propietario exige la moneda (si no, 422 antes de mirar el recurso)
   if (route.path === `${MGMT}/ledger/statements/owner/:personId`) url += "?currency=ARS";
   // --- fin GM4-07 ---
+  // --- GM5-06 --- el libro diario exige un rango (si no, 422): uno que incluye los asientos de la siembra
+  if (route.path === `${MGMT}/reports/ledger.csv`) url += "?from=2026-01-01&to=2026-12-31";
+  // --- fin GM5-06 ---
   return url;
 }
 
@@ -1258,6 +1265,11 @@ const DESIGN_ROLES: Record<string, readonly Role[]> = {
   [`POST ${MGMT}/cash/transfers/:id/reverse`]: [O],
   [`GET ${MGMT}/cash/coverage`]: [O, A],
   // --- fin GM5-05 ---
+  // --- GM5-06 --- Reportes (arquitectura «Gestion» §Reportes): O y A; el libro nunca es del agente (D48 O-53)
+  [`GET ${MGMT}/reports/delinquency`]: [O, A],
+  [`GET ${MGMT}/reports/active-contracts`]: [O, A],
+  [`GET ${MGMT}/reports/ledger.csv`]: [O, A],
+  // --- fin GM5-06 ---
 };
 
 /** Rutas que el agente usa solo si el dueño activo `agentsCanCollect` (D48 O-46/O-47; sin el, 403 sin mirar el recurso). */
@@ -1370,7 +1382,21 @@ describe("SEC-29 · matriz de permisos por rol GENERADA del registro de rutas de
         }
       }
       expect(checked.denied + checked.allowed).toBe(routes.length);
-      await expectUnchanged(world, before, `matriz · ${role}`);
+      // --- GM5-06 --- Exportar el libro diario deja SU `AuditLog` (rango y filas) en el tenant que lo pide: es lo unico que puede
+      // cambiar en A, y solo si el rol lo exporta (owner y admin; el agente recibe 403 y no cambia nada). B nunca cambia.
+      const after = await bothSnapshots(world);
+      expect(diffSnapshots(before.b, after.b), `matriz · ${role}: B cambio`).toEqual([]);
+      const changedInA = diffSnapshots(before.a, after.a);
+      if (role === "agent") expect(changedInA, `matriz · ${role}: A cambio`).toEqual([]);
+      else {
+        expect(
+          changedInA,
+          `matriz · ${role}: A cambio mas que el AuditLog de la exportacion`,
+        ).toEqual([
+          `AuditLog (${String(before.a.AuditLog?.length)} -> ${String((before.a.AuditLog?.length ?? 0) + 1)} filas)`,
+        ]);
+      }
+      // --- fin GM5-06 ---
       await setAgentsCanCollect(false);
     });
   }

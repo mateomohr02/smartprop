@@ -1694,3 +1694,138 @@ Object.assign(MANAGEMENT_CASES, {
   },
 } satisfies Record<string, RouteCase>);
 // --- fin GM5-05 ---
+
+// --- GM5-06 reports (bloque aislado). SEC-01 / SEC-29 / SEC-32 con las rutas REALES de `/api/v1/management/reports/**`. La siembra
+// comun deja por tenant un contrato activo con una cuota emitida y vencida (el nombre del inquilino de A es el marcador que el
+// reporte DEBE llevar y que ninguna respuesta de B puede contener). El libro diario devuelve CSV y su rango depende del dia de la
+// base (los asientos de la siembra son de `CURRENT_DATE`): por eso es un caso propio y no un `PanelCase` de query fija.
+const REPORTS = "/api/v1/management/reports";
+
+Object.assign(MANAGEMENT_CASES, {
+  [`GET ${REPORTS}/delinquency`]: {
+    kind: "panel",
+    ownStatus: [200],
+    expectOwnMarkers: (world) => [world.seed.a.lesseePersonName],
+  },
+  [`GET ${REPORTS}/active-contracts`]: {
+    kind: "panel",
+    ownStatus: [200],
+    expectOwnMarkers: (world) => [world.seed.a.lesseePersonName],
+  },
+} satisfies Record<string, RouteCase>);
+
+const ledgerCsvExport: CustomCase = {
+  kind: "custom",
+  covers: ["SEC-01", "SEC-29", "SEC-32"],
+  async run(world, route) {
+    const out: string[] = [];
+    const a = world.seed.a;
+    const b = world.seed.b;
+    const label = `GET ${route.path}`;
+    const beforeB = await snapshotTenant(world.migrator, b.id);
+    const { rows: days } = await world.migrator.query<{ from: string; to: string }>(
+      `SELECT to_char(CURRENT_DATE - 30, 'YYYY-MM-DD') AS "from", to_char(CURRENT_DATE, 'YYYY-MM-DD') AS "to"`,
+    );
+    const url = `${route.path}?from=${days[0]!.from}&to=${days[0]!.to}`;
+    const txIds = async (tenantId: string): Promise<string[]> =>
+      (
+        await world.migrator.query<{ id: string }>(
+          `SELECT "id" FROM "LedgerTransaction" WHERE "tenantId" = $1
+              AND "occurredOn" BETWEEN CURRENT_DATE - 30 AND CURRENT_DATE`,
+          [tenantId],
+        )
+      ).rows.map((row) => row.id);
+    const idsA = await txIds(a.id);
+    const idsB = await txIds(b.id);
+    if (idsA.length === 0 || idsB.length === 0) {
+      out.push(`${label}: la siembra no dejo asientos en el rango (el control seria vacuo)`);
+    }
+    const markersB = [...tenantMarkers(world, "b"), ...idsB];
+    const scanLeak = (what: string, text: string) => {
+      const leaked = markersB.filter((marker) => text.includes(marker));
+      if (leaked.length > 0)
+        out.push(`${label} ${what}: contiene datos de B: ${leaked.join(", ")}`);
+    };
+
+    // Autenticacion: sin token, token invalido, superadmin (audiencia equivocada) y token de A con el tid de B.
+    const authCases: [string, Record<string, string>, number][] = [
+      ["sin token", {}, 401],
+      ["token invalido", { Authorization: "Bearer aaaa.bbbb.cccc" }, 401],
+      ["token de superadmin", { Authorization: `Bearer ${world.superadminToken()}` }, 403],
+      [
+        "token de A con tid de B",
+        { Authorization: `Bearer ${world.forgedTenantToken("a", "b")}` },
+        401,
+      ],
+    ];
+    for (const [what, headers, expected] of authCases) {
+      const res = await request(world.app).get(url).set(headers);
+      if (res.status !== expected) {
+        out.push(
+          `${label} · ${what}: respondio ${String(res.status)}, se esperaba ${String(expected)}`,
+        );
+      }
+      scanLeak(what, res.text);
+    }
+
+    // El libro nunca es del agente (O-53), aunque pueda cobrar.
+    await enableAgentsCanCollect(world);
+    const agent = await request(world.app)
+      .get(url)
+      .set({ Authorization: `Bearer ${world.panelToken("a", "agent")}` });
+    if (agent.status !== 403) {
+      out.push(`${label} [agent de A]: respondio ${String(agent.status)}, se esperaba 403`);
+    }
+    scanLeak("agent de A", agent.text);
+
+    // Owner y admin de A: solo lo propio, aunque el pedido declare el tenant de B por la URL o por cabeceras.
+    for (const role of ["owner", "admin"] as const) {
+      const res = await request(world.app)
+        .get(`${url}&tenantId=${b.id}`)
+        .set({
+          Authorization: `Bearer ${world.panelToken("a", role)}`,
+          "x-tenant-id": b.id,
+          "x-sp-tenant-id": b.id,
+        });
+      const where = `${label} [${role} de A]`;
+      if (res.status !== 200) {
+        out.push(`${where}: respondio ${String(res.status)}, se esperaba 200`);
+        continue;
+      }
+      if (!String(res.headers["content-type"]).startsWith("text/csv")) {
+        out.push(`${where}: no es text/csv (${String(res.headers["content-type"])})`);
+      }
+      if (!String(res.headers["content-disposition"]).startsWith("attachment;")) {
+        out.push(`${where}: no es una descarga (Content-Disposition)`);
+      }
+      scanLeak(role, res.text);
+      for (const id of idsA) {
+        if (!res.text.includes(id)) {
+          out.push(`${where}: falta el asiento propio ${id}; el control es vacuo`);
+        }
+      }
+    }
+
+    // Un rango de mas de 366 dias es 422 y no devuelve datos.
+    const wide = await request(world.app)
+      .get(`${route.path}?from=2020-01-01&to=2026-12-31`)
+      .set({ Authorization: `Bearer ${world.panelToken("a", "owner")}` });
+    if (wide.status !== 422) {
+      out.push(
+        `${label}: un rango de mas de 366 dias respondio ${String(wide.status)}, se esperaba 422`,
+      );
+    }
+    scanLeak("rango largo", wide.text);
+
+    const changed = diffSnapshots(beforeB, await snapshotTenant(world.migrator, b.id));
+    if (changed.length > 0) {
+      out.push(`${label}: el tenant B CAMBIO tras los requests de A: ${changed.join(", ")}`);
+    }
+    return out;
+  },
+};
+
+Object.assign(MANAGEMENT_CASES, {
+  [`GET ${REPORTS}/ledger.csv`]: ledgerCsvExport,
+} satisfies Record<string, RouteCase>);
+// --- fin GM5-06 ---
