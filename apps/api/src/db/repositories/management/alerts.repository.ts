@@ -19,8 +19,8 @@ import { TenancyError, type TenancyContext } from "../../../shared/tenancy/index
  */
 
 /**
- * Tipos que calcula el job `management-alerts`: los de GM3-06 y la mora (GM4-07). Propietarios sin liquidar y cobertura de
- * terceros siguen siendo de otros hitos y este job no los toca.
+ * Tipos que calcula el job `management-alerts`: los de GM3-06, la mora (GM4-07) y, desde GM6-06, propietarios sin liquidar y
+ * cobertura de terceros (`coverage_deficit` tambien la levantan la reversa de un cobro y el reconocimiento de un gasto).
  */
 export const MANAGED_ALERT_TYPES = [
   "adjustment_pending_index",
@@ -30,6 +30,10 @@ export const MANAGED_ALERT_TYPES = [
   // --- GM4-07 ---
   "overdue",
   // --- fin GM4-07 ---
+  // --- GM6-06 ---
+  "owner_unsettled",
+  "coverage_deficit",
+  // --- fin GM6-06 ---
 ] as const satisfies readonly AlertType[];
 
 /** Alerta con la persona y el contrato resueltos al leer (la API del panel). */
