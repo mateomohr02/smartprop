@@ -17,7 +17,9 @@ import {
   adjustmentProposedSeverity,
   alertDedupeKey,
   contractEndingSeverity,
+  coverageDeficitSeverity,
   isDailyJobDue,
+  ownerUnsettledSeverity,
   overdueSeverity,
   parseAlertData,
   shouldReopenDismissedAlert,
@@ -290,5 +292,51 @@ describe("DTOs y consultas de alertas", () => {
     expect(
       AlertSummaryDtoSchema.safeParse({ total: 1, bySeverity: { info: 1 }, byType: {} }).success,
     ).toBe(false);
+  });
+});
+
+describe("severidad de owner_unsettled y coverage_deficit (L21-07, L21-09, O-49, O-66)", () => {
+  it("propietario sin liquidar: warning solo con más de N días (L21-07)", () => {
+    expect(ownerUnsettledSeverity({ daysUnsettled: 40, thresholdDays: 40 })).toBeNull();
+    expect(ownerUnsettledSeverity({ daysUnsettled: 41, thresholdDays: 40 })).toBe("warning");
+    expect(ownerUnsettledSeverity({ daysUnsettled: 0, thresholdDays: 1 })).toBeNull();
+    expect(() => ownerUnsettledSeverity({ daysUnsettled: 1.5, thresholdDays: 40 })).toThrow(
+      RangeError,
+    );
+  });
+
+  it("cobertura de terceros: critical mientras falte plata, sin alerta si no hay déficit (L21-09)", () => {
+    expect(coverageDeficitSeverity(1)).toBe("critical");
+    expect(coverageDeficitSeverity(805_000n)).toBe("critical");
+    expect(coverageDeficitSeverity(0)).toBeNull();
+    expect(coverageDeficitSeverity(0n)).toBeNull();
+    expect(coverageDeficitSeverity(-5)).toBeNull();
+    expect(() => coverageDeficitSeverity(1.5)).toThrow(RangeError);
+  });
+
+  it("una alerta de cobertura descartada no se reabre: ya es critical (O-49)", () => {
+    expect(shouldReopenDismissedAlert("critical", coverageDeficitSeverity(10)!)).toBe(false);
+  });
+
+  it("el data estricto de cada una solo admite números y códigos (L21-15)", () => {
+    expect(
+      parseAlertData("owner_unsettled", { daysUnsettled: 45, amount: 4_700_000, currency: "ARS" }),
+    ).toMatchObject({ daysUnsettled: 45 });
+    expect(() =>
+      parseAlertData("owner_unsettled", {
+        daysUnsettled: 45,
+        amount: 4_700_000,
+        currency: "ARS",
+        name: "Ana",
+      }),
+    ).toThrow();
+    expect(parseAlertData("coverage_deficit", { deficitAmount: 1000, currency: "USD" })).toEqual({
+      deficitAmount: 1000,
+      currency: "USD",
+    });
+    expect(() =>
+      parseAlertData("coverage_deficit", { deficitAmount: 0, currency: "USD" }),
+    ).toThrow();
+    expect(alertDedupeKey.coverageDeficit("ARS")).toBe("coverage_deficit:ARS");
   });
 });
