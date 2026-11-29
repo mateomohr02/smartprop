@@ -233,7 +233,7 @@ describe("CASO DE ORO · importacion de una planilla: saldos de apertura al cent
     const opening = await g.q<{ entries: string }>(
       `SELECT (SELECT count(*)::text FROM "LedgerEntry" e WHERE e."transactionId" = t."id") AS entries
          FROM "LedgerTransaction" t WHERE t."tenantId" = $1 AND t."idempotencyKey" = $2`,
-      [g.h.seed.a.id, `import:${jobId}:opening:ARS`],
+      [g.h.seed.a.id, `import:${jobId}:opening:ARS:1`],
     );
     expect(opening.map((row) => row.entries)).toEqual(["6"]);
   });

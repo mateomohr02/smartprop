@@ -15,6 +15,10 @@ import { createImportSweepRepository } from "../../db/repositories/management/im
 import { createImportsRepository } from "../../db/repositories/management/imports.repository.js";
 import { createManagementImportsService } from "../../modules/management-imports/management-imports.service.js";
 // --- fin GM6-04 ---
+import {
+  MANAGEMENT_AUDIT_ACTIONS,
+  writeManagementAudit,
+} from "../../modules/management/management.audit.js";
 import { TenantModel } from "../../db/models/tenant.model.js";
 import {
   DocumentStorageError,
@@ -52,6 +56,8 @@ export interface ManagementSweepSummary {
     dataCleared: number;
     /** Filas borradas (trabajo terminado hace 30 dias o mas). */
     rowsDeleted: number;
+    /** `confirmed`/`running` sin progreso por mas de `IMPORT_STUCK_AFTER_MINUTES`: pasaron a `failed` (`INTERNAL_ERROR`). */
+    failedStuck: number;
   };
   // --- fin GM6-05 ---
   /** El almacen no esta configurado: se descartan los `pending` pero no se purga ningun objeto. */
@@ -59,6 +65,12 @@ export interface ManagementSweepSummary {
   tenantErrors: number;
 }
 
+/**
+ * Una importacion `confirmed`/`running` que lleva tanto sin cambiar esta abandonada: el job del outbox perdio su reserva o agoto sus
+ * intentos sin cerrarla. Tiene que superar lo mas que puede durar una aplicacion viva (`MANAGEMENT_IMPORT_MAX_RUNTIME_MS` = 15 min, con la
+ * reserva renovandose) mas los reintentos con backoff (unos 8 min con los valores por defecto).
+ */
+export const IMPORT_STUCK_AFTER_MINUTES = 60;
 const DEFAULT_PURGE_BATCH = 200;
 const MS_PER_MINUTE = 60_000;
 const MS_PER_DAY = 86_400_000;
@@ -85,7 +97,7 @@ export async function sweepManagementDocuments(
     tenants: 0,
     documents: { pendingDiscarded: 0, purged: 0, purgeFailed: 0 },
     // --- GM6-05 ---
-    imports: { expired: 0, dataCleared: 0, rowsDeleted: 0 },
+    imports: { expired: 0, dataCleared: 0, rowsDeleted: 0, failedStuck: 0 },
     // --- fin GM6-05 ---
     storageNotConfigured: false,
     tenantErrors: 0,
@@ -123,12 +135,29 @@ export async function sweepManagementDocuments(
           dataCutoff: new Date(at.getTime() - IMPORT_ROW_DATA_RETENTION_DAYS * MS_PER_DAY),
           deleteCutoff: new Date(at.getTime() - IMPORT_ROW_DELETE_AFTER_DAYS * MS_PER_DAY),
         });
+        // Abandonadas (M2 de la revision GM6-11): se cierran como `failed` y el archivo puede volver a subirse.
+        const stuck = await importSweep.failStuck(ctx, {
+          cutoff: new Date(at.getTime() - IMPORT_STUCK_AFTER_MINUTES * MS_PER_MINUTE),
+          now: at,
+        });
+        for (const job of stuck) {
+          if (job.confirmedBy === null) continue;
+          await writeManagementAudit({
+            action: MANAGEMENT_AUDIT_ACTIONS.importFailed,
+            userId: job.confirmedBy,
+            entity: "ImportJob",
+            entityId: job.id,
+            after: { status: "failed", failureCode: "INTERNAL_ERROR", reason: "abandoned" },
+          });
+        }
         return {
           expired: due.expired,
           dataCleared: due.dataCleared + swept.dataCleared,
           rowsDeleted: swept.rowsDeleted,
+          failedStuck: stuck.length,
         };
       });
+      summary.imports.failedStuck += counts.failedStuck;
       summary.imports.expired += counts.expired;
       summary.imports.dataCleared += counts.dataCleared;
       summary.imports.rowsDeleted += counts.rowsDeleted;

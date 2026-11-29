@@ -1596,7 +1596,7 @@ test("E2E-14g · P5 · L20-13, L20-14 y L20-18 · lo importado queda en la base:
     ].sort(),
   );
 
-  // Saldos de apertura: UNA transaccion por moneda, con la clave `import:<trabajo>:opening:<moneda>`, fechada el dia de la confirmacion.
+  // Saldos de apertura: un asiento por moneda (hasta 100 movimientos, O-77), con la clave `import:<trabajo>:opening:<moneda>:<n>`, fechada el dia de la confirmacion.
   const openings = await db.rows<{
     kind: string;
     sourceType: string;
@@ -1615,7 +1615,7 @@ test("E2E-14g · P5 · L20-13, L20-14 y L20-18 · lo importado queda en la base:
       sourceType: "import_job",
       sourceId: job.id,
       occurredOn: TODAY,
-      idempotencyKey: `import:${job.id}:opening:ARS`,
+      idempotencyKey: `import:${job.id}:opening:ARS:1`,
       createdBy: A.owner.id,
     },
     {
@@ -1623,11 +1623,11 @@ test("E2E-14g · P5 · L20-13, L20-14 y L20-18 · lo importado queda en la base:
       sourceType: "import_job",
       sourceId: job.id,
       occurredOn: TODAY,
-      idempotencyKey: `import:${job.id}:opening:USD`,
+      idempotencyKey: `import:${job.id}:opening:USD:1`,
       createdBy: A.owner.id,
     },
   ]);
-  const ars = await linesOfTransaction(db, A.id, `import:${job.id}:opening:ARS`);
+  const ars = await linesOfTransaction(db, A.id, `import:${job.id}:opening:ARS:1`);
   expect(ars).toEqual(
     [
       `debit|1.2|${CASH.bank}|100000000`,
@@ -1639,7 +1639,7 @@ test("E2E-14g · P5 · L20-13, L20-14 y L20-18 · lo importado queda en la base:
       `credit|3.1|-|39999950`,
     ].sort(),
   );
-  const usd = await linesOfTransaction(db, A.id, `import:${job.id}:opening:USD`);
+  const usd = await linesOfTransaction(db, A.id, `import:${job.id}:opening:USD:1`);
   expect(usd).toEqual(
     [
       `debit|1.1|${CASH.usd}|40000`,

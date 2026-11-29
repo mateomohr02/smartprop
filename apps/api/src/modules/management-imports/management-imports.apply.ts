@@ -54,7 +54,7 @@ import { personKey, propertyTypeKey } from "./management-imports.validate.js";
  * moneda contra `3.1` (saldos de propietarios `2.1`, depositos `2.3` y cajas) -> cobertura de terceros (INV-07) con el criterio unico.
  *
  * La fecha de apertura (y la de cada asiento A) es el dia local de la CONFIRMACION (O-71), no el de la ejecucion: un reintento del job otro
- * dia da el mismo resultado. Todas las claves de los asientos derivan de ids (`installment:<id>:issue`, `import:<job>:opening:<moneda>`),
+ * dia da el mismo resultado. Todas las claves de los asientos derivan de ids (`installment:<id>:issue`, `import:<job>:opening:<moneda>:<n>`),
  * asi un reintento no duplica nada; ademas el bloqueo `FOR UPDATE` de la fila del trabajo serializa dos ejecuciones.
  */
 
@@ -79,6 +79,18 @@ export interface ImportApplierDeps {
     ): Promise<bigint>;
   };
   clock: Clock;
+  /**
+   * Si el tenant sigue pudiendo usar la gestion (suscripcion habilitada y feature `management`) AHORA, al aplicar: la confirmacion
+   * pudo ser horas antes. Sin esto una importacion confirmada seguiria escribiendo en el libro de un tenant bloqueado.
+   */
+  access: { isManagementAllowed(ctx: TenancyContext): Promise<boolean> };
+  /** Tope de espera del bloqueo de la fila del trabajo (ms). Por defecto `IMPORT_LOCK_TIMEOUT_MS`. */
+  lockTimeoutMs?: number;
+}
+
+export interface ApplyOptions {
+  /** Se cancela cuando el runner da por perdida la reserva del job: la aplicacion corta y la transaccion hace rollback. */
+  signal?: AbortSignal;
 }
 
 export type ApplyOutcome =
@@ -87,7 +99,7 @@ export type ApplyOutcome =
   | { outcome: "noop"; status: ImportStatus | "missing" };
 
 export interface ImportApplier {
-  applyJob(ctx: TenancyContext, jobId: string): Promise<ApplyOutcome>;
+  applyJob(ctx: TenancyContext, jobId: string, options?: ApplyOptions): Promise<ApplyOutcome>;
 }
 
 interface TypedRow<D> {
@@ -134,6 +146,7 @@ export function createImportApplier(deps: ImportApplierDeps): ImportApplier {
     ledger,
     coverage,
     clock,
+    access,
   } = deps;
 
   /** Corre `fn` y, si falla de una forma conocida, la rotula con la hoja y el numero de fila (solo para el log). */
@@ -172,14 +185,22 @@ export function createImportApplier(deps: ImportApplierDeps): ImportApplier {
   }
 
   return {
-    async applyJob(ctx, jobId) {
-      const job = await repository.lockJobForApply(ctx, jobId);
+    async applyJob(ctx, jobId, options = {}) {
+      const { signal } = options;
+      /** Cada fila (y cada asiento de apertura) mira antes la cancelacion del runner: sin esto una aplicacion abandonada seguiria. */
+      const guarded = <T>(row: ImportApplyRowRecord, fn: () => Promise<T>): Promise<T> => {
+        signal?.throwIfAborted();
+        return inRow(row, fn);
+      };
+      const job = await repository.lockJobForApply(ctx, jobId, deps.lockTimeoutMs);
       if (!job) return { outcome: "noop", status: "missing" };
       // Solo una importacion `confirmed` se aplica. Una ya terminada (reintento tras un commit) o en otro estado no se toca.
       if (job.status !== "confirmed") return { outcome: "noop", status: job.status };
       if (job.confirmedBy === null || job.confirmedAt === null) {
         throw new ImportApplyError("STATE_CHANGED");
       }
+      // La gestion tiene que seguir disponible AHORA (suscripcion y feature): si se perdio, no se escribe nada y queda `failed`.
+      if (!(await access.isManagementAllowed(ctx))) throw new ImportApplyError("STATE_CHANGED");
       const now = clock.now();
       if (!(await repository.markRunning(ctx, jobId, now))) {
         throw new ImportApplyError("STATE_CHANGED");
@@ -208,7 +229,7 @@ export function createImportApplier(deps: ImportApplierDeps): ImportApplier {
       // ---- personas ---------------------------------------------------------------------------------------------------
       const personIds = new Map<string, string>();
       for (const { row, data } of typed<ImportPersonData>(rows, "people")) {
-        await inRow(row, async () => {
+        await guarded(row, async () => {
           let phoneE164: string | null = null;
           if (data.phone !== null) {
             phoneE164 = normalizePhoneE164(data.phone);
@@ -285,7 +306,7 @@ export function createImportApplier(deps: ImportApplierDeps): ImportApplier {
           owners.filter((p) => p.archivedAt === null && p.anonymizedAt === null).map((p) => p.id),
         );
         for (const { row, data } of properties) {
-          await inRow(row, async () => {
+          await guarded(row, async () => {
             const propertyTypeId = types.get(propertyTypeKey(data.propertyType));
             if (propertyTypeId === undefined) throw new ImportApplyError("STATE_CHANGED");
             const ownerShares = data.owners.map((o) => ({
@@ -314,7 +335,7 @@ export function createImportApplier(deps: ImportApplierDeps): ImportApplier {
         { id: string; currency: ManagementCurrency; depositAmount: number }
       >();
       for (const { row, data } of contracts) {
-        await inRow(row, async () => {
+        await guarded(row, async () => {
           const propertyId = propertyIds.get(data.propertyRef);
           if (propertyId === undefined) throw new ImportApplyError("ROW_NOT_APPLICABLE");
           const input = LeaseContractCreateSchema.safeParse({
@@ -367,7 +388,7 @@ export function createImportApplier(deps: ImportApplierDeps): ImportApplier {
       // ---- cuotas adeudadas: nacen emitidas con el asiento A (O-70), sin tocar 3.1 ---------------------------------
       const lesseeRows = typed<ImportOpeningLesseeData>(rows, "opening_lessee");
       for (const { row, data } of lesseeRows) {
-        await inRow(row, async () => {
+        await guarded(row, async () => {
           const contract = contractOf(row, data.contractRef);
           const issued = await installments.issueImported(ctx, actor, {
             contractId: contract.id,
@@ -390,7 +411,7 @@ export function createImportApplier(deps: ImportApplierDeps): ImportApplier {
         amount: number;
       }> = [];
       for (const { row, data } of cashRows) {
-        await inRow(row, async () => {
+        await guarded(row, async () => {
           const input = CashAccountCreateSchema.safeParse({
             name: data.name,
             kind: data.kind,
@@ -436,27 +457,30 @@ export function createImportApplier(deps: ImportApplierDeps): ImportApplier {
         cash: cashAccounts,
       });
 
+      // O-77: la apertura de cada moneda va en uno o mas asientos de hasta 100 movimientos, todos en esta misma transaccion (todo o nada).
       let openingTransactions = 0;
       for (const plan of plans) {
-        if (plan.lines.length === 0) continue;
-        const entries: LedgerEntryInput[] = [];
-        for (const line of plan.lines) {
-          entries.push({
-            accountId: await accountFor(ctx, line.account, plan.currency),
-            direction: line.direction,
-            amount: line.amount,
-            currency: plan.currency,
+        for (const [index, lines] of plan.transactions.entries()) {
+          signal?.throwIfAborted();
+          const entries: LedgerEntryInput[] = [];
+          for (const line of lines) {
+            entries.push({
+              accountId: await accountFor(ctx, line.account, plan.currency),
+              direction: line.direction,
+              amount: line.amount,
+              currency: plan.currency,
+            });
+          }
+          await ledger.postTransaction(ctx, {
+            kind: "opening_balance",
+            occurredOn: openingDay,
+            source: { type: "import_job", id: jobId },
+            idempotencyKey: ledgerIdempotencyKey.importOpening(jobId, plan.currency, index + 1),
+            entries,
+            createdBy: actor.userId,
           });
+          openingTransactions += 1;
         }
-        await ledger.postTransaction(ctx, {
-          kind: "opening_balance",
-          occurredOn: openingDay,
-          source: { type: "import_job", id: jobId },
-          idempotencyKey: `${ledgerIdempotencyKey.importOpening(jobId)}:${plan.currency}`,
-          entries,
-          createdBy: actor.userId,
-        });
-        openingTransactions += 1;
       }
       // El deposito importado ya esta asentado (`2.3`): el contrato lo tiene retenido.
       for (const { row, data } of depositRows) {

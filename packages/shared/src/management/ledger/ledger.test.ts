@@ -260,15 +260,20 @@ describe("claves idempotentes del libro", () => {
     expect(ledgerIdempotencyKey.cashTransfer(U1)).toBe(`cash_transfer:${U1}`);
     expect(ledgerIdempotencyKey.depositReceived(U1)).toBe(`deposit:${U1}:received`);
     expect(ledgerIdempotencyKey.depositReturned(U1)).toBe(`deposit:${U1}:returned`);
-    expect(ledgerIdempotencyKey.importOpening(U1)).toBe(`import:${U1}:opening`);
+    expect(ledgerIdempotencyKey.importOpening(U1, "ARS", 1)).toBe(`import:${U1}:opening:ARS:1`);
+    expect(ledgerIdempotencyKey.importOpening(U1, "USD", 12)).toBe(`import:${U1}:opening:USD:12`);
   });
 
   it("son estables y cada una pasa el schema de la clave del asiento", () => {
     expect(ledgerIdempotencyKey.leasePayment(U1)).toBe(ledgerIdempotencyKey.leasePayment(U1));
     expect(ledgerIdempotencyKey.leasePayment(U1)).not.toBe(ledgerIdempotencyKey.leasePayment(U2));
-    for (const key of Object.values(ledgerIdempotencyKey).map((build) => build(U1))) {
+    const { importOpening, ...single } = ledgerIdempotencyKey;
+    const keys = [...Object.values(single).map((build) => build(U1)), importOpening(U1, "ARS", 1)];
+    for (const key of keys) {
       expect(LedgerIdempotencyKeySchema.safeParse(key).success).toBe(true);
     }
+    expect(() => importOpening(U1, "ARS", 0)).toThrow(RangeError);
+    expect(() => importOpening(U1, "ARS", 1.5)).toThrow(RangeError);
   });
 
   it("rechazan un ID que no es UUID (nunca texto libre ni datos personales en la clave)", () => {

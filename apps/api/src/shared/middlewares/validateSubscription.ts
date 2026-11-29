@@ -14,7 +14,7 @@ import { requireSession } from "../http/locals.js";
  * `purged`, un estado futuro o un valor inesperado, o un estado ausente -- responde 403
  * `SUBSCRIPTION_BLOCKED`. Antes era una lista negra: un valor nuevo o corrupto dejaba pasar.
  */
-const PANEL_OPEN: ReadonlySet<string> = new Set<TenantStatus>([
+export const PANEL_OPEN: ReadonlySet<string> = new Set<TenantStatus>([
   "active",
   "past_due",
   "provisioning",

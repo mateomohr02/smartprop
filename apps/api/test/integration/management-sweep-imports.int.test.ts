@@ -66,7 +66,7 @@ describe("job management-sweep · importaciones (GM6-05)", () => {
         `INSERT INTO "ImportJob"
            ("tenantId","status","fileFormat","sizeBytes","fileSha256","rowsTotal","summary","failureCode","expiresAt","createdBy",
             "confirmedBy","confirmedAt","finishedAt","createdAt","updatedAt")
-         VALUES ($1,$2,'csv',100,$3,$4,$5::jsonb,$6,$7,$8,$9,$10,$11,$12,$12) RETURNING "id"`,
+         VALUES ($1,$2,'csv',100,$3,$4,$5::jsonb,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING "id"`,
         [
           tenantId,
           spec.status,
@@ -80,6 +80,8 @@ describe("job management-sweep · importaciones (GM6-05)", () => {
           confirmed ? new Date(now - (spec.finishedAgo ?? DAY)) : null,
           finishedAt,
           new Date(now - 40 * DAY),
+          // Una confirmada acaba de moverse (su aplicacion esta viva): el barrido de abandonadas (O-78) mira `updatedAt`.
+          new Date(spec.status === "confirmed" ? now : now - 40 * DAY),
         ],
       )
     )[0]!.id;
@@ -138,7 +140,12 @@ describe("job management-sweep · importaciones (GM6-05)", () => {
         rows: 2,
       });
       const summary = await run();
-      expect(summary.imports).toEqual({ expired: 0, dataCleared: 0, rowsDeleted: 0 });
+      expect(summary.imports).toEqual({
+        expired: 0,
+        dataCleared: 0,
+        rowsDeleted: 0,
+        failedStuck: 0,
+      });
       expect((await jobState(confirmed))?.status).toBe("confirmed");
       expect(await rowState(confirmed)).toEqual({ total: "2", withData: "2" });
     });
@@ -215,9 +222,14 @@ describe("job management-sweep · importaciones (GM6-05)", () => {
       await seedJob({ tenant: "b", status: "completed", finishedAgo: 40 * DAY, rows: 2 });
       const first = await run();
       // Las 2 filas de B de hace 40 dias se vacian y se borran en la misma pasada.
-      expect(first.imports).toEqual({ expired: 1, dataCleared: 6, rowsDeleted: 2 });
+      expect(first.imports).toEqual({ expired: 1, dataCleared: 6, rowsDeleted: 2, failedStuck: 0 });
       const second = await run();
-      expect(second.imports).toEqual({ expired: 0, dataCleared: 0, rowsDeleted: 0 });
+      expect(second.imports).toEqual({
+        expired: 0,
+        dataCleared: 0,
+        rowsDeleted: 0,
+        failedStuck: 0,
+      });
       expect(second.tenantErrors).toBe(0);
     });
 

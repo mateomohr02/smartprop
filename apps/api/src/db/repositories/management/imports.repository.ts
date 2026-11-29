@@ -163,6 +163,9 @@ const SHEET_ORDER = Sequelize.literal(
   `array_position(ARRAY[${sqlList(IMPORT_SHEETS)}]::text[], "sheet")`,
 );
 
+/** Tope de espera del bloqueo de la fila al aplicar (ms): una ejecucion duplicada sale limpia y se reintenta. */
+export const IMPORT_LOCK_TIMEOUT_MS = 10_000;
+
 export function createImportsRepository(sequelize: Sequelize) {
   async function select<T extends object>(
     ctx: TenancyContext,
@@ -173,6 +176,16 @@ export function createImportsRepository(sequelize: Sequelize) {
   }
 
   return {
+    /** Estado del tenant (la «suscripcion» de `validateSubscription` hasta M8): lo que decide si el panel esta abierto. */
+    async findTenantStatus(ctx: TenancyContext): Promise<string | null> {
+      const rows = await select<{ status: string }>(
+        ctx,
+        `SELECT "status" FROM "Tenant" WHERE "id" = $1`,
+        [tenantOf(ctx)],
+      );
+      return rows[0]?.status ?? null;
+    },
+
     async findTimezone(ctx: TenancyContext): Promise<string | null> {
       const rows = await select<{ timezone: string }>(
         ctx,
@@ -400,13 +413,26 @@ export function createImportsRepository(sequelize: Sequelize) {
       }
     },
 
-    /** La importacion con su fila BLOQUEADA (`FOR UPDATE`): dos ejecuciones del mismo job se serializan y la segunda ve el estado final. */
-    async lockJobForApply(ctx: TenancyContext, id: string): Promise<ImportJobApplyRow | null> {
+    /**
+     * La importacion con su fila BLOQUEADA (`FOR UPDATE`): dos ejecuciones del mismo job se serializan y la segunda ve el estado final.
+     * La espera tiene tope (`lock_timeout`, SQLSTATE `55P03`, error transitorio: el job se reintenta con backoff): una ejecucion
+     * duplicada nunca retiene una conexion del pool del worker detras de otra mas larga. El tope vale solo para este bloqueo.
+     */
+    async lockJobForApply(
+      ctx: TenancyContext,
+      id: string,
+      lockTimeoutMs = IMPORT_LOCK_TIMEOUT_MS,
+    ): Promise<ImportJobApplyRow | null> {
+      const timeout = Math.max(1, Math.floor(lockTimeoutMs));
+      await sequelize.query(`SET LOCAL lock_timeout = ${String(timeout)}`, {
+        transaction: ctx.transaction,
+      });
       const model = await ImportJobModel.findOne({
         where: { id, tenantId: tenantOf(ctx) },
         transaction: ctx.transaction,
         lock: ctx.transaction.LOCK.UPDATE,
       });
+      await sequelize.query(`SET LOCAL lock_timeout = 0`, { transaction: ctx.transaction });
       return model
         ? {
             id: model.id,

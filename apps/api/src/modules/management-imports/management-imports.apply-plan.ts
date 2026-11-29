@@ -1,4 +1,5 @@
 import {
+  MAX_LEDGER_ENTRIES,
   computeOpeningBalances,
   type CashCustody,
   type LedgerAccountCode,
@@ -17,6 +18,9 @@ import { ImportApplyError } from "./management-imports.errors.js";
  *  - caja o banco: Debe `1.1`, `1.2` o `1.3` (segun clase y custodia) de la caja, por su saldo;
  *  - la diferencia: `3.1`. Haber si hay mas activo que pasivo (`equity > 0`); Debe si no.
  *  - las cuotas adeudadas NO entran: nacen con el asiento A de cada cuota (Debe `1.4`, Haber `2.2`) y no mueven `3.1`.
+ *  - O-77: un asiento admite hasta `MAX_LEDGER_ENTRIES` movimientos (O-22). Los de una moneda se reparten en asientos de hasta
+ *    `MAX_LEDGER_ENTRIES - 1` saldos mas su propia linea de `3.1`, cada uno balanceado por si solo; la suma de sus lineas de `3.1`
+ *    es la diferencia que mostro la vista previa (`transactions`).
  *
  * Los importes entran como enteros en la unidad minima; los movimientos salen como `bigint`. Un movimiento en cero se omite (un movimiento
  * es >= 1 por el CHECK de la base): una caja con saldo cero se crea igual pero no lleva movimiento.
@@ -53,8 +57,10 @@ export interface OpeningPlan {
   currency: ManagementCurrency;
   /** Lo que la vista previa muestra de esta moneda (mismos totales). */
   balance: OpeningBalanceDto;
-  /** Movimientos del asiento (puede ser vacio: una moneda solo con cuotas adeudadas). */
+  /** Todos los movimientos de la moneda, con UNA linea de `3.1` por el total (puede ser vacio: una moneda solo con cuotas). */
   lines: OpeningLine[];
+  /** Los mismos saldos repartidos en asientos de hasta `MAX_LEDGER_ENTRIES` movimientos, cada uno balanceado contra `3.1` (O-77). */
+  transactions: OpeningLine[][];
 }
 
 const sum = (values: readonly bigint[]): bigint => values.reduce((acc, v) => acc + v, 0n);
@@ -110,8 +116,62 @@ export function planOpeningEntries(input: OpeningPlanInput): OpeningPlan[] {
       });
     }
     verifyOpeningPlan(balance, lines);
-    return { currency, balance, lines };
+    const transactions = splitOpeningLines(lines);
+    verifyOpeningTransactions(balance, transactions);
+    return { currency, balance, lines, transactions };
   });
+}
+
+/**
+ * Reparte los saldos de una moneda (todo menos la linea de `3.1`) en asientos de hasta `maxEntries` movimientos: cada uno lleva hasta
+ * `maxEntries - 1` saldos mas su linea de `3.1` por la diferencia de ese grupo (Haber si hay mas Debe que Haber, Debe si no; ninguna si
+ * ya balancea). El orden de los saldos se conserva, asi que el reparto es determinista (un reintento arma los mismos asientos).
+ */
+export function splitOpeningLines(
+  lines: readonly OpeningLine[],
+  maxEntries: number = MAX_LEDGER_ENTRIES,
+): OpeningLine[][] {
+  const balances = lines.filter((l) => l.account.code !== "3.1");
+  const size = maxEntries - 1;
+  const transactions: OpeningLine[][] = [];
+  for (let from = 0; from < balances.length; from += size) {
+    const group = balances.slice(from, from + size);
+    const net =
+      sum(group.filter((l) => l.direction === "debit").map((l) => l.amount)) -
+      sum(group.filter((l) => l.direction === "credit").map((l) => l.amount));
+    transactions.push(
+      net === 0n
+        ? group
+        : [
+            ...group,
+            {
+              account: { code: "3.1" },
+              direction: net > 0n ? "credit" : "debit",
+              amount: net > 0n ? net : -net,
+            },
+          ],
+    );
+  }
+  return transactions;
+}
+
+/** Cada asiento balancea y no pasa del tope de movimientos, y la suma de sus `3.1` es el patrimonio de la vista previa. */
+export function verifyOpeningTransactions(
+  balance: OpeningBalanceDto,
+  transactions: readonly (readonly OpeningLine[])[],
+): void {
+  let equity = 0n;
+  for (const lines of transactions) {
+    const debits = sum(lines.filter((l) => l.direction === "debit").map((l) => l.amount));
+    const credits = sum(lines.filter((l) => l.direction === "credit").map((l) => l.amount));
+    if (debits !== credits || lines.length < 2 || lines.length > MAX_LEDGER_ENTRIES) {
+      throw new ImportApplyError("OPENING_UNBALANCED");
+    }
+    for (const line of lines.filter((l) => l.account.code === "3.1")) {
+      equity += line.direction === "credit" ? line.amount : -line.amount;
+    }
+  }
+  if (equity !== BigInt(balance.equity)) throw new ImportApplyError("OPENING_UNBALANCED");
 }
 
 /** Lo que se asienta coincide con la vista previa y el asiento balancea (Σ Debe = Σ Haber) por moneda. */
