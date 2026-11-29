@@ -2588,3 +2588,9 @@ Object.assign(MANAGEMENT_CASES, {
   [`POST ${EXPENSES}/:id/void`]: voidExpenseCase,
 } satisfies Record<string, RouteCase>);
 // --- fin GM5-03 ---
+
+// --- GM6-06 --- overview (G1): resumen del panel; sin recurso por ID. La suite verifica que la respuesta de A no lleva datos de B.
+Object.assign(MANAGEMENT_CASES, {
+  "GET /api/v1/management/overview": { kind: "panel", ownStatus: [200] },
+} satisfies Record<string, RouteCase>);
+// --- fin GM6-06 ---

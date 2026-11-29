@@ -4,6 +4,10 @@ import { localDay, type Clock } from "../../shared/clock/index.js";
 import { enqueue } from "../../shared/outbox/index.js";
 import type { TenancyContext } from "../../shared/tenancy/index.js";
 import { computeDesiredAlerts, planAlertActions } from "./management-alerts.compute.js";
+// --- GM6-06 ---
+import type { CoverageQueries } from "../../db/repositories/management/coverage.queries.js";
+import type { OwnersBalanceQueries } from "../../db/repositories/management/owners-balance.repository.js";
+// --- fin GM6-06 ---
 
 /**
  * Corrida diaria de las alertas de UN tenant (L21; el job `management-alerts` la llama dentro de la transaccion del tenant, con su
@@ -16,6 +20,9 @@ export interface AlertsRunSettings {
   adjustmentLeadDays: number;
   contractEndAlertDays: number;
   alertDigestEnabled: boolean;
+  // --- GM6-06 ---
+  unsettledOwnerAlertDays: number;
+  // --- fin GM6-06 ---
 }
 
 export interface AlertsRunResult {
@@ -36,10 +43,14 @@ export interface AlertsRunResult {
 export interface ManagementAlertsRunDeps {
   repository: AlertsRepository;
   clock: Clock;
+  // --- GM6-06 --- propietarios sin liquidar (L21-07) y cobertura de terceros (L21-09): lecturas del libro de solo lectura
+  owners: OwnersBalanceQueries;
+  coverage: CoverageQueries;
+  // --- fin GM6-06 ---
 }
 
 export function createManagementAlertsRun(deps: ManagementAlertsRunDeps) {
-  const { repository, clock } = deps;
+  const { repository, clock, owners, coverage } = deps;
 
   return {
     async runTenant(
@@ -48,15 +59,20 @@ export function createManagementAlertsRun(deps: ManagementAlertsRunDeps) {
       today: string,
       settings: AlertsRunSettings,
     ): Promise<AlertsRunResult> {
-      const [existing, adjustments, endingContracts, drafts, overdue] = await Promise.all([
-        repository.listManaged(ctx),
-        repository.listOpenAdjustments(ctx),
-        repository.listEndingContracts(ctx, today, settings.contractEndAlertDays),
-        repository.listDraftInstallments(ctx, `${today.slice(0, 7)}-01`),
-        // --- GM4-07 --- mora (L21-02, L21-03)
-        repository.listOverdueInstallments(ctx, today),
-        // --- fin GM4-07 ---
-      ]);
+      const [existing, adjustments, endingContracts, drafts, overdue, unsettled, snapshots] =
+        await Promise.all([
+          repository.listManaged(ctx),
+          repository.listOpenAdjustments(ctx),
+          repository.listEndingContracts(ctx, today, settings.contractEndAlertDays),
+          repository.listDraftInstallments(ctx, `${today.slice(0, 7)}-01`),
+          // --- GM4-07 --- mora (L21-02, L21-03)
+          repository.listOverdueInstallments(ctx, today),
+          // --- fin GM4-07 ---
+          // --- GM6-06 --- L21-07 y L21-09 (la cobertura: la unica consulta de `coverage.queries.ts`, una foto por moneda)
+          owners.listPositive(ctx),
+          coverage.readSnapshots(ctx),
+          // --- fin GM6-06 ---
+        ]);
       const { desired, invalid } = computeDesiredAlerts({
         today,
         adjustmentLeadDays: settings.adjustmentLeadDays,
@@ -65,6 +81,11 @@ export function createManagementAlertsRun(deps: ManagementAlertsRunDeps) {
         endingContracts,
         drafts,
         overdue,
+        // --- GM6-06 ---
+        unsettled,
+        unsettledOwnerAlertDays: settings.unsettledOwnerAlertDays,
+        coverage: snapshots,
+        // --- fin GM6-06 ---
         existing,
         dayOf: (instant) => localDay(instant, timezone),
       });

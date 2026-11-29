@@ -16,6 +16,9 @@ import { startAuthHarness, type AuthHarness } from "../../test-utils/auth-harnes
 import { prepareInventoryWorld, type InventoryWorld } from "../../test-utils/inventory-fixtures.js";
 import { diffSnapshots, snapshotTenant } from "../../test-utils/isolation-world.js";
 import { outboxRows } from "../../test-utils/outbox.js";
+// --- GM6-06 ---
+import { creditOwner, seedOwnerPerson } from "./management-alerts-gm606-fixtures.js";
+// --- fin GM6-06 ---
 import {
   enableManagement,
   seedActiveContract,
@@ -25,8 +28,8 @@ import {
 
 /**
  * Modulo `management-alerts` y job `management-alerts` (GM3-06, D47, D48 O-35, O-37). Postgres real con RLS, dos tenants (A y B) y
- * el reloj de la prueba (`FakeClock`). Cubre L21-01, 04, 05, 06, 08, 10, 11, 12, 13, 14, 15 y 16 (de propietarios y cobertura, que son
- * de GM4, solo se verifica que el job NO las toque; la mora esta en `management-alerts-overdue.int.test.ts`), FUN-28 (parcial), SEC-30 y el aislamiento basico. La suite generica de
+ * el reloj de la prueba (`FakeClock`). Cubre L21-01, 04, 05, 06, 08, 10, 11, 12, 13, 14, 15 y 16 (la mora esta en
+ * `management-alerts-overdue.int.test.ts`; propietarios y cobertura, en `management-alerts-gm606.int.test.ts`), FUN-28 (parcial), SEC-30 y el aislamiento basico. La suite generica de
  * aislamiento (SEC-01, SEC-09, SEC-12) la repite `test/isolation`.
  *
  * Zonas horarias: A en America/Argentina/Cordoba (UTC-3) y B en America/Bogota (UTC-5). Cordoba y Sao Paulo comparten hoy el mismo
@@ -654,9 +657,9 @@ describe("gestion · alertas (GM3-06)", () => {
       expect(await alerts("a")).toMatchObject([{ status: "open" }]);
     });
 
-    it("el job no toca las alertas que no calcula (propietarios sin liquidar y cobertura); la mora es de GM4-07", async () => {
+    it("el job ya calcula propietarios sin liquidar y cobertura (GM6-06): sin la condicion, las abiertas pasan a `resolved`", async () => {
       const c = await contract("a");
-      // --- GM4-07 --- la mora ya la calcula el job (`management-alerts-overdue.int.test.ts`): aca queda un tipo que NO calcula.
+      // --- GM6-06 --- la mora (GM4-07), los propietarios y la cobertura los calcula el job (ver `management-alerts-gm606.int.test.ts`).
       const [unsettled] = await rows<{ id: string }>(
         `INSERT INTO "Alert" ("tenantId","type","severity","contractId","dedupeKey","data")
          VALUES ($1,'owner_unsettled','warning',$2,$3,$4::jsonb) RETURNING "id"`,
@@ -667,16 +670,18 @@ describe("gestion · alertas (GM3-06)", () => {
           JSON.stringify({ daysUnsettled: 40, amount: 100, currency: "ARS" }),
         ],
       );
-      // --- fin GM4-07 ---
-      await rows(
+      const [coverage] = await rows<{ id: string }>(
         `INSERT INTO "Alert" ("tenantId","type","severity","dedupeKey","data")
-         VALUES ($1,'coverage_deficit','critical','coverage_deficit:ARS',$2::jsonb)`,
+         VALUES ($1,'coverage_deficit','critical','coverage_deficit:ARS',$2::jsonb) RETURNING "id"`,
         [h.seed.a.id, JSON.stringify({ deficitAmount: 5, currency: "ARS" })],
       );
-      const before = await alerts("a");
-      expect(await run({ tenantIds: [h.seed.a.id] })).toMatchObject({ resolved: 0, created: 0 });
-      expect(await alerts("a")).toEqual(before);
-      expect((await alerts("a", `"id" = '${unsettled!.id}'`))[0]).toMatchObject({ status: "open" });
+      // --- fin GM6-06 ---
+      expect(await run({ tenantIds: [h.seed.a.id] })).toMatchObject({ resolved: 2, created: 0 });
+      for (const alert of [unsettled!, coverage!]) {
+        expect((await alerts("a", `"id" = '${alert.id}'`))[0]).toMatchObject({
+          status: "resolved",
+        });
+      }
     });
   });
 
@@ -705,12 +710,8 @@ describe("gestion · alertas (GM3-06)", () => {
       await run({ tenantIds: [h.seed.a.id] });
       expect(await digestJobs("a")).toHaveLength(1);
 
-      // Otro dia local con alertas criticas abiertas: otro resumen.
-      await rows(
-        `INSERT INTO "Alert" ("tenantId","type","severity","dedupeKey","data")
-         VALUES ($1,'coverage_deficit','critical','coverage_deficit:ARS',$2::jsonb)`,
-        [h.seed.a.id, JSON.stringify({ deficitAmount: 5, currency: "ARS" })],
-      );
+      // Otro dia local con alertas criticas abiertas: otro resumen. --- GM6-06 --- el faltante es REAL (un saldo a pagar sin fondos).
+      await creditOwner(h, "a", await seedOwnerPerson(h, "a"), 100, "2026-03-10");
       at("2026-03-16T15:00:00Z");
       await run({ tenantIds: [h.seed.a.id] });
       expect(await digestJobs("a")).toHaveLength(2);
@@ -729,13 +730,19 @@ describe("gestion · alertas (GM3-06)", () => {
       expect(c.id).toBeTruthy();
     });
 
-    it("una alerta critica abierta de otro tipo (GM4) tambien dispara el resumen", async () => {
-      await rows(
-        `INSERT INTO "Alert" ("tenantId","type","severity","dedupeKey","data")
-         VALUES ($1,'coverage_deficit','critical','coverage_deficit:ARS',$2::jsonb)`,
-        [h.seed.a.id, JSON.stringify({ deficitAmount: 5, currency: "ARS" })],
-      );
-      expect((await run({ tenantIds: [h.seed.a.id] })).digestsEnqueued).toBe(1);
+    it("una alerta critica abierta de otro tipo (cobertura, GM6-06) dispara el resumen aunque ya no sea nueva", async () => {
+      await creditOwner(h, "a", await seedOwnerPerson(h, "a"), 100, "2026-03-10");
+      expect(await run({ tenantIds: [h.seed.a.id] })).toMatchObject({
+        created: 1,
+        digestsEnqueued: 1,
+      });
+      await h.migrator.query(`DELETE FROM "OutboxJob"`);
+      // Otro dia local: la alerta sigue abierta y critica (no hay alertas nuevas), pero el resumen se vuelve a enviar.
+      at("2026-03-16T15:00:00Z");
+      expect(await run({ tenantIds: [h.seed.a.id] })).toMatchObject({
+        created: 0,
+        digestsEnqueued: 1,
+      });
     });
 
     it("L21-13 · con alertDigestEnabled = false no hay email y las alertas siguen en el panel", async () => {
