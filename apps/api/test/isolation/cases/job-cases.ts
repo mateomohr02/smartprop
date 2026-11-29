@@ -1,5 +1,9 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import { OUTBOX_JOB_TYPES, type OutboxJobType } from "@smartprop/shared";
+import {
+  ManagementImportPayloadSchema,
+  OUTBOX_JOB_TYPES,
+  type OutboxJobType,
+} from "@smartprop/shared";
 import type { Sequelize } from "sequelize";
 import { expect } from "vitest";
 import { FakeEmailSender } from "../../../src/integrations/email/index.js";
@@ -41,7 +45,7 @@ import { sweepPreviewSessions } from "../../../src/worker/jobs/sweep-preview-ses
 import { tenantColumnTables } from "../../../src/db/tenant-models.js";
 import type { JobContext, JobHandler } from "../../../src/shared/outbox/index.js";
 import { withTenantContext } from "../../../src/shared/tenancy/index.js";
-import { selectRows } from "../../../test-utils/db-context.js";
+import { execRowCount, selectRows } from "../../../test-utils/db-context.js";
 import type { IsolationWorld } from "../../../test-utils/isolation-world.js";
 import { FakeClock, type Clock } from "../../../src/shared/clock/index.js";
 
@@ -349,6 +353,64 @@ export const OUTBOX_JOB_CASES: Record<OutboxJobType, JobCase> = {
       };
     },
   },
+  // --- GM6-02 ---
+  management_import: {
+    description:
+      "Aplicacion de una importacion de gestion (D47, L20, GM6-02): el handler REAL llega con GM6-04; hasta entonces corre el patron que debe seguir. El payload lleva SOLO el id del trabajo (SEC-30) y el job abre la transaccion del tenant del job: ve las importaciones y filas de SU tenant, no encuentra el trabajo de OTRO tenant aunque conozca su id, y no modifica sus filas. GM6-04 reemplaza este `handler` por el real y suma la aplicacion (personas, asientos de apertura) a la verificacion.",
+    async payloadFor(world, tenantId) {
+      const own = world.seed.a.id === tenantId ? world.seed.a : world.seed.b;
+      return { importJobId: own.importJobId };
+    },
+    handler: (world, observe) => {
+      return async (job: JobContext) => {
+        const payload = ManagementImportPayloadSchema.parse(job.payload);
+        expect(Object.keys(job.payload), "el payload lleva solo el id del trabajo").toEqual([
+          "importJobId",
+        ]);
+        const foreign = [world.seed.a, world.seed.b].find((seed) => seed.id !== job.tenantId)!;
+        const seen = new Set<string>();
+        let crossTenantWrites = 0;
+        await withTenantContext(world.sequelize, job.tenantId!, async ({ transaction }) => {
+          const own = await selectRows<{ id: string; tenantId: string }>(
+            world.sequelize,
+            `SELECT "id", "tenantId" FROM "ImportJob" WHERE "id" = $1 AND "tenantId" = $2`,
+            { bind: [payload.importJobId, job.tenantId], transaction },
+          );
+          expect(
+            own.map((row) => row.id),
+            "el job ve el trabajo de su payload",
+          ).toEqual([payload.importJobId]);
+          for (const table of ["ImportJob", "ImportRow", "ManagementStats"]) {
+            const rows = await selectRows<{ tenantId: string }>(
+              world.sequelize,
+              `SELECT DISTINCT "tenantId" FROM "${table}"`,
+              { transaction },
+            );
+            for (const row of rows) seen.add(row.tenantId);
+          }
+          // El id de un trabajo de otro tenant no se resuelve ni se puede tocar: la RLS lo oculta.
+          const hidden = await selectRows<{ id: string }>(
+            world.sequelize,
+            `SELECT "id" FROM "ImportJob" WHERE "id" = $1`,
+            { bind: [foreign.importJobId], transaction },
+          );
+          expect(hidden, "el trabajo de otro tenant no se ve").toEqual([]);
+          crossTenantWrites += await execRowCount(
+            world.sequelize,
+            `UPDATE "ImportRow" SET "updatedAt" = now() WHERE "jobId" = $1`,
+            { bind: [foreign.importJobId], transaction },
+          );
+        });
+        observe({
+          jobId: job.id,
+          jobTenantId: job.tenantId,
+          seenTenantIds: [...seen],
+          crossTenantWrites,
+        });
+      };
+    },
+  },
+  // --- fin GM6-02 ---
 };
 
 async function expectHorizonAlert(world: IsolationWorld): Promise<void> {
