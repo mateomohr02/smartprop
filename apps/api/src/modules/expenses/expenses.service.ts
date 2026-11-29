@@ -109,7 +109,8 @@ const paginate = <T>(items: T[], total: number, page: number, pageSize: number) 
  *   3. gasto (`FOR UPDATE`; pagar y anular): pagar y anular el mismo gasto se serializan;
  *   4. cuotas borrador del reintegro (solo al anular un gasto de inquilino);
  *   5. caja (`FOR SHARE`): desactivarla espera a quien asienta contra ella (D48 O-45);
- *   6. moneda del libro (dentro de `LedgerService`; `readThirdPartyFunds` la toma antes de leer el saldo de la caja).
+ *   6. moneda del libro (dentro de `LedgerService`; `readThirdPartyFunds` la toma antes de leer el saldo de la caja). El alta
+ *      sin pago (O-66) evalua la cobertura despues de `postTransaction`, que ya la tiene tomada: no agrega bloqueos.
  */
 export function createExpensesService(deps: ExpensesServiceDeps): ExpensesService {
   const { repository, ledger } = deps;
@@ -438,6 +439,19 @@ export function createExpensesService(deps: ExpensesServiceDeps): ExpensesServic
             payTransactionId: payment.transactionId,
           },
         });
+      }
+      // O-66: reconocer el gasto sin pagarlo sube `2.4` y puede dejar la cobertura de terceros negativa. El alta no se frena (L19-13)
+      // para ningun rol, pero se levanta `coverage_deficit` (una por moneda, sin reabrir una descartada). La moneda del libro ya esta
+      // bloqueada por `postTransaction`; con `payNow` el pago ya valido la cobertura (`assertThirdPartyCoverage`, O-64).
+      if (input.payNow === undefined) {
+        const coverage = await repository.readCoverage(ctx, input.currency);
+        if (coverage.liabilities > coverage.thirdPartyCash) {
+          await repository.raiseCoverageDeficit(ctx, {
+            currency: input.currency,
+            deficitAmount: coverage.liabilities - coverage.thirdPartyCash,
+            at: deps.clock.now(),
+          });
+        }
       }
       return { expense: await detailOf(ctx, expenseId), created: true };
     },

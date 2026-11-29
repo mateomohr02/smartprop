@@ -41,7 +41,7 @@ import {
  * con un calculo hecho a partir del documento y no con las funciones del codigo:
  *
  *  - INV-12  cada parte de cobro o de gasto esta en a lo sumo una liquidacion no anulada y las marcas coinciden con las lineas;
- *  - INV-07  la cobertura de terceros que informa la API sale del libro; ninguna operacion del admin ni un retiro la deja negativa; con un
+ *  - INV-07  la cobertura de terceros que informa la API sale del libro; ninguna operacion del admin (salvo reconocer un gasto, O-66) ni un retiro la deja negativa; con un
  *            deficit previo no se retira ni se paga un gasto desde terceros (O-49, O-61, O-64); pagar una liquidacion no la cambia;
  *  - libro balanceado en cada asiento y moneda;
  *  - lo liquidado a cada propietario + lo pendiente = lo acreditado, y `2.1` = acreditado - lo pagado (liquidaciones pagadas con caja);
@@ -106,8 +106,6 @@ export interface SettlementsPropertyOptions {
   /** Pesos de cada operacion (los que falten valen 0). */
   weights: Record<string, number>;
   closingTitle: string;
-  /** Reglas con un hallazgo reportado: `it.fails` con su identificador (D21). Solo hasta que se corrija. */
-  knownBugs?: Record<string, string>;
 }
 
 /** Reglas que se afirman por separado: cada violacion de la corrida cae en una. */
@@ -128,7 +126,7 @@ const CATEGORIES = [
   {
     id: "INV-07-gasto-reconocido",
     title:
-      "INV-07: reconocer un gasto sin saldo del propietario no deja la cobertura negativa (L19-13)",
+      "INV-07: el gasto reconocido que deja la cobertura negativa se acepta y abre UNA alerta coverage_deficit (O-66)",
   },
   {
     id: "INV-07-admin",
@@ -997,12 +995,28 @@ export function registerSettlementsProperty(options: SettlementsPropertyOptions)
                   `[${label}] INV-07: pagar un gasto desde terceros cambio el excedente de ${String(surplusBefore)} a ${String(surplusAfter)}`,
                 );
               }
-              if (actor === "adminA" && surplusAfter < 0n && surplusAfter < surplusBefore) {
+              if (op === "expense_create" && surplusAfter < 0n && surplusAfter < surplusBefore) {
+                // O-66: el alta no se frena para ningun rol, pero la cobertura negativa abre UNA alerta por moneda (solo hay ARS).
+                hit(`expense_into_deficit_${actor}`);
+                const alerts = await q(
+                  `SELECT 1 FROM "Alert" WHERE "tenantId" = $1 AND "type" = 'coverage_deficit' AND "status" = 'open'`,
+                  [tenantId],
+                );
+                if (alerts.length !== 1)
+                  note(
+                    `[${label}] O-66: ${op} por ${actor} dejo la cobertura en ${String(surplusAfter)} y hay ${String(alerts.length)} alertas coverage_deficit abiertas (debia haber 1)`,
+                  );
+              } else if (
+                op !== "expense_create" &&
+                actor === "adminA" &&
+                surplusAfter < 0n &&
+                surplusAfter < surplusBefore
+              ) {
                 note(
                   `[${label}] INV-07 / O-49: una operacion del admin (${op}) dejo la cobertura en ${String(surplusAfter)} (antes ${String(surplusBefore)})`,
                 );
               }
-              if (surplusBefore >= 0n && surplusAfter < 0n) {
+              if (surplusBefore >= 0n && surplusAfter < 0n && op !== "expense_create") {
                 if (op === "reverse_payment" && actor === "ownerA") {
                   hit("owner_reversal_into_deficit");
                   const alert = await q(
@@ -1086,10 +1100,7 @@ export function registerSettlementsProperty(options: SettlementsPropertyOptions)
 
     // Las violaciones se juntan durante la corrida (para ver TODOS los contraejemplos de una vez) y se afirman aca, una prueba por regla.
     for (const category of CATEGORIES) {
-      const known = options.knownBugs?.[category.id];
-      // BUG-GM5-11-H1 2026-11-28 (solo la regla `INV-07-gasto-reconocido`; `knownBugs` de `settlements-invariants.test.ts`)
-      const run = known ? it.fails : it;
-      run(`${options.closingTitle} · ${category.title}${known ? ` (${known})` : ""}`, () => {
+      it(`${options.closingTitle} · ${category.title}`, () => {
         expect(findings.get(category.id) ?? []).toEqual([]);
       });
     }

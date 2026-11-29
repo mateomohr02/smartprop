@@ -5,9 +5,8 @@ import { DEFAULT_WEIGHTS, registerSettlementsProperty } from "./settlements-prop
  * aleatorias de cobros, reversas, gastos, liquidaciones, traspasos y retiros. El detalle de cada propiedad esta en
  * `settlements-property-runner.ts`; el contraejemplo minimo del hallazgo H1 esta en `settlements-coverage-minimal.test.ts`.
  *
- * HALLAZGO GM5-11-H1: reconocer un gasto que supera el saldo `2.1` del propietario deja la cobertura de terceros negativa por una
- * operacion del admin y sin alerta (L19-13 contra INV-07 y O-49). La regla `INV-07-gasto-reconocido` es la unica que falla:
- * `it.fails` hasta que se decida y corrija (D21).
+ * O-66 (hallazgo GM5-11-H1): reconocer un gasto que deja la cobertura de terceros negativa no se frena (L19-13), pero levanta
+ * `coverage_deficit` (regla `INV-07-gasto-reconocido`).
  */
 registerSettlementsProperty({
   title:
@@ -17,8 +16,4 @@ registerSettlementsProperty({
   weights: DEFAULT_WEIGHTS,
   closingTitle:
     "ninguna operacion viola INV-12, INV-07, la partida doble ni la identidad liquidado + pendiente = acreditado",
-  knownBugs: {
-    // BUG-GM5-11-H1 2026-11-28
-    "INV-07-gasto-reconocido": "BUG-GM5-11-H1 2026-11-28",
-  },
 });

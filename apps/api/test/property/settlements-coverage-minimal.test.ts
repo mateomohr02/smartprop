@@ -14,20 +14,17 @@ import { parsePayment, pay } from "../golden/payments-golden-kit.js";
 import { fundCash } from "../integration/management-expenses-fixtures.js";
 
 /**
- * CONTRAEJEMPLO MINIMO DEL HALLAZGO GM5-11-H1 (INV-07 contra L19-13). Un propietario con 47.000.000 en `2.1` (el cobro de CO-03: 50.000.000
+ * REGLA O-66 (antes hallazgo GM5-11-H1, INV-07 contra L19-13). Un propietario con 47.000.000 en `2.1` (el cobro de CO-03: 50.000.000
  * de alquiler y 3.000.000 de honorarios en `2.7`), una caja de terceros con 50.000.000 y la cobertura exacta (excedente 0):
  *
  *  - un gasto de exactamente 47.000.000 a cargo del propietario NO cambia la cobertura (`2.1` baja 47.000.000 y `2.4` sube lo mismo);
  *  - un gasto de UN CENTAVO mas (47.000.001): `2.1` queda en -1 (un saldo negativo no libera fondos de nadie), `2.4` sube 47.000.001 y la
- *    cobertura queda en -1, sin que el admin tenga que reconocerlo ni se levante la alerta `coverage_deficit`.
+ *    cobertura queda en -1.
  *
- * Esperado segun el diseno: INV-07 (`modelo-datos.md` §8: «ninguna operacion deja la cobertura negativa; una reversa si, y levanta la
- * alerta») y O-49 (solo el owner puede dejar un deficit, y se levanta `coverage_deficit`). Obtenido: 201 y cobertura -1 por la operacion
- * del admin, sin alerta. L19-13 dice que el gasto «se reconoce igual», pero no dice nada de la cobertura.
- *
- * Las dos pruebas del hallazgo son `it.fails` (D21) con su marca BUG; el control (el gasto exacto) pasa.
+ * Segun O-66 el alta NO se frena para ningun rol (201), y como la cobertura queda negativa se abre exactamente una alerta
+ * `coverage_deficit` (una por moneda), tambien cuando lo hace el admin.
  */
-describe("INV-07 · reconocer un gasto que supera el saldo 2.1 del propietario (HALLAZGO GM5-11-H1)", () => {
+describe("INV-07 · reconocer un gasto que supera el saldo 2.1 del propietario (O-66)", () => {
   let sw: SettlementsWorld;
   let c: Client;
   let tercerosId: string;
@@ -106,41 +103,35 @@ describe("INV-07 · reconocer un gasto que supera el saldo 2.1 del propietario (
     expect(after.surplus).toBe(before.surplus);
   });
 
-  // BUG-GM5-11-H1 2026-11-28
-  it.fails(
-    "INV-07 / O-49 · el ADMIN reconoce un gasto que supera en un centavo el excedente (con 2.1 del propietario en 0) y la cobertura queda en -1",
-    async () => {
-      const before = await coverage(c);
-      // El saldo del propietario ya es 0 (control): el gasto entero engorda `2.4` y no libera nada en `2.1`. Un centavo mas que el
-      // excedente deja la cobertura en -1.
-      const res = await c.post(
-        "adminA",
-        `${MGMT}/expenses`,
-        expenseBody(before.surplus + 1, "Un centavo mas que el excedente"),
-        true,
-      );
-      // Esperado segun el diseno: se rechaza (como la reversa del admin, O-49) o la cobertura no queda negativa.
-      const after = await coverage(c);
-      expect(
-        res.status >= 400 || after.surplus >= 0,
-        `la operacion del admin respondio ${String(res.status)} y dejo la cobertura en ${String(after.surplus)} (antes ${String(before.surplus)})`,
-      ).toBe(true);
-    },
-  );
-
-  // BUG-GM5-11-H1 2026-11-28
-  it.fails(
-    "O-49 · cuando el gasto deja la cobertura negativa se levanta la alerta coverage_deficit",
-    async () => {
-      const res = await c.post("ownerA", `${MGMT}/expenses`, expenseBody(2, "Dos centavos"), true);
-      expect(res.status, res.text).toBe(201);
-      const after = await coverage(c);
-      expect(after.surplus).toBeLessThan(0);
-      const alerts = await sw.g.q(
+  const openDeficitAlerts = async (): Promise<number> =>
+    (
+      await sw.g.q(
         `SELECT 1 FROM "Alert" WHERE "tenantId" = $1 AND "type" = 'coverage_deficit' AND "status" = 'open'`,
         [sw.g.h.seed.a.id],
-      );
-      expect(alerts.length, "alerta coverage_deficit abierta").toBeGreaterThan(0);
-    },
-  );
+      )
+    ).length;
+
+  it("O-66 · el ADMIN reconoce un gasto que supera en un centavo el excedente: 201, cobertura -1 y UNA alerta coverage_deficit abierta", async () => {
+    const before = await coverage(c);
+    expect(await openDeficitAlerts()).toBe(0);
+    // El saldo del propietario ya es 0 (control): el gasto entero engorda `2.4` y no libera nada en `2.1`.
+    const res = await c.post(
+      "adminA",
+      `${MGMT}/expenses`,
+      expenseBody(before.surplus + 1, "Un centavo mas que el excedente"),
+      true,
+    );
+    expect(res.status, res.text).toBe(201);
+    const after = await coverage(c);
+    expect(after.surplus).toBe(-1);
+    expect(await openDeficitAlerts()).toBe(1);
+  });
+
+  it("O-66 · el OWNER reconoce otro gasto que profundiza el deficit: 201 y sigue UNA sola alerta abierta", async () => {
+    const res = await c.post("ownerA", `${MGMT}/expenses`, expenseBody(2, "Dos centavos"), true);
+    expect(res.status, res.text).toBe(201);
+    const after = await coverage(c);
+    expect(after.surplus).toBe(-3);
+    expect(await openDeficitAlerts()).toBe(1);
+  });
 });
