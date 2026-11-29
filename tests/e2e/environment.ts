@@ -17,6 +17,8 @@ export const URLS = {
   apiFeatures: `http://${HOST}:${PORTS.apiFeatures}`,
   /** API de los cobros D43: Mercado Pago contra el simulador del servidor de fakes (ver `apiBillingEnv`). */
   apiBilling: `http://${HOST}:${PORTS.apiBilling}`,
+  /** Compuerta delante de `api` SOLO para el sitio de A (`support/api-gate.mjs`): reenvia todo y retiene a pedido. */
+  apiGate: `http://${HOST}:${PORTS.apiGate}`,
   siteF: `http://${HOST}:${PORTS.siteF}`,
   smartprop: `http://${HOST}:${PORTS.smartprop}`,
   fakes: `http://${HOST}:${PORTS.fakes}`,
@@ -49,6 +51,9 @@ function commonSiteEnv(): Record<string, string> {
     TURNSTILE_SITE_KEY: "1x00000000000000000000BB",
     CLIENT_IP_HEADER: "x-real-ip",
     NEXT_TELEMETRY_DISABLED: "1",
+    // Segunda invalidacion de cada `POST /api/revalidate` (descarta una pagina de ISR cuyo render empezo antes de la
+    // invalidacion): 4 s en vez de los 15 s de produccion, para que las pruebas no esperen de mas.
+    REVALIDATE_FOLLOW_UP_MS: "4000",
   };
 }
 
@@ -56,7 +61,8 @@ function commonSiteEnv(): Record<string, string> {
 export function siteEnv(tenant: TestTenant): Record<string, string> {
   return {
     ...commonSiteEnv(),
-    API_URL: URLS.api,
+    // El sitio de A habla con la API a traves de la compuerta (reenvia todo; la prueba de la carrera de ISR retiene respuestas).
+    API_URL: tenant.key === "A" ? URLS.apiGate : URLS.api,
     TENANT_ID: tenant.id,
     SITE_API_KEY: tenant.siteApiKey,
     // Secreto con el que el worker llama a POST /api/revalidate del sitio: el mismo que Tenant.revalidateSecretEnc.
