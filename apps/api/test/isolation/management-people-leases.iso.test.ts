@@ -45,7 +45,6 @@ import {
   ROUTE_BODIES,
   idempotencyHeader,
   probeBody,
-  resourceId as sharedResourceId,
   urlFor as sharedUrlFor,
   type Role,
 } from "./cases/management-matrix.js";
@@ -844,7 +843,6 @@ describe("SEC-19 (parcial) / D20 / D47.5 · el superadmin y `system` no leen ni 
 
 // ---------------------------------------------------------------------------------------------------------------------------
 // Tablas de la matriz de rutas (roles de diseño, recursos sembrados, cuerpos): compartidas con `management-all.iso.test.ts`.
-const resourceId = (model: string, key: TenantKey): string => sharedResourceId(seed, model, key);
 const urlFor = (route: RouteMeta, key: TenantKey, missing = false): string =>
   sharedUrlFor(seed, route, key, missing);
 

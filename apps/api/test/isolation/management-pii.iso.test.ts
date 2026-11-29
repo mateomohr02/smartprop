@@ -3,7 +3,7 @@ import { pino } from "pino";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { FakeEmailSender } from "../../src/integrations/email/index.js";
-import { FakeClock } from "../../src/shared/clock/index.js";
+import type { FakeClock } from "../../src/shared/clock/index.js";
 import { createErrorLogService } from "../../src/shared/errorlog/index.js";
 import { createOutboxRunner, HandlerRegistry } from "../../src/shared/outbox/index.js";
 import { createManagementEmailHandler } from "../../src/worker/handlers/management-email/index.js";
@@ -141,9 +141,8 @@ async function api(
   body?: unknown,
   headers: Record<string, string> = {},
 ): Promise<request.Response> {
-  const req = request(app)
-    [method](path)
-    .set({ ...asOwner(), ...headers });
+  const agent = request(app);
+  const req = agent[method](path).set({ ...asOwner(), ...headers });
   return body === undefined ? req : req.send(body as object);
 }
 const ok = (res: request.Response, status: number | number[], label: string): request.Response => {
