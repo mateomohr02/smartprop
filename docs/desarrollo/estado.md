@@ -24,7 +24,8 @@
 | GM2 | ✅ cerrado en `feat/gm2-modulos` (PR #10 y #11): personas, titulares, contratos, depósito, documentos en R2, panel, aislamiento, E2E-14b y tres pasadas de seguridad | pendiente (demo) |
 | GM3 | ✅ integrado en `feat/gestion` (PR #13, CI verde en el runner propio): cuotas, índices, ajustes, alertas, emails, backoffice de índices, panel G5/G7/G12/B5, aislamiento, casos de oro, E2E-14c y dos pasadas de seguridad | pendiente (demo) |
 | GM4 | ✅ cerrado en `feat/gm4-cobranzas` (PR contra `feat/gestion` con el CI en el runner propio): cajas, cobranzas, recibos PDF, anulación de cuotas, deuda, mora, cuentas corrientes, panel G6/G10/G11, aislamiento, golden, propiedades, E2E-14d/e y circuito estricto de pagos | demo al final (GM6) |
-| GM5–GM6 | ⏳ pendientes (plan en `plan-gestion.md`); se integran en `feat/gestion`, **no en `main`** | — |
+| GM5 | ✅ cerrado en `feat/gm5-liquidaciones` (2026-11-29): gastos, liquidaciones a propietarios, traspasos, retiro de fondos propios, cobertura de terceros, reportes y CSV, panel G8/G9/G10/G13, aislamiento, golden, propiedades, E2E-14f y circuito estricto de pagos | demo al final (GM6) |
+| GM6 | ⏳ pendiente (plan en `plan-gestion.md`); se integra en `feat/gestion`, **no en `main`** | — |
 | GM7 | ⏳ validación y PR único `feat/gestion` → `main` (D47.8) | — |
 
 Fuera del plan de hitos y ya integrado: decisiones D28 a D37 (login con Google, token de emails, cuentas reales en la demo, emails HTML, filtros y financiación, visitas, métricas por publicación, Inicio, tema de once colores y demo de SmartProp). El detalle está en «Estado actual (2026-11-23)».
@@ -76,13 +77,50 @@ Fuera del plan de hitos y ya integrado: decisiones D28 a D37 (login con Google, 
 - Prototipo sin G6, G10 ni G11 (GM0-04).
 - A validar con el contador: O-43/O-56 (reparto y neto negativo al Debe de `2.1`), O-44, O-50.
 
-**Siguiente:** GM5 (gastos, liquidaciones, traspasos, retiro de honorarios, cobertura, reportes y CSV). Por pedido del humano (2026-11-28), GM4 a GM6 se encadenan sin demo intermedia; la demo es al final.
+**Siguiente:** GM6 (importación, alertas restantes, carga k6 y demo). Por pedido del humano (2026-11-28), GM4 a GM6 se encadenan sin demo intermedia; la demo es al final.
 
 **Pendiente del humano (no bloquea GM1):**
 1. GM0-01: cuenta de Cloudflare R2 con un bucket privado y un token limitado a ese bucket (hasta entonces se usa el almacenamiento falso).
 2. GM0-02: contador para D47.6 y los casos de oro; abogado para las ventanas de índices y los regímenes (O-1, O-17); planilla anonimizada de un piloto.
 3. Revisar D48 (O-1 a O-18) y vetar las que no comparta.
 4. GM7-01: aprobar el entorno de validación separado de staging (puede tener costo).
+
+## Cierre de GM5 (2026-11-29)
+
+**GM5 (gastos, liquidaciones, caja, retiros y reportes) — 2026-11-29.** Rama `feat/gm5-liquidaciones`, con las tareas GM5-01 a GM5-13 integradas por `chore: merge ...`:
+- **GM5-01** contrato de shared: enums, códigos de error, gastos, liquidaciones, traspasos, cobertura y reportes CSV (D48 O-57 a O-61).
+- **GM5-02** migración 067 (`Expense`, `ExpenseOwnerShare`, `OwnerSettlement` y sus líneas, `CashTransfer`; D48 O-62 y O-63).
+- **GM5-03** módulo `expenses` (partes por propietario, reintegro al inquilino, pago con custodia, anulación); **GM5-04** módulo `settlements`; **GM5-05** traspasos, retiro de fondos propios y cobertura de terceros; **GM5-06** reportes de morosidad y contratos vigentes y libro diario en CSV (con el tope de 5 por hora, SEC-32); **GM5-X1** `readThirdPartyFunds` verificado y con pruebas.
+- **GM5-07** email `settlement_issued` con el PDF adjunto leído de R2.
+- **GM5-08 a GM5-10** panel: G8 liquidaciones, G9 gastos, G10 traspasos, retiro y cobertura, G13 reportes.
+- **GM5-11** golden CO-04 y CO-04b, retiro de CO-03 por la API, propiedades y aislamiento; **GM5-12** E2E-14f (50 pruebas); **GM5-13** correcciones de la revisión de seguridad (O-67, O-68, INV-07 con una sola consulta de cobertura, migración 068 y tabla `SettlementPayAttempt`).
+- Correcciones intermedias: H1 de GM5-11 (reconocer un gasto que deja la cobertura negativa abre `coverage_deficit`, O-66), defectos BUG-GM512-1 a 3 del E2E-14f y pasada de estilo de las pantallas de GM4 y GM5.
+
+**Decisiones provisorias del hito (por recomendación; las valida el humano):**
+- **O-64** gastos: el gasto a cargo de la inmobiliaria exige proveedor; pagar desde una caja de terceros respeta INV-07; el reintegro del inquilino va a la primera cuota sin emitir.
+- **O-65** emitir una liquidación exige que el borrador siga siendo lo que se vio (`SETTLEMENT_ITEMS_TAKEN`); pago idempotente; una liquidación anulada con número entrega un PDF aparte «ANULADA».
+- **O-66** reconocer un gasto que deja la cobertura de terceros negativa no se frena, pero abre la alerta `coverage_deficit` (INV-07 pasa a tener dos excepciones: la reversa y el reconocimiento de un gasto).
+- **O-67** el pago de una liquidación es idempotente por `Idempotency-Key` guardada por intento (`SettlementPayAttempt`); un reintento tardío tras la reversa da 409 `ALREADY_REVERSED` y nunca paga dos veces.
+- **O-68** los PDF del sistema (`receipt` y `settlement`) no se borran a mano; el reenvío del email de una liquidación lleva un tope de 5 por hora por usuario y liquidación.
+
+**Pruebas:** golden CO-03 (retiro de fondos propios), CO-04 y CO-04b al centavo; propiedades INV-07 e INV-12 estables 10/10 corridas; aislamiento 938/938; E2E-14f 50/50 (los `test.fail` de BUG-GM512 ya se quitaron con sus correcciones); revisión de seguridad estricta **APROBADA** tras las correcciones de GM5-13. La matriz de trazabilidad (§7.1, §7.2 y §7.8) tiene el detalle por rama.
+
+**Deuda registrada de GM5 (no bloquea):**
+- El render del PDF de la liquidación y su subida a R2 corren con la secuencia de numeración ya tomada: si R2 está lento, la disponibilidad se resiente (medir en GM6-09).
+- La exportación del libro en streaming retiene la transacción y la conexión mientras dura; el CSV de morosidad se arma en memoria, sin paginar.
+- El `advisory lock` de idempotencia usa un hash de 64 bits: una colisión entre tenants solo causa una espera, no un cruce de datos.
+- Los PDF con nombres y direcciones guardados en R2 no se purgan al anonimizar: confirmar la política de retención con el humano.
+- Pagar un gasto desde una caja propia sin saldo responde `INSUFFICIENT_THIRD_PARTY_FUNDS` (con el mensaje correcto, sin hablar de terceros): decisión del humano si quiere un código propio (por ejemplo `INSUFFICIENT_CASH_FUNDS`).
+- El fixture `seed-expense-*` de la siembra común no tiene asiento de reconocimiento.
+- El fake de Resend no reenvía los adjuntos a Mailpit: el E2E verifica el PDF por el registro de envíos del worker de la prueba.
+- L18-08 (`SETTLEMENT_ITEMS_TAKEN`) y L18-16 (`SETTLEMENT_NOT_PAYABLE`) no tienen E2E, solo integración; la carga k6 de la exportación del libro sigue pendiente (GM6-09).
+- En «Registrar cobro» el resumen de deuda aparece dos veces: decidir con el humano.
+- La bandeja de alertas G12 ordena por gravedad: con muchas alertas `overdue` críticas, otras críticas pueden quedar fuera de la primera página (revisar en GM6-08 o con el humano).
+- El E2E «E2E-14 libro» deja el punto de venta de A en 7 y `agentsCanCollect` en `true`: debería restaurarlos al terminar.
+- Vercel: el paso «ignorar build» falla en ramas que no son `main` porque `VERCEL_GIT_PREVIOUS_SHA` no existe en el clon (el preview de las ramas de gestión está roto); se arregla en el panel de Vercel y **requiere permiso del humano**.
+- El CI corre en un runner local en la PC del humano: las corridas pesadas en paralelo (agentes y CI) producen timeouts. Evitar solapar el CI con corridas locales pesadas.
+- Siguen abiertas las deudas de GM4 listadas más arriba (PDF del recibo con conexión retenida, rechazo al revertir con déficit de cobertura, `PaymentOwnerShare` por cobro, `receipt` en `DocumentUploadFieldsSchema`, depósito desde caja inactiva, prototipo sin G6/G10/G11 y validación contable de O-43/O-44/O-50/O-56); GM5 las hereda sin cambios. Se suma a la validación contable el neto negativo y el reparto de O-64 a O-67.
+
 
 ## Estado anterior (2026-11-24): D43 cobros y D44 plantillas y demos
 
