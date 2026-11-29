@@ -52,6 +52,7 @@ import { ExpenseModel } from "./expense.model.js";
 import { ExpenseOwnerShareModel } from "./expense-owner-share.model.js";
 import { OwnerSettlementModel } from "./owner-settlement.model.js";
 import { SettlementLineModel } from "./settlement-line.model.js";
+import { SettlementPayAttemptModel } from "./settlement-pay-attempt.model.js";
 import { LedgerAccountModel } from "./ledger-account.model.js";
 import { LedgerEntryModel } from "./ledger-entry.model.js";
 import { LedgerTransactionModel } from "./ledger-transaction.model.js";
@@ -105,6 +106,7 @@ export {
   ExpenseOwnerShareModel,
   OwnerSettlementModel,
   SettlementLineModel,
+  SettlementPayAttemptModel,
   LedgerAccountModel,
   LedgerEntryModel,
   LedgerTransactionModel,
@@ -258,6 +260,7 @@ export function initModels(sequelize: Sequelize) {
     ExpenseOwnerShareModel,
     OwnerSettlementModel,
     SettlementLineModel,
+    SettlementPayAttemptModel,
     CashTransferModel,
     IndexValueModel,
     // Consultas comerciales a SmartProp (M10-02): GLOBAL, sin tenant ni RLS (migracion 040); el guard no aplica.

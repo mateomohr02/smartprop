@@ -237,6 +237,8 @@ export const MODEL_REGISTRY = {
   ExpenseOwnerShare: { scope: "tenant-column", appPrivileges: ["SELECT", "INSERT", "UPDATE"] },
   OwnerSettlement: { scope: "tenant-column", appPrivileges: ["SELECT", "INSERT", "UPDATE"] },
   SettlementLine: { scope: "tenant-column", appPrivileges: ["SELECT", "INSERT", "DELETE"] },
+  // Migracion 068 (GM5-13, O-67): intentos de pago de una liquidacion con su `Idempotency-Key`; APPEND-ONLY (SELECT e INSERT; trigger).
+  SettlementPayAttempt: { scope: "tenant-column", appPrivileges: ["SELECT", "INSERT"] },
   CashTransfer: { scope: "tenant-column", appPrivileges: ["SELECT", "INSERT", "UPDATE"] },
   IndexValue: {
     scope: "global",
