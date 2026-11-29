@@ -85,6 +85,12 @@ import { createExpensesRepository } from "../../db/repositories/management/expen
 import { registerExpensesRoutes } from "../expenses/expenses.routes.js";
 import { createExpensesService } from "../expenses/expenses.service.js";
 // --- fin GM5-03 ---
+// --- GM6-06 ---
+import { createOverviewRepository } from "../../db/repositories/management/overview.repository.js";
+import { createOwnersBalanceQueries } from "../../db/repositories/management/owners-balance.repository.js";
+import { registerManagementOverviewRoutes } from "../management-settings/overview.routes.js";
+import { createManagementOverviewService } from "../management-settings/overview.service.js";
+// --- fin GM6-06 ---
 
 export interface ManagementRoutesDeps {
   /** Conexion del rol `app`: las consultas corren en la transaccion del contexto del request. */
@@ -290,4 +296,16 @@ export function registerManagementRoutes(
     limiter: deps.rateLimiter,
   });
   // --- fin GM5-03 ---
+  // --- GM6-06 ---
+  // overview (G1): resumen del panel de gestion (cuotas del mes, deuda vencida, a liquidar, alertas criticas); solo lectura.
+  registerManagementOverviewRoutes(routes, {
+    overview: createManagementOverviewService({
+      overview: createOverviewRepository(deps.sequelize),
+      reports: createReportsRepository(deps.sequelize),
+      owners: createOwnersBalanceQueries(deps.sequelize),
+      alerts: createAlertsRepository(deps.sequelize),
+      clock: deps.clock,
+    }),
+  });
+  // --- fin GM6-06 ---
 }

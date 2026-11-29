@@ -1317,6 +1317,9 @@ const DESIGN_ROLES: Record<string, readonly Role[]> = {
   [`POST ${MGMT}/expenses/:id/pay`]: [O, A],
   [`POST ${MGMT}/expenses/:id/void`]: [O, A],
   // --- fin GM5-03 ---
+  // --- GM6-06 --- Resumen (arquitectura «Alertas, reportes, importacion y ajustes del modulo»): solo O y A; el agente recibe 403
+  [`GET ${MGMT}/overview`]: [O, A],
+  // --- fin GM6-06 ---
 };
 
 /** Rutas que el agente usa solo si el dueño activo `agentsCanCollect` (D48 O-46/O-47; sin el, 403 sin mirar el recurso). */
