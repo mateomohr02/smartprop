@@ -32,6 +32,9 @@
     "demo": "pnpm --filter @smartprop/demo exec tsx src/cli.ts",
     "demo:stop": "pnpm --filter @smartprop/demo exec tsx src/cli.ts stop",
     "demo:reset": "pnpm --filter @smartprop/demo exec tsx src/cli.ts reset",
+    "demo:gestion": "pnpm --filter @smartprop/demo exec tsx src/gestion-cli.ts",
+    "demo:gestion:stop": "pnpm --filter @smartprop/demo exec tsx src/gestion-cli.ts stop",
+    "demo:gestion:reset": "pnpm --filter @smartprop/demo exec tsx src/gestion-cli.ts reset",
     "ci": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm check:test-fail && node --test scripts/check-test-fail.test.mjs && pnpm secrets && pnpm audit:deps",
     "ci:local": "pnpm run ci",
     "prepare": "husky"

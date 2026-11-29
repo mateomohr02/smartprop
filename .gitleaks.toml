@@ -17,6 +17,7 @@ paths = [
   '''^\.claude/worktrees/''',
   # Estado local de la demo (ignorado por git; claves de prueba generadas al levantarla).
   '''^scripts/demo/\.state/''',
+  '''^scripts/demo/\.state-gestion/''',
   # Variables locales de cada app (ignoradas por git: .env*). Los secretos reales viven solo ahi.
   '''^apps/[^/]+/\.env\.local$''',
   # Semillas locales de la herramienta de diseno (ignoradas por git; hashes, no secretos).
@@ -29,6 +30,8 @@ description = "Claves de prueba de los fakes y constantes de prueba del seed (ar
 paths = [
   '''^infra/fakes/src/services\.ts$''',
   '''^tests/shared/src/index\.ts$''',
+  # Credenciales FICTICIAS de la demo local de gestion (pnpm demo:gestion): valores de prueba que solo valen contra su base local.
+  '''^scripts/demo/gestion/credenciales\.json$''',
   # Corpus de datos marcados (JWT de prueba inventados) para probar el scrubber y SEC-08.
   '''^apps/api/src/shared/errorlog/scrubber\.test\.ts$''',
   '''^apps/api/test/integration/sec08\.int\.test\.ts$''',

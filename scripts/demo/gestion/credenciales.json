@@ -1,0 +1,17 @@
+{
+  "nota": "Credenciales FICTICIAS de la demo de gestion (pnpm demo:gestion). Valores de prueba generados para esta demo: solo sirven contra la base local de la demo. No son credenciales reales ni se usan en ningun otro entorno.",
+  "panel": "http://127.0.0.1:7403/smartprop/ingresar",
+  "password": "Gestion-FI9vnqxc-67",
+  "usuarios": {
+    "dueno": "dueno@los-alamos.example.com",
+    "admin": "admin@los-alamos.example.com",
+    "vendedor": "agente@los-alamos.example.com"
+  },
+  "superadmin": {
+    "email": "superadmin@gestion.demo.example.com",
+    "password": "Gestion-FI9vnqxc-67",
+    "totpSecret": "HNTAIKABQ4VX2G2OX5GFX6QWDDXQHBVE",
+    "nota2fa": "El codigo 2FA de 6 digitos sale de `pnpm demo:gestion totp` (o de cualquier app de autenticacion con esta clave)."
+  },
+  "mailpit": "http://127.0.0.1:7411"
+}
