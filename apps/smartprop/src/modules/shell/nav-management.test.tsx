@@ -32,7 +32,7 @@ describe("menú del panel · grupo «Gestión» (D47)", () => {
     }
   });
 
-  it("Ajustes, Alertas, Liquidaciones, Gastos, Caja y bancos, Reportes e Importar (G7, G12, G8, G9, G10, G13, G14) los ven solo el dueño y el admin; el agente no", () => {
+  it("Ajustes, Alertas, Liquidaciones, Gastos, Caja y bancos, Reportes, Importar, Resumen y Configuración (G7, G12, G8, G9, G10, G13, G14, G1, G15) los ven solo el dueño y el admin; el agente no", () => {
     for (const role of ["owner", "admin"] as const) {
       const items = navFor("panel", role, ["management"]);
       expect(labels(items)).toEqual(
@@ -45,9 +45,11 @@ describe("menú del panel · grupo «Gestión» (D47)", () => {
           "Caja y bancos",
           "Reportes",
           "Importar",
+          "Resumen",
+          "Configuración",
         ]),
       );
-      expect(items.filter((item) => item.feature === "management")).toHaveLength(11);
+      expect(items.filter((item) => item.feature === "management")).toHaveLength(13);
     }
     const agent = navFor("panel", "agent", ["management"]);
     expect(labels(agent)).not.toContain("Ajustes");
@@ -57,6 +59,8 @@ describe("menú del panel · grupo «Gestión» (D47)", () => {
     expect(labels(agent)).not.toContain("Liquidaciones");
     expect(labels(agent)).not.toContain("Reportes");
     expect(labels(agent)).not.toContain("Importar");
+    expect(labels(agent)).not.toContain("Resumen");
+    expect(labels(agent)).not.toContain("Configuración");
     // Cobranzas (G6) la ofrece a todos los roles: para el agente la API decide segun `agentsCanCollect`.
     expect(labels(agent)).toContain("Cobranzas");
     expect(agent.filter((item) => item.feature === "management")).toHaveLength(4);
@@ -89,6 +93,7 @@ describe("menú del panel · grupo «Gestión» (D47)", () => {
         .getAllByRole("link")
         .map((a) => a.textContent),
     ).toEqual([
+      "Resumen",
       "Personas",
       "Inmuebles",
       "Contratos",
@@ -100,6 +105,7 @@ describe("menú del panel · grupo «Gestión» (D47)", () => {
       "Caja y bancos",
       "Reportes",
       "Importar",
+      "Configuración",
     ]);
     expect(
       within(group)
