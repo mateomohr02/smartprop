@@ -858,6 +858,9 @@ function resourceId(model: string, key: TenantKey): string {
     LeasePayment: t.leasePaymentId,
     Receipt: t.receiptId,
     // --- fin GM4-05 ---
+    // --- GM5-03 ---
+    Expense: t.expenseId,
+    // --- fin GM5-03 ---
   };
   const id = ids[model];
   if (!id)
