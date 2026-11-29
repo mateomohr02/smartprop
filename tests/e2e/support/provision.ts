@@ -134,6 +134,8 @@ export const CATALOG_ADMIN_KEYS = [
   "gestion",
   // GM3-12 (E2E-14c, cuotas y ajustes): el superadmin que carga indices por la interfaz de B5 (el 2FA es monotono: la API usa `gestion`).
   "indices",
+  // GM6-10 (E2E-14h, recorrido de la gestion): el superadmin que mira la tarjeta «Gestion» (B4) por la interfaz (el 2FA es monotono: la API usa `gestion`).
+  "recorrido",
 ] as const;
 
 /** Superadmin: la fila exige un secreto TOTP al insertarse; se reemplaza por el cifrado con AAD = su id. */
