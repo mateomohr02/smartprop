@@ -171,6 +171,12 @@ async function main(): Promise<void> {
         }
       : undefined,
   );
+  // D47: almacen privado de documentos de la gestion (R2; el falso en `NODE_ENV=test`). Lo usan el email de la liquidacion (GM5-07, lee
+  // el PDF para adjuntarlo) y el barrido de la gestion (GM2-06).
+  const documentStorage = createDocumentStorage(r2Settings(env), {
+    nodeEnv: env.NODE_ENV,
+    clock,
+  });
   registerEmailHandlers(registry, {
     sequelize,
     sender,
@@ -183,6 +189,7 @@ async function main(): Promise<void> {
     appBaseUrl: env.APP_BASE_URL ?? DEFAULT_DEV_APP_BASE_URL,
     logoCloudName: env.CLOUDINARY_CLOUD_NAME,
     exportStorage,
+    documentStorage,
   });
   const runner = createOutboxRunner({
     sequelize,
@@ -420,10 +427,6 @@ async function main(): Promise<void> {
   // por transaccion y recorre TODOS los tenants, tengan o no la feature `management` (uno que la pierde no puede quedar con objetos
   // borrados sin purgar en R2). Con las credenciales de R2 usa el almacen real; sin ellas, el
   // falso en `NODE_ENV=test` y el "no configurado" fuera de test (descarta los `pending` pero no purga objetos).
-  const documentStorage = createDocumentStorage(r2Settings(env), {
-    nodeEnv: env.NODE_ENV,
-    clock,
-  });
   tasks.push(
     cronTask(
       "management-sweep",

@@ -6,6 +6,7 @@ import {
   type ManagementEmailPayload,
 } from "@smartprop/shared";
 import type { Sequelize } from "sequelize";
+import type { DocumentStorage } from "../../../integrations/document-storage/index.js";
 import { loadPublishedSiteConfig } from "../../../db/repositories/email-theme.repository.js";
 import {
   EmailSendError,
@@ -19,8 +20,10 @@ import type { JobContext, JobHandler } from "../../../shared/outbox/index.js";
 import { withTenantContext } from "../../../shared/tenancy/index.js";
 import { recipientIdempotencyKey } from "../admin-alert.handler.js";
 import { buildAlertsDigestEmail } from "./alerts-digest-content.js";
+import { ManagementEmailJobError } from "./errors.js";
 import { createManagementEmailRepository } from "./management-email.repository.js";
 import { buildRentAdjustmentNoticeEmail } from "./rent-adjustment-notice-content.js";
+import { createSettlementIssuedSender } from "./settlement-issued.js";
 
 export interface ManagementEmailLogger {
   info(obj: Record<string, unknown>, msg: string): void;
@@ -37,17 +40,14 @@ export interface ManagementEmailHandlerDeps {
   appBaseUrl?: string | undefined;
   /** `CLOUDINARY_CLOUD_NAME`: arma el logo de la inmobiliaria en el encabezado. Sin el, solo el nombre. */
   logoCloudName?: string | undefined;
+  /** Almacen privado de documentos (R2): de ahi sale el PDF que se adjunta a `settlement_issued` (GM5-07). */
+  documentStorage?: DocumentStorage | undefined;
 }
 
 /** `apps/smartprop` se sirve bajo `/smartprop`; `ALERTS_DIGEST_PANEL_PATH` es relativa al origen del panel. */
 export const PANEL_BASE_PATH = "/smartprop";
 
-export class ManagementEmailJobError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = "ManagementEmailJobError";
-  }
-}
+export { ManagementEmailJobError };
 
 /** ¿El payload es de un email de gestion de GM3? (el job `email` lleva varias plantillas; se distinguen por su forma) */
 export function isManagementEmailPayload(payload: unknown): boolean {
@@ -239,6 +239,18 @@ export function createManagementEmailHandler(deps: ManagementEmailHandlerDeps): 
     );
   }
 
+  // --- GM5-07 ---
+  const settlementIssued = createSettlementIssuedSender({
+    sequelize,
+    repository,
+    storage: deps.documentStorage,
+    sendWithFallback,
+    fallbackFromAddress: deps.fallbackFromAddress,
+    logoCloudName: deps.logoCloudName,
+    logger,
+  });
+  // --- /GM5-07 ---
+
   return async (job: JobContext) => {
     const tenantId = job.tenantId;
     if (tenantId === null)
@@ -248,6 +260,8 @@ export function createManagementEmailHandler(deps: ManagementEmailHandlerDeps): 
     const payload: ManagementEmailPayload = parsed.data;
     if (payload.template === "rent_adjustment_notice") {
       await rentAdjustmentNotice(job, tenantId, payload.adjustmentId);
+    } else if (payload.template === "settlement_issued") {
+      await settlementIssued(job, tenantId, payload.settlementId);
     } else {
       await alertsDigest(job, tenantId);
     }

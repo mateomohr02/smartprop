@@ -11,3 +11,8 @@ export {
   buildRentAdjustmentNoticeEmail,
   type RentAdjustmentNoticeInput,
 } from "./rent-adjustment-notice-content.js";
+export {
+  buildSettlementIssuedEmail,
+  type SettlementIssuedInput,
+} from "./settlement-issued-content.js";
+export { hasPdfMagicBytes } from "./settlement-issued.js";
