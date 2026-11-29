@@ -1530,7 +1530,7 @@ Por qué no se migra `Contact` a `Person` (la idea original de D6 y de `gestion-
 | INV-04 | El saldo de una cuenta (`LedgerBalance`) es la suma de sus movimientos; ninguna columna guarda un saldo que lo contradiga |
 | INV-05 | Σ `PaymentOwnerShare` de un cobro (bruto + punitorios del propietario − honorarios) + honorarios + punitorios de la inmobiliaria = monto del cobro |
 | INV-06 | Con todas las cuotas emitidas, `1.4` = `2.2` (sin cobros no hay nada que dividir entre propietarios) |
-| INV-07 | **Cobertura de terceros:** saldo de las cajas de custodia `third_party` ≥ Σ de los saldos positivos de `2.1`, `2.3`, `2.4` y `2.7`. Ninguna operación (traspaso, pago de gasto, pago de liquidación) la deja negativa; una reversa sí puede dejarla negativa y levanta la alerta `coverage_deficit` |
+| INV-07 | **Cobertura de terceros:** saldo de las cajas de custodia `third_party` ≥ Σ de los saldos positivos de `2.1`, `2.3`, `2.4` y `2.7`. Ninguna operación (traspaso, pago de gasto, pago de liquidación) la deja negativa; una reversa (O-49) o el reconocimiento de un gasto (O-66) sí pueden dejarla negativa y levantan la alerta `coverage_deficit` |
 | INV-08 | La suma de `shareBp` por inmueble y por contrato es 10000 |
 | INV-09 | `LeaseContract.currentRentAmount` = `newAmount` del último ajuste `applied` (o `baseRentAmount`) |
 | INV-10 | `Installment.paidAmount` = Σ de `PaymentAllocation.amount` de tipo `line` de cobros `posted` de esa cuota; su estado deriva de eso y de `totalAmount` |
