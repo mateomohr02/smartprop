@@ -4,3 +4,8 @@ packages:
   - "tests/*"
   - "infra/*"
   - "scripts/*"
+
+# Parches de seguridad en dependencias transitivas (auditoría del Nightly).
+overrides:
+  "cross-spawn@>=7.0.0 <7.1.2": "7.1.2"
+  "ws@>=8.0.0 <8.23.0": "^8.23.2"
